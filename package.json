@@ -3,10 +3,14 @@
   "productName": "Chronicles",
   "description": "Chronicles — Mesa Virtual de RPG",
   "private": true,
-  "version": "1.0.0",
+  "version": "3.3.4",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
+    "typecheck": "tsc --noEmit --incremental false && tsc --project tsconfig.tests.json",
+    "test": "npm run test:unit && npm run test:react",
+    "test:unit": "tsx --test tests/index.test.ts",
+    "test:react": "node tests/run-react-tests.cjs",
     "desktop": "npm run build && electron .",
     "desktop:start": "electron .",
     "dev": "concurrently -k -n SERVER,CLIENT -c yellow,cyan \"npm:dev:server\" \"npm:dev:client\"",
@@ -65,6 +69,12 @@
     }
   },
   "dependencies": {
+    "@fontsource/alegreya": "^5.3.0",
+    "@fontsource/atkinson-hyperlegible-next": "^5.3.0",
+    "@fontsource/cinzel": "^5.3.0",
+    "@fontsource/cinzel-decorative": "^5.3.0",
+    "@fontsource/crimson-pro": "^5.3.0",
+    "@fontsource/philosopher": "^5.3.0",
     "cloudflared": "^0.7.3",
     "cors": "^2.8.5",
     "express": "^4.21.2",

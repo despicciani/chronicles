@@ -110,10 +110,46 @@ rpg-tabletop/
 ├── src/
 │   ├── components/    # Mapa tático, HUD, Arena de Duelo, Ficha, Compêndio, Escudo, VFX
 │   ├── context/       # Estado sincronizado da campanha e eventos em tempo real
+│   ├── services/      # Transporte, armazenamento e comandos de janelas sem dependência da UI
+│   ├── state/         # Assinaturas de estado por campo
 │   ├── shared/        # Motor de regras d20, iluminação, combos, tipos e compêndio base
 │   └── utils/         # Motor de áudio WebAudio (SFX sintetizados + Player de Música)
 └── build/             # Ícone e recursos do executável
 ```
+
+### Organização do código
+
+`CampaignContext.tsx` coordena a sessão. Os componentes acessam os dados por
+`context/campaign/useCampaign.tsx`, sem importar a implementação do coordenador:
+
+```tsx
+const { role, resolveAssetUrl } = useCampaignFields('role', 'resolveAssetUrl');
+```
+
+A assinatura acompanha somente os campos declarados. Uma atualização em `pings`,
+por exemplo, não notifica esse consumidor. Os snapshots devem ser tratados como
+imutáveis; alterações de campanha continuam passando pelas ações existentes.
+
+- `shared/`: regras e transformações de estado, incluindo recursos de habilidades,
+  efeitos ativos, entrada na iniciativa, iluminação e reconciliação de snapshots.
+  Esses módulos não importam componentes nem o contexto React.
+- `services/`: comunicação com o servidor, cofre local e comandos para abrir
+  diálogos e fichas. Os componentes de janela assinam os comandos do serviço.
+- `context/campaign/`: contratos, assinaturas React e o hook de movimentação dos
+  tokens, que mantém a fila de deltas e o intervalo de envio.
+- `components/stage/`: camadas visuais do mapa que recebem dados por propriedades.
+
+### Verificações
+
+```bash
+npm run typecheck
+npm test
+```
+
+`test:unit` verifica regras, sincronização e limites entre módulos. `test:react`
+usa React com StrictMode em uma janela oculta do Electron para verificar assinaturas,
+movimentação e limpeza de timers. Os testes usam dados fictícios e arquivos
+temporários, sem carregar as campanhas salvas. Não exigem novas dependências.
 
 ---
 

@@ -1,4 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { NpcSkillButton } from './NpcSkillButton';
+import { creatureAbility, npcSkillManaCost } from '../shared/npcMana';
+import { WeaponTrainingWarning } from './WeaponTrainingWarning';
+import { abilityDamagePreview, damagePreview, inventoryCategory, weaponAccess, weaponAttackFormula } from '../shared/weaponRules';
+import { RollMounts } from './RollMounts';
+import { SkillHint } from './SkillHint';
+import { HeroMedal, EconomySeal } from './HudHeraldry';
+import { AbilityIcon } from './AbilityIcon';
+import { checkCharacterResource } from '../shared/abilityResources';
+import { searchText } from '../utils/searchText';
 import {
   AlertTriangle,
   Bell,
@@ -23,7 +32,6 @@ import {
   Moon,
   Pencil,
   Plus,
-  Save,
   Search,
   Shield,
   ShieldAlert,
@@ -37,20 +45,21 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { useCampaign } from '../context/CampaignContext';
+import React, { useEffect, useRef, useState } from 'react';
+import { useCampaignFields } from '../context/campaign/useCampaign';
+import { openConfirmDialog, openTextPrompt } from '../services/dialogs';
+import { openEntitySheet, openInspectEntity } from '../services/entityWindows';
 import {
   buildPendingAttackFromMonsterAttack,
-  buildPreviewDiceForFormula,
   computeCharacterStats,
   consumeCombatantEconomy,
-  evaluateFormula,
   findNearestFreeGridCell,
   formatFormulaForDisplay,
   formatMonsterAttackSummary,
   formatSigned,
+  getCharacterCustomResourceState,
   getCombatantActionsRemaining,
   getCombatantBonusActionsRemaining,
-  getCharacterCustomResourceState,
   getConditionGrantedAbilities,
   getHeroInspirationPoints,
   getInventoryChargedAbilities,
@@ -58,20 +67,12 @@ import {
   maskHiddenNameForRole,
   maskHiddenNamesInText,
 } from '../shared/rulesEngine';
-import {
-  ActionEconomyCost,
-  CUT_IN_STYLE_OPTIONS,
-  CutInStylePreset,
-  NpcEntry,
-  ULTIMATE_SFX_OPTIONS,
-  UltimateSfxPreset,
-} from '../shared/types';
+import { ActionEconomyCost, NpcEntry, } from '../shared/types';
 import { DraggablePanel, DragGripBadge } from './DraggablePanel';
-import { openEntitySheet } from './EntitySheetModal';
-import { openInspectEntity } from './InspectEntityModal';
 import { OrnateFrame, SculptedHealthBar } from './OrnateFrame';
-import { openConfirmDialog, openTextPrompt } from './PromptDialog';
 import { TokenPortrait } from './TokenPortrait';
+
+import { privateNotesPrefix } from '../shared/privateNotes';
 
 interface PrivateNoteTab {
   id: string;
@@ -80,7 +81,14 @@ interface PrivateNoteTab {
   updatedAt: number;
 }
 
+function DockFoldButton({ folded, toggle }: { folded: boolean; toggle: () => void }) {
+  const label = folded ? 'Mostrar barra de ações' : 'Recolher barra de ações';
+  return <button type="button" className="dock-fold" onClick={toggle} aria-expanded={!folded}
+    aria-label={label} title={label}><ChevronUp size={14} aria-hidden="true" />{folded && 'Barra de ações'}</button>;
+}
+
 interface PlayerActionHUDProps {
+  onOpenNotesArchive: () => void;
   onOpenSheet: () => void;
   diceDrawerOpen: boolean;
   onToggleDiceDrawer: () => void;
@@ -88,6 +96,7 @@ interface PlayerActionHUDProps {
 
 export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
   onOpenSheet,
+  onOpenNotesArchive,
   diceDrawerOpen,
   onToggleDiceDrawer,
 }) => {
@@ -111,6 +120,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     rerollSaveWithInspiration,
     acceptFailedSaveTarget,
     quickRollFormula,
+    spendNpcMana,
     sendPlayerRequest,
     pendingRequests,
     resolvePlayerRequest,
@@ -153,8 +163,23 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     enterRpSpotlight,
     clearRpSpotlight,
     rpSpotlight,
-    triggerUltimateCutIn,
-  } = useCampaign();
+  } = useCampaignFields(
+    'campaign', 'role', 'myCharacter', 'viewedMapId', 'activeCharacterId', 'setActiveCharacterId',
+    'targetTokenId', 'setTargetTokenId', 'rollCharacterAction', 'awardXp', 'pushCombatLog',
+    'toggleHeroInspiration', 'adjustHeroInspiration', 'spendHeroInspiration',
+    'useChargedItemAbility', 'useConsumable', 'rerollSaveWithInspiration',
+    'acceptFailedSaveTarget', 'spendNpcMana', 'quickRollFormula', 'sendPlayerRequest', 'pendingRequests',
+    'resolvePlayerRequest', 'requestToast', 'advantageMode', 'setAdvantageMode', 'updateCampaign',
+    'deleteCharacter', 'rollDeathSave', 'assistDeathSave', 'gmResolveDeathSave',
+    'activeSecretPassage', 'dismissSecretPassage', 'moveTokensToMap', 'useBossLegendaryResistance',
+    'resolveAssetUrl', 'sendRoll', 'triggerSlashVfx', 'tacticalAlert', 'opportunityPrompt',
+    'opportunityQueueCount', 'triggerOpportunityPrompt', 'performCombatManeuver',
+    'startCombatDuel', 'pendingAttackChoice', 'setPendingAttackChoice', 'applyDamage',
+    'setCharacterNextAttackOverride', 'saveCharacterToVault', 'lastSavedHeroFeedback',
+    'activeSavePrompt', 'rollSavePromptTarget', 'rollAllPendingSaveTargets',
+    'applySavePromptDamages', 'dismissSavePrompt', 'setCharacterConcentration', 'unreadChatCount',
+    'openManualRoll', 'switchCharacterForm', 'enterRpSpotlight', 'clearRpSpotlight', 'rpSpotlight'
+  );
 
   const [showRestMenu, setShowRestMenu] = useState(false);
   const [showConcMenu, setShowConcMenu] = useState(false);
@@ -163,23 +188,19 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
   const [skillSearch, setSkillSearch] = useState('');
   const [managingFavSkills, setManagingFavSkills] = useState(false);
   const [showSceneMenu, setShowSceneMenu] = useState(false);
-  const [sceneMenuTab, setSceneMenuTab] = useState<'rp' | 'forms' | 'cutin'>('rp');
+  const [sceneMenuTab, setSceneMenuTab] = useState<'rp' | 'forms'>('rp');
   const [rpSlot, setRpSlot] = useState<'left' | 'right'>('left');
   const [rpTone, setRpTone] = useState<'normal' | 'serious' | 'intense' | 'whisper' | 'epic'>('normal');
   const [rpDialogue, setRpDialogue] = useState('');
-  const [quickCutInName, setQuickCutInName] = useState('');
-  const [quickCutInPhrase, setQuickCutInPhrase] = useState('');
-  const [quickCutInColor, setQuickCutInColor] = useState('#38bdf8');
-  const [quickCutInStyle, setQuickCutInStyle] = useState<CutInStylePreset>('anime-impact');
-  const [quickCutInSfx, setQuickCutInSfx] = useState<UltimateSfxPreset>('bass-drop');
-  const [quickCutInDomain, setQuickCutInDomain] = useState(false);
-  const [quickCutInTheme, setQuickCutInTheme] = useState<'sonic' | 'void' | 'crimson' | 'frost' | 'solar' | 'emerald'>('sonic');
   const [showPrivateNotes, setShowPrivateNotes] = useState(false);
   const [privateNoteTabs, setPrivateNoteTabs] = useState<PrivateNoteTab[]>([
     { id: 'note-1', title: 'Sessão Atual', content: '', updatedAt: Date.now() },
   ]);
   const [activePrivateNoteId, setActivePrivateNoteId] = useState<string>('note-1');
   const [showGmActions, setShowGmActions] = useState(false);
+  const [dockFolded, setDockFolded] = useState(false);
+  const [actionGroup, setActionGroup] = useState('Todas');
+  const [availableOnly, setAvailableOnly] = useState(false);
   const [actionSearch, setActionSearch] = useState('');
   const [playerSheetCollapsed, setPlayerSheetCollapsed] = useState(true);
   const [playerDrawerTab, setPlayerDrawerTab] = useState<'sheet' | 'party'>('sheet');
@@ -244,7 +265,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
   // 100% Client-Local Private Multi-Tab Notes (NEVER sent to server, GM, or other players)
   const privateNotesStorageKey =
     role === 'player' && hero
-      ? `chronicle_player_private_notes_v1:${campaign.id}:${hero.vaultId || hero.id}`
+      ? `${privateNotesPrefix}${campaign.id}:${hero.vaultId || hero.id}`
       : null;
 
   useEffect(() => {
@@ -282,13 +303,15 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     setActivePrivateNoteId(starter.id);
   }, [privateNotesStorageKey]);
 
+  const [notesUnsaved, setNotesUnsaved] = useState(false);
   const persistPrivateNotes = (nextTabs: PrivateNoteTab[]) => {
     setPrivateNoteTabs(nextTabs);
     if (!privateNotesStorageKey) return;
     try {
       window.localStorage.setItem(privateNotesStorageKey, JSON.stringify(nextTabs));
+      setNotesUnsaved(false);
     } catch {
-      // Ignore storage quota errors silently
+      setNotesUnsaved(true);
     }
   };
 
@@ -399,7 +422,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     .filter((inv) => inv.equipped)
     .flatMap((inv) => {
       const def = campaign.compendium.items.find((i) => i.id === inv.itemId);
-      if (!def || def.type !== 'Arma' || !def.attackFormula) return [];
+      if (!def || inventoryCategory(def) !== 'Arma' || !def.attackFormula) return [];
       return [def];
     });
   const quickAbilities = (hero?.customAbilities || []).filter((a) => a.actionType !== 'Passiva');
@@ -423,8 +446,14 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     const t = (actionType || '').trim();
     if (/b[oô]nus/i.test(t)) return 'Bônus';
     if (/rea[cç][aã]o/i.test(t)) return 'Reação';
-    if (/livre/i.test(t)) return 'Livre';
+    if (/movimento/i.test(t)) return 'Movimento';
+  if (/livre/i.test(t)) return 'Livre';
     return 'Padrão';
+  };
+
+  const economyName = (type: string) => {
+    const cost = toEconomyCost(type);
+    return cost === "Padrão" ? "Ação" : cost === "Bônus" ? "Ação bônus" : cost;
   };
 
   const heroCombatant =
@@ -457,6 +486,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
       }
       return heroCombatant.actionAvailable === false;
     }
+    if (cost === 'Movimento') return isOffTurnAsPlayer || (heroCombatant.remainingMoveMeters ?? heroCombatant.speedMeters ?? 0) <= 0;
     if (cost === 'Bônus') return isOffTurnAsPlayer || heroCombatant.bonusActionAvailable === false;
     // D&D 5e: Reação e Ação Livre podem ser usadas mesmo fora do próprio turno!
     if (cost === 'Reação') return heroCombatant.reactionAvailable === false;
@@ -488,96 +518,10 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
       if (role !== 'player' || !hero || hero.hp <= 0) return;
 
       if (/^[1-9]$/.test(e.key)) {
-        const slotIndex = Number(e.key) - 1;
-        const hotbarTriggers: Array<() => void> = [
-          ...quickAttacks.map((atk) => () =>
-            rollCharacterAction({
-              characterId: hero.id,
-              title: atk.name,
-              attackFormula: atk.attackBonusFormula,
-              damageFormula: atk.damageFormula,
-              damageType: atk.damageType,
-              range: atk.range,
-              actionCost: 'Padrão',
-              isWeaponAttack: true,
-            })
-          ),
-          ...quickWeapons.map((wp) => () =>
-            rollCharacterAction({
-              characterId: hero.id,
-              title: wp.name,
-              attackFormula: wp.attackFormula,
-              damageFormula: wp.damageFormula,
-              damageType: wp.damageType,
-              range: wp.range,
-              actionCost: 'Padrão',
-              isWeaponAttack: true,
-              critRange: wp.critRange,
-              critMultiplier: wp.critMultiplier,
-            })
-          ),
-          ...quickAbilities.map((ab) => () =>
-            rollCharacterAction({
-              characterId: hero.id,
-              title: ab.name,
-              attackFormula: ab.attackFormula,
-              damageFormula: ab.damageFormula,
-              damageType: ab.damageType,
-              range: ab.range,
-              actionCost: toEconomyCost(ab.actionType),
-              costMp: ab.costMp,
-              costResourceId: ab.costResourceId,
-              isTeleport: ab.isTeleport,
-              teleportRequiresSight: ab.teleportRequiresSight,
-            })
-          ),
-          ...compendiumAbilities.map((ab) => () =>
-            rollCharacterAction({
-              characterId: hero.id,
-              title: ab.name,
-              attackFormula: ab.attackFormula,
-              damageFormula: ab.damageFormula,
-              damageType: ab.damageType,
-              range: ab.range,
-              actionCost: toEconomyCost(ab.actionType),
-              saveSkillId: ab.saveSkillId,
-              saveDcFormula: ab.saveDcFormula,
-              costMp: ab.costMp,
-              costResourceId: ab.costResourceId,
-              applyConditionId: ab.applyConditionId,
-              conditionDurationRounds: ab.conditionDurationRounds,
-              aoeShape: ab.aoeShape,
-              aoeSizeMeters: ab.aoeSizeMeters,
-              aoeColor: ab.aoeColor,
-              aoePersistent: ab.aoePersistent,
-            })
-          ),
-          ...conditionGrantedAbilities.map(({ ability: ab }) => () =>
-            rollCharacterAction({
-              characterId: hero.id,
-              title: ab.name,
-              attackFormula: ab.attackFormula,
-              damageFormula: ab.damageFormula,
-              damageType: ab.damageType,
-              range: ab.range,
-              actionCost: toEconomyCost(ab.actionType),
-              saveSkillId: ab.saveSkillId,
-              saveDcFormula: ab.saveDcFormula,
-              costMp: ab.costMp,
-              costResourceId: ab.costResourceId,
-              applyConditionId: ab.applyConditionId,
-              conditionDurationRounds: ab.conditionDurationRounds,
-              aoeShape: ab.aoeShape,
-              aoeSizeMeters: ab.aoeSizeMeters,
-              aoeColor: ab.aoeColor,
-              aoePersistent: ab.aoePersistent,
-            })
-          ),
-        ];
-        if (slotIndex < hotbarTriggers.length) {
+        const button = playerActionsRef.current?.querySelector<HTMLButtonElement>(`button[data-action-hotkey="${e.key}"]`);
+        if (button && !button.disabled && !e.repeat) {
           e.preventDefault();
-          setShowPlayerActions(false);
-          hotbarTriggers[slotIndex]();
+          button.click();
         }
       }
     };
@@ -608,14 +552,15 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
 
   const allMapTokens = campaign.maps.flatMap((m) => m.tokens);
 
+  const reactor = opportunityPrompt && allMapTokens.find(t => t.id === opportunityPrompt.reactorTokenId);
+  const reactorNpc = reactor?.type === 'npc' ? campaign.npcs.find(n => n.id === reactor.referenceId) : undefined;
   const canRespondOpportunity =
     Boolean(opportunityPrompt) &&
     (role === 'gm' ||
       Boolean(
         myCharacter &&
           (opportunityPrompt?.reactorReferenceId === myCharacter.id ||
-            allMapTokens.find((t) => t.id === opportunityPrompt?.reactorTokenId)
-              ?.controlledByCharacterId === myCharacter.id)
+            reactor?.controlledByCharacterId === myCharacter.id)
       ));
 
   const opportunityTargetToken = opportunityPrompt
@@ -683,6 +628,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
       Math.floor(activeMap.gridHeight / 2),
       1
     );
+    if (!pos) return;
     const newId = `tok-${ch.id}-${Date.now()}`;
     updateCampaign((prev) => ({
       ...prev,
@@ -770,6 +716,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
       Math.floor(activeMap.gridHeight / 2),
       1
     );
+    if (!pos) return;
     const newId = `tok-npc-${npc.id}-${Date.now()}`;
     updateCampaign((prev) => ({
       ...prev,
@@ -868,6 +815,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
 
   return (
     <>
+      <SkillHint />
       {/* GM Prominent Modal Overlay for Player Hero Join Approval (claim-hero / import-hero) */}
       {role === 'gm' &&
         pendingRequests.some((r) => r.type === 'claim-hero' || r.type === 'import-hero') && (
@@ -1004,7 +952,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 <Zap className="w-5 h-5 text-amber-400 shrink-0" />
                 <div className="text-xs">
                   <div className="font-display font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
-                    <span>Ataque de Oportunidade! (Reação)</span>
+                    <span>Reação de oportunidade</span>
                     {opportunityQueueCount > 1 && (
                       <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-[10px] text-amber-200">
                         1 de {opportunityQueueCount}
@@ -1031,7 +979,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                         opportunityPrompt.reactorTokenId
                       )}
                     </strong>
-                    . Movimentação travada até resolver.
+                    . Ataque agora ou passe a reação para continuar o movimento.
                   </div>
                 </div>
               </div>
@@ -1046,7 +994,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
 
             <div className="flex flex-wrap gap-1.5">
               {opportunityPrompt.attacks.map((atk, idx) => (
-                <button
+                <NpcSkillButton npc={reactorNpc} cost={atk.costMp}
                   key={idx}
                   onClick={() => startCombatDuel(atk, opportunityTargetToken)}
                   className="rpg-btn-crimson px-3 py-1.5 rounded-md text-xs flex items-center gap-1.5 cursor-pointer"
@@ -1054,7 +1002,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   <Swords className="w-3.5 h-3.5" />
                   <span>{atk.actionTitle}</span>
                   <span className="font-mono-dice text-[10px] opacity-85">{atk.damageFormula}</span>
-                </button>
+                </NpcSkillButton>
               ))}
               <button
                 onClick={() => triggerOpportunityPrompt(null)}
@@ -1120,8 +1068,9 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   ? '#ef4444'
                   : '#f59e0b'
             }
-            className="rpg-glass-panel rounded-lg p-4 shadow-[0_22px_60px_rgba(0,0,0,0.95)] space-y-3 text-xs"
+            className="save-chamber rpg-glass-panel rounded-lg p-4 shadow-[0_22px_60px_rgba(0,0,0,0.95)] space-y-3 text-xs"
           >
+            <RollMounts/>
             <div className="flex items-start justify-between gap-2 border-b pb-2" style={{ borderColor: 'var(--border-subtle)' }}>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 font-display font-bold text-[10px] uppercase tracking-widest text-amber-300">
@@ -1137,7 +1086,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       ? 'Teste de Concentração'
                       : activeSavePrompt.kind === 'trap'
                         ? 'Armadilha Disparada!'
-                        : 'Salvaguarda em Área (AoE)'}
+                        : activeSavePrompt.kind === 'condition-save' ? 'Salvaguarda de condição' : 'Salvaguarda em área'}
                   </span>
                 </div>
                 <div className="font-chronicle font-bold text-base text-amber-100 truncate mt-0.5">
@@ -1167,8 +1116,9 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
-              <span className="rpg-socket px-2 py-0.5 rounded font-display font-bold text-amber-200 border border-amber-500/40">
-                {activeSavePrompt.saveLabel} • CD {activeSavePrompt.dc}
+              <div className="roll-threshold"><span>CD</span><strong>{activeSavePrompt.dc}</strong></div>
+              <span className="font-display font-bold text-amber-200">{activeSavePrompt.saveLabel}
+                {activeSavePrompt.targets.length > 1 && <span role="status"> · {activeSavePrompt.targets.filter(t => t.status !== 'pending').length}/{activeSavePrompt.targets.length} com resultado</span>}
               </span>
               {activeSavePrompt.rolledRawDamage !== undefined && activeSavePrompt.rolledRawDamage > 0 && (
                 <span className="rpg-socket px-2 py-0.5 rounded font-mono-dice font-bold text-red-300 border border-red-500/40">
@@ -1212,7 +1162,8 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                           </div>
                         ) : (
                           <div className="text-[10px] font-mono-dice">
-                            d20 ({t.d20}) {t.bonus !== undefined && (t.bonus >= 0 ? `+ ${t.bonus}` : `- ${Math.abs(t.bonus)}`)} ={' '}
+                            d20 ({t.d20}) {t.bonus !== undefined && (t.bonus >= 0 ? `+ ${t.bonus}` : `- ${Math.abs(t.bonus)}`)}
+                            {t.extraDice?.map(die => ` ${die.value < 0 ? '−' : '+'} ${Math.abs(die.value)} (${die.formula})`).join('')} ={' '}
                             <strong>{t.total}</strong> vs CD {activeSavePrompt.dc}
                           </div>
                         )}
@@ -1243,12 +1194,12 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                           >
                             {activeSavePrompt.kind === 'concentration'
                               ? t.status === 'passed'
-                                ? 'Manteve ✓'
-                                : 'Perdeu!'
+                                ? 'Passou · manteve'
+                                : t.applied ? 'Falhou · perdeu' : 'Falhou · aguardando decisão'
                               : activeSavePrompt.kind === 'condition-save'
                                 ? t.status === 'passed'
-                                  ? 'Livrou-se ✓'
-                                  : 'Continua!'
+                                  ? 'Passou · livrou-se'
+                                  : 'Falhou · continua'
                                 : t.status === 'passed'
                                   ? `Passou${t.damageToApply > 0 ? ` (-${t.damageToApply})` : ' (0)'}`
                                   : `Falhou (-${t.damageToApply})`}
@@ -1330,7 +1281,8 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 )}
                 {activeSavePrompt.kind !== 'concentration' &&
                   activeSavePrompt.targets.some(
-                    (t) => t.status !== 'pending' && !t.applied && t.damageToApply > 0
+                    (t) => t.status !== 'pending' && !t.applied && t.damageToApply > 0 &&
+                      !(t.status === 'failed' && getHeroInspirationPoints(campaign.characters.find(c => c.id === t.characterId)) > 0)
                   ) && (
                     <button
                       onClick={applySavePromptDamages}
@@ -1539,7 +1491,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
       {role === 'gm' && (
         <DraggablePanel
           storageKey="gm-left-command-roster"
-          className="fixed left-[64px] top-[58px] bottom-[94px] z-25 pointer-events-none flex items-start"
+          className="fixed left-[var(--map-tools-end,64px)] top-[58px] bottom-[94px] z-25 pointer-events-none flex items-start"
         >
           {gmRosterCollapsed ? (
             <div className="pointer-events-auto rpg-glass-panel rounded-lg px-2 py-1.5 flex items-center gap-1.5 shadow-xl">
@@ -1691,7 +1643,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                         .filter((inv) => inv.equipped)
                         .flatMap((inv) => {
                           const def = campaign.compendium.items.find((i) => i.id === inv.itemId);
-                          return def && def.type === 'Arma' && def.attackFormula ? [def] : [];
+                          return def && inventoryCategory(def) === 'Arma' && def.attackFormula ? [def] : [];
                         });
 
                       const heroAbilities = (ch.knownAbilityIds || [])
@@ -2103,11 +2055,13 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                 return (
                                   <button
                                     key={atk.id}
-                                    disabled={isDead}
+                                    title={weaponAccess(ch,atk.weaponItemId,campaign.compendium).blocked || [atk.damageFormula, atk.notes].filter(Boolean).join(' • ')}
+                                    disabled={isDead || Boolean(weaponAccess(ch,atk.weaponItemId,campaign.compendium).blocked)}
                                     onClick={() =>
                                       rollCharacterAction({
                                         characterId: ch.id,
                                         title: atk.name,
+                                        weaponItemId: atk.weaponItemId,
                                         attackFormula: atk.attackBonusFormula,
                                         damageFormula: atk.damageFormula,
                                         damageType: atk.damageType,
@@ -2121,12 +2075,12 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                     }`}
                                   >
                                     <span className="truncate font-display font-bold text-amber-100">
-                                      ⚔️ {atk.name}
+                                      ⚔️ {atk.name} {weaponAccess(ch, atk.weaponItemId, campaign.compendium).untrained && <WeaponTrainingWarning />}
                                     </span>
                                     <span className="font-mono-dice text-amber-300 shrink-0 ml-1">
                                       {isSkillSel
                                         ? '✕ Cancelar'
-                                        : formatFormulaForDisplay(atk.damageFormula, chStats, ch)}
+                                        : damagePreview(atk, chStats, ch).label}
                                     </span>
                                   </button>
                                 );
@@ -2146,6 +2100,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                       rollCharacterAction({
                                         characterId: ch.id,
                                         title: wp.name,
+                                        weaponItemId: wp.id,
                                         attackFormula: wp.attackFormula,
                                         damageFormula: wp.damageFormula,
                                         damageType: wp.damageType,
@@ -2158,9 +2113,9 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                       isSkillSel ? 'ring-2 ring-amber-400 bg-amber-500/20' : 'hover:border-amber-400'
                                     }`}
                                   >
-                                    <span className="truncate font-display font-bold">🗡️ {wp.name}</span>
+                                    <span className="truncate font-display font-bold">🗡️ {wp.name} {weaponAccess(ch, wp.id, campaign.compendium).untrained && <WeaponTrainingWarning />}</span>
                                     <span className="font-mono-dice text-amber-200/80 shrink-0 ml-1">
-                                      {isSkillSel ? '✕ Cancelar' : wp.range || '1,5m'}
+                                      {isSkillSel ? '✕ Cancelar' : damagePreview(wp,chStats,ch).label}
                                     </span>
                                   </button>
                                 );
@@ -2171,7 +2126,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                   const outOfCharges = maxCharges > 0 && chargesRemaining <= 0;
                                   return (
                                     <button
-                                      key={`gm-item-chg-${inventoryEntryId}`}
+                                      key={`gm-item-chg-${inventoryEntryId}`} data-skill-name={ab.name} data-skill-detail={ab.description} data-skill-cost={ab.actionType === "Passiva" ? "Passiva" : economyName(ab.actionType)}
                                       disabled={isDead || outOfCharges}
                                       onClick={() => useChargedItemAbility(ch.id, inventoryEntryId)}
                                       className="w-full rpg-card px-2 py-1 rounded flex items-center justify-between text-[10px] border cursor-pointer disabled:opacity-40 hover:brightness-110"
@@ -2201,7 +2156,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                   );
                                   return (
                                     <button
-                                      key={`gm-cond-${cond.id}-${ab.id}`}
+                                      key={`gm-cond-${cond.id}-${ab.id}`} data-skill-name={ab.name} data-skill-detail={ab.description} data-skill-cost={ab.actionType === "Passiva" ? "Passiva" : economyName(ab.actionType)}
                                       disabled={isDead}
                                       onClick={() =>
                                         rollCharacterAction({
@@ -2249,7 +2204,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                 );
                                 return (
                                   <button
-                                    key={ab.id}
+                                    key={ab.id} data-skill-name={ab.name} data-skill-detail={ab.description} data-skill-cost={ab.actionType === "Passiva" ? "Passiva" : economyName(ab.actionType)}
                                     disabled={isDead}
                                     onClick={() =>
                                       rollCharacterAction({
@@ -2631,11 +2586,12 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
           MODE A: GM ANCHORED TACTICAL COMMAND DOCK (Direct 1-Click Monster/Hero Actions)
          ===================================================================== */}
       {role === 'gm' && (
-        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 max-w-[min(980px,calc(100vw-360px))] pointer-events-auto select-none">
+        <div data-folded={dockFolded} className="hud-dock-shell fixed bottom-3 left-1/2 -translate-x-1/2 z-30 max-w-[min(980px,calc(100vw-360px))] pointer-events-auto select-none">
+          <DockFoldButton folded={dockFolded} toggle={() => setDockFolded(v => !v)} />
           <OrnateFrame
             accentColor="#b89146"
             cornerSize={14}
-            className="rpg-glass-panel rpg-grain rounded-lg px-3 py-2 flex items-center gap-2.5 overflow-visible"
+            className="action-dock dock-master rpg-glass-panel rpg-grain rounded-lg px-3 py-2 flex items-center gap-2.5 overflow-visible"
           >
             {/* Left Trigger: Grupo Drawer */}
             <button
@@ -2859,12 +2815,12 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       </span>
                     </button>
                     {showGmActions && (() => {
-                      const q = actionSearch.trim().toLowerCase();
+                      const q = searchText(actionSearch);
                       const filteredAtks = gmInspectedMonster.attacks.filter(
-                        (a) => !q || a.name.toLowerCase().includes(q)
+                        (a) => !q || searchText(a.name).includes(q)
                       );
                       const filteredAbs = gmInspectedMonster.abilities.filter(
-                        (ab) => !q || ab.toLowerCase().includes(q)
+                        (ab) => !q || searchText(ab).includes(q)
                       );
                       return (
                         <div className="absolute bottom-14 left-0 w-[min(460px,90vw)] max-h-[50vh] overflow-y-auto rpg-glass-panel rounded-xl p-3 border border-amber-500/45 shadow-2xl space-y-2 z-50 animate-popover">
@@ -2956,7 +2912,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   .filter((inv) => inv.equipped)
                   .flatMap((inv) => {
                     const def = campaign.compendium.items.find((i) => i.id === inv.itemId);
-                    return def && def.type === 'Arma' && def.attackFormula ? [def] : [];
+                    return def && inventoryCategory(def) === 'Arma' && def.attackFormula ? [def] : [];
                   });
                 const gmCharAbilities = (gmInspectedChar.knownAbilityIds || [])
                   .map((id) => campaign.compendium.abilities.find((a) => a.id === id))
@@ -2974,7 +2930,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       className="cursor-pointer hover:scale-105 transition-transform shrink-0"
                       title={`Abrir Ficha de ${gmInspectedChar.name}`}
                     >
-                      <TokenPortrait
+                      <HeroMedal hero={gmInspectedChar} maxHp={gmInspectedCharStats.maxHp} log={campaign.combatLog}
                         name={gmInspectedChar.name}
                         imageUrl={gmInspectedChar.portraitUrl}
                         playerColor={gmInspectedChar.playerColor || gmInspectedChar.tokenColor}
@@ -3091,7 +3047,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                         gmCharWeapons.length +
                         (gmInspectedChar.customAbilities?.length || 0) +
                         gmCharAbilities.length;
-                      const q = actionSearch.trim().toLowerCase();
+                      const q = searchText(actionSearch);
                       return (
                         <div className="relative shrink-0">
                           <button
@@ -3128,7 +3084,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                               />
                               <div className="flex flex-wrap gap-1.5">
                                 {(gmInspectedChar.customAttacks || [])
-                                  .filter((atk) => !q || atk.name.toLowerCase().includes(q))
+                                  .filter((atk) => !q || searchText(atk.name).includes(q))
                                   .map((atk) => {
                                     const isSel = Boolean(
                                       pendingAttackChoice &&
@@ -3138,12 +3094,14 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                     return (
                                       <button
                                         key={atk.id}
-                                        disabled={isCharDead}
+                                        title={weaponAccess(gmInspectedChar,atk.weaponItemId,campaign.compendium).blocked || [atk.damageFormula, atk.notes].filter(Boolean).join(' • ')}
+                                        disabled={isCharDead || Boolean(weaponAccess(gmInspectedChar,atk.weaponItemId,campaign.compendium).blocked)}
                                         onClick={() => {
                                           setShowGmActions(false);
                                           rollCharacterAction({
                                             characterId: gmInspectedChar.id,
                                             title: atk.name,
+                                            weaponItemId: atk.weaponItemId,
                                             attackFormula: atk.attackBonusFormula,
                                             damageFormula: atk.damageFormula,
                                             damageType: atk.damageType,
@@ -3164,11 +3122,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                           <div className="text-[9px] font-mono-dice opacity-75">
                                             {isSel
                                               ? '✕ Cancelar'
-                                              : formatFormulaForDisplay(
-                                                  atk.damageFormula,
-                                                  gmInspectedCharStats,
-                                                  gmInspectedChar
-                                                )}
+                                              : damagePreview(atk,gmInspectedCharStats,gmInspectedChar).label} {weaponAccess(gmInspectedChar, atk.weaponItemId, campaign.compendium).untrained && <WeaponTrainingWarning />}
                                           </div>
                                         </div>
                                       </button>
@@ -3176,7 +3130,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                   })}
 
                                 {gmCharWeapons
-                                  .filter((wp) => !q || wp.name.toLowerCase().includes(q))
+                                  .filter((wp) => !q || searchText(wp.name).includes(q))
                                   .map((wp) => {
                                     const isSel = Boolean(
                                       pendingAttackChoice &&
@@ -3192,6 +3146,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                           rollCharacterAction({
                                             characterId: gmInspectedChar.id,
                                             title: wp.name,
+                                            weaponItemId: wp.id,
                                             attackFormula: wp.attackFormula,
                                             damageFormula: wp.damageFormula,
                                             damageType: wp.damageType,
@@ -3210,7 +3165,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                             {wp.name}
                                           </div>
                                           <div className="text-[9px] font-mono-dice opacity-75">
-                                            {isSel ? '✕ Cancelar' : wp.range || '1,5m'}
+                                            {isSel ? '✕ Cancelar' : damagePreview(wp,gmInspectedCharStats,gmInspectedChar).label} {weaponAccess(gmInspectedChar, wp.id, campaign.compendium).untrained && <WeaponTrainingWarning />}
                                           </div>
                                         </div>
                                       </button>
@@ -3218,7 +3173,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                   })}
 
                                 {(gmInspectedChar.customAbilities || [])
-                                  .filter((ab) => !q || ab.name.toLowerCase().includes(q))
+                                  .filter((ab) => !q || searchText(ab.name).includes(q))
                                   .map((ab) => {
                                     const cost = toEconomyCost(ab.actionType);
                                     const isSel = Boolean(
@@ -3228,7 +3183,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                     );
                                     return (
                                       <button
-                                        key={ab.id}
+                                        key={ab.id} data-skill-name={ab.name} data-skill-detail={ab.description} data-skill-cost={ab.actionType === "Passiva" ? "Passiva" : economyName(ab.actionType)}
                                         disabled={isCharDead || ab.actionType === 'Passiva'}
                                         onClick={() => {
                                           setShowGmActions(false);
@@ -3247,7 +3202,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                           isSel ? 'ring-2 ring-amber-400 bg-amber-500/20' : ''
                                         }`}
                                       >
-                                        <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                        <AbilityIcon ability={ab} resolveAssetUrl={resolveAssetUrl} />
                                         <div className="leading-tight">
                                           <div className="text-[11px] font-display font-bold max-w-[115px] truncate">
                                             {ab.name}
@@ -3265,7 +3220,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                   })}
 
                                 {gmCharAbilities
-                                  .filter((ab) => !q || ab.name.toLowerCase().includes(q))
+                                  .filter((ab) => !q || searchText(ab.name).includes(q))
                                   .map((ab) => {
                                     const cost = toEconomyCost(ab.actionType);
                                     const isSel = Boolean(
@@ -3275,7 +3230,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                     );
                                     return (
                                       <button
-                                        key={ab.id}
+                                        key={ab.id} data-skill-name={ab.name} data-skill-detail={ab.description} data-skill-cost={ab.actionType === "Passiva" ? "Passiva" : economyName(ab.actionType)}
                                         disabled={isCharDead}
                                         onClick={() => {
                                           setShowGmActions(false);
@@ -3303,7 +3258,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                           isSel ? 'ring-2 ring-amber-400 bg-amber-500/20' : ''
                                         }`}
                                       >
-                                        <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                                        <AbilityIcon ability={ab} resolveAssetUrl={resolveAssetUrl} />
                                         <div className="leading-tight">
                                           <div className="text-[11px] font-display font-bold max-w-[115px] truncate">
                                             {ab.name}
@@ -3452,12 +3407,12 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                         </span>
                       </button>
                       {showGmActions && (() => {
-                        const q = actionSearch.trim().toLowerCase();
+                        const q = searchText(actionSearch);
                         const filteredAtks = (gmInspectedNpc.attacks || []).filter(
-                          (a) => !q || a.name.toLowerCase().includes(q)
+                          (a) => !q || searchText(a.name).includes(q)
                         );
                         const filteredAbs = (gmInspectedNpc.abilities || []).filter(
-                          (ab) => !q || ab.toLowerCase().includes(q)
+                          (ab) => !q || searchText(ab).includes(q)
                         );
                         return (
                           <div className="absolute bottom-14 left-0 w-[min(440px,90vw)] max-h-[50vh] overflow-y-auto rpg-glass-panel rounded-xl p-3 border border-amber-500/45 shadow-2xl space-y-2 z-50 animate-popover">
@@ -3481,10 +3436,10 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                             />
                             <div className="flex flex-wrap gap-1.5">
                               {filteredAtks.map((natk, idx) => (
-                                <button
+                                <NpcSkillButton npc={gmInspectedNpc} cost={npcSkillManaCost(creatureAbility(natk, campaign.compendium.abilities))}
                                   key={idx}
                                   disabled={gmInspectedToken.hp <= 0}
-                                  onClick={() => {
+                                  onClick={async () => {
                                     setShowGmActions(false);
                                     const pending = buildPendingAttackFromMonsterAttack({
                                       token: gmInspectedToken,
@@ -3498,6 +3453,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                       pending.range && pending.range.trim().toLowerCase().includes('pessoal')
                                     );
                                     if (isCondOnly && isSelfRng && !pending.aoeShape && pending.applyConditionId) {
+                                      if (!await spendNpcMana(gmInspectedNpc.id, pending.costMp)) return;
                                       const condId = pending.applyConditionId;
                                       const condDef = campaign.compendium.conditions.find((c) => c.id === condId);
                                       const durRounds =
@@ -3573,7 +3529,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                       {formatMonsterAttackSummary(natk, campaign)}
                                     </div>
                                   </div>
-                                </button>
+                                </NpcSkillButton>
                               ))}
                             </div>
                             {filteredAbs.length > 0 && (
@@ -3615,7 +3571,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                         className="rpg-hotbar-slot px-2 py-1 rounded flex items-center gap-2 cursor-pointer shrink-0"
                         title={`${ch.name} • PV ${ch.hp}/${cStats.maxHp} • CA ${cStats.defense}`}
                       >
-                        <TokenPortrait
+                        <HeroMedal hero={ch} maxHp={cStats.maxHp} log={campaign.combatLog}
                           name={ch.name}
                           imageUrl={ch.portraitUrl}
                           playerColor={ch.playerColor || ch.tokenColor}
@@ -3701,7 +3657,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
           MODE B: PLAYER RELIQUARY & DIRECT BG3-STYLE TACTICAL HOTBAR
          ===================================================================== */}
       {role === 'player' && hero && stats && (
-        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 max-w-[min(1080px,calc(100vw-320px))] pointer-events-auto flex flex-col items-center gap-1.5 select-none">
+        <div data-folded={dockFolded} className="hud-dock-shell fixed bottom-3 left-1/2 -translate-x-1/2 z-30 max-w-[min(1080px,calc(100vw-320px))] pointer-events-auto flex flex-col items-center gap-1.5 select-none">
           {/* Player Death's Door HUD Panel when hero is at 0 PV */}
           {hero.hp <= 0 && (() => {
             const ds = hero.deathSaves || { successes: 0, failures: 0 };
@@ -3862,16 +3818,17 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
           )}
 
           {/* MAIN BG3-STYLE RELIQUARY HOTBAR DOCK */}
+          <DockFoldButton folded={dockFolded} toggle={() => setDockFolded(v => !v)} />
           <OrnateFrame
             accentColor={heroColor}
             cornerSize={14}
-            className="rpg-glass-panel rpg-grain rounded-lg px-3 py-2 flex items-center gap-3 overflow-visible"
+            className="action-dock dock-player rpg-glass-panel rpg-grain rounded-lg px-3 py-2 flex items-center gap-3 overflow-visible"
           >
             {/* Left: Ruby HP Vial + Hero Medallion + Sapphire MP Vial */}
             <div className="flex items-center gap-2 shrink-0">
               {/* Ruby HP Vial */}
               <div
-                className={`relative w-11 h-11 rounded-full border overflow-hidden flex flex-col items-center justify-center ${
+                className={`hud-vial relative w-11 h-11 rounded-full border overflow-hidden flex flex-col items-center justify-center ${
                   hero.hp <= 0
                     ? 'border-[#c52a2e] bg-[#25070a] animate-death-pulse'
                     : 'border-[#b89146]/65 bg-[#12080a] shadow-[inset_0_3px_8px_rgba(0,0,0,0.95)]'
@@ -3913,7 +3870,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 className="relative group cursor-pointer transition-transform hover:scale-105"
                 title={`Abrir Ficha de ${hero.name} (C) • CA ${stats.defense}`}
               >
-                <TokenPortrait
+                <HeroMedal hero={hero} maxHp={stats.maxHp} log={campaign.combatLog}
                   name={hero.name}
                   imageUrl={hero.portraitUrl}
                   playerColor={heroColor}
@@ -3928,7 +3885,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
 
               {/* Sapphire MP Vial */}
               <div
-                className="relative w-11 h-11 rounded-full border border-[#b89146]/65 bg-[#080b14] overflow-hidden flex flex-col items-center justify-center shadow-[inset_0_3px_8px_rgba(0,0,0,0.95)]"
+                className="hud-vial relative w-11 h-11 rounded-full border border-[#b89146]/65 bg-[#080b14] overflow-hidden flex flex-col items-center justify-center shadow-[inset_0_3px_8px_rgba(0,0,0,0.95)]"
                 title={`${campaign.settings.resourceName}: ${hero.mp} / ${stats.maxMp}`}
               >
                 <div
@@ -3954,19 +3911,31 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
               const isDead = hero.hp <= 0;
               type DirectSlot = {
                 key: string;
-                category: 'attacks' | 'spells' | 'items';
+                category: 'attacks' | 'spells' | 'items' | 'maneuvers';
                 hotkey?: number;
                 title: string;
                 subtitle: string;
                 tooltip: string;
+                description?: string;
                 icon: React.ReactNode;
                 imageUrl?: string;
+                reason?: string;
+                costLabel?: string;
+                untrained?: boolean;
                 disabled: boolean;
                 selected: boolean;
                 accentColor?: string;
                 onClick: () => void;
               };
 
+              const economyReason = (cost: ActionEconomyCost) =>
+                heroCombatant && activeTurnCombatant && heroCombatant.id !== activeTurnCombatant.id && (cost === 'Padrão' || cost === 'Bônus')
+                  ? 'Fora do seu turno' : `${cost === 'Padrão' ? 'Ação' : cost} indisponível`;
+              const costText = (cost: ActionEconomyCost, amount = 0, resource = 'mp') => {
+                const unit = resource === 'hp' ? 'PV' : resource === 'mp' ? campaign.settings.resourceShort :
+                  campaign.compendium.customResources?.find(r => r.id === resource)?.shortName || resource;
+                return [cost === 'Padrão' ? 'Ação' : cost === 'Bônus' ? 'Ação bônus' : cost, amount > 0 && `${amount} ${unit}`].filter(Boolean).join(' · ');
+              };
               const allDirectSlots: DirectSlot[] = [
                 ...quickAttacks.map((atk, idx): DirectSlot => {
                   const hotkey = idx + 1;
@@ -3976,23 +3945,27 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       pendingAttackChoice.attackerCharacterId === hero.id &&
                       pendingAttackChoice.actionTitle === atk.name
                   );
+                  const access = weaponAccess(hero, atk.weaponItemId, campaign.compendium);
+                  const preview = damagePreview(atk, stats, hero);
                   return {
                     key: `slot-atk-${atk.id}`,
                     category: 'attacks',
                     hotkey: hotkey <= 9 ? hotkey : undefined,
                     title: atk.name,
-                    subtitle: isSel
-                      ? 'Cancelar'
-                      : formatFormulaForDisplay(atk.damageFormula, stats, hero),
-                    tooltip: `${atk.name} • Atq ${formatFormulaForDisplay(atk.attackBonusFormula, stats, hero)} • Dano ${formatFormulaForDisplay(atk.damageFormula, stats, hero)} • ${atk.range}`,
+                    subtitle: isSel ? 'Cancelar' : preview.label,
+                    tooltip: ['Dano: ' + preview.formula, 'Acerto: ' + weaponAttackFormula(atk.attackBonusFormula, stats!, hero, access.untrained), atk.range, atk.notes, access.untrained ? 'Arma sem proficiência: desvantagem no acerto' : undefined].filter(Boolean).join(' • '),
                     icon: <Swords className="w-3.5 h-3.5 text-[#d6575b]" />,
                     imageUrl: atk.imageUrl,
-                    disabled: (spent && !isSel) || isDead,
+                    costLabel: 'Ação',
+                    untrained: access.untrained,
+                    reason: access.blocked || (isDead ? 'Herói caído' : spent && !isSel ? economyReason('Padrão') : undefined),
+                    disabled: Boolean(access.blocked) || (spent && !isSel) || isDead,
                     selected: isSel,
                     onClick: () =>
                       rollCharacterAction({
                         characterId: hero.id,
                         title: atk.name,
+                        weaponItemId: atk.weaponItemId,
                         attackFormula: atk.attackBonusFormula,
                         damageFormula: atk.damageFormula,
                         damageType: atk.damageType,
@@ -4010,20 +3983,26 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       pendingAttackChoice.attackerCharacterId === hero.id &&
                       pendingAttackChoice.actionTitle === wp.name
                   );
+                  const access = weaponAccess(hero, wp.id, campaign.compendium);
+                  const preview = damagePreview(wp, stats, hero);
                   return {
                     key: `slot-wp-${wp.id}`,
                     category: 'attacks',
                     hotkey: hotkey <= 9 ? hotkey : undefined,
                     title: wp.name,
-                    subtitle: isSel ? 'Cancelar' : wp.range || '1,5m',
-                    tooltip: `${wp.name} • Alcance: ${wp.range || 'Corpo a Corpo (1,5m)'}`,
+                    subtitle: isSel ? 'Cancelar' : preview.label,
+                    tooltip: ['Dano: ' + preview.formula, 'Acerto: ' + weaponAttackFormula(wp.attackFormula || '', stats!, hero, access.untrained), wp.range, wp.description, access.untrained ? 'Arma sem proficiência: desvantagem no acerto' : undefined].filter(Boolean).join(' • '),
                     icon: <Swords className="w-3.5 h-3.5 text-[#d4ad5c]" />,
-                    disabled: (spent && !isSel) || isDead,
+                    costLabel: 'Ação',
+                    untrained: access.untrained,
+                    reason: access.blocked || (isDead ? 'Herói caído' : spent && !isSel ? economyReason('Padrão') : undefined),
+                    disabled: Boolean(access.blocked) || (spent && !isSel) || isDead,
                     selected: isSel,
                     onClick: () =>
                       rollCharacterAction({
                         characterId: hero.id,
                         title: wp.name,
+                        weaponItemId: wp.id,
                         attackFormula: wp.attackFormula,
                         damageFormula: wp.damageFormula,
                         damageType: wp.damageType,
@@ -4039,24 +4018,30 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   const hotkey = quickAttacks.length + quickWeapons.length + idx + 1;
                   const cost = toEconomyCost(ab.actionType);
                   const spent = isActionSlotSpent(cost);
+                  const resource = checkCharacterResource(hero, ab.costMp, ab.costResourceId, campaign);
                   const isSel = Boolean(
                     pendingAttackChoice &&
                       pendingAttackChoice.attackerCharacterId === hero.id &&
                       pendingAttackChoice.actionTitle === ab.name
                   );
+                  const hitDamage = abilityDamagePreview(ab, stats, hero);
                   return {
                     key: `slot-qab-${ab.id}`,
+                    imageUrl: ab.iconId ? undefined : ab.imageUrl,
                     category: 'spells',
                     hotkey: hotkey <= 9 ? hotkey : undefined,
                     title: ab.name,
-                    subtitle: isSel
+                    description: [hitDamage?.formula, ab.description].filter(Boolean).join(' • '),
+                    subtitle: hitDamage && !isSel ? hitDamage.label : isSel
                       ? 'Cancelar'
                       : ab.costMp > 0
                         ? `${ab.costMp} ${campaign.settings.resourceShort}`
                         : ab.actionType,
                     tooltip: `${ab.name} • ${ab.actionType} • ${ab.description}`,
-                    icon: <Flame className="w-3.5 h-3.5 text-[#d4ad5c]" />,
-                    disabled: (spent && !isSel) || isDead,
+                    icon: <AbilityIcon ability={ab} />,
+                    costLabel: costText(cost, ab.costMp, ab.costResourceId),
+                    reason: isDead ? 'Herói caído' : isSel ? undefined : !resource.ok ? resource.error : spent ? economyReason(cost) : undefined,
+                    disabled: isDead || (!isSel && (spent || !resource.ok)),
                     selected: isSel,
                     onClick: () =>
                       rollCharacterAction({
@@ -4079,6 +4064,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     quickAttacks.length + quickWeapons.length + quickAbilities.length + idx + 1;
                   const cost = toEconomyCost(ab.actionType);
                   const spent = isActionSlotSpent(cost);
+                  const resource = checkCharacterResource(hero, ab.costMp, ab.costResourceId, campaign);
                   const maxUses = ab.maxUsesPerRest && ab.maxUsesPerRest > 0 ? ab.maxUsesPerRest : null;
                   const remUses =
                     maxUses !== null
@@ -4092,12 +4078,15 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       pendingAttackChoice.attackerCharacterId === hero.id &&
                       pendingAttackChoice.actionTitle === ab.name
                   );
+                  const hitDamage = abilityDamagePreview(ab, stats, hero);
                   return {
                     key: `slot-cab-${ab.id}`,
+                    imageUrl: ab.iconId ? undefined : ab.imageUrl,
                     category: 'spells',
                     hotkey: hotkey <= 9 ? hotkey : undefined,
                     title: ab.name,
-                    subtitle: isSel
+                    description: [hitDamage?.formula, ab.description].filter(Boolean).join(' • '),
+                    subtitle: hitDamage && !isSel ? hitDamage.label : isSel
                       ? 'Cancelar'
                       : remUses !== null
                         ? `${remUses}/${maxUses}`
@@ -4113,8 +4102,10 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                             }`
                           : ab.actionType,
                     tooltip: `${ab.name} • ${ab.actionType} • ${ab.range} • ${ab.description}`,
-                    icon: <Sparkles className="w-3.5 h-3.5 text-[#7cb4e8]" />,
-                    disabled: (spent && !isSel) || isDead || (outOfUses && !isSel),
+                    icon: <AbilityIcon ability={ab} />,
+                    costLabel: costText(cost, ab.costMp, ab.costResourceId),
+                    reason: isDead ? 'Herói caído' : isSel ? undefined : outOfUses ? 'Sem usos restantes' : !resource.ok ? resource.error : spent ? economyReason(cost) : undefined,
+                    disabled: isDead || (!isSel && (spent || !resource.ok || outOfUses)),
                     selected: isSel,
                     onClick: () =>
                       rollCharacterAction({
@@ -4151,20 +4142,26 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     1;
                   const cost = toEconomyCost(ab.actionType);
                   const spent = isActionSlotSpent(cost);
+                  const resource = checkCharacterResource(hero, ab.costMp, ab.costResourceId, campaign);
                   const isSel = Boolean(
                     pendingAttackChoice &&
                       pendingAttackChoice.attackerCharacterId === hero.id &&
                       pendingAttackChoice.actionTitle === ab.name
                   );
+                  const hitDamage = abilityDamagePreview(ab, stats, hero);
                   return {
                     key: `slot-cond-${cond.id}-${ab.id}`,
+                    imageUrl: ab.iconId ? undefined : ab.imageUrl,
                     category: 'spells',
                     hotkey: hotkey <= 9 ? hotkey : undefined,
                     title: ab.name,
-                    subtitle: isSel ? 'Cancelar' : cond.name,
+                    description: [hitDamage?.formula, ab.description].filter(Boolean).join(' • '),
+                    subtitle: isSel ? 'Cancelar' : hitDamage?.label || cond.name,
                     tooltip: `[${cond.name}] ${ab.name} • ${ab.actionType} • ${ab.description}`,
-                    icon: <Zap className="w-3.5 h-3.5 text-[#e8c683]" />,
-                    disabled: (spent && !isSel) || isDead,
+                    icon: <AbilityIcon ability={ab} />,
+                    costLabel: costText(cost, ab.costMp, ab.costResourceId),
+                    reason: isDead ? 'Herói caído' : isSel ? undefined : !resource.ok ? resource.error : spent ? economyReason(cost) : undefined,
+                    disabled: isDead || (!isSel && (spent || !resource.ok)),
                     selected: isSel,
                     accentColor: cond.color || '#d4ad5c',
                     onClick: () =>
@@ -4196,13 +4193,18 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   ({ inventoryEntryId, itemDef, ability: ab, maxCharges, chargesRemaining }): DirectSlot => {
                     const cost = toEconomyCost(ab.actionType);
                     const outOfCharges = maxCharges > 0 && chargesRemaining <= 0;
+                    const hitDamage = abilityDamagePreview(ab, stats, hero);
                     return {
                       key: `slot-chg-${inventoryEntryId}`,
+                      imageUrl: ab.iconId ? undefined : ab.imageUrl || itemDef.imageUrl,
                       category: 'items',
                       title: ab.name,
-                      subtitle: maxCharges > 0 ? `${chargesRemaining}/${maxCharges}` : itemDef.name,
+                      description: [hitDamage?.formula, ab.description].filter(Boolean).join(' • '),
+                      subtitle: hitDamage?.label || (maxCharges > 0 ? `${chargesRemaining}/${maxCharges}` : itemDef.name),
                       tooltip: `${itemDef.name}: ${ab.name}${maxCharges > 0 ? ` (${chargesRemaining}/${maxCharges} cargas)` : ''}`,
-                      icon: <Zap className="w-3.5 h-3.5 text-[#c9a8f0]" />,
+                      icon: <AbilityIcon ability={ab} />,
+                      costLabel: costText(cost),
+                      reason: isDead ? 'Herói caído' : outOfCharges ? 'Sem cargas' : isActionSlotSpent(cost) ? economyReason(cost) : undefined,
                       disabled: isActionSlotSpent(cost) || outOfCharges || isDead,
                       selected: false,
                       accentColor: '#9561ce',
@@ -4217,6 +4219,8 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   subtitle: `×${entry.quantity}`,
                   tooltip: `Consumível (Ação Bônus) • ${def.description}`,
                   icon: <FlaskConical className="w-3.5 h-3.5 text-[#6fd49a]" />,
+                  costLabel: 'Bônus',
+                  reason: isDead ? 'Herói caído' : isActionSlotSpent('Bônus') ? economyReason('Bônus') : undefined,
                   disabled: isActionSlotSpent('Bônus') || isDead,
                   selected: false,
                   onClick: () => handleUseConsumable(entry.id, def.id),
@@ -4230,17 +4234,17 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   !isDead
               );
 
-              const q = actionSearch.trim().toLowerCase();
-              const matchesSearch = (text: string) => !q || text.toLowerCase().includes(q);
+              const q = searchText(actionSearch);
+              const matchesSearch = (text: string) => !q || searchText(text).includes(q);
 
               const attackSlots = allDirectSlots.filter(
-                (s) => s.category === 'attacks' && matchesSearch(s.title)
+                (s) => s.category === 'attacks' && (!availableOnly || !s.disabled) && matchesSearch(s.title)
               );
               const spellSlots = allDirectSlots.filter(
-                (s) => s.category === 'spells' && matchesSearch(s.title)
+                (s) => s.category === 'spells' && (!availableOnly || !s.disabled) && matchesSearch(s.title)
               );
               const itemSlots = allDirectSlots.filter(
-                (s) => s.category === 'items' && matchesSearch(s.title)
+                (s) => s.category === 'items' && (!availableOnly || !s.disabled) && matchesSearch(s.title)
               );
 
               const isRogueCunning = hero.classId === 'classe-ladino' && hero.level >= 2;
@@ -4259,7 +4263,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   (heroCombatant.actionAvailable !== false ||
                     (heroCombatant.extraAttacksRemaining ?? 0) > 0)
               );
-              const maneuverSlots = [
+              const maneuvers = [
                 {
                   id: 'dash' as const,
                   label: 'Disparada',
@@ -4356,7 +4360,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 {
                   id: 'jump' as const,
                   label: 'Saltar',
-                  sub: 'Bônus • +3m',
+                  sub: 'Bônus • Até 3 m',
                   icon: <Footprints className="w-3.5 h-3.5 text-[#d4ad5c]" />,
                   disabled: !canManeuverTurn || heroCombatant?.bonusActionAvailable === false,
                 },
@@ -4376,77 +4380,84 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       },
                     ]
                   : []),
-              ].filter((m) => matchesSearch(m.label));
+              ];
+              const allManeuverSlots = maneuvers.map((m): DirectSlot => ({
+                key: `maneuver-${m.id}`, title: m.label, category: 'maneuvers', icon: m.icon,
+                subtitle: m.sub, tooltip: m.sub, disabled: m.disabled, selected: false,
+                reason: m.disabled ? (!canManeuverTurn ? 'Disponível no seu turno' : 'Indisponível neste turno') : undefined,
+                onClick: () => performCombatManeuver(m.id),
+              }));
+              const maneuverSlots = allManeuverSlots.filter(m => (!availableOnly || !m.disabled) && matchesSearch(m.title));
+              const pinnableSlots = [...allDirectSlots, ...allManeuverSlots];
+              const storedKeys = hero.favoriteActionKeys || [];
+              const favorites = storedKeys.flatMap(key => pinnableSlots.find(slot => slot.key === key) || []).slice(0, 9);
+              const shortcuts = favorites.length ? favorites : allDirectSlots.filter(slot => slot.hotkey);
+              const toggleFavorite = (key: string) => updateCampaign(prev => ({
+                ...prev, characters: prev.characters.map(c => {
+                  if (c.id !== hero.id) return c;
+                  const keys = (c.favoriteActionKeys || []).filter(id => pinnableSlots.some(slot => slot.key === id));
+                  if (!keys.includes(key) && keys.length >= 9) return c;
+                  return { ...c, favoriteActionKeys: keys.includes(key) ? keys.filter(id => id !== key) : [...keys, key] };
+                }),
+              }));
 
-              const passiveItems = [
-                ...passiveCustomAbilities.map((ab) => ({
-                  id: ab.id,
-                  name: ab.name,
-                  description: ab.description,
-                })),
-                ...passiveCompendiumAbilities.map((ab) => ({
-                  id: ab.id,
-                  name: ab.name,
-                  description: ab.description,
-                })),
-              ].filter((ab) => matchesSearch(ab.name));
+              const shortcutNumber = (slot: DirectSlot) => favorites.length ? storedKeys.indexOf(slot.key) + 1 : slot.hotkey;
 
-              const totalActionsCount = allDirectSlots.length + passiveCustomAbilities.length + passiveCompendiumAbilities.length;
+
+              const passiveItems = [...passiveCustomAbilities, ...passiveCompendiumAbilities].filter((ab) => !availableOnly && matchesSearch(ab.name));
+
+              const groupCounts: Record<string, number> = {
+                Ataques: attackSlots.length, Magias: spellSlots.length, Itens: itemSlots.length,
+                Manobras: maneuverSlots.length, Passivas: passiveItems.length,
+              };
+              const matchesGroup = (group: string) => actionGroup === 'Todas' || actionGroup === group;
+              const visibleCount = actionGroup === 'Todas' ? Object.values(groupCounts).reduce((n, v) => n + v, 0) : groupCounts[actionGroup];
+              const totalActionsCount = pinnableSlots.length + passiveCustomAbilities.length + passiveCompendiumAbilities.length;
               const hasActiveArmedAction = Boolean(
                 pendingAttackChoice && pendingAttackChoice.attackerCharacterId === hero.id
               );
 
+              const hintProps = (slot: DirectSlot) => ({
+                'data-skill-name': slot.title, 'data-skill-cost': slot.costLabel,
+                'data-skill-detail': slot.description ?? slot.tooltip, 'data-skill-reason': slot.reason,
+              });
               const renderActionSlotCard = (slot: DirectSlot) => (
-                <button
-                  key={`pop-${slot.key}`}
-                  type="button"
-                  disabled={slot.disabled}
-                  onClick={() => {
-                    setShowPlayerActions(false);
-                    slot.onClick();
-                  }}
-                  style={
-                    slot.accentColor && !slot.selected
-                      ? { borderColor: `${slot.accentColor}88` }
-                      : undefined
-                  }
-                  className={`rpg-hotbar-slot px-2.5 py-2 rounded-md flex items-center gap-2 text-left cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-                    slot.selected ? 'border-[#d4ad5c] bg-[#2a2112]' : ''
-                  }`}
-                  title={slot.tooltip}
-                >
-                  {slot.hotkey && (
-                    <span className="text-[10px] font-mono-dice font-semibold text-[#d4ad5c] bg-[#090b10] border border-[#b89146]/40 rounded-[3px] px-1.5 py-0.5 leading-none shrink-0">
-                      {slot.hotkey}
+                <div key={slot.key} className="skill-tile" data-school={slot.category}
+                  data-selected={slot.selected} data-spent={slot.disabled}
+                  style={slot.accentColor ? { '--skill-metal': slot.accentColor } as React.CSSProperties : undefined}>
+                  <button type="button" {...hintProps(slot)} className="skill-command" disabled={slot.disabled}
+                    onClick={() => { setShowPlayerActions(false); slot.onClick(); }}>
+                    <span className="skill-sigil" aria-hidden="true">
+                      {slot.imageUrl ? <img src={resolveAssetUrl(slot.imageUrl)} alt="" draggable={false} /> : slot.icon}
+                      {shortcuts.includes(slot) && <kbd>{shortcutNumber(slot)}</kbd>}
                     </span>
-                  )}
-                  {slot.imageUrl ? (
-                    <img
-                      src={resolveAssetUrl(slot.imageUrl)}
-                      alt={slot.title}
-                      draggable={false}
-                      className="w-6 h-6 rounded-[4px] object-cover border border-[#b89146]/45 shrink-0 pointer-events-none"
-                    />
-                  ) : (
-                    <span className="shrink-0">{slot.icon}</span>
-                  )}
-                  <div className="leading-tight min-w-0">
-                    <div className="text-[13px] font-semibold text-[#f1eadc] max-w-[180px] truncate">
-                      {slot.title}
-                    </div>
-                    <div className="text-[10px] font-mono-dice text-[#a69b88] max-w-[180px] truncate mt-0.5">
-                      {slot.subtitle}
-                    </div>
-                  </div>
-                </button>
+                    <span className="skill-inscription">
+                      <strong>{slot.title}</strong>
+                      {slot.untrained && <WeaponTrainingWarning />}
+                      {slot.subtitle && slot.subtitle !== slot.costLabel && <span>{slot.subtitle}</span>}
+                      {(slot.reason || slot.costLabel) && <small>{slot.reason || slot.costLabel}</small>}
+                    </span>
+                  </button>
+                  <button type="button" className="skill-pin" aria-pressed={favorites.includes(slot)}
+                    disabled={!favorites.includes(slot) && favorites.length >= 9}
+                    aria-label={`${favorites.includes(slot) ? 'Desafixar' : 'Fixar'} ${slot.title}`}
+                    title={favorites.includes(slot) ? 'Desafixar da barra' : 'Fixar na barra (até 9)'}
+                    onClick={() => toggleFavorite(slot.key)}><Star size={14} /></button>
+                </div>
               );
 
               return (
                 <div
                   ref={playerActionsRef}
-                  className="relative flex items-center gap-2 pl-3 border-l"
+                  className="hud-action-anchor relative flex items-center gap-2 pl-3 border-l"
                   style={{ borderColor: 'var(--border-hairline)' }}
                 >
+                  <div className="favorite-hotbar" hidden={!favorites.length} aria-label="Ações favoritas">
+                    {shortcuts.map(slot => <button key={slot.key} {...hintProps(slot)} data-action-hotkey={shortcutNumber(slot)} aria-pressed={Boolean(slot.selected)}
+                      type="button" disabled={slot.disabled} aria-label={`${shortcutNumber(slot)} · ${slot.title}${slot.untrained ? ' · Desvantagem por falta de proficiência' : ''}`}
+                      onClick={() => { setShowPlayerActions(false); slot.onClick(); }}>
+                      {slot.imageUrl ? <img src={resolveAssetUrl(slot.imageUrl)} alt="" className="w-5 h-5 rounded object-cover" /> : slot.icon}<small>{shortcutNumber(slot)}</small>{slot.untrained && <WeaponTrainingWarning iconOnly />}</button>)}
+                  </div>
                   {/* Compact "Ações (N)" Trigger Button (matches GM Hero Actions style) */}
                   <button
                     type="button"
@@ -4462,6 +4473,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                           ? 'bg-[#2a2112] border border-[#d4ad5c] text-[#f2dba4]'
                           : 'rpg-card hover:border-[#d4ad5c]/65 text-[#ece4d5]'
                     }`}
+                    aria-expanded={showPlayerActions}
                     title="Abrir barra de Ações, Magias, Itens e Manobras (atalhos 1–9)"
                   >
                     <Swords
@@ -4491,42 +4503,12 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     const actsLeft = getCombatantActionsRemaining(heroCombatant);
                     const bonLeft = getCombatantBonusActionsRemaining(heroCombatant);
                     return (
-                      <div className="flex items-center gap-1 text-[10px] font-mono-dice shrink-0">
-                        <span
-                          className={`px-1.5 py-1 rounded-[3px] border font-semibold ${
-                            actsLeft > 0
-                              ? 'bg-[#261f12] border-[#b89146]/55 text-[#e8c683]'
-                              : 'bg-[#090b10] border-white/10 text-[#6c6457] line-through'
-                          }`}
-                          title={`Ação Padrão (${actsLeft})`}
-                        >
-                          A{actsLeft > 1 ? `×${actsLeft}` : ''}
-                        </span>
-                        <span
-                          className={`px-1.5 py-1 rounded-[3px] border font-semibold ${
-                            bonLeft > 0
-                              ? 'bg-[#122230] border-[#3b72a8]/55 text-[#9bc5eb]'
-                              : 'bg-[#090b10] border-white/10 text-[#6c6457] line-through'
-                          }`}
-                          title={`Ação Bônus (${bonLeft})`}
-                        >
-                          B{bonLeft > 1 ? `×${bonLeft}` : ''}
-                        </span>
-                        <span
-                          className={`px-1.5 py-1 rounded-[3px] border font-semibold ${
-                            heroCombatant.reactionAvailable !== false
-                              ? 'bg-[#1f162d] border-[#9561ce]/50 text-[#cfb3f2]'
-                              : 'bg-[#090b10] border-white/10 text-[#6c6457] line-through'
-                          }`}
-                          title="Reação"
-                        >
-                          R
-                        </span>
-                        <span
-                          className="px-1.5 py-1 rounded-[3px] bg-[#0e2117] border border-[#2f8556]/45 text-[#74c997] font-semibold"
-                          title="Deslocamento restante"
-                        >
-                          {heroCombatant.remainingMoveMeters ?? heroCombatant.speedMeters ?? 9}m
+                      <div className="dock-resources" aria-label="Recursos restantes">
+                        <EconomySeal kind="action" count={actsLeft}/>
+                        <EconomySeal kind="bonus" count={bonLeft}/>
+                        <EconomySeal kind="reaction" count={heroCombatant.reactionAvailable === false ? 0 : 1}/>
+                        <span title="Deslocamento restante" data-empty={(heroCombatant.remainingMoveMeters ?? heroCombatant.speedMeters ?? 9) <= 0}>
+                          <Footprints /> {heroCombatant.remainingMoveMeters ?? heroCombatant.speedMeters ?? 9} m
                         </span>
                         {(heroCombatant.extraAttacksRemaining ?? 0) > 0 && (
                           <span
@@ -4554,7 +4536,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
 
                   {/* Full Categorized "Ações" Popover (Attacks, Abilities, Items, Maneuvers, Passives) */}
                   {showPlayerActions && (
-                    <div className="absolute bottom-[68px] left-1/2 -translate-x-1/2 w-[min(600px,92vw)] max-h-[60vh] overflow-y-auto rpg-glass-panel rounded-xl p-3.5 space-y-3 z-50 animate-popover">
+                    <div className="hud-action-library absolute bottom-[68px] left-1/2 -translate-x-1/2 w-[min(600px,92vw)] max-h-[60vh] overflow-y-auto rpg-glass-panel rounded-xl p-3.5 space-y-3 z-50 animate-popover">
                       <div
                         className="flex items-center justify-between gap-2 border-b pb-2"
                         style={{ borderColor: 'var(--border-hairline)' }}
@@ -4583,49 +4565,60 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                         <input
                           value={actionSearch}
                           onChange={(e) => setActionSearch(e.target.value)}
+                          aria-label="Pesquisar ações"
                           placeholder="Pesquisar ataque, habilidade, item ou manobra..."
                           className="rpg-input w-full pl-8 py-1.5 text-xs"
                         />
                       </div>
 
-                      {attackSlots.length > 0 && (
+                      <div className="hud-action-groups" role="group" aria-label="Categoria de ação">
+                        {['Todas', ...Object.keys(groupCounts)].map(group =>
+                          <button type="button" key={group} aria-pressed={actionGroup === group}
+                            onClick={() => setActionGroup(group)}>{group}</button>)}
+                      </div>
+                      <button type="button" className="dock-availability" aria-pressed={availableOnly}
+                        onClick={() => setAvailableOnly((v) => !v)}>
+                        <Check aria-hidden="true" /> Só ações disponíveis
+                      </button>
+
+                      {matchesGroup('Ataques') && attackSlots.length > 0 && (
                         <div className="space-y-1.5">
                           <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#d4ad5c]">
-                            Ataques &amp; Armas
+                            <Swords className="dock-section-icon" aria-hidden="true" /> Ataques &amp; Armas
                           </div>
-                          <div className="flex flex-wrap gap-1.5">
+                          <div className="skill-shelf">
                             {attackSlots.map(renderActionSlotCard)}
                           </div>
                         </div>
                       )}
 
-                      {spellSlots.length > 0 && (
+                      {matchesGroup('Magias') && spellSlots.length > 0 && (
                         <div className="space-y-1.5">
                           <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7cb4e8]">
-                            Habilidades &amp; Magias
+                            <Sparkles className="dock-section-icon" aria-hidden="true" /> Habilidades &amp; Magias
                           </div>
-                          <div className="flex flex-wrap gap-1.5">
+                          <div className="skill-shelf">
                             {spellSlots.map(renderActionSlotCard)}
                           </div>
                         </div>
                       )}
 
-                      {itemSlots.length > 0 && (
+                      {matchesGroup('Itens') && itemSlots.length > 0 && (
                         <div className="space-y-1.5">
                           <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#6fd49a]">
-                            Itens &amp; Consumíveis
+                            <FlaskConical className="dock-section-icon" aria-hidden="true" /> Itens &amp; Consumíveis
                           </div>
-                          <div className="flex flex-wrap gap-1.5">
+                          <div className="skill-shelf">
                             {itemSlots.map(renderActionSlotCard)}
                           </div>
                         </div>
                       )}
 
-                      {maneuverSlots.length > 0 && (
+                      {matchesGroup('Manobras') && maneuverSlots.length > 0 && (
                         <div className="space-y-1.5 pt-1 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
                           <div className="flex items-center justify-between">
                             <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#a69b88]">
-                              Manobras de Combate
+                              <Footprints className="dock-section-icon" aria-hidden="true" /> Manobras de Combate
                             </span>
                             {!canManeuverTurn && (
                               <span className="text-[10px] text-[#787062]">
@@ -4633,36 +4626,13 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                               </span>
                             )}
                           </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {maneuverSlots.map((m) => (
-                              <button
-                                key={m.id}
-                                type="button"
-                                disabled={m.disabled}
-                                onClick={() => {
-                                  setShowPlayerActions(false);
-                                  performCombatManeuver(m.id);
-                                }}
-                                className={`rpg-hotbar-slot px-2.5 py-1.5 rounded-md flex items-center gap-1.5 text-left cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-                                  m.id === 'action-surge' ? 'border-[#9e2427]/60' : ''
-                                }`}
-                              >
-                                {m.icon}
-                                <div className="leading-tight">
-                                  <div className="text-xs font-semibold text-[#ece4d5]">
-                                    {m.label}
-                                  </div>
-                                  <div className="text-[10px] font-mono-dice text-[#8c8374]">
-                                    {m.sub}
-                                  </div>
-                                </div>
-                              </button>
-                            ))}
+                          <div className="skill-shelf">
+                            {maneuverSlots.map(renderActionSlotCard)}
                           </div>
                         </div>
                       )}
 
-                      {passiveItems.length > 0 && (
+                      {matchesGroup('Passivas') && passiveItems.length > 0 && (
                         <div className="space-y-1.5 pt-1 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
                           <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#c9a8f0]">
                             Passivas
@@ -4674,7 +4644,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                 className="rpg-card px-2.5 py-1.5 rounded-md flex items-center gap-1.5 text-left border-[#9561ce]/35 bg-[#171124]"
                                 title={`Passiva • ${ab.description}`}
                               >
-                                <Shield className="w-3.5 h-3.5 text-[#c9a8f0] shrink-0" />
+                                <AbilityIcon ability={ab} resolveAssetUrl={resolveAssetUrl} />
                                 <div className="leading-tight">
                                   <div className="text-xs font-semibold max-w-[170px] truncate text-[#e3d2f8]">
                                     {ab.name}
@@ -4689,13 +4659,10 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                         </div>
                       )}
 
-                      {attackSlots.length === 0 &&
-                        spellSlots.length === 0 &&
-                        itemSlots.length === 0 &&
-                        maneuverSlots.length === 0 &&
-                        passiveItems.length === 0 && (
+                      {visibleCount === 0 && (
                           <div className="py-4 text-center text-xs text-[#8f8574]">
-                            Nenhuma ação encontrada para &ldquo;{actionSearch}&rdquo;.
+                            {actionSearch ? `Nenhuma ação encontrada para “${actionSearch}”.` : 'Nenhuma ação disponível com estes filtros.'}
+                            <button type="button" className="hud-reset-filters" onClick={() => { setActionSearch(''); setAvailableOnly(false); setActionGroup('Todas'); }}>Mostrar todas</button>
                           </div>
                         )}
                     </div>
@@ -4763,18 +4730,18 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 const regularSkills = campaign.compendium.skills.filter((s) => !s.isSavingThrow);
                 const regularIdSet = new Set(regularSkills.map((s) => s.id));
                 const favIds = (hero.favoriteSkillIds || []).filter((id) => regularIdSet.has(id));
-                const q = skillSearch.trim().toLowerCase();
+                const q = searchText(skillSearch);
                 const filteredSaves = allSavingThrows.filter(
                   (sk) =>
                     !q ||
-                    sk.name.toLowerCase().includes(q) ||
-                    (stats.skills[sk.id]?.attrShort || '').toLowerCase().includes(q)
+                    searchText(sk.name).includes(q) ||
+                    searchText(stats.skills[sk.id]?.attrShort || '').includes(q)
                 );
                 const filteredRegularSkills = regularSkills.filter(
                   (sk) =>
                     !q ||
-                    sk.name.toLowerCase().includes(q) ||
-                    (stats.skills[sk.id]?.attrShort || '').toLowerCase().includes(q)
+                    searchText(sk.name).includes(q) ||
+                    searchText(stats.skills[sk.id]?.attrShort || '').includes(q)
                 );
                 const quickSkillList =
                   q || managingFavSkills
@@ -4997,47 +4964,13 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 );
               })()}
 
-              {/* Cinematic Scene / Forms / Ultimate Cut-In Popover ("Cena") */}
+              {/* Cinematic Scene / Forms Popover ("Cena") */}
               {(() => {
                 const heroForms = hero.forms || [];
                 const activeForm = heroForms.find((f) => f.id === hero.activeFormId);
                 const isHeroInSpotlight =
                   rpSpotlight.left?.characterId === hero.id ||
                   rpSpotlight.right?.characterId === hero.id;
-                const heroUltimates = [
-                  ...orderedKnownAbilities
-                    .filter((ab) => ab.isUltimate || ab.isDomainExpansion)
-                    .map((ab) => ({
-                      id: ab.id,
-                      name: ab.name,
-                      ultimateCatchphrase: ab.ultimateCatchphrase,
-                      ultimateColor: ab.ultimateColor,
-                      ultimateImageUrl: ab.ultimateImageUrl || ab.imageUrl,
-                      ultimateStyle: ab.ultimateStyle,
-                      ultimateSfxPreset: ab.ultimateSfxPreset,
-                      ultimateSfxUrl: ab.ultimateSfxUrl,
-                      isDomainExpansion: ab.isDomainExpansion,
-                      domainTheme: ab.domainTheme,
-                      domainDurationRounds: ab.domainDurationRounds,
-                      domainMusicUrl: ab.domainMusicUrl,
-                    })),
-                  ...(hero.customAbilities || [])
-                    .filter((ab) => ab.isUltimate || ab.isDomainExpansion)
-                    .map((ab) => ({
-                      id: ab.id,
-                      name: ab.name,
-                      ultimateCatchphrase: ab.ultimateCatchphrase,
-                      ultimateColor: ab.ultimateColor,
-                      ultimateImageUrl: ab.ultimateImageUrl || ab.imageUrl,
-                      ultimateStyle: ab.ultimateStyle,
-                      ultimateSfxPreset: ab.ultimateSfxPreset,
-                      ultimateSfxUrl: ab.ultimateSfxUrl,
-                      isDomainExpansion: ab.isDomainExpansion,
-                      domainTheme: ab.domainTheme,
-                      domainDurationRounds: ab.domainDurationRounds,
-                      domainMusicUrl: ab.domainMusicUrl,
-                    })),
-                ];
 
                 return (
                   <div ref={playerSceneRef} className="relative">
@@ -5052,7 +4985,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       className={`relative h-10 px-2.5 rounded text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer transition ${
                         showSceneMenu || isHeroInSpotlight ? 'rpg-btn-primary' : 'rpg-card'
                       }`}
-                      title="Em Cena (RP), Formas/Transformações e Cut-In de Técnica Suprema"
+                      title="Em Cena (RP) e Formas / Transformações"
                     >
                       <Clapperboard className="w-3.5 h-3.5 text-[#d4ad5c]" />
                       <span className="hidden lg:inline">Cena</span>
@@ -5066,12 +4999,11 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                         className="absolute bottom-12 right-0 w-[335px] max-w-[calc(100vw-24px)] rpg-glass-panel rounded-lg p-2.5 space-y-2.5 text-xs z-50 animate-popover border border-[#d4ad5c]/40 shadow-2xl"
                         onKeyDown={(e) => e.stopPropagation()}
                       >
-                        <div className="grid grid-cols-3 gap-1">
+                        <div className="grid grid-cols-2 gap-1">
                           {(
                             [
                               { id: 'rp', label: 'Em Cena' },
                               { id: 'forms', label: `Formas${heroForms.length ? ` (${heroForms.length})` : ''}` },
-                              { id: 'cutin', label: 'Cut-In' },
                             ] as const
                           ).map((t) => (
                             <button
@@ -5261,173 +5193,6 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                             )}
                           </div>
                         )}
-
-                        {/* TAB 3: QUICK ULTIMATE CUT-IN & DOMAIN EXPANSION */}
-                        {sceneMenuTab === 'cutin' && (
-                          <div className="space-y-2">
-                            {heroUltimates.length > 0 && (
-                              <div className="space-y-1">
-                                <div className="text-[9px] uppercase tracking-wider font-display text-[#d4ad5c]">
-                                  Suas Técnicas Supremas
-                                </div>
-                                {heroUltimates.map((ab) => (
-                                  <button
-                                    key={ab.id}
-                                    type="button"
-                                    onClick={() => {
-                                      triggerUltimateCutIn({
-                                        actorName: hero.name,
-                                        techniqueName: ab.name,
-                                        catchphrase: ab.ultimateCatchphrase,
-                                        color: ab.ultimateColor || heroColor,
-                                        portraitUrl: ab.ultimateImageUrl || hero.portraitUrl,
-                                        style: ab.ultimateStyle,
-                                        sfxPreset: ab.ultimateSfxPreset,
-                                        sfxUrl: ab.ultimateSfxUrl,
-                                        activateDomain: Boolean(ab.isDomainExpansion),
-                                        domainTheme: ab.domainTheme || 'sonic',
-                                        domainDurationRounds: ab.domainDurationRounds,
-                                        domainMusicUrl: ab.domainMusicUrl,
-                                        domainMapId: activeMap?.id,
-                                        casterCharacterId: hero.id,
-                                      });
-                                      setShowSceneMenu(false);
-                                    }}
-                                    className="w-full px-2 py-1.5 rounded bg-[#161b29] hover:bg-[#1e263b] border border-sky-400/45 text-left flex items-center justify-between gap-2 cursor-pointer"
-                                  >
-                                    <span className="text-[11px] font-display font-bold text-sky-100 truncate">
-                                      {ab.name}
-                                    </span>
-                                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-black/50 text-sky-300 shrink-0">
-                                      {ab.isDomainExpansion ? 'Domínio' : 'Cut-In'}
-                                    </span>
-                                  </button>
-                                ))}
-                              </div>
-                            )}
-
-                            <div className="space-y-1.5 pt-1 border-t border-white/10">
-                              <div className="text-[9px] uppercase tracking-wider font-display text-[#9b9180]">
-                                Disparar Cut-In Livre
-                              </div>
-                              <input
-                                type="text"
-                                value={quickCutInName}
-                                onChange={(e) => setQuickCutInName(e.target.value)}
-                                placeholder="Nome da Técnica / Domínio..."
-                                className="rpg-input w-full py-1 px-2 text-xs"
-                              />
-                              <input
-                                type="text"
-                                value={quickCutInPhrase}
-                                onChange={(e) => setQuickCutInPhrase(e.target.value)}
-                                placeholder="Frase de impacto (opcional)..."
-                                className="rpg-input w-full py-1 px-2 text-xs"
-                              />
-                              <div className="grid grid-cols-2 gap-1.5">
-                                <select
-                                  value={quickCutInStyle}
-                                  onChange={(e) =>
-                                    setQuickCutInStyle(e.target.value as CutInStylePreset)
-                                  }
-                                  className="rpg-input py-1 text-[10px]"
-                                >
-                                  {CUT_IN_STYLE_OPTIONS.map((opt) => (
-                                    <option key={opt.value} value={opt.value} className="bg-[#11131b]">
-                                      Estilo: {opt.shortLabel}
-                                    </option>
-                                  ))}
-                                </select>
-                                <select
-                                  value={quickCutInSfx}
-                                  onChange={(e) =>
-                                    setQuickCutInSfx(e.target.value as UltimateSfxPreset)
-                                  }
-                                  className="rpg-input py-1 text-[10px]"
-                                >
-                                  {ULTIMATE_SFX_OPTIONS.map((opt) => (
-                                    <option key={opt.value} value={opt.value} className="bg-[#11131b]">
-                                      Som: {opt.shortLabel}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="flex items-center gap-1">
-                                  {['#38bdf8', '#a855f7', '#ef4444', '#f59e0b', '#10b981', '#000000'].map((col) => (
-                                    <button
-                                      key={col}
-                                      type="button"
-                                      onClick={() => setQuickCutInColor(col)}
-                                      className={`w-4 h-4 rounded-full border cursor-pointer ${
-                                        quickCutInColor === col
-                                          ? 'border-white scale-115'
-                                          : col === '#000000'
-                                            ? 'border-white/40 opacity-85'
-                                            : 'border-transparent opacity-70'
-                                      }`}
-                                      style={{ backgroundColor: col }}
-                                      title={col === '#000000' ? 'Abissal (Preto + Prata)' : col}
-                                    />
-                                  ))}
-                                </div>
-                                <label className="flex items-center gap-1 text-[10px] text-[#d5cbb9] cursor-pointer">
-                                  <input
-                                    type="checkbox"
-                                    checked={quickCutInDomain}
-                                    onChange={(e) => setQuickCutInDomain(e.target.checked)}
-                                    className="accent-sky-400 cursor-pointer"
-                                  />
-                                  <span>Expandir Domínio</span>
-                                </label>
-                              </div>
-                              {quickCutInDomain && (
-                                <select
-                                  value={quickCutInTheme}
-                                  onChange={(e) =>
-                                    setQuickCutInTheme(
-                                      e.target.value as 'sonic' | 'void' | 'crimson' | 'frost' | 'solar' | 'emerald'
-                                    )
-                                  }
-                                  className="rpg-input w-full py-1 text-[11px]"
-                                >
-                                  <option value="sonic" className="bg-[#11131b]">Tema: Sônico / Azul Elétrico</option>
-                                  <option value="void" className="bg-[#11131b]">Tema: Vazio / Violeta Arcano</option>
-                                  <option value="crimson" className="bg-[#11131b]">Tema: Eclipse Carmesim</option>
-                                  <option value="frost" className="bg-[#11131b]">Tema: Domínio Glacial</option>
-                                  <option value="solar" className="bg-[#11131b]">Tema: Santuário Solar</option>
-                                  <option value="emerald" className="bg-[#11131b]">Tema: Névoa Esmeralda</option>
-                                </select>
-                              )}
-                              <button
-                                type="button"
-                                disabled={!quickCutInName.trim()}
-                                onClick={() => {
-                                  triggerUltimateCutIn({
-                                    actorName: hero.name,
-                                    techniqueName: quickCutInName.trim(),
-                                    catchphrase: quickCutInPhrase.trim() || undefined,
-                                    color: quickCutInColor,
-                                    portraitUrl: hero.portraitUrl,
-                                    style: quickCutInStyle,
-                                    sfxPreset: quickCutInSfx,
-                                    activateDomain: quickCutInDomain,
-                                    domainTheme: quickCutInTheme,
-                                    domainMapId: activeMap?.id,
-                                    casterCharacterId: hero.id,
-                                  });
-                                  setQuickCutInName('');
-                                  setQuickCutInPhrase('');
-                                  setShowSceneMenu(false);
-                                }}
-                                className="rpg-btn-primary w-full py-1.5 rounded text-xs font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40"
-                              >
-                                <Sparkles className="w-3.5 h-3.5" />
-                                <span>{quickCutInDomain ? 'Expandir Domínio!' : 'Disparar Cut-In!'}</span>
-                              </button>
-                            </div>
-                          </div>
-                        )}
                       </div>
                     )}
                   </div>
@@ -5567,7 +5332,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
       {role === 'player' && hero && stats && !playerSheetCollapsed && (
         <DraggablePanel
           storageKey="player-mini-sheet"
-          className="fixed left-[64px] top-[58px] bottom-[94px] z-25 pointer-events-none flex items-start"
+          className="fixed left-[var(--map-tools-end,64px)] top-[58px] bottom-[94px] z-25 pointer-events-none flex items-start"
         >
           <OrnateFrame
             accentColor="#b89146"
@@ -5580,7 +5345,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
             >
               <div className="flex items-center gap-2 min-w-0">
                 <DragGripBadge />
-                <TokenPortrait
+                <HeroMedal hero={hero} maxHp={stats.maxHp} log={campaign.combatLog}
                   name={hero.name}
                   imageUrl={hero.portraitUrl}
                   playerColor={hero.playerColor || '#d4ad5c'}
@@ -5660,7 +5425,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       }`}
                     >
                       <div className="flex items-center gap-2">
-                        <TokenPortrait
+                        <HeroMedal hero={ally} maxHp={allyStats.maxHp} log={campaign.combatLog}
                           name={ally.name}
                           imageUrl={ally.portraitUrl}
                           playerColor={ally.playerColor || ally.tokenColor || '#d4ad5c'}
@@ -6184,6 +5949,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   <span>Só você vê</span>
                 </span>
               </div>
+              <button type="button" className="rpg-btn ml-auto text-xs" onClick={onOpenNotesArchive}>Antigas</button>
               <button
                 type="button"
                 onClick={() => setShowPrivateNotes(false)}
@@ -6196,6 +5962,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
 
             {/* Multi-Tab Strip */}
             <div className="px-2 py-1.5 bg-black/30 border-b border-white/10 flex items-center gap-1 overflow-x-auto">
+              {notesUnsaved && <button type="button" role="alert" onClick={() => persistPrivateNotes(privateNoteTabs)}>Rascunho na memória. Falha ao salvar as notas. Tentar novamente</button>}
               {privateNoteTabs.map((tab) => {
                 const isActive = tab.id === activeTab?.id;
                 return (

@@ -1,7 +1,7 @@
-import React, { useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
-import { useCampaign } from '../context/CampaignContext';
-import { openAlertDialog } from './PromptDialog';
+import React, { useRef, useState } from 'react';
+import { useCampaignFields } from '../context/campaign/useCampaign';
+import { openAlertDialog } from '../services/dialogs';
 
 interface FileUploadButtonProps {
   accept: string;
@@ -16,7 +16,7 @@ export const FileUploadButton: React.FC<FileUploadButtonProps> = ({
   onUploaded,
   className = '',
 }) => {
-  const { serverUrl } = useCampaign();
+  const { serverUrl } = useCampaignFields('serverUrl');
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
 

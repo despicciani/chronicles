@@ -1,4 +1,3 @@
-import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -11,7 +10,8 @@ import {
   Swords,
   Trash2,
 } from 'lucide-react';
-import { useCampaign } from '../context/CampaignContext';
+import React, { useEffect, useRef, useState } from 'react';
+import { useCampaignFields } from '../context/campaign/useCampaign';
 import { CombatLogEntry } from '../shared/types';
 import { DraggablePanel, DragGripBadge } from './DraggablePanel';
 import { OrnateFrame } from './OrnateFrame';
@@ -47,7 +47,7 @@ const getCategoryIcon = (cat: CombatLogEntry['category']) => {
 };
 
 export const CombatLogWidget: React.FC = () => {
-  const { campaign, role, updateCampaign } = useCampaign();
+  const { campaign, role, updateCampaign } = useCampaignFields('campaign', 'role', 'updateCampaign');
   const [collapsed, setCollapsed] = useState(false);
   const [filter, setFilter] = useState<'all' | 'combat' | 'effects'>('all');
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -198,6 +198,7 @@ export const CombatLogWidget: React.FC = () => {
                     >
                       {entry.summary}
                     </span>
+                    {entry.category === 'damage' && entry.detail && <details className="damage-account"><summary>Ver cálculo</summary>{entry.detail}</details>}
                     {entry.targetName && (
                       <>
                         {' '}
@@ -213,7 +214,7 @@ export const CombatLogWidget: React.FC = () => {
                         </span>
                       </>
                     )}
-                    {entry.detail && (
+                    {entry.detail && entry.category !== 'damage' && (
                       <div className="text-[10px] opacity-65 font-mono-dice truncate">
                         {entry.detail}
                       </div>

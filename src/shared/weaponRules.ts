@@ -1,0 +1,112 @@
+import type { Character, ClassDef, Compendium, ItemDef, WeaponClassification } from './types';
+import { resolveFormulaVariablesToRaw, resolveItemEquipSlot, type ComputedCharacterStats } from './rulesEngine';
+
+export const inventoryCategories = {
+  Arma: 'Armas', Armadura: 'Armaduras', Escudo: 'Escudos', Acessório: 'Acessórios',
+  Consumível: 'Consumíveis', Equipamento: 'Equipamentos', Carta: 'Cartas',
+};
+export type InventoryCategory = keyof typeof inventoryCategories;
+export const initialFamilies = ['Adagas', 'Espadas', 'Machados', 'Martelos', 'Maças', 'Lanças', 'Cajados', 'Arcos', 'Bestas'];
+export const weaponGroups = ['Simples', 'Marcial'];
+export const weaponProperties = ['Leve', 'Acuidade', 'Pesada', 'Duas mãos', 'Versátil', 'Arremesso', 'Alcance', 'Munição', 'Recarga'];
+const starterWeapons: Record<string, WeaponClassification> = {
+  'item-espada-longa': { group: 'Marcial', family: 'Espadas', properties: ['Versátil'] },
+  'item-machado-guerra': { group: 'Marcial', family: 'Machados', properties: ['Pesada', 'Duas mãos'] },
+  'item-arco-longo': { group: 'Marcial', family: 'Arcos', properties: ['Pesada', 'Duas mãos', 'Munição'] },
+  'item-adaga-sombria': { group: 'Simples', family: 'Adagas', properties: ['Leve', 'Acuidade', 'Arremesso'] },
+  'item-cajado-arcano': { group: 'Simples', family: 'Cajados', properties: ['Versátil'] },
+  'dnd-item-espada-longa': { group:'Marcial', family:'Espadas', properties:['Versátil'] },
+  'dnd-item-espada-grande': { group:'Marcial', family:'Espadas', properties:['Pesada','Duas mãos'] },
+  'dnd-item-machado-batalha': { group:'Marcial', family:'Machados', properties:['Versátil'] },
+  'dnd-item-machado-grande': { group:'Marcial', family:'Machados', properties:['Pesada','Duas mãos'] },
+  'dnd-item-martelo-guerra': { group:'Marcial', family:'Martelos', properties:['Versátil'] },
+  'dnd-item-rapieira': { group:'Marcial', family:'Espadas', properties:['Acuidade'] },
+  'dnd-item-adaga': { group:'Simples', family:'Adagas', properties:['Acuidade','Leve','Arremesso'] },
+  'dnd-item-maca': { group:'Simples', family:'Maças', properties:[] },
+  'dnd-item-alabarda': { group:'Marcial', family:'Lanças', properties:['Pesada','Duas mãos','Alcance'] },
+  'dnd-item-arco-curto': { group:'Simples', family:'Arcos', properties:['Munição','Duas mãos'] },
+  'dnd-item-arco-longo': { group:'Marcial', family:'Arcos', properties:['Munição','Pesada','Duas mãos'] },
+  'dnd-item-besta-pesada': { group:'Marcial', family:'Bestas', properties:['Munição','Recarga','Pesada','Duas mãos'] },
+  'dnd-item-lingua-flamejante': { group:'Marcial', family:'Espadas', properties:['Versátil'] },
+};
+export function weaponClass(item: ItemDef) { return item.weapon ?? starterWeapons[item.id]; }
+export function isMagical(item: ItemDef) {
+  return item.magical ?? (item.type === 'Item Mágico' || ['item-adaga-sombria','dnd-item-lingua-flamejante','dnd-item-bolsa-conservacao','item-elmo-aco','item-manto-elfico','item-botas-aladas'].includes(item.id));
+}
+export function inventoryCategory(item: ItemDef): InventoryCategory {
+  if (item.type !== 'Item Mágico') return item.type;
+  if (item.attackFormula) return 'Arma';
+  const slot = resolveItemEquipSlot(item);
+  if (slot === 'ring' || slot === 'amulet') return 'Acessório';
+  if (slot === 'armor') return 'Armadura';
+  return 'Equipamento';
+}
+export function families(compendium: Compendium) {
+  return [...new Set([...initialFamilies, ...(compendium.weaponFamilies ?? [])])];
+}
+
+const legacyTraining: Record<string, string[]> = {
+  'Rapieiras': ['arma:Rapieira'], 'Bestas de Mão': ['arma:Besta de Mão'],
+  'Espadas Curtas': ['arma:Espada Curta'], 'Dardos': ['arma:Dardo'], 'Fundas': ['arma:Funda'],
+  'Bestas Leves': ['arma:Besta Leve'], 'Cimitarras': ['arma:Cimitarra'],
+  'Armas Simples e Marciais': ['grupo:Simples', 'grupo:Marcial'],
+  'Todas as Armas e Armaduras': ['grupo:Simples', 'grupo:Marcial'],
+  'Armas Simples': ['grupo:Simples'], 'Armas Marciais': ['grupo:Marcial'],
+  'Adagas, Cajados': ['família:Adagas', 'família:Cajados'],
+  'Adagas': ['família:Adagas'], 'Cajados': ['família:Cajados'], 'Bordões': ['família:Cajados'],
+  'Armas Leves e de Acuidade': ['propriedade:Leve', 'propriedade:Acuidade'],
+};
+export function classTraining(cls?: ClassDef) {
+  if (cls?.weaponTraining) return cls.weaponTraining;
+  const known = cls?.proficiencies?.flatMap(line => legacyTraining[line] ?? []) ?? [];
+  return known.length ? known : undefined;
+}
+export function needsTrainingReview(cls: ClassDef) {
+  return !cls.weaponTraining && (!classTraining(cls) || Boolean(cls?.proficiencies.some(line =>
+    !legacyTraining[line] && !/^(Armaduras?\b|Todas as Armaduras$|Sem Armaduras$|Escudos$|Instrumentos\b|Ferramentas\b)/i.test(line))));
+}
+export function weaponAccess(hero: Character, itemId: string | undefined, compendium: Compendium) {
+  if (!itemId) return { blocked: undefined, untrained: false };
+  const item = compendium.items.find(i => i.id === itemId);
+  const blocked = !item || !hero.inventory.some(i => i.itemId === itemId && i.equipped)
+    ? `Equipe ${item?.name ?? 'a arma vinculada'} para usar` : undefined;
+  const w = item && weaponClass(item);
+  const cls = compendium.classes.find(c => c.id === hero.classId);
+  const training = classTraining(cls);
+  // Free-text class restrictions may include individual weapons or house rules.
+  // Only enforce a negative match once all the old entries are understood.
+  const uncertain = cls && needsTrainingReview(cls);
+  const matches = w && ['arma:' + (item?.id === 'dnd-item-rapieira' ? 'Rapieira' : item?.name), `grupo:${w.group}`, `família:${w.family}`, ...(w.properties ?? []).map(p => `propriedade:${p}`)];
+  return { blocked, untrained: Boolean(!uncertain && training && w?.group && w.family && matches && !matches.some(k => training.includes(k))) };
+}
+
+/** Resolve weapon accuracy once, when the target is confirmed. */
+export function weaponAttackFormula(formula: string, stats: ComputedCharacterStats, hero: Character, untrained: boolean) {
+  const base = resolveFormulaVariablesToRaw(formula, stats, hero);
+  return untrained && /(?:^|[^a-z0-9_])@?prof\b/i.test(formula) && stats.proficiencyBonus ? base + ' - ' + stats.proficiencyBonus : base;
+}
+
+export function abilityDamagePreview(ability: { damageFormula?: string; damageType?: string; saveSkillId?: string; halfOnSuccess?: boolean }, stats: ComputedCharacterStats | undefined | null, hero: Character) {
+  if (!ability.damageFormula || !ability.damageType || ability.damageType.toLowerCase() === 'cura') return undefined;
+  const preview = damagePreview(ability, stats, hero, !ability.saveSkillId && !('aoeShape' in ability && ability.aoeShape));
+  if (!ability.saveSkillId) return preview;
+  return { label: preview.label + ' · Salvaguarda', formula: preview.formula + (ability.halfOnSuccess === false ? ' · Sucesso evita o dano' : ' · Metade do dano no sucesso') };
+}
+
+export function damagePreview(attack: { damageFormula?: string; damageType?: string }, stats: ComputedCharacterStats | null | undefined, hero: Character, includeAttackBonuses = true) {
+  const base = resolveFormulaVariablesToRaw(attack.damageFormula ?? '', stats ?? undefined, hero);
+  if (!base) return { label: '', formula: '' };
+  const formula = [base, ...(includeAttackBonuses && stats?.damageBonusExtra ? [stats.damageBonusExtra] : []), ...(includeAttackBonuses ? stats?.damageDiceBonuses ?? [] : [])].join(' + ');
+  const normalized = formula.replace(/\s/g, '').replace(/\+-|-\+/g,'-').replace(/--|\+\+/g,'+');
+  let min = 0, max = 0;
+  if (!/^[+-]?(?:\d*d\d+|\d+)(?:[+-](?:\d*d\d+|\d+))*$/i.test(normalized)) return {label: formula, formula};
+  for (const term of normalized.match(/[+-]?[^+-]+/g) ?? []) {
+    const sign = term.startsWith('-') ? -1 : 1;
+    const [count, sides] = term.replace(/^[+-]/,'').toLowerCase().split('d');
+    const low = Number(count || 1), high = sides ? low * Number(sides) : low;
+    min += sign > 0 ? low : -high;
+    max += sign > 0 ? high : -low;
+  }
+  min = Math.max(1,min); max = Math.max(1,max);
+  return {label: `${min === max ? min : min + '–' + max} ${attack.damageType || ''}`.trim(), formula};
+}

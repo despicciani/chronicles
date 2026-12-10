@@ -1,5 +1,7 @@
-import React, { useEffect } from 'react';
+import { DockButton, useTableDock } from './TableDock';
+import React, { useEffect, useId } from 'react';
 import { X } from 'lucide-react';
+import { VolumeIndex } from './GrimoireNavigation';
 import { OrnateFrame } from './OrnateFrame';
 
 export type GrimoireModalSize = 'md' | 'lg' | 'xl' | '2xl' | 'full';
@@ -24,6 +26,7 @@ interface GrimoireModalProps {
   sidebar?: React.ReactNode;
   footer?: React.ReactNode;
   bodyClassName?: string;
+  dockable?: boolean;
   children: React.ReactNode;
 }
 
@@ -44,8 +47,12 @@ export const GrimoireModal: React.FC<GrimoireModalProps> = ({
   sidebar,
   footer,
   bodyClassName = '',
+  dockable = false,
   children,
 }) => {
+  const dock = useTableDock();
+  const pinned = dockable && dock.pinned;
+  const headingId = useId();
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -62,7 +69,8 @@ export const GrimoireModal: React.FC<GrimoireModalProps> = ({
 
   return (
     <div
-      data-modal-overlay="true"
+      role="dialog" aria-modal={!pinned} data-table-dock={pinned || undefined} onKeyDown={event => { if (pinned && event.key !== 'Escape') event.stopPropagation(); }} aria-labelledby={headingId}
+      data-modal-overlay={pinned ? undefined : "true"}
       className={`fixed inset-0 ${zIndexClass} bg-[#040508]/80 backdrop-blur-[3px] flex items-center justify-center p-3 sm:p-5`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -71,7 +79,7 @@ export const GrimoireModal: React.FC<GrimoireModalProps> = ({
       <OrnateFrame
         accentColor={accentColor}
         cornerSize={16}
-        className={`rpg-panel rpg-grain rounded-lg w-full ${SIZE_CLASSES[size]} flex flex-col overflow-hidden animate-modal-unfurl`}
+        className={`grimoire-volume rpg-panel rpg-grain rounded-lg w-full ${SIZE_CLASSES[size]} flex flex-col overflow-hidden animate-modal-unfurl`}
       >
         {/* Sculpted 54px Grimoire Header */}
         <header
@@ -80,17 +88,17 @@ export const GrimoireModal: React.FC<GrimoireModalProps> = ({
         >
           <div className="flex items-center gap-3 min-w-0">
             {icon && (
-              <div className="w-8 h-8 rounded rpg-socket flex items-center justify-center shrink-0 text-[#d4ad5c]">
+              <div className="volume-emblem" style={{ color: accentColor }}>
                 {icon}
               </div>
             )}
             <div className="min-w-0 leading-tight">
-              <h2 className="font-display font-bold text-base sm:text-lg tracking-wide chronicle-gold-text truncate">
+              <h2 id={headingId} className="volume-heading">
                 {title}
               </h2>
               {subtitle && (
                 <p
-                  className="text-[11px] truncate mt-0.5"
+                  className="volume-intro"
                   style={{ color: 'var(--text-secondary)' }}
                 >
                   {subtitle}
@@ -100,11 +108,12 @@ export const GrimoireModal: React.FC<GrimoireModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {dockable && <DockButton dock={dock} />}
             {headerActions}
             <button
               type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded rpg-card flex items-center justify-center text-[#a69b88] hover:text-[#ece4d5] hover:border-[#d4ad5c]/60 cursor-pointer transition"
+              className="volume-close w-8 h-8 rounded rpg-card flex items-center justify-center text-[#a69b88] hover:text-[#ece4d5] hover:border-[#d4ad5c]/60 cursor-pointer transition"
               title="Fechar (Esc)"
               aria-label="Fechar"
             >
@@ -113,18 +122,19 @@ export const GrimoireModal: React.FC<GrimoireModalProps> = ({
           </div>
         </header>
 
+        <VolumeIndex />
         {/* Body (Optional Left Rail + Recessed Main Well) */}
-        <div className="flex-1 min-h-0 flex overflow-hidden">
+        <div className="volume-spread flex-1 min-h-0 flex flex-col sm:flex-row overflow-hidden">
           {sidebar && (
             <aside
-              className="w-48 sm:w-52 border-r bg-[#0b0d13] shrink-0 overflow-y-auto p-2.5 flex flex-col gap-1"
+              className="volume-index w-full max-h-28 sm:max-h-none sm:w-52 border-r bg-[#0b0d13] shrink-0 overflow-y-auto p-2.5 flex flex-col gap-1"
               style={{ borderColor: 'var(--border-hairline)' }}
             >
               {sidebar}
             </aside>
           )}
           <div
-            className={`flex-1 min-w-0 min-h-0 overflow-y-auto bg-[#090b10] ${bodyClassName}`}
+            className={`volume-page flex-1 min-w-0 min-h-0 overflow-y-auto bg-[#090b10] ${bodyClassName}`}
           >
             {children}
           </div>

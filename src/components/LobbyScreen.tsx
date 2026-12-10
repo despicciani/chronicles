@@ -1,23 +1,24 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { RoomDirectory, type DiscoveredRoom } from './lobby/RoomDirectory';
+import { CampaignLibrary } from './lobby/CampaignLibrary';
+import { TABLE_VERSION } from '../shared/version';
+import { soundEngine } from '../utils/soundEngine';
 import {
   ArrowLeft,
   BookOpen,
   CheckCircle2,
-  ChevronRight,
-  Crown,
   Download,
   Globe,
-  Image as ImageIcon,
   Plus,
-  RefreshCw,
   Shield,
   Sparkles,
   Swords,
   Trash2,
   Upload,
-  Wifi,
 } from 'lucide-react';
-import { triggerHeroJsonDownload, useCampaign } from '../context/CampaignContext';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useCampaignFields } from '../context/campaign/useCampaign';
+import { openAlertDialog, openConfirmDialog } from '../services/dialogs';
+import { triggerHeroJsonDownload } from '../services/heroVaultStorage';
 import {
   decodeRoomCode,
   parseHeroPayloadFromJson,
@@ -26,64 +27,25 @@ import {
 } from '../shared/rulesEngine';
 import { FileUploadButton } from './FileUploadButton';
 import { OrnateDivider, OrnateFrame } from './OrnateFrame';
-import { openAlertDialog, openConfirmDialog } from './PromptDialog';
 import { TokenPortrait } from './TokenPortrait';
 
-interface TitleScene {
-  src: string;
-  label: string;
-  isPixelArt: boolean;
-  objectPosition: string;
-}
+import './lobby/lobby.css';
+import { TitleScreen, type TitleScene } from './lobby/TitleScreen';
 
 const TITLE_SCENES: TitleScene[] = [
-  {
-    src: '/title-bg/scene-1.jpg',
-    label: 'Estalagem do Vale',
-    isPixelArt: false,
-    objectPosition: 'center center',
-  },
-  {
-    src: '/title-bg/scene-2.jpg',
-    label: 'Vila das Cascatas',
-    isPixelArt: true,
-    objectPosition: 'center center',
-  },
-  {
-    src: '/title-bg/scene-3.jpg',
-    label: 'Bosque Ancestral',
-    isPixelArt: false,
-    objectPosition: '60% center',
-  },
-  {
-    src: '/title-bg/scene-4.jpg',
-    label: 'Cidadela das Montanhas',
-    isPixelArt: false,
-    objectPosition: '65% center',
-  },
-  {
-    src: '/title-bg/scene-5.jpg',
-    label: 'Mirante do Crepúsculo',
-    isPixelArt: true,
-    objectPosition: 'center center',
-  },
-  {
-    src: '/title-bg/scene-6.jpg',
-    label: 'Fortaleza do Penhasco',
-    isPixelArt: false,
-    objectPosition: '68% center',
-  },
+  { src: '/title-bg/rei-oco.jpg', label: 'A Vigília do Rei Oco', motif: 'crown', objectPosition: '82% center' },
+  { src: '/title-bg/scene-2.jpg', label: 'Vila das Cascatas', motif: 'moon', pixelArt: true, objectPosition: '57% center' },
+  { src: '/title-bg/scene-3.jpg', label: 'Bosque Ancestral', motif: 'tree', objectPosition: '60% center' },
+  { src: '/title-bg/abadia.jpg', label: 'Abadia das Marés', motif: 'moon', objectPosition: '76% center' },
+  { src: '/title-bg/forja.jpg', label: 'A Forja da Coroa', motif: 'crown', objectPosition: '72% center' },
+  { src: '/title-bg/procissao.jpg', label: 'Procissão do Último Dragão', motif: 'tree', objectPosition: '76% center' },
+  { src: '/title-bg/observatorio.jpg', label: 'Observatório do Eclipse', motif: 'moon', objectPosition: '75% center' },
 ];
 
-interface DiscoveredRoom {
-  url: string;
-  roomCode: string;
-  campaignName: string;
-  gmName: string;
-  coverUrl: string;
-  characterCount: number;
-  isLocal: boolean;
-}
+// One draw per application opening, including when the lobby remounts after a session.
+const openingScene = Math.floor(Math.random() * TITLE_SCENES.length);
+
+
 
 export const LobbyScreen: React.FC = () => {
   const {
@@ -103,16 +65,21 @@ export const LobbyScreen: React.FC = () => {
     myPlayerName,
     myPlayerColor,
     resolveAssetUrl,
-  } = useCampaign();
+  } = useCampaignFields(
+    'campaign', 'savedCampaigns', 'refreshSavedCampaigns', 'savedHeroes', 'refreshSavedHeroes',
+    'saveCharacterToVault', 'deleteSavedHero', 'importSavedHeroIntoCampaign',
+    'isRemoteTunnelSession', 'createNewCampaign', 'loadSavedCampaign', 'deleteSavedCampaign',
+    'enterTableAsPlayer', 'myPlayerName', 'myPlayerColor', 'resolveAssetUrl'
+  );
 
   // Top-level screen flow: 'title' -> 'player' or 'gm'
   const [screen, setScreen] = useState<'title' | 'player' | 'gm'>('title');
-  const [sceneIndex, setSceneIndex] = useState<number>(() =>
-    Math.floor(Math.random() * TITLE_SCENES.length),
-  );
-  const currentScene = TITLE_SCENES[sceneIndex] || TITLE_SCENES[0];
-  const cycleScene = () => {
-    setSceneIndex((prev) => (prev + 1) % TITLE_SCENES.length);
+  const [sceneIndex, setSceneIndex] = useState(openingScene);
+  const currentScene = TITLE_SCENES[sceneIndex];
+  const cycleScene = (direction: number) => {
+    const next = (sceneIndex + TITLE_SCENES.length + direction) % TITLE_SCENES.length;
+    setSceneIndex(next);
+    soundEngine.playSfxPreset('lobby-page');
   };
   const [gmTab, setGmTab] = useState<'continue' | 'create' | 'heroes'>('continue');
   const heroUploadRef = useRef<HTMLInputElement | null>(null);
@@ -133,19 +100,20 @@ export const LobbyScreen: React.FC = () => {
   const [playerColorInput, setPlayerColorInput] = useState(myPlayerColor);
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [rooms, setRooms] = useState<DiscoveredRoom[]>([]);
+  const [scanFailed, setScanFailed] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [joinError, setJoinError] = useState('');
 
   const scanRooms = useCallback(async () => {
     setScanning(true);
+    setScanFailed(false);
     try {
       const res = await fetch('/api/discover-rooms');
-      if (res.ok) {
-        const data = (await res.json()) as { rooms: DiscoveredRoom[] };
-        setRooms(data.rooms || []);
-      }
+      if (!res.ok) throw new Error('discovery');
+      const data = (await res.json()) as { rooms: DiscoveredRoom[] };
+      setRooms(data.rooms || []);
     } catch {
-      // ignore
+      setScanFailed(true);
     } finally {
       setScanning(false);
     }
@@ -221,50 +189,26 @@ export const LobbyScreen: React.FC = () => {
     await handleJoinUrl(decoded);
   };
 
+  if (screen === 'title') {
+    return <TitleScreen scene={currentScene} index={sceneIndex} count={TITLE_SCENES.length}
+      invitation={isRemoteTunnelSession ? { name: campaign.name, gm: campaign.gmName || 'Mestre' } : undefined}
+      onTurnPage={cycleScene}
+      onMaster={() => { soundEngine.playSfxPreset('lobby-master'); setScreen('gm'); }}
+      onPlayer={() => { soundEngine.playSfxPreset('lobby-player'); setScreen('player'); scanRooms(); }}
+    />;
+  }
+
   return (
-    <div className="h-screen w-screen relative overflow-y-auto flex flex-col bg-[#08090e]">
-      {/* Full-bleed Random Curated Artwork Backdrop */}
-      <div className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden">
-        <img
-          src={currentScene.src}
-          alt={currentScene.label}
-          className={`w-full h-full object-cover ${currentScene.isPixelArt ? 'pixel-art-scene' : ''}`}
-          style={{ objectPosition: currentScene.objectPosition }}
-          draggable={false}
-        />
-
-        {screen === 'title' ? (
-          <>
-            {/* Directional left scrim so 75% of the artwork stays vivid & unobstructed */}
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(90deg, rgba(7,8,13,0.92) 0%, rgba(7,8,13,0.74) 26%, rgba(7,8,13,0.22) 54%, rgba(7,8,13,0.04) 100%)',
-              }}
-            />
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(0deg, rgba(7,8,13,0.58) 0%, rgba(7,8,13,0.12) 22%, transparent 45%)',
-              }}
-            />
-          </>
-        ) : (
-          <div className="absolute inset-0 bg-[#07080d]/82 backdrop-blur-[2px]" />
-        )}
-      </div>
-
+    <div data-role={screen === 'gm' ? 'master' : 'player'} className="campaign-archive h-screen w-screen relative overflow-y-auto flex flex-col bg-[#14100e]">
+      <div aria-hidden="true" className="archive-landscape" style={{ backgroundImage: `url(${currentScene.src})` }} />
       {/* Top Navigation Bar (Only shown on GM/Player subscreens so the Title artwork stays clean) */}
-      {screen !== 'title' && (
         <div className="relative z-10 flex items-center justify-between px-6 py-4">
           <button
             type="button"
-            onClick={() => setScreen('title')}
+            onClick={() => { soundEngine.playSfxPreset('lobby-page'); setScreen('title'); }}
             className="rpg-glass-panel px-3.5 py-2 rounded text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer hover:border-[#d4ad5c]/65 transition"
           >
-            <ArrowLeft className="w-4 h-4 text-[#d4ad5c]" />
+            <ArrowLeft className="w-4 h-4 lobby-accent" />
             <span>Voltar ao Início</span>
           </button>
 
@@ -272,154 +216,45 @@ export const LobbyScreen: React.FC = () => {
             CHRONICLES
           </div>
         </div>
-      )}
-
-      {/* =========================================================
-          SCREEN 1: LEFT-ANCHORED GAME TITLE SCREEN ("CHRONICLES")
-         ========================================================= */}
-      {screen === 'title' && (
-        <div className="relative z-10 flex-1 flex flex-col justify-between min-h-screen px-8 sm:px-14 md:px-20 py-10">
-          {/* Top spacer for balanced vertical anchoring */}
-          <div className="h-4" />
-
-          {/* Main Left Menu Column */}
-          <div className="max-w-md w-full space-y-8 animate-ui-enter">
-            {/* Wordmark & Minimalist Subtitle */}
-            <div className="space-y-3">
-              <div className="text-[11px] font-display font-semibold uppercase tracking-[0.34em] text-amber-200/80 drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)]">
-                Mesa Tática de RPG
-              </div>
-              <h1
-                className="font-chronicle font-black text-5xl sm:text-6xl md:text-[68px] leading-none tracking-[0.09em] select-none"
-                style={{
-                  color: '#f5ebd1',
-                  textShadow: '0 4px 20px rgba(0,0,0,0.92), 0 1px 0 rgba(0,0,0,0.95)',
-                }}
-              >
-                CHRONICLES
-              </h1>
-              <div className="w-28 h-[2px] bg-gradient-to-r from-[#d4aa48] via-[#d4aa48]/60 to-transparent" />
-            </div>
-
-            {/* Online Tunnel Status Banner (Only when joining via remote link) */}
-            {isRemoteTunnelSession && (
-              <div className="bg-[#0b0d14]/88 border border-emerald-500/45 rounded-md px-4 py-3 flex items-center justify-between gap-3 backdrop-blur-xs">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <Globe className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-[10px] uppercase tracking-widest font-display font-bold text-emerald-300">
-                      Mesa Online Conectada
-                    </div>
-                    <div className="font-display font-bold text-xs text-amber-100 truncate">
-                      {campaign.name} — {campaign.gmName || 'Mestre'}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Clean Vertical Game Menu */}
-            <nav className="flex flex-col gap-2.5 max-w-[320px]">
-              {!isRemoteTunnelSession && (
-                <button
-                  onClick={() => setScreen('gm')}
-                  className="group relative w-full text-left px-4 py-3.5 rounded-sm bg-[#0c0e15]/78 hover:bg-[#151824]/92 border border-amber-500/30 hover:border-amber-400/75 transition-all duration-150 cursor-pointer flex items-center justify-between gap-3 shadow-[0_6px_22px_rgba(0,0,0,0.55)] backdrop-blur-xs"
-                >
-                  <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-amber-400/45 group-hover:bg-amber-400 transition-colors" />
-                  <div className="flex items-center gap-3.5 min-w-0 pl-1">
-                    <Crown className="w-5 h-5 text-amber-400/90 group-hover:text-amber-300 shrink-0 transition-colors" />
-                    <div className="min-w-0">
-                      <div className="font-display font-bold text-sm tracking-[0.12em] text-[#f6eedc] group-hover:text-amber-200 transition-colors">
-                        SOU MESTRE
-                      </div>
-                      <div className="text-[11px] text-[#b4ab97] truncate">
-                        Criar ou comandar campanhas
-                      </div>
-                    </div>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-amber-400/60 group-hover:text-amber-300 group-hover:translate-x-0.5 transition-all shrink-0" />
-                </button>
-              )}
-
-              <button
-                onClick={() => {
-                  setScreen('player');
-                  scanRooms();
-                }}
-                className="group relative w-full text-left px-4 py-3.5 rounded-sm bg-[#0c0e15]/78 hover:bg-[#151824]/92 border border-slate-400/28 hover:border-sky-300/70 transition-all duration-150 cursor-pointer flex items-center justify-between gap-3 shadow-[0_6px_22px_rgba(0,0,0,0.55)] backdrop-blur-xs"
-              >
-                <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-sky-300/40 group-hover:bg-sky-300 transition-colors" />
-                <div className="flex items-center gap-3.5 min-w-0 pl-1">
-                  <Swords className="w-5 h-5 text-sky-300/85 group-hover:text-sky-200 shrink-0 transition-colors" />
-                  <div className="min-w-0">
-                    <div className="font-display font-bold text-sm tracking-[0.12em] text-[#f6eedc] group-hover:text-sky-100 transition-colors">
-                      SOU JOGADOR
-                    </div>
-                    <div className="text-[11px] text-[#b4ab97] truncate">
-                      {isRemoteTunnelSession ? 'Entrar nesta mesa online' : 'Conectar em uma mesa ativa'}
-                    </div>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-sky-300/55 group-hover:text-sky-200 group-hover:translate-x-0.5 transition-all shrink-0" />
-              </button>
-            </nav>
-          </div>
-
-          {/* Quiet Footer Bar: Version Left + Subtle Scene/Theme Controls Right */}
-          <div className="flex items-center justify-between gap-4 pt-6">
-            <div className="text-[11px] font-mono-dice tracking-wider text-[#d4cbb8]/75 drop-shadow-[0_1px_3px_rgba(0,0,0,0.95)]">
-              CHRONICLES • LOCAL & ONLINE
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={cycleScene}
-                title={`Cenário: ${currentScene.label} — clique para trocar`}
-                className="px-2.5 py-1.5 rounded bg-[#0a0c12]/78 hover:bg-[#141724]/92 border border-[#b89146]/25 hover:border-[#d4ad5c]/55 text-[11px] font-display text-[#e6dec9] flex items-center gap-1.5 cursor-pointer transition backdrop-blur-xs"
-              >
-                <ImageIcon className="w-3.5 h-3.5 text-[#d4ad5c]" />
-                <span className="hidden sm:inline">{currentScene.label}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* =========================================================
           SCREEN 2: GM HUB (CONTINUE OR CREATE CAMPAIGN)
          ========================================================= */}
       {screen === 'gm' && (
-        <div className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-6 pb-10 space-y-5 animate-ui-enter">
-          <div className="text-center space-y-1">
+        <div className="archive-master relative z-10 flex-1 max-w-6xl w-full mx-auto px-6 pb-10 space-y-5 animate-ui-enter">
+          <aside className="archive-desk">
+          <div className="archive-title">
             <h2 className="font-chronicle font-bold text-3xl chronicle-gold-text">
               Santuário do Mestre
             </h2>
             <p className="font-lore text-lg" style={{ color: 'var(--text-secondary)' }}>
-              Continue uma crônica salva neste computador ou forje uma nova campanha.
+              Suas campanhas e seus heróis neste computador.
             </p>
           </div>
 
-          <div className="flex items-center justify-center flex-wrap gap-3">
+          <div className="archive-tabs">
             <button
+              aria-pressed={gmTab === 'continue'}
               onClick={() => setGmTab('continue')}
               className={`px-5 py-2.5 rounded-md text-xs font-display font-bold flex items-center gap-2 cursor-pointer transition ${
                 gmTab === 'continue' ? 'rpg-btn-primary' : 'rpg-glass-panel opacity-75 hover:opacity-100'
               }`}
             >
               <BookOpen className="w-4 h-4" />
-              <span>Continuar Campanha ({savedCampaigns.length})</span>
+              <span>Campanhas ({savedCampaigns.length})</span>
             </button>
             <button
+              aria-pressed={gmTab === 'create'}
               onClick={() => setGmTab('create')}
               className={`px-5 py-2.5 rounded-md text-xs font-display font-bold flex items-center gap-2 cursor-pointer transition ${
-                gmTab === 'create' ? 'rpg-btn-crimson' : 'rpg-glass-panel opacity-75 hover:opacity-100'
+                gmTab === 'create' ? 'rpg-btn-primary' : 'rpg-glass-panel opacity-75 hover:opacity-100'
               }`}
             >
               <Plus className="w-4 h-4" />
               <span>Criar Nova Campanha</span>
             </button>
             <button
+              aria-pressed={gmTab === 'heroes'}
               onClick={() => setGmTab('heroes')}
               className={`px-5 py-2.5 rounded-md text-xs font-display font-bold flex items-center gap-2 cursor-pointer transition ${
                 gmTab === 'heroes' ? 'rpg-btn-primary' : 'rpg-glass-panel opacity-75 hover:opacity-100'
@@ -429,6 +264,8 @@ export const LobbyScreen: React.FC = () => {
               <span>Cofre de Heróis ({savedHeroes.length})</span>
             </button>
           </div>
+
+          </aside>
 
           {gmTab === 'continue' && (
             <OrnateFrame className="rpg-glass-panel rounded-lg p-6 space-y-4">
@@ -450,74 +287,20 @@ export const LobbyScreen: React.FC = () => {
                   </button>
                 </div>
               ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {savedCampaigns.map((camp) => (
-                  <div
-                    key={camp.id}
-                    className="rpg-card rounded-lg overflow-hidden flex flex-col border hover:border-[#d4ad5c]/65 transition group"
-                  >
-                    <div
-                      className="h-40 relative flex items-end p-3.5 bg-cover bg-center"
-                      style={{
-                        backgroundImage: camp.coverUrl
-                          ? `linear-gradient(to top, rgba(0,0,0,0.9), rgba(0,0,0,0.2)), url(${resolveAssetUrl(camp.coverUrl)})`
-                          : 'radial-gradient(circle at 30% 30%, #3b2a14, #10121c)',
-                      }}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-[10px] uppercase tracking-widest text-[#d4ad5c] font-display font-bold">
-                          Mestre: {camp.gmName}
-                        </div>
-                        <h4 className="font-display font-bold text-base text-[#ece4d5] truncate">
-                          {camp.name}
-                        </h4>
-                      </div>
-                    </div>
-                    <div className="p-4 flex-1 flex flex-col justify-between gap-3 text-xs">
-                      <p className="font-lore text-base line-clamp-3 leading-snug text-[#a69b88]">
-                        {camp.description || 'Sem descrição cadastrada.'}
-                      </p>
-                      <div className="flex items-center justify-between pt-2 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
-                        <span className="text-[#6c6457]">
-                          {camp.characterCount} {camp.characterCount === 1 ? 'herói' : 'heróis'}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          {savedCampaigns.length > 1 && (
-                            <button
-                              type="button"
-                              disabled={Boolean(loadingCampaignId)}
-                              onClick={async () => {
-                                if (await openConfirmDialog(`Excluir a campanha "${camp.name}"?`, 'Excluir Campanha')) {
-                                  deleteSavedCampaign(camp.id);
-                                }
-                              }}
-                              className="p-1.5 rounded text-[#d6575b] hover:bg-[#2d1012] cursor-pointer disabled:opacity-40"
-                              title="Excluir campanha salva"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            disabled={Boolean(loadingCampaignId)}
-                            onClick={async () => {
-                              setLoadingCampaignId(camp.id);
-                              try {
-                                await loadSavedCampaign(camp.id);
-                              } finally {
-                                setLoadingCampaignId(null);
-                              }
-                            }}
-                            className="rpg-btn-primary px-4 py-1.5 rounded text-xs cursor-pointer disabled:opacity-50"
-                          >
-                            {loadingCampaignId === camp.id ? 'Abrindo...' : 'Continuar Mesa'}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <CampaignLibrary campaigns={savedCampaigns} opening={loadingCampaignId}
+                coverFor={camp => {
+                  if (camp.coverUrl) return resolveAssetUrl(camp.coverUrl);
+                  const hash = Array.from(camp.id).reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 0);
+                  return TITLE_SCENES[hash % TITLE_SCENES.length].src;
+                }}
+                onOpen={async id => {
+                  setLoadingCampaignId(id);
+                  try { await loadSavedCampaign(id); } finally { setLoadingCampaignId(null); }
+                }}
+                onDelete={async camp => {
+                  if (await openConfirmDialog(`Excluir a campanha "${camp.name}"?`, 'Excluir Campanha')) deleteSavedCampaign(camp.id);
+                }}
+              />
               )}
             </OrnateFrame>
           )}
@@ -797,21 +580,24 @@ export const LobbyScreen: React.FC = () => {
           SCREEN 3: PLAYER JOIN (SIMPLE FOR LAYPEOPLE)
          ========================================================= */}
       {screen === 'player' && (
-        <div className="relative z-10 flex-1 max-w-4xl w-full mx-auto px-6 pb-10 space-y-5 animate-ui-enter">
-          <div className="text-center space-y-1">
+        <div className="archive-player relative z-10 flex-1 max-w-6xl w-full mx-auto px-6 pb-10 space-y-5 animate-ui-enter">
+          <aside className="archive-desk">
+          <div className="archive-title">
             <h2 className="font-chronicle font-bold text-3xl text-[#bfd9ef]">
-              Chamado à Aventura
+              Entrar na mesa
             </h2>
             <p className="font-lore text-lg" style={{ color: 'var(--text-secondary)' }}>
-              Informe seu nome, escolha sua cor e clique na mesa do seu Mestre para entrar.
+              Escolha uma mesa v{TABLE_VERSION} ou entre com o convite do mestre.
             </p>
           </div>
 
-          <OrnateFrame accentColor="#7ca6c9" className="rpg-glass-panel rounded-xl p-6 space-y-5 text-xs">
+          </aside>
+          <OrnateFrame className="rpg-glass-panel rounded-xl p-6 space-y-5 text-xs">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-end border-b pb-4" style={{ borderColor: 'var(--border-subtle)' }}>
               <div>
-                <label className="font-display font-bold block mb-1">1. Qual é o seu Nome? *</label>
+                <label htmlFor="join-player-name" className="font-display font-bold block mb-1">Seu nome</label>
                 <input
+                  id="join-player-name"
                   value={playerNameInput}
                   maxLength={24}
                   onChange={(e) => setPlayerNameInput(e.target.value)}
@@ -823,7 +609,7 @@ export const LobbyScreen: React.FC = () => {
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="font-display font-bold">
-                    2. Sua Cor Mágica (borda e bolinha no mapa)
+                    Cor do seu marcador
                   </label>
                   <button
                     type="button"
@@ -837,6 +623,8 @@ export const LobbyScreen: React.FC = () => {
                   {PLAYER_COLOR_PALETTE.map((col) => (
                     <button
                       key={col}
+                      aria-label={`Cor ${col}`}
+                      aria-pressed={playerColorInput === col}
                       type="button"
                       onClick={() => setPlayerColorInput(col)}
                       className={`w-7 h-7 rounded-full border-2 cursor-pointer transition ${
@@ -848,6 +636,7 @@ export const LobbyScreen: React.FC = () => {
                     />
                   ))}
                   <input
+                    aria-label="Escolher outra cor"
                     type="color"
                     value={playerColorInput}
                     onChange={(e) => setPlayerColorInput(e.target.value)}
@@ -858,66 +647,22 @@ export const LobbyScreen: React.FC = () => {
             </div>
 
             {joinError && (
-              <div className="p-2.5 rounded-lg bg-red-950/60 border border-red-500/50 text-red-200">
+              <div role="alert" className="p-2.5 rounded-lg bg-red-950/60 border border-red-500/50 text-red-200">
                 {joinError}
               </div>
             )}
 
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="font-display font-bold text-sm flex items-center gap-2">
-                  <Wifi className="w-4 h-4 text-emerald-400" />
-                  <span>3. Mesas Encontradas Automaticamente</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={scanRooms}
-                  className="rpg-card px-3 py-1 rounded flex items-center gap-1 cursor-pointer"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${scanning ? 'animate-spin' : ''}`} />
-                  <span>Atualizar</span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {rooms.map((rm, idx) => (
-                  <div
-                    key={rm.url || `${rm.roomCode}-${idx}`}
-                    className="rpg-card rounded-xl p-3.5 flex items-center justify-between gap-3 border hover:border-sky-400/70 transition"
-                  >
-                    <div className="min-w-0">
-                      <div className="font-display font-bold text-sm truncate">
-                        {rm.campaignName}
-                      </div>
-                      <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                        Mestre: <strong>{rm.gmName}</strong> • {rm.characterCount} heróis
-                      </div>
-                      <div className="text-[10px] font-mono-dice mt-0.5 opacity-75">
-                        Código: {rm.roomCode}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleJoinUrl(rm.isLocal ? '' : rm.url)}
-                      className="rpg-btn-primary px-4 py-2 rounded-lg text-xs shrink-0 cursor-pointer"
-                    >
-                      Entrar
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-
             <form
               onSubmit={handleJoinByCode}
-              className="pt-3 border-t flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+              className="join-invitation pt-3 border-t flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
-              <span className="font-display font-bold shrink-0">Link do Mestre ou Código:</span>
+              <label htmlFor="join-room-code" className="font-display font-bold shrink-0">Link ou código da mesa</label>
               <input
+                id="join-room-code"
                 value={roomCodeInput}
                 onChange={(e) => setRoomCodeInput(e.target.value)}
-                placeholder="Ex: https://....trycloudflare.com ou RUNA-1AED-C79F"
+                placeholder="Cole o convite do mestre"
                 className="rpg-input flex-1 font-mono-dice"
               />
               <button
@@ -928,12 +673,14 @@ export const LobbyScreen: React.FC = () => {
               </button>
             </form>
 
+            <RoomDirectory rooms={rooms} scanning={scanning} failed={scanFailed} refresh={scanRooms} join={handleJoinUrl}/>
+
             {/* Player Saved Hero Vault Strip */}
             <div className="pt-3 border-t space-y-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="font-display font-bold text-xs text-amber-200 flex items-center gap-1.5">
+                <div className="font-display font-bold text-xs lobby-accent flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Meus Heróis Salvos ({savedHeroes.length}) — Sincronizado Desktop + Online</span>
+                  <span>Meu cofre de heróis ({savedHeroes.length})</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -961,8 +708,8 @@ export const LobbyScreen: React.FC = () => {
               )}
 
               {savedHeroes.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-                  {savedHeroes.slice(0, 6).map((entry) => (
+                <div className="join-vault grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                  {savedHeroes.map((entry) => (
                     <div
                       key={entry.id}
                       className="rpg-card rounded-md px-2.5 py-2 flex items-center justify-between gap-2"
@@ -988,7 +735,7 @@ export const LobbyScreen: React.FC = () => {
                         type="button"
                         onClick={() => triggerHeroJsonDownload(entry.character)}
                         className="rpg-card p-1.5 rounded text-[10px] cursor-pointer shrink-0"
-                        title="Baixar ficha (.json)"
+                        title="Baixar ficha (.json)" aria-label={`Baixar ficha de ${entry.character.name}`}
                       >
                         <Download className="w-3 h-3" />
                       </button>

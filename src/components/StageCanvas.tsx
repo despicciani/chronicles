@@ -1,4 +1,21 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { weaponAccess } from '../shared/weaponRules';
+import { MapAtlas } from './stage/MapAtlas';
+import { removeMap, renameMap } from '../shared/mapManagement';
+import { NpcSkillButton } from './NpcSkillButton';
+import { creatureAbility, npcMana, npcSkillManaCost } from '../shared/npcMana';
+import { SelectionFaces, TokenQuickActions } from './stage/TokenCommands';
+import { HeroRadar, locateRadarHero } from './stage/HeroRadar';
+import { SpellAim } from './stage/SpellAim';
+import { detectProjectileKind } from '../utils/projectileKind';
+import { placeEmblems, RecoveryRibbon } from './HudHeraldry';
+import { AbilityIcon } from './AbilityIcon';
+import { leavesThreatenedReach, preventsOpportunity, jumpRangeMeters } from '../shared/combatManeuvers';
+import { soundEngine } from '../utils/soundEngine';
+import { MapSoundControls } from './stage/MapSoundControls';
+import { audibleMapSources, mapSoundNames } from '../shared/mapSound';
+import { Volume2 } from 'lucide-react';
+import { hasFlight } from '../shared/flight';
+import { flushSync } from 'react-dom';
 import {
   AlertTriangle,
   ArrowDown,
@@ -21,6 +38,7 @@ import {
   Heart,
   HelpCircle,
   Layers,
+  Tags,
   Lightbulb,
   Lock,
   Map as MapIcon,
@@ -50,11 +68,21 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { useCampaign } from '../context/CampaignContext';
-import { ProjectileVfxCanvas } from './ProjectileVfxCanvas';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useCampaignFields } from '../context/campaign/useCampaign';
+import { openConfirmDialog, openTextPrompt } from '../services/dialogs';
+import { openEntitySheet, openInspectEntity } from '../services/entityWindows';
+import {
+  computeDarknessLitCells,
+  getCharacterAvailableLightOptions,
+  getTokenSharedLightRadiusMeters,
+  ResolvedLightOption,
+  resolveTokenLightForViewer,
+  revealFogCellsAroundToken,
+  TOKEN_LIGHT_PRESETS,
+} from '../shared/mapLighting';
 import {
   buildPendingAttackFromMonsterAttack,
-  calculateMovementCostMeters,
   computeAdaptiveMapGrid,
   computeCharacterStats,
   consumeCombatantEconomy,
@@ -64,13 +92,13 @@ import {
   doSquaresOverlap,
   ensureSurfaceCondition,
   evaluateFormula,
-  formatMonsterAttackSummary,
-  isTokenNameHiddenFromPlayers,
-  maskHiddenNameForRole,
   evaluateLineOfSightAndCover,
   evaluateTacticalAttackModifiers,
   findNearestFreeGridCell,
   formatFormulaForDisplay,
+  formatMonsterAttackSummary,
+  getCombatantActionsRemaining,
+  getCombatantBonusActionsRemaining,
   getConditionGrantedAbilities,
   getConditionVisualTransform,
   getEffectiveFlankingMode,
@@ -80,28 +108,30 @@ import {
   getMonsterWoundStatus,
   getToken3DDistance,
   getTokenFaction,
+  getCastAreaTargets,
+  templateLineWidth,
+  areTokensAllied,
   getTokenPassivePerception,
-  getCombatantActionsRemaining,
-  getCombatantBonusActionsRemaining,
-  hasContinuousWallLineOfSight,
   isTokenHostileTo,
   isTokenIncapacitated,
+  isTokenNameHiddenFromPlayers,
+  maskHiddenNameForRole,
   normalizeActionEconomyCost,
   parseAbilityDuration,
   parseAttackRangeMeters,
   parseAttackRangeSquares,
   resolveDragTargetCell,
-  traceGridLine,
   validateTeleportDestination,
+  traceGridLine,
+  doesStepCrossWall,
+  calculateMovementCostMeters,
 } from '../shared/rulesEngine';
 import {
   AoETemplate,
   CampaignState,
-  Character,
   ElementalSurfaceKind,
   GmMapMarker,
   GmMarkerKind,
-  LightEmissionMode,
   MapDrawingStroke,
   MapToken,
   PendingAttackChoice,
@@ -111,57 +141,23 @@ import {
   WallCellMeta,
   WallCellShape,
 } from '../shared/types';
+import { extendMovementTrail, snapDragOffset, startMovementTrail, trimDiagonalCorner, type MovementTrail } from '../shared/movementTrail';
+import { TargetingGuide } from './stage/TargetingGuide';
+import { getWallSvgGeometry, rotateWallShape } from '../shared/wallGeometry';
+import { resolveConditionAuraKind } from '../utils/conditionAura';
+import { DynamicDarknessCanvas, DynamicLightCircle, FogOfWarCanvas, } from './DynamicDarknessCanvas';
 import { FileUploadButton } from './FileUploadButton';
-import { openEntitySheet } from './EntitySheetModal';
-import { openInspectEntity } from './InspectEntityModal';
-import { SculptedHealthBar } from './OrnateFrame';
-import { openConfirmDialog, openTextPrompt } from './PromptDialog';
 import { MapWeatherCanvas } from './MapWeatherCanvas';
+import { SculptedHealthBar } from './OrnateFrame';
+import { SceneEffectLayer } from './stage/SceneEffectLayer';
+import { ProjectileVfxCanvas } from './ProjectileVfxCanvas';
 import {
-  DynamicDarknessCanvas,
-  DynamicLightCircle,
-  FogOfWarCanvas,
-} from './DynamicDarknessCanvas';
+  BattleScarsLayer,
+  BiomeFloorOverlay,
+  getAtmosphericTintStyle,
+  PRESET_GRADIENTS,
+} from './stage/MapAtmosphere';
 import { TokenPortrait } from './TokenPortrait';
-
-function getAtmosphericTintStyle(
-  timeOfDay: TacticalMap['timeOfDay']
-): { background: string; mixBlendMode: React.CSSProperties['mixBlendMode'] } | null {
-  switch (timeOfDay) {
-    case 'dawn':
-      return {
-        background:
-          'linear-gradient(180deg, rgba(244, 143, 177, 0.16) 0%, rgba(245, 158, 11, 0.2) 58%, rgba(58, 32, 68, 0.24) 100%)',
-        mixBlendMode: 'soft-light',
-      };
-    case 'dusk':
-      return {
-        background:
-          'linear-gradient(180deg, rgba(217, 119, 6, 0.24) 0%, rgba(124, 45, 18, 0.28) 100%)',
-        mixBlendMode: 'multiply',
-      };
-    case 'night':
-      return {
-        background:
-          'linear-gradient(180deg, rgba(12, 20, 56, 0.46) 0%, rgba(5, 10, 30, 0.56) 100%)',
-        mixBlendMode: 'multiply',
-      };
-    case 'bloodmoon':
-      return {
-        background:
-          'radial-gradient(circle at 50% 20%, rgba(220, 38, 38, 0.24) 0%, rgba(127, 29, 29, 0.42) 55%, rgba(28, 5, 10, 0.62) 100%)',
-        mixBlendMode: 'multiply',
-      };
-    case 'toxic':
-      return {
-        background:
-          'radial-gradient(circle at 50% 60%, rgba(16, 185, 129, 0.16) 0%, rgba(6, 78, 59, 0.36) 55%, rgba(6, 26, 20, 0.54) 100%)',
-        mixBlendMode: 'multiply',
-      };
-    default:
-      return null;
-  }
-}
 
 type StageTool =
   | 'select'
@@ -180,1065 +176,11 @@ type StageTool =
   | 'surface-acid'
   | 'surface-water';
 
-const PRESET_GRADIENTS: Record<TacticalMap['themePreset'], string> = {
-  crypt: 'radial-gradient(circle at 50% 45%, #24283b 0%, #141724 55%, #090b11 100%)',
-  tavern: 'radial-gradient(circle at 32% 35%, #653819 0%, #3d200d 55%, #1c0e06 100%)',
-  forest: 'radial-gradient(circle at 48% 42%, #1f422b 0%, #112819 55%, #07130c 100%)',
-  desert: 'radial-gradient(circle at 60% 30%, #9b6f3f 0%, #634321 55%, #301e0e 100%)',
-  castle: 'radial-gradient(circle at 50% 30%, #41495c 0%, #262c38 60%, #141820 100%)',
-  void: 'radial-gradient(circle at 50% 50%, #32126e 0%, #170a38 55%, #070314 100%)',
-  volcano: 'radial-gradient(circle at 50% 48%, #3a1712 0%, #1d0c0a 56%, #0b0404 100%)',
-  glacier: 'radial-gradient(circle at 45% 35%, #2b5876 0%, #17354b 56%, #0a1926 100%)',
-  swamp: 'radial-gradient(circle at 52% 48%, #213626 0%, #132118 56%, #080f0b 100%)',
-  arena: 'radial-gradient(circle at 50% 50%, #7d5b37 0%, #4f371f 58%, #24170c 100%)',
-  abyss: 'radial-gradient(circle at 50% 46%, #3a0b15 0%, #1a060b 56%, #080204 100%)',
-  city: 'radial-gradient(circle at 46% 38%, #373c48 0%, #22262f 58%, #101319 100%)',
-  ocean: 'radial-gradient(circle at 50% 50%, #154d63 0%, #0d2f40 58%, #061824 100%)',
-  sanctuary: 'radial-gradient(circle at 50% 32%, #4a4337 0%, #2c2721 56%, #141210 100%)',
-};
-
-const BiomeFloorOverlay: React.FC<{
-  preset: TacticalMap['themePreset'];
-  cellPx: number;
-}> = ({ preset, cellPx }) => {
-  const s = Math.max(24, cellPx);
-  const ambientLights: Array<{ x: string; y: string; color: string; size?: string }> =
-    preset === 'crypt' || preset === 'castle'
-      ? [
-          { x: '16%', y: '18%', color: 'rgba(245, 158, 11, 0.26)' },
-          { x: '84%', y: '18%', color: 'rgba(245, 158, 11, 0.26)' },
-          { x: '16%', y: '82%', color: 'rgba(234, 88, 12, 0.22)' },
-          { x: '84%', y: '82%', color: 'rgba(234, 88, 12, 0.22)' },
-        ]
-      : preset === 'tavern'
-        ? [
-            { x: '22%', y: '25%', color: 'rgba(251, 146, 60, 0.34)', size: 'w-80 h-80' },
-            { x: '78%', y: '72%', color: 'rgba(245, 158, 11, 0.26)', size: 'w-72 h-72' },
-            { x: '50%', y: '14%', color: 'rgba(253, 186, 116, 0.18)' },
-          ]
-        : preset === 'forest'
-          ? [
-              { x: '32%', y: '28%', color: 'rgba(134, 239, 172, 0.14)', size: 'w-96 h-96' },
-              { x: '70%', y: '64%', color: 'rgba(187, 247, 208, 0.1)', size: 'w-80 h-80' },
-            ]
-          : preset === 'volcano'
-            ? [
-                { x: '24%', y: '26%', color: 'rgba(249, 115, 22, 0.32)', size: 'w-80 h-80' },
-                { x: '76%', y: '74%', color: 'rgba(239, 68, 68, 0.3)', size: 'w-80 h-80' },
-                { x: '50%', y: '50%', color: 'rgba(251, 146, 60, 0.18)', size: 'w-96 h-96' },
-              ]
-            : preset === 'glacier'
-              ? [
-                  { x: '28%', y: '24%', color: 'rgba(125, 211, 252, 0.22)', size: 'w-96 h-96' },
-                  { x: '74%', y: '76%', color: 'rgba(186, 230, 253, 0.18)', size: 'w-80 h-80' },
-                ]
-              : preset === 'swamp'
-                ? [
-                    { x: '20%', y: '34%', color: 'rgba(74, 222, 128, 0.18)' },
-                    { x: '78%', y: '28%', color: 'rgba(45, 212, 191, 0.16)' },
-                    { x: '62%', y: '78%', color: 'rgba(163, 230, 53, 0.15)' },
-                  ]
-                : preset === 'arena'
-                  ? [
-                      { x: '12%', y: '14%', color: 'rgba(251, 146, 60, 0.28)' },
-                      { x: '88%', y: '14%', color: 'rgba(251, 146, 60, 0.28)' },
-                      { x: '12%', y: '86%', color: 'rgba(245, 158, 11, 0.24)' },
-                      { x: '88%', y: '86%', color: 'rgba(245, 158, 11, 0.24)' },
-                    ]
-                  : preset === 'abyss'
-                    ? [
-                        { x: '50%', y: '50%', color: 'rgba(220, 38, 38, 0.26)', size: 'w-96 h-96' },
-                        { x: '18%', y: '80%', color: 'rgba(153, 27, 27, 0.28)' },
-                        { x: '82%', y: '20%', color: 'rgba(185, 28, 28, 0.26)' },
-                      ]
-                    : preset === 'city'
-                      ? [
-                          { x: '20%', y: '22%', color: 'rgba(251, 191, 36, 0.22)' },
-                          { x: '80%', y: '22%', color: 'rgba(251, 191, 36, 0.22)' },
-                          { x: '20%', y: '78%', color: 'rgba(245, 158, 11, 0.2)' },
-                          { x: '80%', y: '78%', color: 'rgba(245, 158, 11, 0.2)' },
-                        ]
-                      : preset === 'sanctuary'
-                        ? [
-                            { x: '50%', y: '22%', color: 'rgba(253, 224, 71, 0.24)', size: 'w-96 h-96' },
-                            { x: '50%', y: '50%', color: 'rgba(254, 240, 138, 0.16)', size: 'w-80 h-80' },
-                          ]
-                        : preset === 'void'
-                          ? [
-                              { x: '35%', y: '35%', color: 'rgba(168, 85, 247, 0.22)', size: 'w-96 h-96' },
-                              { x: '70%', y: '68%', color: 'rgba(56, 189, 248, 0.16)', size: 'w-80 h-80' },
-                            ]
-                          : [];
-
-  return (
-    <>
-      <svg className="absolute inset-0 w-full h-full pointer-events-none opacity-65">
-        <defs>
-          <pattern
-            id={`floor-pat-${preset}`}
-            width={s * 3}
-            height={s * 3}
-            patternUnits="userSpaceOnUse"
-          >
-            {/* 1. CRYPT: Weathered tomb flagstones, deep mortar cracks, moss & ancient scuffs */}
-            {preset === 'crypt' && (
-              <>
-                <rect x="1" y="1" width={s * 1.48} height={s * 1.48} fill="rgba(255,255,255,0.035)" stroke="rgba(0,0,0,0.55)" strokeWidth="1.6" />
-                <rect x={s * 1.52} y="1" width={s * 1.46} height={s * 0.98} fill="rgba(0,0,0,0.16)" stroke="rgba(0,0,0,0.55)" strokeWidth="1.6" />
-                <rect x={s * 1.52} y={s * 1.02} width={s * 1.46} height={s * 1.96} fill="rgba(255,255,255,0.025)" stroke="rgba(0,0,0,0.55)" strokeWidth="1.6" />
-                <rect x="1" y={s * 1.52} width={s * 1.48} height={s * 1.46} fill="rgba(0,0,0,0.12)" stroke="rgba(0,0,0,0.55)" strokeWidth="1.6" />
-                <path d={`M ${s * 0.2} ${s * 0.4} L ${s * 0.65} ${s * 0.68} L ${s * 0.85} ${s * 1.15}`} fill="none" stroke="rgba(0,0,0,0.55)" strokeWidth="1.2" />
-                <path d={`M ${s * 2.1} ${s * 1.6} L ${s * 2.45} ${s * 2.1} L ${s * 2.8} ${s * 2.25}`} fill="none" stroke="rgba(0,0,0,0.45)" strokeWidth="1" />
-                <ellipse cx={s * 1.45} cy={s * 1.5} rx={s * 0.22} ry={s * 0.14} fill="rgba(34,197,94,0.09)" />
-                <circle cx={s * 0.35} cy={s * 2.3} r={s * 0.08} fill="rgba(148,163,184,0.12)" />
-              </>
-            )}
-
-            {/* 2. TAVERN: Staggered oak planks, wood grain ripples & hammered iron nails */}
-            {preset === 'tavern' && (
-              <>
-                {[0, 0.5, 1, 1.5, 2, 2.5].map((row, idx) => (
-                  <g key={row}>
-                    <rect
-                      x="0"
-                      y={s * row}
-                      width={s * 3}
-                      height={s * 0.5}
-                      fill={idx % 2 === 0 ? 'rgba(0,0,0,0.14)' : 'rgba(255,195,120,0.05)'}
-                      stroke="rgba(18,8,2,0.72)"
-                      strokeWidth="1.2"
-                    />
-                    <path
-                      d={`M 0 ${s * (row + 0.24)} Q ${s * 0.9} ${s * (row + 0.14)}, ${s * 1.8} ${s * (row + 0.28)} T ${s * 3} ${s * (row + 0.22)}`}
-                      fill="none"
-                      stroke="rgba(255,210,150,0.07)"
-                      strokeWidth="0.9"
-                    />
-                    <line
-                      x1={s * ((idx * 1.15 + 0.65) % 2.8)}
-                      y1={s * row}
-                      x2={s * ((idx * 1.15 + 0.65) % 2.8)}
-                      y2={s * (row + 0.5)}
-                      stroke="rgba(16,6,1,0.82)"
-                      strokeWidth="1.4"
-                    />
-                    <circle cx={s * ((idx * 1.15 + 0.56) % 2.8)} cy={s * (row + 0.15)} r="1.4" fill="rgba(12,6,2,0.8)" />
-                    <circle cx={s * ((idx * 1.15 + 0.56) % 2.8)} cy={s * (row + 0.35)} r="1.4" fill="rgba(12,6,2,0.8)" />
-                  </g>
-                ))}
-              </>
-            )}
-
-            {/* 3. FOREST: Layered mossy turf, grass blades, pebbles, fallen leaves & gnarled roots */}
-            {preset === 'forest' && (
-              <>
-                <circle cx={s * 0.7} cy={s * 0.65} r={s * 0.52} fill="rgba(34,197,94,0.08)" />
-                <circle cx={s * 2.2} cy={s * 1.85} r={s * 0.68} fill="rgba(0,0,0,0.18)" />
-                <circle cx={s * 1.35} cy={s * 2.4} r={s * 0.44} fill="rgba(74,222,128,0.06)" />
-                {/* Organic grass tufts */}
-                <path d={`M ${s * 0.4} ${s * 0.9} L ${s * 0.34} ${s * 0.68} M ${s * 0.44} ${s * 0.9} L ${s * 0.46} ${s * 0.64} M ${s * 0.48} ${s * 0.9} L ${s * 0.56} ${s * 0.72}`} stroke="rgba(134,239,172,0.22)" strokeWidth="1.1" strokeLinecap="round" />
-                <path d={`M ${s * 2.3} ${s * 0.75} L ${s * 2.24} ${s * 0.55} M ${s * 2.35} ${s * 0.75} L ${s * 2.38} ${s * 0.52} M ${s * 2.4} ${s * 0.75} L ${s * 2.48} ${s * 0.58}`} stroke="rgba(74,222,128,0.2)" strokeWidth="1.1" strokeLinecap="round" />
-                <path d={`M ${s * 1.1} ${s * 2.15} L ${s * 1.04} ${s * 1.95} M ${s * 1.15} ${s * 2.15} L ${s * 1.18} ${s * 1.92}`} stroke="rgba(134,239,172,0.18)" strokeWidth="1" strokeLinecap="round" />
-                {/* Fallen autumn/gold leaves & forest stones */}
-                <ellipse cx={s * 1.65} cy={s * 0.95} rx="4" ry="2.2" transform={`rotate(28 ${s * 1.65} ${s * 0.95})`} fill="rgba(217,119,6,0.28)" />
-                <ellipse cx={s * 0.85} cy={s * 1.72} rx="3.5" ry="2" transform={`rotate(-36 ${s * 0.85} ${s * 1.72})`} fill="rgba(180,83,9,0.25)" />
-                <ellipse cx={s * 2.55} cy={s * 2.45} rx={s * 0.14} ry={s * 0.09} fill="rgba(148,163,184,0.16)" stroke="rgba(0,0,0,0.35)" strokeWidth="0.9" />
-                <path d={`M 0 ${s * 1.4} Q ${s * 0.6} ${s * 1.25}, ${s * 1.15} ${s * 1.55}`} fill="none" stroke="rgba(69,39,18,0.45)" strokeWidth="2.2" strokeLinecap="round" />
-              </>
-            )}
-
-            {/* 4. DESERT: Sculpted wind-carved sand dunes, sandstone pebbles & dry earth cracks */}
-            {preset === 'desert' && (
-              <>
-                {[0.45, 1.2, 1.95, 2.7].map((ry, i) => (
-                  <g key={ry}>
-                    <path
-                      d={`M 0 ${s * ry} Q ${s * 0.75} ${s * (ry - 0.24)}, ${s * 1.5} ${s * ry} T ${s * 3} ${s * ry}`}
-                      fill="none"
-                      stroke={i % 2 === 0 ? 'rgba(254,240,199,0.2)' : 'rgba(69,36,12,0.26)'}
-                      strokeWidth={i % 2 === 0 ? '2' : '2.6'}
-                    />
-                  </g>
-                ))}
-                <circle cx={s * 0.62} cy={s * 0.82} r="2.2" fill="rgba(92,52,20,0.38)" />
-                <circle cx={s * 2.15} cy={s * 1.62} r="3" fill="rgba(64,34,12,0.32)" />
-                <circle cx={s * 1.38} cy={s * 2.45} r="1.8" fill="rgba(254,243,199,0.25)" />
-                <path d={`M ${s * 2.1} ${s * 0.6} L ${s * 2.42} ${s * 0.72} L ${s * 2.3} ${s * 0.98}`} fill="none" stroke="rgba(54,28,10,0.32)" strokeWidth="1" />
-              </>
-            )}
-
-            {/* 5. CASTLE: Honed royal stone checkerboard with beveled edges & gold filigree studs */}
-            {preset === 'castle' && (
-              <>
-                {[0, 1, 2].map((gx) =>
-                  [0, 1, 2].map((gy) => (
-                    <rect
-                      key={`${gx}-${gy}`}
-                      x={gx * s + 1}
-                      y={gy * s + 1}
-                      width={s - 2}
-                      height={s - 2}
-                      fill={(gx + gy) % 2 === 0 ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.18)'}
-                      stroke="rgba(12,15,24,0.62)"
-                      strokeWidth="1.4"
-                    />
-                  ))
-                )}
-                <polygon
-                  points={`${s * 1.5},${s * 1.32} ${s * 1.68},${s * 1.5} ${s * 1.5},${s * 1.68} ${s * 1.32},${s * 1.5}`}
-                  fill="rgba(212,173,92,0.16)"
-                  stroke="rgba(212,173,92,0.28)"
-                  strokeWidth="0.9"
-                />
-              </>
-            )}
-
-            {/* 6. VOID / ASTRAL: Connected starlight constellations, cosmic dust & orbital rings */}
-            {preset === 'void' && (
-              <>
-                <circle cx={s * 1.5} cy={s * 1.5} r={s * 1.15} fill="none" stroke="rgba(167,139,250,0.18)" strokeWidth="1" strokeDasharray="6 6" />
-                <polyline
-                  points={`${s * 0.4},${s * 0.5} ${s * 1.25},${s * 0.85} ${s * 2.2},${s * 0.45} ${s * 2.55},${s * 1.6} ${s * 1.4},${s * 2.4}`}
-                  fill="none"
-                  stroke="rgba(196,181,253,0.2)"
-                  strokeWidth="0.9"
-                />
-                {[
-                  [0.4, 0.5, 2.2],
-                  [1.25, 0.85, 1.8],
-                  [2.2, 0.45, 2.5],
-                  [2.55, 1.6, 1.6],
-                  [1.4, 2.4, 2.1],
-                  [0.65, 2.15, 1.3],
-                  [2.1, 2.65, 1.4],
-                ].map(([sx, sy, r], idx) => (
-                  <circle key={idx} cx={s * sx} cy={s * sy} r={r} fill="rgba(233,213,255,0.65)" />
-                ))}
-              </>
-            )}
-
-            {/* 7. VOLCANO / MAGMA (NEW!): Fractured obsidian basalt plates + glowing lava fissures */}
-            {preset === 'volcano' && (
-              <>
-                <polygon
-                  points={`0,0 ${s * 1.4},${s * 0.2} ${s * 1.1},${s * 1.55} 0,${s * 1.3}`}
-                  fill="rgba(12,10,12,0.52)"
-                  stroke="rgba(249,115,22,0.55)"
-                  strokeWidth="1.8"
-                />
-                <polygon
-                  points={`${s * 1.4},${s * 0.2} ${s * 3},0 ${s * 3},${s * 1.4} ${s * 1.7},${s * 1.65} ${s * 1.1},${s * 1.55}`}
-                  fill="rgba(20,12,12,0.42)"
-                  stroke="rgba(239,68,68,0.52)"
-                  strokeWidth="1.8"
-                />
-                <polygon
-                  points={`0,${s * 1.3} ${s * 1.1},${s * 1.55} ${s * 1.5},${s * 3} 0,${s * 3}`}
-                  fill="rgba(15,10,10,0.48)"
-                  stroke="rgba(251,146,60,0.48)"
-                  strokeWidth="1.6"
-                />
-                <polygon
-                  points={`${s * 1.1},${s * 1.55} ${s * 1.7},${s * 1.65} ${s * 3},${s * 1.4} ${s * 3},${s * 3} ${s * 1.5},${s * 3}`}
-                  fill="rgba(18,9,9,0.54)"
-                  stroke="rgba(253,186,116,0.42)"
-                  strokeWidth="1.6"
-                />
-                {/* Molten bright core crack highlight */}
-                <polyline
-                  points={`${s * 1.4},${s * 0.2} ${s * 1.1},${s * 1.55} ${s * 1.7},${s * 1.65}`}
-                  fill="none"
-                  stroke="rgba(254,240,138,0.58)"
-                  strokeWidth="0.9"
-                />
-              </>
-            )}
-
-            {/* 8. GLACIER / ICE (NEW!): Faceted crystal ice sheets, sharp frost fractures & snow glints */}
-            {preset === 'glacier' && (
-              <>
-                <polygon points={`0,0 ${s * 1.7},${s * 0.4} ${s * 1.1},${s * 1.9} 0,${s * 1.5}`} fill="rgba(186,230,253,0.12)" stroke="rgba(224,242,254,0.34)" strokeWidth="1.2" />
-                <polygon points={`${s * 1.7},${s * 0.4} ${s * 3},0 ${s * 3},${s * 1.8} ${s * 1.9},${s * 2.2} ${s * 1.1},${s * 1.9}`} fill="rgba(56,189,248,0.09)" stroke="rgba(186,230,253,0.28)" strokeWidth="1.1" />
-                <path d={`M ${s * 0.3} ${s * 2.4} L ${s * 1.1} ${s * 1.9} L ${s * 2.5} ${s * 2.7}`} fill="none" stroke="rgba(255,255,255,0.42)" strokeWidth="1.2" />
-                <path d={`M ${s * 2.1} ${s * 0.8} L ${s * 2.35} ${s * 0.55} M ${s * 2.22} ${s * 0.67} L ${s * 2.42} ${s * 0.85}`} stroke="rgba(255,255,255,0.48)" strokeWidth="1" />
-                <circle cx={s * 0.8} cy={s * 0.7} r="1.8" fill="rgba(255,255,255,0.55)" />
-                <circle cx={s * 2.45} cy={s * 2.15} r="2.2" fill="rgba(224,242,254,0.45)" />
-              </>
-            )}
-
-            {/* 9. SWAMP (NEW!): Murky peat puddles, mossy stepping stones, lily pads & reeds */}
-            {preset === 'swamp' && (
-              <>
-                <ellipse cx={s * 1.15} cy={s * 1.15} rx={s * 0.85} ry={s * 0.58} fill="rgba(16,45,32,0.45)" stroke="rgba(74,222,128,0.14)" strokeWidth="1.1" />
-                <ellipse cx={s * 1.15} cy={s * 1.15} rx={s * 0.58} ry={s * 0.36} fill="none" stroke="rgba(134,239,172,0.12)" strokeWidth="0.8" strokeDasharray="6 4" />
-                {/* Lily pad with notch */}
-                <path
-                  d={`M ${s * 0.95} ${s * 1.05} L ${s * 1.16} ${s * 0.98} A ${s * 0.22} ${s * 0.22} 0 1 1 ${s * 1.12} ${s * 1.18} Z`}
-                  fill="rgba(34,197,94,0.26)"
-                  stroke="rgba(134,239,172,0.32)"
-                  strokeWidth="0.9"
-                />
-                {/* Stepping stone & mud mound */}
-                <ellipse cx={s * 2.4} cy={s * 0.72} rx={s * 0.32} ry={s * 0.22} fill="rgba(100,116,139,0.22)" stroke="rgba(0,0,0,0.45)" strokeWidth="1.2" />
-                <ellipse cx={s * 2.25} cy={s * 2.35} rx={s * 0.44} ry={s * 0.28} fill="rgba(20,50,35,0.42)" stroke="rgba(163,230,53,0.16)" strokeWidth="1" />
-                <circle cx={s * 0.45} cy={s * 2.45} r="2.2" fill="rgba(163,230,53,0.42)" />
-              </>
-            )}
-
-            {/* 10. ARENA / COLISEUM (NEW!): Raked battle sand, boot scuffs & gladiatorial dust */}
-            {preset === 'arena' && (
-              <>
-                <path d={`M 0 ${s * 0.55} Q ${s * 1.5} ${s * 0.35}, ${s * 3} ${s * 0.55}`} fill="none" stroke="rgba(253,224,171,0.16)" strokeWidth="1.8" />
-                <path d={`M 0 ${s * 1.55} Q ${s * 1.5} ${s * 1.78}, ${s * 3} ${s * 1.55}`} fill="none" stroke="rgba(68,36,14,0.26)" strokeWidth="2.2" />
-                <path d={`M 0 ${s * 2.55} Q ${s * 1.5} ${s * 2.38}, ${s * 3} ${s * 2.55}`} fill="none" stroke="rgba(253,224,171,0.14)" strokeWidth="1.6" />
-                {/* Old combat drag & weapon scrape marks */}
-                <line x1={s * 0.5} y1={s * 0.9} x2={s * 1.25} y2={s * 1.2} stroke="rgba(127,29,29,0.22)" strokeWidth="2.2" strokeLinecap="round" />
-                <circle cx={s * 2.25} cy={s * 2.05} r="2.5" fill="rgba(68,36,14,0.34)" />
-                <circle cx={s * 0.85} cy={s * 2.25} r="1.8" fill="rgba(254,240,199,0.22)" />
-              </>
-            )}
-
-            {/* 11. ABYSS / DEMONIC (NEW!): Scorched crimson-obsidian slabs & hellish runic veins */}
-            {preset === 'abyss' && (
-              <>
-                <rect x="2" y="2" width={s * 1.46} height={s * 1.46} fill="rgba(10,3,6,0.52)" stroke="rgba(220,38,38,0.38)" strokeWidth="1.4" />
-                <rect x={s * 1.52} y={s * 1.52} width={s * 1.46} height={s * 1.46} fill="rgba(15,4,8,0.48)" stroke="rgba(220,38,38,0.34)" strokeWidth="1.4" />
-                <path d={`M ${s * 1.5} 0 L ${s * 1.5} ${s * 3} M 0 ${s * 1.5} L ${s * 3} ${s * 1.5}`} stroke="rgba(239,68,68,0.26)" strokeWidth="1.2" />
-                <polygon
-                  points={`${s * 0.75},${s * 0.35} ${s * 1.12},${s * 0.75} ${s * 0.75},${s * 1.15} ${s * 0.38},${s * 0.75}`}
-                  fill="none"
-                  stroke="rgba(248,113,113,0.32)"
-                  strokeWidth="1"
-                />
-                <path d={`M ${s * 1.8} ${s * 0.5} L ${s * 2.3} ${s * 0.9} L ${s * 2.75} ${s * 0.6}`} fill="none" stroke="rgba(239,68,68,0.42)" strokeWidth="1.3" />
-              </>
-            )}
-
-            {/* 12. CITY / COBBLESTONE (NEW!): Detailed irregular medieval cobblestone pavers */}
-            {preset === 'city' && (
-              <>
-                {[
-                  [0.06, 0.08, 0.88, 0.62],
-                  [1.0, 0.06, 0.94, 0.66],
-                  [2.0, 0.08, 0.92, 0.62],
-                  [0.06, 0.78, 0.62, 0.66],
-                  [0.74, 0.78, 0.98, 0.66],
-                  [1.78, 0.78, 1.14, 0.66],
-                  [0.06, 1.52, 1.08, 0.64],
-                  [1.2, 1.52, 0.86, 0.64],
-                  [2.12, 1.52, 0.8, 0.64],
-                  [0.06, 2.24, 0.76, 0.68],
-                  [0.88, 2.24, 1.04, 0.68],
-                  [1.98, 2.24, 0.94, 0.68],
-                ].map(([rx, ry, rw, rh], idx) => (
-                  <rect
-                    key={idx}
-                    x={s * rx}
-                    y={s * ry}
-                    width={s * rw}
-                    height={s * rh}
-                    rx="4"
-                    fill={idx % 3 === 0 ? 'rgba(255,255,255,0.06)' : idx % 3 === 1 ? 'rgba(0,0,0,0.16)' : 'rgba(148,163,184,0.05)'}
-                    stroke="rgba(8,10,16,0.72)"
-                    strokeWidth="1.5"
-                  />
-                ))}
-              </>
-            )}
-
-            {/* 13. OCEAN / SHIP DECK (NEW!): Rolling stylized ocean waves + sea-foam crests */}
-            {preset === 'ocean' && (
-              <>
-                {[0.45, 1.45, 2.45].map((wy, i) => (
-                  <g key={wy}>
-                    <path
-                      d={`M 0 ${s * wy} Q ${s * 0.75} ${s * (wy - 0.28)}, ${s * 1.5} ${s * wy} T ${s * 3} ${s * wy}`}
-                      fill="none"
-                      stroke={i % 2 === 0 ? 'rgba(125,211,252,0.28)' : 'rgba(56,189,248,0.22)'}
-                      strokeWidth="2.2"
-                    />
-                    <path
-                      d={`M ${s * 0.35} ${s * (wy + 0.25)} Q ${s * 0.9} ${s * (wy + 0.1)}, ${s * 1.45} ${s * (wy + 0.25)}`}
-                      fill="none"
-                      stroke="rgba(224,242,254,0.24)"
-                      strokeWidth="1.2"
-                      strokeLinecap="round"
-                    />
-                  </g>
-                ))}
-              </>
-            )}
-
-            {/* 14. SANCTUARY / CELESTIAL TEMPLE (NEW!): Ivory & gold cathedral diamond mosaic */}
-            {preset === 'sanctuary' && (
-              <>
-                <polygon
-                  points={`${s * 1.5},0 ${s * 3},${s * 1.5} ${s * 1.5},${s * 3} 0,${s * 1.5}`}
-                  fill="rgba(254,243,199,0.07)"
-                  stroke="rgba(212,173,92,0.34)"
-                  strokeWidth="1.4"
-                />
-                <polygon
-                  points={`${s * 1.5},${s * 0.45} ${s * 2.55},${s * 1.5} ${s * 1.5},${s * 2.55} ${s * 0.45},${s * 1.5}`}
-                  fill="rgba(253,224,71,0.04)"
-                  stroke="rgba(232,198,131,0.24)"
-                  strokeWidth="1"
-                />
-                <circle cx={s * 1.5} cy={s * 1.5} r={s * 0.16} fill="rgba(232,198,131,0.22)" />
-              </>
-            )}
-          </pattern>
-        </defs>
-        <rect width="100%" height="100%" fill={`url(#floor-pat-${preset})`} />
-
-        {/* Theme-Tailored Architectural Centerpiece Motif */}
-        {(preset === 'crypt' || preset === 'castle' || preset === 'sanctuary') && (
-          <g stroke={preset === 'sanctuary' ? 'rgba(253,224,71,0.22)' : 'rgba(228,186,82,0.15)'} fill="none">
-            <circle cx="50%" cy="50%" r={s * 3.1} strokeWidth="1.8" />
-            <circle cx="50%" cy="50%" r={s * 2.6} strokeWidth="1" strokeDasharray="8 6" />
-            <circle cx="50%" cy="50%" r={s * 1.65} strokeWidth="1.2" />
-          </g>
-        )}
-        {preset === 'arena' && (
-          <g stroke="rgba(232,198,131,0.22)" fill="none">
-            <circle cx="50%" cy="50%" r={s * 4.5} strokeWidth="3" />
-            <circle cx="50%" cy="50%" r={s * 3.2} strokeWidth="1.2" strokeDasharray="12 8" />
-            <circle cx="50%" cy="50%" r={s * 1.2} strokeWidth="1.6" stroke="rgba(220,38,38,0.28)" />
-          </g>
-        )}
-        {preset === 'abyss' && (
-          <g stroke="rgba(239,68,68,0.24)" fill="none">
-            <circle cx="50%" cy="50%" r={s * 3.4} strokeWidth="2.2" />
-            <circle cx="50%" cy="50%" r={s * 2.8} strokeWidth="1.2" strokeDasharray="14 8" />
-          </g>
-        )}
-      </svg>
-
-      {/* Animated Ambient Torchlight / Magma / Wisp / Sunbeam Pools */}
-      {ambientLights.map((t, i) => (
-        <div
-          key={i}
-          className={`absolute ${t.size || 'w-64 h-64'} -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none animate-torch-flicker`}
-          style={{
-            left: t.x,
-            top: t.y,
-            background: `radial-gradient(circle, ${t.color} 0%, transparent 70%)`,
-          }}
-        />
-      ))}
-
-      {/* Deep Atmospheric Corner Vignette */}
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{ boxShadow: 'inset 0 0 95px rgba(0, 0, 0, 0.82)' }}
-      />
-    </>
-  );
-};
-
 /**
  * Persistent Battle Scars Layer (Black Flash Craters, Blood Slashes, Scorch Marks, Frost Shatters, Acid Pools)
  */
-const BattleScarsLayer: React.FC<{
-  scars: NonNullable<TacticalMap['battleScars']>;
-  cellPx: number;
-}> = ({ scars, cellPx }) => {
-  if (!scars.length) return null;
-  return (
-    <div className="absolute inset-0 pointer-events-none z-[5]">
-      {scars.map((scar) => {
-        const pxSize = Math.max(1, scar.size) * cellPx * 1.35;
-        const left = (scar.x + Math.max(1, scar.size) / 2) * cellPx - pxSize / 2;
-        const top = (scar.y + Math.max(1, scar.size) / 2) * cellPx - pxSize / 2;
-        return (
-          <svg
-            key={scar.id}
-            viewBox="0 0 120 120"
-            className="absolute pointer-events-none"
-            style={{
-              left,
-              top,
-              width: pxSize,
-              height: pxSize,
-              transform: `rotate(${scar.rotation}deg)`,
-              opacity: 0.88,
-            }}
-          >
-            {scar.kind === 'black-flash' && (
-              <g>
-                <circle cx="60" cy="60" r="34" fill="rgba(4,4,8,0.68)" />
-                <circle cx="60" cy="60" r="24" fill="rgba(185,28,28,0.22)" />
-                <g stroke="#dc2626" strokeWidth="3.5" fill="none" strokeLinecap="round">
-                  <polyline points="60,60 44,40 24,28 10,14" />
-                  <polyline points="60,60 80,44 96,26 112,18" />
-                  <polyline points="60,60 42,78 22,94 12,108" />
-                  <polyline points="60,60 78,80 98,96 110,108" />
-                  <polyline points="60,60 58,30 66,8" />
-                  <polyline points="60,60 64,92 54,112" />
-                </g>
-                <g stroke="#050507" strokeWidth="1.8" fill="none" strokeLinecap="round">
-                  <polyline points="60,60 44,40 24,28 10,14" />
-                  <polyline points="60,60 80,44 96,26 112,18" />
-                  <polyline points="60,60 42,78 22,94 12,108" />
-                  <polyline points="60,60 78,80 98,96 110,108" />
-                </g>
-              </g>
-            )}
-            {scar.kind === 'blood-slash' && (
-              <g>
-                <ellipse cx="60" cy="62" rx="34" ry="24" fill="rgba(127,29,29,0.52)" />
-                <ellipse cx="44" cy="48" rx="16" ry="12" fill="rgba(153,27,27,0.46)" />
-                <circle cx="88" cy="40" r="6" fill="rgba(153,27,27,0.58)" />
-                <circle cx="28" cy="82" r="5" fill="rgba(127,29,29,0.54)" />
-                <circle cx="96" cy="76" r="4" fill="rgba(185,28,28,0.52)" />
-                <path d="M 18 96 Q 58 58, 102 22" stroke="rgba(15,4,6,0.88)" strokeWidth="5.5" strokeLinecap="round" fill="none" />
-                <path d="M 20 94 Q 58 58, 100 24" stroke="rgba(220,38,38,0.65)" strokeWidth="1.6" strokeLinecap="round" fill="none" />
-              </g>
-            )}
-            {scar.kind === 'crater' && (
-              <g>
-                <circle cx="60" cy="60" r="32" fill="rgba(10,10,14,0.58)" stroke="rgba(148,163,184,0.28)" strokeWidth="2" />
-                <circle cx="60" cy="60" r="18" fill="rgba(5,5,8,0.5)" />
-                <g stroke="rgba(15,15,20,0.85)" strokeWidth="2.5" fill="none">
-                  <polyline points="60,60 36,36 16,28" />
-                  <polyline points="60,60 88,38 106,24" />
-                  <polyline points="60,60 34,86 18,104" />
-                  <polyline points="60,60 86,84 104,100" />
-                  <polyline points="60,60 60,22 68,10" />
-                </g>
-              </g>
-            )}
-            {scar.kind === 'scorch' && (
-              <g>
-                <circle cx="60" cy="60" r="38" fill="rgba(12,8,6,0.65)" />
-                <circle cx="60" cy="60" r="24" fill="rgba(154,52,18,0.26)" />
-                <g stroke="rgba(249,115,22,0.65)" strokeWidth="2" fill="none">
-                  <polyline points="60,60 40,42 26,34" />
-                  <polyline points="60,60 82,46 96,36" />
-                  <polyline points="60,60 46,82 32,96" />
-                  <polyline points="60,60 76,80 92,94" />
-                </g>
-              </g>
-            )}
-            {scar.kind === 'frost-shatter' && (
-              <g>
-                <polygon points="60,18 76,44 104,60 76,76 60,102 44,76 16,60 44,44" fill="rgba(125,211,252,0.24)" stroke="rgba(224,242,254,0.72)" strokeWidth="2" />
-                <line x1="20" y1="60" x2="100" y2="60" stroke="rgba(255,255,255,0.65)" strokeWidth="1.5" />
-                <line x1="60" y1="20" x2="60" y2="100" stroke="rgba(255,255,255,0.65)" strokeWidth="1.5" />
-              </g>
-            )}
-            {scar.kind === 'acid-pool' && (
-              <g>
-                <ellipse cx="60" cy="60" rx="36" ry="26" fill="rgba(22,101,52,0.52)" stroke="rgba(74,222,128,0.52)" strokeWidth="1.8" />
-                <circle cx="48" cy="54" r="6" fill="rgba(134,239,172,0.38)" />
-                <circle cx="72" cy="66" r="4.5" fill="rgba(163,230,53,0.45)" />
-                <circle cx="64" cy="48" r="3" fill="rgba(187,247,208,0.5)" />
-              </g>
-            )}
-          </svg>
-        );
-      })}
-    </div>
-  );
-};
 
-const TOKEN_LIGHT_PRESETS: Array<{
-  id: 'none' | 'torch' | 'lantern' | 'darkvision';
-  label: string;
-  short: string;
-  mode: LightEmissionMode;
-  radiusMeters: number;
-}> = [
-  { id: 'none', label: 'Apagada', short: 'Off', mode: 'none', radiusMeters: 0 },
-  { id: 'torch', label: 'Tocha (6m • Todos veem)', short: '🔥 6m', mode: 'shared', radiusMeters: 6 },
-  { id: 'lantern', label: 'Lanterna (9m • Todos veem)', short: '🏮 9m', mode: 'shared', radiusMeters: 9 },
-  {
-    id: 'darkvision',
-    label: 'Visão no Escuro (18m • Só o dono vê)',
-    short: '👁 18m',
-    mode: 'personal-darkvision',
-    radiusMeters: 18,
-  },
-];
-
-interface ResolvedLightOption {
-  id: string;
-  label: string;
-  short: string;
-  mode: LightEmissionMode;
-  radiusMeters: number;
-}
-
-function getItemLightMeta(item: {
-  name: string;
-  lightMode?: LightEmissionMode;
-  lightRadiusMeters?: number;
-}): { mode: LightEmissionMode; radiusMeters: number } | null {
-  if (item.lightMode && item.lightMode !== 'none' && (item.lightRadiusMeters ?? 0) > 0) {
-    return { mode: item.lightMode, radiusMeters: item.lightRadiusMeters! };
-  }
-  const low = item.name.toLowerCase();
-  if (low.includes('tocha')) return { mode: 'shared', radiusMeters: 6 };
-  if (low.includes('lanterna') || low.includes('lampião') || low.includes('lampiao')) {
-    return { mode: 'shared', radiusMeters: 9 };
-  }
-  return null;
-}
-
-function getAbilityLightMeta(ab: {
-  name: string;
-  lightMode?: LightEmissionMode;
-  lightRadiusMeters?: number;
-}): { mode: LightEmissionMode; radiusMeters: number } | null {
-  if (ab.lightMode && ab.lightMode !== 'none' && (ab.lightRadiusMeters ?? 0) > 0) {
-    return { mode: ab.lightMode, radiusMeters: ab.lightRadiusMeters! };
-  }
-  const low = ab.name.toLowerCase();
-  if (low.includes('visão no escuro') || low.includes('visao no escuro') || low.includes('darkvision')) {
-    return { mode: 'personal-darkvision', radiusMeters: 18 };
-  }
-  return null;
-}
-
-function getCharacterAvailableLightOptions(
-  char: Character,
-  campaign: CampaignState
-): { toggleOptions: ResolvedLightOption[]; passiveDarkvisionMeters: number } {
-  const toggleOptions: ResolvedLightOption[] = [];
-  const seen = new Set<string>();
-  let passiveDarkvisionMeters = 0;
-
-  for (const inv of char.inventory || []) {
-    if (inv.quantity <= 0) continue;
-    const def = campaign.compendium.items.find((i) => i.id === inv.itemId);
-    if (!def) continue;
-    const meta = getItemLightMeta(def);
-    if (!meta) continue;
-    const optId = `item:${def.id}`;
-    if (seen.has(optId)) continue;
-    seen.add(optId);
-    toggleOptions.push({
-      id: optId,
-      label: `${def.name} (${meta.radiusMeters}m • ${meta.mode === 'personal-darkvision' ? 'Só você vê' : 'Todos veem'})`,
-      short: `${meta.mode === 'personal-darkvision' ? '👁' : '🔥'} ${def.name.slice(0, 10)} (${meta.radiusMeters}m)`,
-      mode: meta.mode,
-      radiusMeters: meta.radiusMeters,
-    });
-  }
-
-  for (const aid of char.knownAbilityIds || []) {
-    const ab = campaign.compendium.abilities.find((a) => a.id === aid);
-    if (!ab) continue;
-    const meta = getAbilityLightMeta(ab);
-    if (!meta) continue;
-    if (ab.actionType === 'Passiva' && meta.mode === 'personal-darkvision') {
-      passiveDarkvisionMeters = Math.max(passiveDarkvisionMeters, meta.radiusMeters);
-      continue;
-    }
-    const optId = `ability:${ab.id}`;
-    if (seen.has(optId)) continue;
-    seen.add(optId);
-    toggleOptions.push({
-      id: optId,
-      label: `${ab.name} (${meta.radiusMeters}m • ${meta.mode === 'personal-darkvision' ? 'Só você vê' : 'Todos veem'})`,
-      short: `${meta.mode === 'personal-darkvision' ? '👁' : '✨'} ${ab.name.slice(0, 10)} (${meta.radiusMeters}m)`,
-      mode: meta.mode,
-      radiusMeters: meta.radiusMeters,
-    });
-  }
-
-  for (const cid of char.activeConditionIds || []) {
-    const cond = campaign.compendium.conditions.find((c) => c.id === cid);
-    if (cond?.lightMode === 'personal-darkvision' && (cond.lightRadiusMeters ?? 0) > 0) {
-      passiveDarkvisionMeters = Math.max(passiveDarkvisionMeters, cond.lightRadiusMeters!);
-    }
-  }
-
-  return { toggleOptions, passiveDarkvisionMeters };
-}
-
-function resolveTokenLightForViewer(
-  tok: MapToken,
-  campaign: CampaignState,
-  viewerRole: 'gm' | 'player',
-  viewerCharacterId?: string
-): { sharedRadiusM: number; personalRadiusM: number; immediateSenseM: number } {
-  const linkedChar =
-    tok.type === 'character' && tok.referenceId
-      ? campaign.characters.find((c) => c.id === tok.referenceId)
-      : undefined;
-  const isViewerOwnHero = Boolean(
-    viewerCharacterId &&
-      ((tok.type === 'character' && tok.referenceId === viewerCharacterId) ||
-        tok.controlledByCharacterId === viewerCharacterId)
-  );
-  const canSeePersonal = viewerRole === 'gm' || isViewerOwnHero;
-
-  let sharedRadiusM = 0;
-  let personalRadiusM = 0;
-
-  // 1. Explicit active light toggled on the token
-  const src = tok.lightSource || 'none';
-  if (src && src !== 'none') {
-    let valid = true;
-    let mode: LightEmissionMode =
-      tok.lightMode ||
-      (src === 'darkvision' ? 'personal-darkvision' : 'shared');
-    let rad = typeof tok.lightRadiusMeters === 'number' && tok.lightRadiusMeters > 0 ? tok.lightRadiusMeters : 0;
-
-    if (src === 'torch') {
-      mode = 'shared';
-      rad = rad || 6;
-    } else if (src === 'lantern') {
-      mode = 'shared';
-      rad = rad || 9;
-    } else if (src === 'darkvision') {
-      mode = 'personal-darkvision';
-      rad = rad || 18;
-    } else if (src.startsWith('item:')) {
-      const itemId = src.slice(5);
-      const itemDef = campaign.compendium.items.find((i) => i.id === itemId);
-      const stillOwns =
-        !linkedChar || (linkedChar.inventory || []).some((inv) => inv.itemId === itemId && inv.quantity > 0);
-      if (!stillOwns) {
-        valid = false;
-      } else if (itemDef) {
-        const meta = getItemLightMeta(itemDef);
-        if (meta) {
-          mode = meta.mode;
-          rad = rad || meta.radiusMeters;
-        }
-      }
-    } else if (src.startsWith('ability:')) {
-      const abId = src.slice(8);
-      const abDef = campaign.compendium.abilities.find((a) => a.id === abId);
-      const stillKnows = !linkedChar || (linkedChar.knownAbilityIds || []).includes(abId);
-      if (!stillKnows) {
-        valid = false;
-      } else if (abDef) {
-        const meta = getAbilityLightMeta(abDef);
-        if (meta) {
-          mode = meta.mode;
-          rad = rad || meta.radiusMeters;
-        }
-      }
-    }
-
-    if (valid && rad > 0) {
-      if (mode === 'shared') {
-        sharedRadiusM = Math.max(sharedRadiusM, rad);
-      } else if (mode === 'personal-darkvision' && canSeePersonal) {
-        personalRadiusM = Math.max(personalRadiusM, rad);
-      }
-    }
-  }
-
-  // 2. Active Conditions granting shared light or personal darkvision
-  const condIds = new Set<string>([
-    ...(tok.activeConditionIds || []),
-    ...(linkedChar?.activeConditionIds || []),
-  ]);
-  for (const cid of condIds) {
-    const cond = campaign.compendium.conditions.find((c) => c.id === cid);
-    if (!cond?.lightMode || cond.lightMode === 'none' || !(cond.lightRadiusMeters ?? 0)) continue;
-    if (cond.lightMode === 'shared') {
-      sharedRadiusM = Math.max(sharedRadiusM, cond.lightRadiusMeters!);
-    } else if (cond.lightMode === 'personal-darkvision' && canSeePersonal) {
-      personalRadiusM = Math.max(personalRadiusM, cond.lightRadiusMeters!);
-    }
-  }
-
-  // 3. Automatic Passive Personal Darkvision (only for owning player + GM!)
-  if (linkedChar && canSeePersonal) {
-    const { passiveDarkvisionMeters } = getCharacterAvailableLightOptions(linkedChar, campaign);
-    if (passiveDarkvisionMeters > 0) {
-      personalRadiusM = Math.max(personalRadiusM, passiveDarkvisionMeters);
-    }
-  }
-
-  // 4. Tiny immediate personal sense (~1 square around own hero) so players are never 100% blind
-  const immediateSenseM = isViewerOwnHero ? Math.max(1.5, campaign.settings.gridSquareMeters || 1.5) : 0;
-
-  return { sharedRadiusM, personalRadiusM, immediateSenseM };
-}
-
-function getTokenSharedLightRadiusMeters(tok: MapToken, campaign?: CampaignState): number {
-  if (campaign) {
-    return resolveTokenLightForViewer(tok, campaign, 'gm').sharedRadiusM;
-  }
-  if (tok.lightMode === 'personal-darkvision' || tok.lightSource === 'darkvision') return 0;
-  if (typeof tok.lightRadiusMeters === 'number' && tok.lightRadiusMeters > 0) {
-    return tok.lightRadiusMeters;
-  }
-  if (tok.lightSource === 'torch') return 6;
-  if (tok.lightSource === 'lantern') return 9;
-  return 0;
-}
-
-function rotateWallShape(shape: WallCellShape): WallCellShape {
-  switch (shape) {
-    case 'half-top':
-      return 'half-right';
-    case 'half-right':
-      return 'half-bottom';
-    case 'half-bottom':
-      return 'half-left';
-    case 'half-left':
-      return 'half-top';
-    case 'edge-top':
-      return 'edge-right';
-    case 'edge-right':
-      return 'edge-bottom';
-    case 'edge-bottom':
-      return 'edge-left';
-    case 'edge-left':
-      return 'edge-top';
-    case 'bar-h':
-      return 'bar-v';
-    case 'bar-v':
-      return 'bar-h';
-    case 'diag-tl':
-      return 'diag-tr';
-    case 'diag-tr':
-      return 'diag-br';
-    case 'diag-br':
-      return 'diag-bl';
-    case 'diag-bl':
-      return 'diag-tl';
-    default:
-      return shape;
-  }
-}
-
-function getWallSvgGeometry(
-  shape: WallCellShape,
-  x: number,
-  y: number,
-  s: number
-):
-  | { kind: 'rect'; rx: number; ry: number; rw: number; rh: number }
-  | { kind: 'polygon'; points: string } {
-  switch (shape) {
-    case 'half-top':
-      return { kind: 'rect', rx: x, ry: y, rw: s, rh: s * 0.5 };
-    case 'half-bottom':
-      return { kind: 'rect', rx: x, ry: y + s * 0.5, rw: s, rh: s * 0.5 };
-    case 'half-left':
-      return { kind: 'rect', rx: x, ry: y, rw: s * 0.5, rh: s };
-    case 'half-right':
-      return { kind: 'rect', rx: x + s * 0.5, ry: y, rw: s * 0.5, rh: s };
-    case 'edge-top':
-      return { kind: 'rect', rx: x, ry: y, rw: s, rh: s * 0.28 };
-    case 'edge-bottom':
-      return { kind: 'rect', rx: x, ry: y + s * 0.72, rw: s, rh: s * 0.28 };
-    case 'edge-left':
-      return { kind: 'rect', rx: x, ry: y, rw: s * 0.28, rh: s };
-    case 'edge-right':
-      return { kind: 'rect', rx: x + s * 0.72, ry: y, rw: s * 0.28, rh: s };
-    case 'bar-h':
-      return { kind: 'rect', rx: x, ry: y + s * 0.36, rw: s, rh: s * 0.28 };
-    case 'bar-v':
-      return { kind: 'rect', rx: x + s * 0.36, ry: y, rw: s * 0.28, rh: s };
-    case 'diag-tl':
-      return { kind: 'polygon', points: `${x},${y} ${x + s},${y} ${x},${y + s}` };
-    case 'diag-tr':
-      return { kind: 'polygon', points: `${x},${y} ${x + s},${y} ${x + s},${y + s}` };
-    case 'diag-bl':
-      return { kind: 'polygon', points: `${x},${y} ${x + s},${y + s} ${x},${y + s}` };
-    case 'diag-br':
-      return { kind: 'polygon', points: `${x + s},${y} ${x + s},${y + s} ${x},${y + s}` };
-    case 'pillar': {
-      const m = s * 0.2;
-      const c = s * 0.12;
-      const x1 = x + m;
-      const x2 = x + s - m;
-      const y1 = y + m;
-      const y2 = y + s - m;
-      return {
-        kind: 'polygon',
-        points: `${x1 + c},${y1} ${x2 - c},${y1} ${x2},${y1 + c} ${x2},${y2 - c} ${x2 - c},${y2} ${x1 + c},${y2} ${x1},${y2 - c} ${x1},${y1 + c}`,
-      };
-    }
-    case 'full':
-    default:
-      return { kind: 'rect', rx: x, ry: y, rw: s, rh: s };
-  }
-}
-
-function revealFogCellsAroundToken(
-  map: TacticalMap,
-  tok: MapToken,
-  sqMeters: number,
-  campaign?: CampaignState
-): string[] {
-  // Hidden tokens NEVER reveal shared Fog of War for players!
-  if (tok.isHidden) return map.revealedCells;
-  // Only Shared Light reveals shared Fog of War for the party (Personal Darkvision is private!)
-  let radiusM = getTokenSharedLightRadiusMeters(tok, campaign);
-  if (map.weatherEffectsEnabled && map.weather === 'rain') radiusM *= 0.5;
-  if (map.weatherEffectsEnabled && map.weather === 'mist') radiusM = Math.min(radiusM, 6);
-  if (!map.fogEnabled || radiusM <= 0) return map.revealedCells;
-  const effTerrain = getEffectiveTerrainCells(map);
-  const effWallMeta = getEffectiveWallMeta(map);
-  const radiusSq = radiusM / Math.max(0.5, sqMeters);
-  const cx = tok.x + (tok.size || 1) / 2;
-  const cy = tok.y + (tok.size || 1) / 2;
-  const nextSet = new Set(map.revealedCells);
-  let changed = false;
-  const minX = Math.max(0, Math.floor(cx - radiusSq - 1));
-  const maxX = Math.min(map.gridWidth - 1, Math.ceil(cx + radiusSq + 1));
-  const minY = Math.max(0, Math.floor(cy - radiusSq - 1));
-  const maxY = Math.min(map.gridHeight - 1, Math.ceil(cy + radiusSq + 1));
-  for (let gx = minX; gx <= maxX; gx++) {
-    for (let gy = minY; gy <= maxY; gy++) {
-      const dist = Math.hypot(gx + 0.5 - cx, gy + 0.5 - cy);
-      if (dist <= radiusSq + 0.35) {
-        if (!hasContinuousWallLineOfSight(effTerrain, effWallMeta, cx, cy, gx + 0.5, gy + 0.5)) continue;
-        const key = `${gx},${gy}`;
-        if (!nextSet.has(key)) {
-          nextSet.add(key);
-          changed = true;
-        }
-      }
-    }
-  }
-  return changed ? Array.from(nextSet) : map.revealedCells;
-}
-
-function computeDarknessLitCells(
-  map: TacticalMap,
-  sqMeters: number,
-  campaign: CampaignState,
-  viewerRole: 'gm' | 'player',
-  viewerCharacterId?: string
-): Set<string> {
-  const lit = new Set<string>();
-  const effTerrain = getEffectiveTerrainCells(map);
-  const effWallMeta = getEffectiveWallMeta(map);
-  const rainMul = map.weatherEffectsEnabled && map.weather === 'rain' ? 0.5 : 1;
-  const fogRevealedSet =
-    viewerRole !== 'gm' && map.fogEnabled ? new Set(map.revealedCells || []) : null;
-
-  for (const tok of map.tokens) {
-    if (tok.isHidden) continue;
-    const isOwnTok = Boolean(
-      viewerCharacterId &&
-        ((tok.type === 'character' && tok.referenceId === viewerCharacterId) ||
-          tok.controlledByCharacterId === viewerCharacterId)
-    );
-    const linkedCh =
-      tok.type === 'character' && tok.referenceId
-        ? campaign.characters.find((c) => c.id === tok.referenceId)
-        : undefined;
-    const tokEffSize =
-      getConditionVisualTransform(linkedCh?.activeConditionIds || tok.activeConditionIds, campaign)
-        .size ??
-      tok.size ??
-      1;
-    if (fogRevealedSet && !isOwnTok) {
-      let inFog = false;
-      const szInt = Math.max(1, Math.round(tokEffSize));
-      for (let dx = 0; dx < szInt && !inFog; dx++) {
-        for (let dy = 0; dy < szInt && !inFog; dy++) {
-          if (fogRevealedSet.has(`${Math.floor(tok.x) + dx},${Math.floor(tok.y) + dy}`)) {
-            inFog = true;
-          }
-        }
-      }
-      if (!inFog) continue;
-    }
-    const { sharedRadiusM, personalRadiusM, immediateSenseM } = resolveTokenLightForViewer(
-      tok,
-      campaign,
-      viewerRole,
-      viewerCharacterId
-    );
-    let radiusM = Math.max(sharedRadiusM * rainMul, personalRadiusM, immediateSenseM);
-    if (map.weatherEffectsEnabled && map.weather === 'mist' && viewerRole !== 'gm') {
-      radiusM = Math.min(radiusM, 6);
-    }
-    if (radiusM <= 0) continue;
-    const radiusSq = radiusM / Math.max(0.5, sqMeters);
-    const cx = tok.x + tokEffSize / 2;
-    const cy = tok.y + tokEffSize / 2;
-    const minX = Math.max(0, Math.floor(cx - radiusSq - 1));
-    const maxX = Math.min(map.gridWidth - 1, Math.ceil(cx + radiusSq + 1));
-    const minY = Math.max(0, Math.floor(cy - radiusSq - 1));
-    const maxY = Math.min(map.gridHeight - 1, Math.ceil(cy + radiusSq + 1));
-    for (let gx = minX; gx <= maxX; gx++) {
-      for (let gy = minY; gy <= maxY; gy++) {
-        const dist = Math.hypot(gx + 0.5 - cx, gy + 0.5 - cy);
-        if (dist <= radiusSq + 0.45) {
-          if (hasContinuousWallLineOfSight(effTerrain, effWallMeta, cx, cy, gx + 0.5, gy + 0.5)) {
-            lit.add(`${gx},${gy}`);
-          }
-        }
-      }
-    }
-  }
-
-  // Static GM Map Light Points (campfires, wall torches, arcane crystals) illuminate Darkness ONLY when revealed through Fog!
-  for (const mk of map.gmMarkers || []) {
-    if (mk.kind !== 'light' || mk.lightEnabled === false) continue;
-    if (fogRevealedSet && !fogRevealedSet.has(`${mk.x},${mk.y}`)) continue;
-    let radiusM = (mk.lightRadiusMeters ?? 6) * rainMul;
-    if (map.weatherEffectsEnabled && map.weather === 'mist' && viewerRole !== 'gm') {
-      radiusM = Math.min(radiusM, 6);
-    }
-    if (radiusM <= 0) continue;
-    const radiusSq = radiusM / Math.max(0.5, sqMeters);
-    const cx = mk.x + 0.5;
-    const cy = mk.y + 0.5;
-    const minX = Math.max(0, Math.floor(cx - radiusSq - 1));
-    const maxX = Math.min(map.gridWidth - 1, Math.ceil(cx + radiusSq + 1));
-    const minY = Math.max(0, Math.floor(cy - radiusSq - 1));
-    const maxY = Math.min(map.gridHeight - 1, Math.ceil(cy + radiusSq + 1));
-    for (let gx = minX; gx <= maxX; gx++) {
-      for (let gy = minY; gy <= maxY; gy++) {
-        const dist = Math.hypot(gx + 0.5 - cx, gy + 0.5 - cy);
-        if (dist <= radiusSq + 0.45) {
-          if (hasContinuousWallLineOfSight(effTerrain, effWallMeta, cx, cy, gx + 0.5, gy + 0.5)) {
-            lit.add(`${gx},${gy}`);
-          }
-        }
-      }
-    }
-  }
-  return lit;
-}
-
-function resolveConditionAuraKind(
-  condIds: string[],
-  campaign: CampaignState
-): { kind: Exclude<import('../shared/types').ConditionAuraVfx, 'auto' | 'none'>; color: string } | null {
-  for (const cid of condIds) {
-    const cond = campaign.compendium.conditions.find((c) => c.id === cid);
-    if (!cond) continue;
-    if (cond.auraVfx === 'none') continue;
-    if (cond.auraVfx && cond.auraVfx !== 'auto') {
-      return { kind: cond.auraVfx, color: cond.color || '#f59e0b' };
-    }
-    const low = cond.name
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '');
-    if (/demon|furia|sangr|infernal|berserk/.test(low)) return { kind: 'blood', color: '#e11d48' };
-    if (/chama|queim|fogo|incendi/.test(low)) return { kind: 'fire', color: '#f97316' };
-    if (/abencoad|sagrad|velocid|inspirad|escudo|protegid|heroism/.test(low)) {
-      return { kind: 'holy', color: '#facc15' };
-    }
-    if (/venen|envenen|acid|toxi/.test(low)) return { kind: 'poison', color: '#84cc16' };
-    if (/congel|gelo|paralis|petrif|imobil/.test(low)) return { kind: 'frost', color: '#38bdf8' };
-    if (/atordoad|eletr|choq/.test(low)) return { kind: 'lightning', color: '#60a5fa' };
-    if (/invisiv|amaldic|assust|cego|sombra|trevas|medo/.test(low)) {
-      return { kind: 'shadow', color: '#a855f7' };
-    }
-    if (/arcano|magic|concentr/.test(low)) return { kind: 'arcane', color: '#c084fc' };
-  }
-  return null;
-}
-
-export const StageCanvas: React.FC = () => {
+export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (ids: string[]) => void }> = ({ onRequestTest, onOpenSheet }) => {
   const {
     campaign,
     role,
@@ -1270,6 +212,7 @@ export const StageCanvas: React.FC = () => {
     setPendingAttackChoice,
     startCombatDuel,
     castAoEAbility,
+    executeCombatJump,
     executeTeleportAbility,
     applyDamage,
     triggerSlashVfx,
@@ -1293,8 +236,6 @@ export const StageCanvas: React.FC = () => {
     triggerAoESavePrompt,
     startCombatFromMap,
     screenShakeIntensity,
-    cinematicEnabled,
-    setCinematicEnabled,
     autoCameraFocus,
     setAutoCameraFocus,
     shockwaves,
@@ -1305,15 +246,34 @@ export const StageCanvas: React.FC = () => {
     connectedPlayers,
     setTokenElevation,
     triggerFallDamageCheck,
-    requestSkillCheck,
+    activeSkillCheck, requestSkillCheck,
     dismissDomainExpansion,
     triggerUltimateCutIn,
     switchCharacterForm,
     enterRpSpotlight,
     clearRpSpotlight,
     rpSpotlight,
-  } = useCampaign();
+  } = useCampaignFields(
+    'campaign', 'role', 'myCharacter', 'viewedMapId', 'myPlayerColor', 'myPlayerName',
+    'activeCharacterId', 'setActiveCharacterId', 'targetTokenId', 'setTargetTokenId',
+    'updateCampaign', 'rollCharacterAction', 'sendPing', 'pings', 'tokenSpeeches',
+    'emitTokenSpeech', 'tempDrawings', 'emitTempDrawing', 'clearMapDrawings', 'activePointers',
+    'emitPointerMove', 'emitPointerHide', 'floatingVfx', 'slashVfx', 'projectileVfx',
+    'screenShakeActive', 'pendingAttackChoice', 'setPendingAttackChoice', 'startCombatDuel',
+    'castAoEAbility', 'executeCombatJump', 'executeTeleportAbility', 'applyDamage', 'triggerSlashVfx', 'pushCombatLog',
+    'deleteCharacter', 'assistDeathSave', 'gmResolveDeathSave', 'claimTreasureMarker',
+    'resolveAssetUrl', 'showTacticalAlert', 'opportunityPrompt', 'triggerOpportunityPrompt',
+    'enqueueOpportunityPrompts', 'performCombatManeuver', 'activeDuel', 'advantageMode',
+    'setCharacterNextAttackOverride', 'triggerTrapOnToken', 'triggerSecretPassage',
+    'moveTokensToMap', 'triggerAoESavePrompt', 'startCombatFromMap', 'screenShakeIntensity',
+    'autoCameraFocus', 'setAutoCameraFocus',
+    'shockwaves', 'cameraFocusSignal', 'broadcastCameraFocus', 'moveTokensLive',
+    'setLocallyDraggedTokenIds', 'connectedPlayers', 'setTokenElevation', 'triggerFallDamageCheck',
+    'activeSkillCheck', 'requestSkillCheck', 'dismissDomainExpansion', 'triggerUltimateCutIn', 'switchCharacterForm',
+    'enterRpSpotlight', 'clearRpSpotlight', 'rpSpotlight'
+  );
 
+  const choosingDestination = pendingAttackChoice?.isTeleport || pendingAttackChoice?.jumpMapId;
   const activeMap =
     campaign.maps.find((m) => m.id === viewedMapId) ||
     campaign.maps.find((m) => m.id === campaign.activeMapId) ||
@@ -1369,27 +329,37 @@ export const StageCanvas: React.FC = () => {
     x: number;
     y: number;
     shiftFree: boolean;
-    grabDx?: number;
-    grabDy?: number;
+    turnKey: string;
+    grabX: number;
+    grabY: number;
   } | null>(null);
-  const [dragPath, setDragPath] = useState<Array<{ x: number; y: number }>>([]);
+  const trailRef = useRef<MovementTrail | null>(null);
+  const turnKey = JSON.stringify([campaign.id, activeMap?.id, campaign.combat.active, campaign.combat.round,
+    campaign.combat.combatants[campaign.combat.currentTurnIndex]?.id]);
+  const [, redrawPreview] = React.useReducer((n: number) => n + 1, 0);
+  const dragPath = trailRef.current?.cells ?? [];
   const [dropHighlightCell, setDropHighlightCell] = useState<{ x: number; y: number } | null>(null);
+  const [alwaysShowNames, setAlwaysShowNames] = useState(() => localStorage.getItem('chronicle_map_all_names') === '1');
   const [hoveredTokenId, setHoveredTokenId] = useState<string | null>(null);
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
   const [selectedTokenIds, setSelectedTokenIds] = useState<string[]>([]);
-
   useEffect(() => {
-    if (!draggingTokenId) {
+    setSelectedTokenIds([]);
+    setSelectedTokenId(null);
+  }, [activeMap?.id]);
+  const selectedHeroes = Array.from(new Set((activeMap?.tokens || []).filter(t => selectedTokenIds.includes(t.id) && t.type === 'character').flatMap(t => t.referenceId ? [t.referenceId] : [])));
+  useEffect(() => {
+    if (!draggingTokenId || campaign.combat.active) {
       setLocallyDraggedTokenIds([]);
       return;
     }
     const isGroup =
-      role === 'gm' && selectedTokenIds.length > 1 && selectedTokenIds.includes(draggingTokenId);
+      role === 'gm' && !campaign.combat.active && selectedTokenIds.length > 1 && selectedTokenIds.includes(draggingTokenId);
     setLocallyDraggedTokenIds(isGroup ? selectedTokenIds : [draggingTokenId]);
     return () => {
       setLocallyDraggedTokenIds([]);
     };
-  }, [draggingTokenId, role, selectedTokenIds, setLocallyDraggedTokenIds]);
+  }, [draggingTokenId, role, campaign.combat.active, selectedTokenIds, setLocallyDraggedTokenIds]);
   const [marqueeBox, setMarqueeBox] = useState<{
     startGx: number;
     startGy: number;
@@ -1418,7 +388,17 @@ export const StageCanvas: React.FC = () => {
   );
   const [spawnHidden, setSpawnHidden] = useState(false);
   const [spawnHideName, setSpawnHideName] = useState(false);
-  const [secretMarkerKind, setSecretMarkerKind] = useState<GmMarkerKind | null>(null);
+  const [secretMarkerKind, setSecretMarkerKind] = useState<GmMarkerKind | 'sound' | 'move-sound' | null>(null);
+  const [selectedSoundId, setSelectedSoundId] = useState('');
+  const [listenAs, setListenAs] = useState({ mapId: '', tokenId: '' });
+  const listener = activeMap?.tokens.find(t => role === 'gm'
+    ? listenAs.mapId === activeMap.id && t.id === listenAs.tokenId && t.type === 'character'
+    : t.type === 'character' && Boolean(myCharacter) && t.referenceId === myCharacter?.id);
+  useEffect(() => {
+    const audible = activeMap ? audibleMapSources(activeMap, listener, campaign.settings.gridSquareMeters || 1.5) : [];
+    soundEngine.setMapSounds(audible.map(s => ({ ...s, url: resolveAssetUrl(s.url) })));
+  }, [activeMap, listener, campaign.settings.gridSquareMeters, resolveAssetUrl]);
+  useEffect(() => () => soundEngine.setMapSounds([]), []);
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
   const [wallBrushShape, setWallBrushShape] = useState<WallCellShape>('full');
   const [wallBrushOpacity, setWallBrushOpacity] = useState<number>(1);
@@ -1838,6 +818,7 @@ export const StageCanvas: React.FC = () => {
           attackerImageUrl: reactor.imageUrl || npc?.imageUrl,
           attackerFrame: reactor.frameStyle || 'crimson',
           diceSkin: 'blood' as const,
+          costMp: npcSkillManaCost(creatureAbility(atk, campaign.compendium.abilities)),
           actionTitle: `${atk.name} (Oportunidade)`,
           attackFormula: `1d20 + ${atk.attackBonus}`,
           damageFormula: atk.damageFormula,
@@ -1868,6 +849,7 @@ export const StageCanvas: React.FC = () => {
       const ch = campaign.characters.find((c) => c.id === reactor.referenceId);
       if (ch) {
         const meleeCustom = (ch.customAttacks || [])
+          .filter(a => !weaponAccess(ch,a.weaponItemId,campaign.compendium).blocked)
           .filter((a) => parseAttackRangeMeters(a.range, a.name) <= 3.1)
           .map((a) => ({
             attackerTokenId: reactor.id,
@@ -1878,6 +860,7 @@ export const StageCanvas: React.FC = () => {
             attackerCharacterId: ch.id,
             diceSkin: ch.diceSkin || 'gold',
             actionTitle: `${a.name} (Oportunidade)`,
+            weaponItemId: a.weaponItemId,
             attackFormula: a.attackBonusFormula,
             damageFormula: a.damageFormula,
             damageType: a.damageType,
@@ -1900,6 +883,7 @@ export const StageCanvas: React.FC = () => {
             attackerCharacterId: ch.id,
             diceSkin: ch.diceSkin || 'gold',
             actionTitle: `${it.name} (Oportunidade)`,
+            weaponItemId: it.id,
             attackFormula: it.attackFormula,
             damageFormula: it.damageFormula,
             damageType: it.damageType,
@@ -1933,34 +917,399 @@ export const StageCanvas: React.FC = () => {
     return [];
   };
 
-  const finalizeTokenDrag = () => {
+  const opportunityAttacksForRoute = (finalTok: MapToken, denseWalkedSteps: MovementTrail['cells']) => {
+    if (!activeMap || !campaign.combat.active || denseWalkedSteps.length < 2) return [];
+    const cb = findTokenCombatant(finalTok);
+    // Check D&D Opportunity Attacks: left 1-square (orthogonal OR diagonal) reach of ALL active, conscious, visible hostile enemies
+    // with clear Line of Sight (not behind a wall/closed door) and Reaction available — including walking PAST them mid-drag!
+    const movingChar =
+      finalTok.type === 'character' && finalTok.referenceId
+        ? campaign.characters.find((c) => c.id === finalTok.referenceId)
+        : undefined;
+    const movingCondIds = new Set<string>([
+      ...(finalTok.activeConditionIds || []),
+      ...(movingChar?.activeConditionIds || []),
+    ]);
+    const hasNaturalDisengageCondition = Array.from(movingCondIds).some(id => preventsOpportunity(id, campaign.compendium.conditions));
+
+    if (cb?.disengaged || hasNaturalDisengageCondition) return [];
+
+    const queuedPrompts: Array<{
+      id: string;
+      reactorTokenId: string;
+      reactorName: string;
+      reactorColor: string;
+      reactorType: 'character' | 'monster';
+      reactorReferenceId?: string;
+      targetTokenId: string;
+      targetName: string;
+      attacks: PendingAttackChoice[];
+    }> = [];
+    for (const other of activeMap.tokens) {
+      if (other.id === finalTok.id || other.hp <= 0 || other.isHidden) continue;
+      if (!isTokenHostileTo(finalTok, other, campaign.npcs)) continue;
+
+      const otherChar =
+        other.type === 'character' && other.referenceId
+          ? campaign.characters.find((c) => c.id === other.referenceId)
+          : undefined;
+      if (isTokenIncapacitated(other, otherChar, campaign.compendium.conditions)) continue;
+
+      const reactorCb = findTokenCombatant(other);
+      if (reactorCb && reactorCb.reactionAvailable === false) continue;
+      // D&D 5e PHB p.195: Opportunity Attacks require SEEING the moving target (hidden/stealthed creatures don't provoke!)
+      if (!doesObserverDetectStealthedToken(other, finalTok, campaign)) continue;
+
+      // Check if moving token was within 1 square IN 3D (respecting Elevation!) at origin OR at any intermediate step
+      if (leavesThreatenedReach(activeMap, finalTok, other, denseWalkedSteps, sqMeters)) {
+        const meleeAttacks = buildMeleeOpportunityAttacks(other);
+        if (meleeAttacks.length > 0) {
+          queuedPrompts.push({
+            id: `opp-${Date.now()}-${other.id}`,
+            reactorTokenId: other.id,
+            reactorName: other.name,
+            reactorColor: other.color,
+            reactorType: other.type === 'character' ? 'character' : 'monster',
+            reactorReferenceId: other.referenceId,
+            targetTokenId: finalTok.id,
+            targetName: finalTok.name,
+            attacks: meleeAttacks,
+          });
+        }
+      }
+    }
+    return queuedPrompts;
+  };
+
+  const isGmReposition = (token: MapToken) => role === 'gm' && (token.type === 'character' || Boolean(token.controlledByCharacterId));
+
+  const combatMovementPreview = (token: MapToken, x: number, y: number, trail: MovementTrail) => {
+    const start = startMovementTrail(token);
+    const cb = findTokenCombatant(token);
+    if (!activeMap || (token.x === x && token.y === y)) return start;
+    const reposition = isGmReposition(token);
+    if (!cb && !reposition) return start;
+    const terrain = (token.elevationMeters || 0) > 0 ? undefined : activeMap.terrainCells;
+    const backtrack = trail.cells.findIndex(c => c.x === x && c.y === y);
+    if (backtrack >= 0) {
+      const cells = trail.cells.slice(0, backtrack + 1);
+      return { cells, difficultSteps: trail.difficultSteps.slice(0, cells.length),
+        ...calculateMovementCostMeters(token, { x, y }, terrain, sqMeters, cells, token.size) };
+    }
+    trail = trimDiagonalCorner(trail, { x, y }, sqMeters, (from, to) => {
+      const resolved = resolveDragTargetCell(activeMap, { ...token, ...from }, to.x, to.y, role === 'gm');
+      return resolved.x === to.x && resolved.y === to.y;
+    });
+    const from = { ...token, ...trail.cells[trail.cells.length - 1] };
+    const destination = resolveDragTargetCell(activeMap, from, x, y, role === 'gm', false);
+    return extendMovementTrail(trail, destination, terrain,
+      sqMeters, token.size, reposition ? Infinity : cb?.remainingMoveMeters ?? cb?.speedMeters ?? 9,
+      cell => !doesTokenCollideAt(activeMap.tokens, cell.x, cell.y, token.size, token.id,
+        role === 'gm', effectiveTerrainForDarkness, effectiveWallMetaForDarkness));
+  };
+
+  const applyGroundContacts = (finalTok: MapToken, denseWalkedSteps: MovementTrail['cells']) => {
+    if (!activeMap) return;
+    const isFlyingAboveGround = (finalTok.elevationMeters || 0) > 0;
+
+    // 1. ALL Floor Traps along dense walked path (creatures flying above ground do NOT step on floor traps!)
+    if (!isFlyingAboveGround) {
+      const steppedTraps = (activeMap.gmMarkers || []).filter(
+        (gm) =>
+          gm.kind === 'trap' &&
+          !gm.trapTriggered &&
+          denseWalkedSteps.some(
+            (step, idx) =>
+              idx > 0 && doSquaresOverlap(step.x, step.y, finalTok.size || 1, gm.x, gm.y, 1)
+          )
+      );
+      steppedTraps.forEach((tr) => triggerTrapOnToken(tr.id, finalTok));
+    }
+
+    // 2. Secret Passages along dense walked path (flying tokens fly over floor passages!)
+    if (!isFlyingAboveGround) {
+      const steppedPassage = (activeMap.gmMarkers || []).find(
+        (gm) =>
+          gm.kind === 'secret' &&
+          denseWalkedSteps.some(
+            (step, idx) =>
+              idx > 0 && doSquaresOverlap(step.x, step.y, finalTok.size || 1, gm.x, gm.y, 1)
+          )
+      );
+      if (steppedPassage) {
+        triggerSecretPassage(steppedPassage.id, finalTok);
+      }
+    }
+
+    // 3. Floor Elemental Surfaces along dense walked path (flying tokens fly OVER floor fire/acid/ice/water!)
+    if (!isFlyingAboveGround && finalTok.hp > 0 && activeMap.elementalSurfaces) {
+      const tokSz = Math.max(1, finalTok.size || 1);
+      let encounteredSurface: ElementalSurfaceKind | undefined;
+      // Prefer hazard priority along walked path (fire/acid > ice > water)
+      if ((finalTok.elevationMeters || 0) <= 0) {
+        for (let i = 1; i < denseWalkedSteps.length; i++) {
+          const step = denseWalkedSteps[i];
+          for (let dx = 0; dx < tokSz; dx++) {
+            for (let dy = 0; dy < tokSz; dy++) {
+              const sKind = activeMap.elementalSurfaces[`${step.x + dx},${step.y + dy}`];
+              if (!sKind) continue;
+              if (
+                !encounteredSurface ||
+                ((sKind === 'fire' || sKind === 'acid') &&
+                  encounteredSurface !== 'fire' &&
+                  encounteredSurface !== 'acid') ||
+                (sKind === 'ice' && encounteredSurface === 'water')
+              ) {
+                encounteredSurface = sKind;
+              }
+            }
+          }
+        }
+      }
+
+      if (encounteredSurface) {
+        const entityKind =
+          finalTok.type === 'character' ? 'hero' : finalTok.type === 'npc' ? 'npc' : 'monster';
+        const surfCfg = activeMap.surfaceConfig;
+        if (encounteredSurface === 'fire' || encounteredSurface === 'acid') {
+          const formula =
+            encounteredSurface === 'fire'
+              ? surfCfg?.fireDamageFormula || '1d6'
+              : surfCfg?.acidDamageFormula || '1d4';
+          const dmg = Math.max(1, evaluateFormula(formula).total);
+          const dmgType = encounteredSurface === 'fire' ? 'Fogo' : 'Ácido';
+          const acidCondId =
+            encounteredSurface === 'acid'
+              ? campaign.compendium.conditions.find(
+                  (c) => /corro/i.test(c.name) || c.id === 'cond-corroido'
+                )?.id || 'cond-corroido'
+              : undefined;
+          if (
+            acidCondId === 'cond-corroido' &&
+            !campaign.compendium.conditions.some((c) => c.id === 'cond-corroido')
+          ) {
+            updateCampaign((prev) => ({
+              ...prev,
+              compendium: {
+                ...prev.compendium,
+                conditions: ensureSurfaceCondition(prev.compendium.conditions, 'cond-corroido'),
+              },
+            }));
+          }
+          window.setTimeout(() => {
+            applyDamage(
+              finalTok.id,
+              dmg,
+              false,
+              undefined,
+              dmgType,
+              acidCondId,
+              acidCondId ? 2 : undefined
+            );
+            triggerSlashVfx(finalTok.id, 'hit');
+          }, 60);
+          window.setTimeout(() => {
+            pushCombatLog({
+              category: 'damage',
+              actorName: finalTok.name,
+              actorKind: entityKind,
+              actorColor: finalTok.color,
+              summary: `atravessou superfície de ${dmgType} (${formula}) e sofreu -${dmg} de dano${acidCondId ? ' + Corroído (-2 CA)' : ''}!`,
+            });
+          }, 340);
+        } else if (encounteredSurface === 'ice') {
+          const iceDc = surfCfg?.iceSaveDc ?? 12;
+          let saveBonus = 0;
+          if (finalTok.type === 'character' && finalTok.referenceId) {
+            const ch = campaign.characters.find((c) => c.id === finalTok.referenceId);
+            if (ch) {
+              const st = computeCharacterStats(ch, campaign);
+              saveBonus =
+                st.skills['reflexos']?.total ??
+                st.skills['acrobacia']?.total ??
+                st.attributes['des']?.mod ??
+                0;
+            }
+          } else if (finalTok.type === 'monster' && finalTok.referenceId) {
+            const mon = campaign.compendium.monsters.find((m) => m.id === finalTok.referenceId);
+            if (mon) {
+              saveBonus =
+                mon.saves?.ref ?? Math.floor(((mon.attributes?.['des'] ?? 10) - 10) / 2);
+            }
+          } else if (finalTok.type === 'npc' && finalTok.referenceId) {
+            const npc = campaign.npcs.find((n) => n.id === finalTok.referenceId);
+            if (npc) {
+              saveBonus =
+                npc.saves?.ref ?? Math.floor(((npc.attributes?.['des'] ?? 10) - 10) / 2);
+            }
+          }
+          const d20 = Math.floor(Math.random() * 20) + 1;
+          const total = d20 + saveBonus;
+          const passed = d20 === 20 || (d20 !== 1 && total >= iceDc);
+          if (!passed) {
+            updateCampaign((prev) => ({
+              ...prev,
+              characters: prev.characters.map((c) =>
+                finalTok.type === 'character' &&
+                finalTok.referenceId === c.id &&
+                !c.activeConditionIds.includes('cond-caido')
+                  ? { ...c, activeConditionIds: [...c.activeConditionIds, 'cond-caido'] }
+                  : c
+              ),
+              maps: prev.maps.map((m) =>
+                m.id !== activeMap.id
+                  ? m
+                  : {
+                      ...m,
+                      tokens: m.tokens.map((t) =>
+                        t.id === finalTok.id && !(t.activeConditionIds || []).includes('cond-caido')
+                          ? { ...t, activeConditionIds: [...(t.activeConditionIds || []), 'cond-caido'] }
+                          : t
+                      ),
+                    }
+              ),
+              combat: prev.combat.active
+                ? {
+                    ...prev.combat,
+                    combatants: prev.combat.combatants.map((cb) =>
+                      cb.tokenId === finalTok.id ||
+                      (finalTok.type === 'character' &&
+                        finalTok.referenceId &&
+                        cb.referenceId === finalTok.referenceId)
+                        ? { ...cb, remainingMoveMeters: 0 }
+                        : cb
+                    ),
+                  }
+                : prev.combat,
+            }));
+          }
+          const bTxt = saveBonus >= 0 ? `+${saveBonus}` : `${saveBonus}`;
+          pushCombatLog({
+            category: 'condition',
+            actorName: finalTok.name,
+            actorKind: entityKind,
+            actorColor: finalTok.color,
+            summary: passed
+              ? `manteve o equilíbrio no Gelo (Reflexos ${d20}${bTxt}=${total} vs CD ${iceDc})`
+              : `escorregou no Gelo (Reflexos ${d20}${bTxt}=${total} vs CD ${iceDc}) e ficou Caído!`,
+          });
+        } else if (encounteredSurface === 'water') {
+          const wetCondId =
+            campaign.compendium.conditions.find(
+              (c) => /molhad/i.test(c.name) || c.id === 'cond-molhado'
+            )?.id || 'cond-molhado';
+          const isBurningCond = (cid: string, conds: CampaignState['compendium']['conditions']) => {
+            if (/queim|fogo|chama|incendi/i.test(cid)) return true;
+            const def = conds.find((cd) => cd.id === cid);
+            return Boolean(def && /queim|fogo|chama|incendi/i.test(def.name));
+          };
+          updateCampaign((prev) => ({
+            ...prev,
+            compendium: {
+              ...prev.compendium,
+              conditions: ensureSurfaceCondition(prev.compendium.conditions, 'cond-molhado'),
+            },
+            characters: prev.characters.map((c) =>
+              finalTok.type === 'character' && finalTok.referenceId === c.id
+                ? {
+                    ...c,
+                    activeConditionIds: Array.from(
+                      new Set([
+                        ...c.activeConditionIds.filter(
+                          (cid) => !isBurningCond(cid, prev.compendium.conditions)
+                        ),
+                        wetCondId,
+                      ])
+                    ),
+                  }
+                : c
+            ),
+            maps: prev.maps.map((m) =>
+              m.id !== activeMap.id
+                ? m
+                : {
+                    ...m,
+                    tokens: m.tokens.map((t) =>
+                      t.id === finalTok.id
+                        ? {
+                            ...t,
+                            activeConditionIds: Array.from(
+                              new Set([
+                                ...(t.activeConditionIds || []).filter(
+                                  (cid) => !isBurningCond(cid, prev.compendium.conditions)
+                                ),
+                                wetCondId,
+                              ])
+                            ),
+                          }
+                        : t
+                    ),
+                  }
+            ),
+          }));
+          pushCombatLog({
+            category: 'condition',
+            actorName: finalTok.name,
+            actorKind: entityKind,
+            actorColor: finalTok.color,
+            summary: 'entrou em Água (Molhado — vulnerável a Elétrico/Gelo; apaga chamas)',
+          });
+        }
+      }
+    }
+  };
+
+  const finalizeTokenDrag = (cancelPreview = false) => {
     const origin = dragOrigin;
-    const pathSnapshot = dragPath;
+    let trail = trailRef.current;
+    if (!trail) return;
+    trailRef.current = null;
     const prevDraggingId = draggingTokenId;
     const wasGroupDrag =
-      Boolean(prevDraggingId) &&
+      Boolean(prevDraggingId) && !campaign.combat.active &&
       role === 'gm' &&
       selectedTokenIds.length > 1 &&
       selectedTokenIds.includes(prevDraggingId!);
     didDragTokenRef.current = false;
     setDraggingTokenId(null);
     setDragOrigin(null);
-    setDragPath([]);
     setLocallyDraggedTokenIds([]);
-    if (!origin || !activeMap) return;
+    if (!origin || !activeMap || origin.turnKey !== turnKey || (cancelPreview && campaign.combat.active)) return;
 
     const currentTok = activeMap.tokens.find((t) => t.id === origin.tokenId);
     if (!currentTok) return;
+    if (campaign.combat.active) {
+      if (currentTok.x !== origin.x || currentTok.y !== origin.y || opportunityPrompt || activeDuel) return;
+      const proposed = trail.cells[trail.cells.length - 1];
+      const cb = findTokenCombatant(currentTok);
+      const cost = calculateMovementCostMeters(currentTok, proposed,
+        (currentTok.elevationMeters || 0) > 0 ? undefined : activeMap.terrainCells, sqMeters, trail.cells, currentTok.size);
+      if (!isGmReposition(currentTok) && (!cb || cost.meters > (cb.remainingMoveMeters ?? cb.speedMeters ?? 9))) return;
+      for (let i = 1; i < trail.cells.length; i++) {
+        const from = trail.cells[i - 1], to = trail.cells[i];
+        for (let dx = 0; dx < currentTok.size; dx++) {
+          for (let dy = 0; dy < currentTok.size; dy++) {
+            if (doesStepCrossWall(effectiveTerrainForDarkness, effectiveWallMetaForDarkness,
+              from.x + dx, from.y + dy, to.x + dx, to.y + dy)) return;
+          }
+        }
+      }
+      if (doesTokenCollideAt(activeMap.tokens, proposed.x, proposed.y, currentTok.size, currentTok.id,
+        role === 'gm', effectiveTerrainForDarkness, effectiveWallMetaForDarkness)) return;
+      trail = { ...trail, ...cost };
+      if (trail.cells.length < 2) return;
+    }
 
     // Guarantee final position never collides with another token or solid wall cell (respects open doors, thin edge walls & GM Shift-free drag)
-    let finalTok = currentTok;
+    const end = trail.cells[trail.cells.length - 1];
+    let finalTok = { ...currentTok, ...end };
     const enforceWallOnDrop = !(role === 'gm' && origin.shiftFree);
     if (
       !wasGroupDrag &&
       doesTokenCollideAt(
         activeMap.tokens,
-        currentTok.x,
-        currentTok.y,
+        end.x,
+        end.y,
         currentTok.size,
         currentTok.id,
         role === 'gm',
@@ -1970,12 +1319,13 @@ export const StageCanvas: React.FC = () => {
     ) {
       const snapped = findNearestFreeGridCell(
         enforceWallOnDrop ? activeMap : { ...activeMap, terrainCells: undefined, wallMeta: undefined, gmMarkers: undefined },
-        currentTok.x,
-        currentTok.y,
+        end.x,
+        end.y,
         currentTok.size,
         currentTok.id,
         role === 'gm'
       );
+      if (!snapped) { moveTokensLive(activeMap.id, [{ id: currentTok.id, x: origin.x, y: origin.y }], true); return; }
       finalTok = { ...currentTok, x: snapped.x, y: snapped.y };
       moveTokensLive(activeMap.id, [{ id: finalTok.id, x: snapped.x, y: snapped.y }], true);
     } else if (wasGroupDrag) {
@@ -1985,42 +1335,15 @@ export const StageCanvas: React.FC = () => {
       if (groupMoves.length > 0) {
         moveTokensLive(activeMap.id, groupMoves, true);
       }
-    } else if (finalTok.x !== origin.x || finalTok.y !== origin.y) {
+    } else if (trail.cells.length > 1) {
       // Flush exact final coordinate immediately to server + peers (persisted via debounced disk write)
-      moveTokensLive(activeMap.id, [{ id: finalTok.id, x: finalTok.x, y: finalTok.y }], true);
+      const moves = [{ id: finalTok.id, x: finalTok.x, y: finalTok.y }];
+      if (campaign.combat.active) flushSync(() => moveTokensLive(activeMap.id, moves, true));
+      else moveTokensLive(activeMap.id, moves, true);
     }
 
-    // Build DENSE cell-by-cell walked path BEFORE checking Traps, Passages, Elemental Surfaces, Difficult Terrain & OAs
-    // so fast mouse drags NEVER skip hazards or threat squares!
-    const movedAny = finalTok.x !== origin.x || finalTok.y !== origin.y;
-    const walkedSteps: Array<{ x: number; y: number }> = movedAny
-      ? pathSnapshot && pathSnapshot.length > 1
-        ? pathSnapshot
-        : traceGridLine(origin.x, origin.y, finalTok.x, finalTok.y)
-      : [{ x: finalTok.x, y: finalTok.y }];
-
-    const denseWalkedSteps: Array<{ x: number; y: number }> = [walkedSteps[0]];
-    for (let i = 1; i < walkedSteps.length; i++) {
-      const seg = traceGridLine(
-        walkedSteps[i - 1].x,
-        walkedSteps[i - 1].y,
-        walkedSteps[i].x,
-        walkedSteps[i].y
-      );
-      for (let j = 1; j < seg.length; j++) {
-        const last = denseWalkedSteps[denseWalkedSteps.length - 1];
-        if (!last || last.x !== seg[j].x || last.y !== seg[j].y) {
-          denseWalkedSteps.push(seg[j]);
-        }
-      }
-    }
-    const lastDense = denseWalkedSteps[denseWalkedSteps.length - 1];
-    if (lastDense && (lastDense.x !== finalTok.x || lastDense.y !== finalTok.y)) {
-      const tail = traceGridLine(lastDense.x, lastDense.y, finalTok.x, finalTok.y);
-      for (let j = 1; j < tail.length; j++) {
-        denseWalkedSteps.push(tail[j]);
-      }
-    }
+    const denseWalkedSteps = trail.cells;
+    const movedAny = denseWalkedSteps.length > 1;
 
     // Dynamic Light Fog Reveal when non-hidden token(s) move!
     if (movedAny && activeMap.fogEnabled) {
@@ -2048,276 +1371,14 @@ export const StageCanvas: React.FC = () => {
       }
     }
 
-    if (movedAny && !origin.shiftFree) {
-      const isFlyingAboveGround = (finalTok.elevationMeters || 0) > 0;
+    if (movedAny && !origin.shiftFree) applyGroundContacts(finalTok, denseWalkedSteps);
 
-      // 1. ALL Floor Traps along dense walked path (creatures flying above ground do NOT step on floor traps!)
-      if (!isFlyingAboveGround) {
-        const steppedTraps = (activeMap.gmMarkers || []).filter(
-          (gm) =>
-            gm.kind === 'trap' &&
-            !gm.trapTriggered &&
-            denseWalkedSteps.some(
-              (step, idx) =>
-                idx > 0 && doSquaresOverlap(step.x, step.y, finalTok.size || 1, gm.x, gm.y, 1)
-            )
-        );
-        steppedTraps.forEach((tr) => triggerTrapOnToken(tr.id, finalTok));
-      }
+    if (!campaign.combat.active || origin.shiftFree || isGmReposition(finalTok)) return;
 
-      // 2. Secret Passages along dense walked path (flying tokens fly over floor passages!)
-      if (!isFlyingAboveGround) {
-        const steppedPassage = (activeMap.gmMarkers || []).find(
-          (gm) =>
-            gm.kind === 'secret' &&
-            denseWalkedSteps.some(
-              (step, idx) =>
-                idx > 0 && doSquaresOverlap(step.x, step.y, finalTok.size || 1, gm.x, gm.y, 1)
-            )
-        );
-        if (steppedPassage) {
-          triggerSecretPassage(steppedPassage.id, finalTok);
-        }
-      }
-
-      // 3. Floor Elemental Surfaces along dense walked path (flying tokens fly OVER floor fire/acid/ice/water!)
-      if (!isFlyingAboveGround && finalTok.hp > 0 && activeMap.elementalSurfaces) {
-        const tokSz = Math.max(1, finalTok.size || 1);
-        let encounteredSurface: ElementalSurfaceKind | undefined;
-        // Prefer hazard priority along walked path (fire/acid > ice > water)
-        if ((finalTok.elevationMeters || 0) <= 0) {
-          for (let i = 1; i < denseWalkedSteps.length; i++) {
-            const step = denseWalkedSteps[i];
-            for (let dx = 0; dx < tokSz; dx++) {
-              for (let dy = 0; dy < tokSz; dy++) {
-                const sKind = activeMap.elementalSurfaces[`${step.x + dx},${step.y + dy}`];
-                if (!sKind) continue;
-                if (
-                  !encounteredSurface ||
-                  ((sKind === 'fire' || sKind === 'acid') &&
-                    encounteredSurface !== 'fire' &&
-                    encounteredSurface !== 'acid') ||
-                  (sKind === 'ice' && encounteredSurface === 'water')
-                ) {
-                  encounteredSurface = sKind;
-                }
-              }
-            }
-          }
-        }
-
-        if (encounteredSurface) {
-          const entityKind =
-            finalTok.type === 'character' ? 'hero' : finalTok.type === 'npc' ? 'npc' : 'monster';
-          const surfCfg = activeMap.surfaceConfig;
-          if (encounteredSurface === 'fire' || encounteredSurface === 'acid') {
-            const formula =
-              encounteredSurface === 'fire'
-                ? surfCfg?.fireDamageFormula || '1d6'
-                : surfCfg?.acidDamageFormula || '1d4';
-            const dmg = Math.max(1, evaluateFormula(formula).total);
-            const dmgType = encounteredSurface === 'fire' ? 'Fogo' : 'Ácido';
-            const acidCondId =
-              encounteredSurface === 'acid'
-                ? campaign.compendium.conditions.find(
-                    (c) => /corro/i.test(c.name) || c.id === 'cond-corroido'
-                  )?.id || 'cond-corroido'
-                : undefined;
-            if (
-              acidCondId === 'cond-corroido' &&
-              !campaign.compendium.conditions.some((c) => c.id === 'cond-corroido')
-            ) {
-              updateCampaign((prev) => ({
-                ...prev,
-                compendium: {
-                  ...prev.compendium,
-                  conditions: ensureSurfaceCondition(prev.compendium.conditions, 'cond-corroido'),
-                },
-              }));
-            }
-            window.setTimeout(() => {
-              applyDamage(
-                finalTok.id,
-                dmg,
-                false,
-                undefined,
-                dmgType,
-                acidCondId,
-                acidCondId ? 2 : undefined
-              );
-              triggerSlashVfx(finalTok.id, 'hit');
-            }, 60);
-            window.setTimeout(() => {
-              pushCombatLog({
-                category: 'damage',
-                actorName: finalTok.name,
-                actorKind: entityKind,
-                actorColor: finalTok.color,
-                summary: `atravessou superfície de ${dmgType} (${formula}) e sofreu -${dmg} de dano${acidCondId ? ' + Corroído (-2 CA)' : ''}!`,
-              });
-            }, 340);
-          } else if (encounteredSurface === 'ice') {
-            const iceDc = surfCfg?.iceSaveDc ?? 12;
-            let saveBonus = 0;
-            if (finalTok.type === 'character' && finalTok.referenceId) {
-              const ch = campaign.characters.find((c) => c.id === finalTok.referenceId);
-              if (ch) {
-                const st = computeCharacterStats(ch, campaign);
-                saveBonus =
-                  st.skills['reflexos']?.total ??
-                  st.skills['acrobacia']?.total ??
-                  st.attributes['des']?.mod ??
-                  0;
-              }
-            } else if (finalTok.type === 'monster' && finalTok.referenceId) {
-              const mon = campaign.compendium.monsters.find((m) => m.id === finalTok.referenceId);
-              if (mon) {
-                saveBonus =
-                  mon.saves?.ref ?? Math.floor(((mon.attributes?.['des'] ?? 10) - 10) / 2);
-              }
-            } else if (finalTok.type === 'npc' && finalTok.referenceId) {
-              const npc = campaign.npcs.find((n) => n.id === finalTok.referenceId);
-              if (npc) {
-                saveBonus =
-                  npc.saves?.ref ?? Math.floor(((npc.attributes?.['des'] ?? 10) - 10) / 2);
-              }
-            }
-            const d20 = Math.floor(Math.random() * 20) + 1;
-            const total = d20 + saveBonus;
-            const passed = d20 === 20 || (d20 !== 1 && total >= iceDc);
-            if (!passed) {
-              updateCampaign((prev) => ({
-                ...prev,
-                characters: prev.characters.map((c) =>
-                  finalTok.type === 'character' &&
-                  finalTok.referenceId === c.id &&
-                  !c.activeConditionIds.includes('cond-caido')
-                    ? { ...c, activeConditionIds: [...c.activeConditionIds, 'cond-caido'] }
-                    : c
-                ),
-                maps: prev.maps.map((m) =>
-                  m.id !== activeMap.id
-                    ? m
-                    : {
-                        ...m,
-                        tokens: m.tokens.map((t) =>
-                          t.id === finalTok.id && !(t.activeConditionIds || []).includes('cond-caido')
-                            ? { ...t, activeConditionIds: [...(t.activeConditionIds || []), 'cond-caido'] }
-                            : t
-                        ),
-                      }
-                ),
-                combat: prev.combat.active
-                  ? {
-                      ...prev.combat,
-                      combatants: prev.combat.combatants.map((cb) =>
-                        cb.tokenId === finalTok.id ||
-                        (finalTok.type === 'character' &&
-                          finalTok.referenceId &&
-                          cb.referenceId === finalTok.referenceId)
-                          ? { ...cb, remainingMoveMeters: 0 }
-                          : cb
-                      ),
-                    }
-                  : prev.combat,
-              }));
-            }
-            const bTxt = saveBonus >= 0 ? `+${saveBonus}` : `${saveBonus}`;
-            pushCombatLog({
-              category: 'condition',
-              actorName: finalTok.name,
-              actorKind: entityKind,
-              actorColor: finalTok.color,
-              summary: passed
-                ? `manteve o equilíbrio no Gelo (Reflexos ${d20}${bTxt}=${total} vs CD ${iceDc})`
-                : `escorregou no Gelo (Reflexos ${d20}${bTxt}=${total} vs CD ${iceDc}) e ficou Caído!`,
-            });
-          } else if (encounteredSurface === 'water') {
-            const wetCondId =
-              campaign.compendium.conditions.find(
-                (c) => /molhad/i.test(c.name) || c.id === 'cond-molhado'
-              )?.id || 'cond-molhado';
-            const isBurningCond = (cid: string, conds: CampaignState['compendium']['conditions']) => {
-              if (/queim|fogo|chama|incendi/i.test(cid)) return true;
-              const def = conds.find((cd) => cd.id === cid);
-              return Boolean(def && /queim|fogo|chama|incendi/i.test(def.name));
-            };
-            updateCampaign((prev) => ({
-              ...prev,
-              compendium: {
-                ...prev.compendium,
-                conditions: ensureSurfaceCondition(prev.compendium.conditions, 'cond-molhado'),
-              },
-              characters: prev.characters.map((c) =>
-                finalTok.type === 'character' && finalTok.referenceId === c.id
-                  ? {
-                      ...c,
-                      activeConditionIds: Array.from(
-                        new Set([
-                          ...c.activeConditionIds.filter(
-                            (cid) => !isBurningCond(cid, prev.compendium.conditions)
-                          ),
-                          wetCondId,
-                        ])
-                      ),
-                    }
-                  : c
-              ),
-              maps: prev.maps.map((m) =>
-                m.id !== activeMap.id
-                  ? m
-                  : {
-                      ...m,
-                      tokens: m.tokens.map((t) =>
-                        t.id === finalTok.id
-                          ? {
-                              ...t,
-                              activeConditionIds: Array.from(
-                                new Set([
-                                  ...(t.activeConditionIds || []).filter(
-                                    (cid) => !isBurningCond(cid, prev.compendium.conditions)
-                                  ),
-                                  wetCondId,
-                                ])
-                              ),
-                            }
-                          : t
-                      ),
-                    }
-              ),
-            }));
-            pushCombatLog({
-              category: 'condition',
-              actorName: finalTok.name,
-              actorKind: entityKind,
-              actorColor: finalTok.color,
-              summary: 'entrou em Água (Molhado — vulnerável a Elétrico/Gelo; apaga chamas)',
-            });
-          }
-        }
-      }
-    }
-
-    if (!campaign.combat.active || origin.shiftFree) return;
-
-    // Exact Chebyshev displacement for the SAME token (fixes 2x2+ large tokens getting 0 distance when moving 1 cell!)
-    const squares = Math.max(Math.abs(finalTok.x - origin.x), Math.abs(finalTok.y - origin.y));
-    if (squares <= 0) return;
-
+    if (!movedAny) return;
     const cb = findTokenCombatant(finalTok);
-
-    // Deduct combat movement budget (GM dragging Heroes freely does not burn hero movement, but still checks Opportunity Attacks unless Shift-free!)
-    if (cb && !(role === 'gm' && finalTok.type === 'character')) {
-      const isFlyingToken = (finalTok.elevationMeters || 0) > 0;
-      const { meters: movementCostMeters } = calculateMovementCostMeters(
-        origin,
-        finalTok,
-        isFlyingToken ? undefined : activeMap.terrainCells,
-        sqMeters,
-        denseWalkedSteps,
-        finalTok.size || 1
-      );
-      const meters = Math.max(squares * sqMeters, movementCostMeters);
+    if (cb) {
+      const meters = trail.meters;
       const nextRemaining = Math.max(
         0,
         Math.round(((cb.remainingMoveMeters ?? cb.speedMeters ?? 9) - meters) * 10) / 10
@@ -2339,83 +1400,9 @@ export const StageCanvas: React.FC = () => {
       }));
     }
 
-    // Check D&D Opportunity Attacks: left 1-square (orthogonal OR diagonal) reach of ALL active, conscious, visible hostile enemies
-    // with clear Line of Sight (not behind a wall/closed door) and Reaction available — including walking PAST them mid-drag!
-    const movingChar =
-      finalTok.type === 'character' && finalTok.referenceId
-        ? campaign.characters.find((c) => c.id === finalTok.referenceId)
-        : undefined;
-    const movingCondIds = new Set<string>([
-      ...(finalTok.activeConditionIds || []),
-      ...(movingChar?.activeConditionIds || []),
-    ]);
-    const hasNaturalDisengageCondition = Array.from(movingCondIds).some((cid) => {
-      const def = campaign.compendium.conditions.find((c) => c.id === cid);
-      if (def?.preventsOpportunityAttacks !== undefined) {
-        return Boolean(def.preventsOpportunityAttacks);
-      }
-      return cid === 'cond-invisivel' || /velocidade|haste/i.test(def?.name || cid);
-    });
-
-    if (!cb?.disengaged && !hasNaturalDisengageCondition) {
-      const queuedPrompts: Array<{
-        id: string;
-        reactorTokenId: string;
-        reactorName: string;
-        reactorColor: string;
-        reactorType: 'character' | 'monster';
-        reactorReferenceId?: string;
-        targetTokenId: string;
-        targetName: string;
-        attacks: PendingAttackChoice[];
-      }> = [];
-      for (const other of activeMap.tokens) {
-        if (other.id === finalTok.id || other.hp <= 0 || other.isHidden) continue;
-        if (!isTokenHostileTo(finalTok, other, campaign.npcs)) continue;
-
-        const otherChar =
-          other.type === 'character' && other.referenceId
-            ? campaign.characters.find((c) => c.id === other.referenceId)
-            : undefined;
-        if (isTokenIncapacitated(other, otherChar, campaign.compendium.conditions)) continue;
-
-        const reactorCb = findTokenCombatant(other);
-        if (reactorCb && reactorCb.reactionAvailable === false) continue;
-        // D&D 5e PHB p.195: Opportunity Attacks require SEEING the moving target (hidden/stealthed creatures don't provoke!)
-        if (!doesObserverDetectStealthedToken(other, finalTok, campaign)) continue;
-
-        // Check if moving token was within 1 square IN 3D (respecting Elevation!) at origin OR at any intermediate step
-        const wasAdjAlongPath = denseWalkedSteps.slice(0, -1).some((step) => {
-          const stepTok = { ...finalTok, x: step.x, y: step.y };
-          const d = getToken3DDistance(stepTok, other, sqMeters).squares3D;
-          if (d > 1) return false;
-          return !evaluateLineOfSightAndCover(activeMap, stepTok, other, false).blockedByWall;
-        });
-        const nowDist = getToken3DDistance(finalTok, other, sqMeters).squares3D;
-
-        if (wasAdjAlongPath && nowDist > 1) {
-          const meleeAttacks = buildMeleeOpportunityAttacks(other);
-          if (meleeAttacks.length > 0) {
-            queuedPrompts.push({
-              id: `opp-${Date.now()}-${other.id}`,
-              reactorTokenId: other.id,
-              reactorName: other.name,
-              reactorColor: other.color,
-              reactorType: other.type === 'character' ? 'character' : 'monster',
-              reactorReferenceId: other.referenceId,
-              targetTokenId: finalTok.id,
-              targetName: finalTok.name,
-              attacks: meleeAttacks,
-            });
-          }
-        }
-      }
-      if (queuedPrompts.length === 1) {
-        triggerOpportunityPrompt(queuedPrompts[0]);
-      } else if (queuedPrompts.length > 1) {
-        enqueueOpportunityPrompts(queuedPrompts);
-      }
-    }
+    const prompts = opportunityAttacksForRoute(finalTok, denseWalkedSteps);
+    if (prompts.length === 1) triggerOpportunityPrompt(prompts[0]);
+    else if (prompts.length > 1) enqueueOpportunityPrompts(prompts);
   };
 
   const updateActiveMap = (updater: (m: TacticalMap) => TacticalMap) => {
@@ -2441,6 +1428,20 @@ export const StageCanvas: React.FC = () => {
     return { gx, gy, rawX, rawY, xPct, yPct };
   };
 
+  const placeDestination = (choice: PendingAttackChoice, x: number, y: number) => {
+    if (!choice.jumpMapId) return executeTeleportAbility(choice, x, y);
+    const origin = activeMap?.tokens.find(t => t.id === choice.attackerTokenId);
+    if (!origin || activeMap?.id !== choice.jumpMapId || !executeCombatJump(choice, x, y)) return;
+    const landed = { ...origin, x, y };
+    const prompts = opportunityAttacksForRoute(landed, traceGridLine(origin.x, origin.y, x, y));
+    applyGroundContacts(landed, [origin, landed]);
+    if (activeMap.fogEnabled && !landed.isHidden && getTokenSharedLightRadiusMeters(landed, campaign) > 0) {
+      updateActiveMap(m => ({ ...m, revealedCells: revealFogCellsAroundToken(m, landed, sqMeters, campaign) }));
+    }
+    if (prompts.length === 1) triggerOpportunityPrompt(prompts[0]);
+    else if (prompts.length > 1) enqueueOpportunityPrompts(prompts);
+  };
+
   const handleGridMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!activeMap) return;
     setSelectedTemplateId(null);
@@ -2457,8 +1458,8 @@ export const StageCanvas: React.FC = () => {
     const { gx, gy, rawX, rawY, xPct, yPct } = getCellFromEvent(e);
 
     // Interactive Teleport Placement: click an unoccupied visible square within range!
-    if (e.button === 0 && pendingAttackChoice?.isTeleport) {
-      executeTeleportAbility(pendingAttackChoice, gx, gy);
+    if (e.button === 0 && pendingAttackChoice && choosingDestination) {
+      placeDestination(pendingAttackChoice, gx, gy);
       return;
     }
 
@@ -2471,6 +1472,19 @@ export const StageCanvas: React.FC = () => {
     }
 
     if (role === 'gm' && secretMarkerKind) {
+      if (secretMarkerKind === 'sound' || secretMarkerKind === 'move-sound') {
+        if (e.button !== 0) return;
+        if (secretMarkerKind === 'move-sound') {
+          updateActiveMap(m => ({ ...m, soundSources: m.soundSources?.map(s => s.id === selectedSoundId ? { ...s, x: gx, y: gy } : s) }));
+        } else {
+          const id = 'sound-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+          updateActiveMap(m => ({ ...m, soundSources: [...(m.soundSources || []), { id, x: gx, y: gy,
+            preset: 'chains', volume: 0.75, radiusMeters: 12, enabled: true }] }));
+          setSelectedSoundId(id);
+        }
+        setSecretMarkerKind(null);
+        return;
+      }
       const defaultTitles: Record<GmMarkerKind, string> = {
         chest: 'Baú Escondido',
         item: 'Item Secreto',
@@ -2575,13 +1589,13 @@ export const StageCanvas: React.FC = () => {
       setWallHoverCell(null);
     }
 
-    if (pendingAttackChoice?.isTeleport) {
+    if (choosingDestination) {
       setTeleportHoverCell((prev) => (prev && prev.x === gx && prev.y === gy ? prev : { x: gx, y: gy }));
     } else if (teleportHoverCell) {
       setTeleportHoverCell(null);
     }
 
-    if (pendingAttackChoice?.aoeShape && !pendingAttackChoice?.isTeleport) {
+    if (pendingAttackChoice?.aoeShape && !choosingDestination) {
       const snappedX = Math.max(0, Math.min(activeMap.gridWidth, Math.round(rawX * 2) / 2));
       const snappedY = Math.max(0, Math.min(activeMap.gridHeight, Math.round(rawY * 2) / 2));
       setAoeAimPos((p) =>
@@ -2621,31 +1635,29 @@ export const StageCanvas: React.FC = () => {
     if (draggingTokenId && tool === 'select') {
       const isGroupDrag =
         role === 'gm' && selectedTokenIds.length > 1 && selectedTokenIds.includes(draggingTokenId);
-      const leadTok = activeMap.tokens.find((t) => t.id === draggingTokenId);
-      if (!leadTok) return;
+      const token = activeMap.tokens.find((t) => t.id === draggingTokenId);
+      const trail = trailRef.current;
+      if (!token || !trail || !dragOrigin) return;
+      const leadTok = { ...token, ...trail.cells[trail.cells.length - 1] };
+      const offset = snapDragOffset(rawX - dragOrigin.grabX, rawY - dragOrigin.grabY);
 
       let targetX = Math.max(
         0,
-        Math.min(activeMap.gridWidth - leadTok.size, gx - (dragOrigin?.grabDx || 0))
+        Math.min(activeMap.gridWidth - leadTok.size, dragOrigin.x + offset.x)
       );
       let targetY = Math.max(
         0,
-        Math.min(activeMap.gridHeight - leadTok.size, gy - (dragOrigin?.grabDy || 0))
+        Math.min(activeMap.gridHeight - leadTok.size, dragOrigin.y + offset.y)
       );
-      if (
-        !isGroupDrag &&
-        campaign.combat.active &&
-        dragOrigin &&
-        !dragOrigin.shiftFree &&
-        !(role === 'gm' && leadTok.type === 'character')
-      ) {
-        const cb = findTokenCombatant(leadTok);
-        const remMeters = cb ? cb.remainingMoveMeters ?? cb.speedMeters ?? 9 : 9;
-        const maxSq = Math.max(0, Math.floor(remMeters / sqMeters));
-        targetX = Math.max(dragOrigin.x - maxSq, Math.min(dragOrigin.x + maxSq, targetX));
-        targetY = Math.max(dragOrigin.y - maxSq, Math.min(dragOrigin.y + maxSq, targetY));
-        targetX = Math.max(0, Math.min(activeMap.gridWidth - leadTok.size, targetX));
-        targetY = Math.max(0, Math.min(activeMap.gridHeight - leadTok.size, targetY));
+      if (campaign.combat.active) {
+        const preview = combatMovementPreview(token, targetX, targetY, trail);
+        const last = preview.cells[preview.cells.length - 1];
+        if (last.x !== leadTok.x || last.y !== leadTok.y) {
+          didDragTokenRef.current = true;
+          trailRef.current = preview;
+          redrawPreview();
+        }
+        return;
       }
       if (!isGroupDrag) {
         const freePos = resolveDragTargetCell(
@@ -2659,64 +1671,14 @@ export const StageCanvas: React.FC = () => {
         targetX = freePos.x;
         targetY = freePos.y;
 
-        // Enforce Difficult Terrain (2x movement cost) live during combat drag so players can't double-speed through mud/rubble! (Flying tokens ignore ground difficult terrain)
-        if (
-          campaign.combat.active &&
-          dragOrigin &&
-          !dragOrigin.shiftFree &&
-          !(role === 'gm' && leadTok.type === 'character') &&
-          (leadTok.elevationMeters || 0) <= 0 &&
-          activeMap.terrainCells
-        ) {
-          const cb = findTokenCombatant(leadTok);
-          const remMeters = cb ? cb.remainingMoveMeters ?? cb.speedMeters ?? 9 : 9;
-          const walkLine = traceGridLine(dragOrigin.x, dragOrigin.y, targetX, targetY);
-          const effCost = calculateMovementCostMeters(
-            dragOrigin,
-            { x: targetX, y: targetY },
-            activeMap.terrainCells,
-            sqMeters,
-            walkLine,
-            leadTok.size || 1
-          ).meters;
-          if (effCost > remMeters + 0.01) {
-            let bestX = dragOrigin.x;
-            let bestY = dragOrigin.y;
-            for (let i = 1; i < walkLine.length; i++) {
-              const sub = walkLine.slice(0, i + 1);
-              const c = calculateMovementCostMeters(
-                dragOrigin,
-                walkLine[i],
-                activeMap.terrainCells,
-                sqMeters,
-                sub,
-                leadTok.size || 1
-              ).meters;
-              if (c <= remMeters + 0.01) {
-                if (
-                  !doesTokenCollideAt(
-                    activeMap.tokens,
-                    walkLine[i].x,
-                    walkLine[i].y,
-                    leadTok.size,
-                    leadTok.id,
-                    role === 'gm',
-                    effectiveTerrainForDarkness,
-                    effectiveWallMetaForDarkness
-                  )
-                ) {
-                  bestX = walkLine[i].x;
-                  bestY = walkLine[i].y;
-                }
-              } else {
-                break;
-              }
-            }
-            targetX = bestX;
-            targetY = bestY;
-          }
-        }
       }
+      const terrain = (leadTok.elevationMeters || 0) > 0 ? undefined : activeMap.terrainCells;
+      const nextTrail = extendMovementTrail(trail, { x: targetX, y: targetY }, terrain, sqMeters, leadTok.size, Infinity,
+        cell => !doesTokenCollideAt(activeMap.tokens, cell.x, cell.y, leadTok.size, leadTok.id,
+          role === 'gm', effectiveTerrainForDarkness, effectiveWallMetaForDarkness));
+      const end = nextTrail.cells[nextTrail.cells.length - 1];
+      targetX = end.x;
+      targetY = end.y;
       const dx = targetX - leadTok.x;
       const dy = targetY - leadTok.y;
       if (dx === 0 && dy === 0) return;
@@ -2743,13 +1705,11 @@ export const StageCanvas: React.FC = () => {
             })
         : [{ id: draggingTokenId, x: targetX, y: targetY }];
 
+      const leadMove = liveMoves.find(move => move.id === draggingTokenId);
+      trailRef.current = isGroupDrag && leadMove
+        ? extendMovementTrail(trail, leadMove, terrain, sqMeters, leadTok.size, Infinity, () => true)
+        : nextTrail;
       moveTokensLive(activeMap.id, liveMoves);
-
-      setDragPath((prev) => {
-        const last = prev[prev.length - 1];
-        if (last && last.x === targetX && last.y === targetY) return prev;
-        return [...prev.slice(-120), { x: targetX, y: targetY }];
-      });
       return;
     }
 
@@ -2981,6 +1941,7 @@ export const StageCanvas: React.FC = () => {
         ? { ...activeMap, tokens: activeMap.tokens.filter((t) => t.id !== existing.id) }
         : activeMap;
       const pos = findNearestFreeGridCell(mapWithoutSelf, gx, gy, 1);
+      if (!pos) return;
       const targetId = existing ? existing.id : `tok-${ch.id}-${Date.now()}`;
       updateActiveMap((m) => {
         if (existing) {
@@ -3055,6 +2016,7 @@ export const StageCanvas: React.FC = () => {
         ? { ...activeMap, tokens: activeMap.tokens.filter((t) => t.id !== existing.id) }
         : activeMap;
       const pos = findNearestFreeGridCell(mapWithoutSelf, gx, gy, 1);
+      if (!pos) return;
       const targetId = existing ? existing.id : `tok-npc-${npc.id}-${Date.now()}`;
       updateActiveMap((m) => {
         if (existing) {
@@ -3116,7 +2078,7 @@ export const StageCanvas: React.FC = () => {
     if (marqueeBox) {
       applyMarqueeSelection();
     }
-    finalizeTokenDrag();
+    finalizeTokenDrag(true);
     setDraggingTemplateId(null);
     if (tool === 'pointer') {
       emitPointerHide();
@@ -3142,6 +2104,7 @@ export const StageCanvas: React.FC = () => {
       Math.floor(activeMap.gridHeight / 2),
       size
     );
+    if (!spawnPos) return;
     const newToken: MapToken = {
       id: `tok-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       name: mon.isBoss && existingCount === 0 ? mon.name : `${mon.name} #${existingCount + 1}`,
@@ -3214,6 +2177,7 @@ export const StageCanvas: React.FC = () => {
             4 + idx,
             1
           );
+          if (!spawnPos) return;
           newTokens.push({
             id: `tok-${ch.id}-${Date.now()}`,
             name: ch.name.split(' ')[0],
@@ -3315,7 +2279,7 @@ export const StageCanvas: React.FC = () => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.code === 'Space') {
+      if (e.code === 'Space' && !campaign.combat.active && !document.querySelector('[data-modal-overlay]')) {
         spacePressedRef.current = true;
       }
     };
@@ -3341,15 +2305,19 @@ export const StageCanvas: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    const clearPan = () => { spacePressedRef.current = false; onWinMouseUp(); };
+    window.addEventListener('blur', clearPan);
     window.addEventListener('mousemove', onWinMouseMove);
     window.addEventListener('mouseup', onWinMouseUp);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      clearPan();
+      window.removeEventListener('blur', clearPan);
       window.removeEventListener('mousemove', onWinMouseMove);
       window.removeEventListener('mouseup', onWinMouseUp);
     };
-  }, []);
+  }, [campaign.combat.active]);
 
   const beginWorldPan = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -3434,6 +2402,63 @@ export const StageCanvas: React.FC = () => {
   const cellPx = activeMap.gridSizePx * zoom;
   const totalW = activeMap.gridWidth * cellPx;
   const totalH = activeMap.gridHeight * cellPx;
+  function canSeeFootprint(tok: MapToken, size: number, own: boolean) {
+    if (role === 'gm' || own) return true;
+    return [revealedFogSet, darknessLitCells].every(cells => {
+      if (!cells) return true;
+      for (let dx = 0; dx < Math.max(1, size); dx++) {
+        for (let dy = 0; dy < Math.max(1, size); dy++) {
+          if (cells.has(`${Math.floor(tok.x) + dx},${Math.floor(tok.y) + dy}`)) return true;
+        }
+      }
+      return false;
+    });
+  }
+  const previewToken = campaign.combat.active && dragOrigin?.turnKey === turnKey
+    ? activeMap.tokens.find(t => t.id === draggingTokenId) : undefined;
+  const previewCell = previewToken ? dragPath.at(-1) : undefined;
+  const opportunityReactors = new Set<string>();
+  if (previewToken && previewCell) {
+    for (const prompt of opportunityAttacksForRoute({ ...previewToken, ...previewCell }, dragPath)) {
+      const reactor = activeMap.tokens.find(t => t.id === prompt.reactorTokenId);
+      if (reactor && canSeeFootprint(reactor, reactor.size, false)) opportunityReactors.add(reactor.id);
+    }
+  }
+  const markedTokens = activeMap.tokens.filter(t => opportunityReactors.has(t.id));
+  const casterHero = pendingAttackChoice?.attackerCharacterId
+    ? campaign.characters.find(c => c.id === pendingAttackChoice.attackerCharacterId) : undefined;
+  const aimingAbility = pendingAttackChoice && (
+    casterHero?.customAbilities?.find(ab => ab.name === pendingAttackChoice.actionTitle) ||
+    campaign.compendium.abilities.find(ab => ab.name === pendingAttackChoice.actionTitle)
+  );
+  const aimTitle = pendingAttackChoice && <span className="aim-action inline-flex items-center gap-1">
+    {aimingAbility && <AbilityIcon ability={aimingAbility} resolveAssetUrl={resolveAssetUrl} size={14}/>}
+    {pendingAttackChoice.actionTitle}
+  </span>;
+  const aimingHeal = pendingAttackChoice?.damageType?.toLowerCase() === 'cura';
+  const areaTargets = new Map<string, string>();
+  if (pendingAttackChoice?.aoeShape && !choosingDestination) {
+    const size = Math.max(1, (pendingAttackChoice.aoeSizeMeters || 6) / sqMeters);
+    const radius = pendingAttackChoice.aoeShape === 'sphere' ? size / 2 : size;
+    const caster = activeMap.tokens.find(t => t.id === pendingAttackChoice.attackerTokenId)
+      ?? activeMap.tokens.find(t => pendingAttackChoice.attackerCharacterId && t.type === 'character' && t.referenceId === pendingAttackChoice.attackerCharacterId);
+    for (const t of getCastAreaTargets(activeMap, campaign.npcs, pendingAttackChoice, aoeAimPos.x, aoeAimPos.y, radius, aoeAimPos.angleDeg, effectiveTerrainForDarkness, effectiveWallMetaForDarkness, 1, campaign.characters)) {
+      const linked = t.type === 'character' ? campaign.characters.find(c => c.id === t.referenceId) : undefined;
+      const footprint = getConditionVisualTransform(linked?.activeConditionIds || t.activeConditionIds || [], campaign).size ?? t.size;
+      const own = Boolean(myCharacter && (linked?.id === myCharacter.id || t.controlledByCharacterId === myCharacter.id));
+      if (!canSeeFootprint(t, footprint, own)) continue;
+      const relation = caster && (caster.id === t.id || areTokensAllied(caster, t, campaign.npcs)) ? 'ally'
+        : caster && isTokenHostileTo(caster, t, campaign.npcs) ? 'enemy' : 'neutral';
+      areaTargets.set(t.id, relation);
+    }
+  }
+  const aimNames = pendingAttackChoice && !choosingDestination ? activeMap.tokens.filter(t => {
+    if (pendingAttackChoice.aoeShape) return areaTargets.has(t.id);
+    if (t.id !== hoveredTokenId || (role !== 'gm' && t.isHidden && !t.visibleToCharacterIds?.includes(myCharacter?.id || ''))) return false;
+    const hero = t.type === 'character' ? campaign.characters.find(c => c.id === t.referenceId) : undefined;
+    const footprint = getConditionVisualTransform(hero?.activeConditionIds || t.activeConditionIds || [], campaign).size ?? t.size;
+    return canSeeFootprint(t, footprint, Boolean(myCharacter && (hero?.id === myCharacter.id || t.controlledByCharacterId === myCharacter.id)));
+  }).map(t => maskHiddenNameForRole(t.name, role, campaign, t.id)) : [];
   const targetToken = activeMap.tokens.find((t) => t.id === targetTokenId);
   const resolvedMapBg = resolveAssetUrl(activeMap.backgroundUrl);
 
@@ -3441,46 +2466,29 @@ export const StageCanvas: React.FC = () => {
     ? campaign.combat.combatants[campaign.combat.currentTurnIndex]
     : null;
 
-  // Smooth Camera Auto-Focus on active combatant when turn changes (if user has Auto-Focus enabled)
-  const lastAutoFocusedTurnRef = useRef<string>('');
+  // Only a miniature rendered for this viewer can move their camera.
+  const turnTokenRef = useRef<HTMLDivElement>(null);
+  const turnId = activeTurnCombatant?.id;
   useEffect(() => {
-    if (!autoCameraFocus || !campaign.combat.active || !activeTurnCombatant) return;
-    const turnKey = `${campaign.combat.round}-${campaign.combat.currentTurnIndex}-${activeTurnCombatant.id}`;
-    if (turnKey === lastAutoFocusedTurnRef.current) return;
-    lastAutoFocusedTurnRef.current = turnKey;
+    const viewport = viewportRef.current;
+    const token = turnTokenRef.current;
+    if (!autoCameraFocus || !turnId || !viewport || !token) return;
+    const view = viewport.getBoundingClientRect();
+    const bounds = token.getBoundingClientRect();
+    if (!view.width || !view.height) return;
+    const offX = bounds.right <= view.left || bounds.left >= view.right;
+    const offY = bounds.bottom <= view.top || bounds.top >= view.bottom;
+    if (!offX && !offY) return;
 
-    const tok = activeMap.tokens.find(
-      (t) =>
-        t.id === activeTurnCombatant.tokenId ||
-        (activeTurnCombatant.referenceId &&
-          t.type === 'character' &&
-          t.referenceId === activeTurnCombatant.referenceId)
-    );
-    if (!tok) return;
-    if (
-      tok.isHidden &&
-      role !== 'gm' &&
-      !(myCharacter && (tok.visibleToCharacterIds || []).includes(myCharacter.id))
-    ) {
-      return;
-    }
-    const sz = Math.max(1, tok.size || 1);
-    const targetPanX = Math.round(totalW / 2 - (tok.x + sz / 2) * cellPx);
-    const targetPanY = Math.round(totalH / 2 - (tok.y + sz / 2) * cellPx);
-    setCameraPan({ x: targetPanX, y: targetPanY });
-  }, [
-    activeMap.tokens,
-    activeTurnCombatant,
-    autoCameraFocus,
-    campaign.combat.active,
-    campaign.combat.currentTurnIndex,
-    campaign.combat.round,
-    cellPx,
-    myCharacter,
-    role,
-    totalH,
-    totalW,
-  ]);
+    // Read the displayed translation: another turn can start during an earlier glide.
+    const frame = gridRef.current?.parentElement;
+    if (!frame) return;
+    const matrix = new DOMMatrixReadOnly(getComputedStyle(frame).transform);
+    setCameraPan({
+      x: offX ? Math.round(matrix.m41 + (view.left + view.right - bounds.left - bounds.right) / 2) : cameraPanRef.current.x,
+      y: offY ? Math.round(matrix.m42 + (view.top + view.bottom - bounds.top - bounds.bottom) / 2) : cameraPanRef.current.y,
+    });
+  }, [turnId, campaign.combat.round, autoCameraFocus, activeMap.id]);
 
   // Smooth Camera Focus broadcast triggered by GM ("Focar Câmera da Mesa")
   // Respects player's Auto-Focus toggle ("quero opções p desativar isso tudo")!
@@ -3571,16 +2579,9 @@ export const StageCanvas: React.FC = () => {
     const destMap = campaign.maps.find((m) => m.id === destMapId);
     if (!ch || !destMap) return;
 
-    let srcMapId: string | null = null;
-    let srcTokenId: string | null = null;
-    for (const m of campaign.maps) {
-      const found = m.tokens.find((t) => t.type === 'character' && t.referenceId === ch.id);
-      if (found) {
-        srcMapId = m.id;
-        srcTokenId = found.id;
-        break;
-      }
-    }
+    const location = locateRadarHero(ch, campaign.maps, activeMap.id);
+    const srcMapId = location?.map.id;
+    const srcTokenId = location?.token.id;
 
     if (srcMapId && srcTokenId) {
       if (srcMapId === destMapId) {
@@ -3601,6 +2602,7 @@ export const StageCanvas: React.FC = () => {
       Math.floor(destMap.gridHeight / 2),
       1
     );
+    if (!pos) { showTacticalAlert('Não há espaço neste mapa.'); return; }
     const newId = `tok-${ch.id}-${Date.now()}`;
     updateCampaign((prev) => ({
       ...prev,
@@ -3672,7 +2674,7 @@ export const StageCanvas: React.FC = () => {
          ===================================================================== */}
       <aside className="fixed left-3 top-[58px] z-25 flex items-start gap-2 pointer-events-none select-none">
         {/* Vertical Icon Rail */}
-        <div className="rpg-rail rounded-lg p-1.5 flex flex-col items-center gap-1 pointer-events-auto">
+        <div role="group" aria-label="Ferramentas do mapa" className="map-tools rpg-rail rounded-lg p-1.5 flex flex-col items-center gap-1 pointer-events-auto">
           {/* GM Start Combat Quick Trigger */}
           {role === 'gm' && !campaign.combat.active && (
             <>
@@ -3680,6 +2682,7 @@ export const StageCanvas: React.FC = () => {
                 type="button"
                 onClick={() => startCombatFromMap()}
                 className="rpg-btn-crimson w-8 h-8 rounded flex items-center justify-center cursor-pointer"
+                data-tool-label="Combate"
                 title="Iniciar Combate (puxar tokens do mapa para a Iniciativa)"
               >
                 <Play className="w-3.5 h-3.5" />
@@ -3701,6 +2704,8 @@ export const StageCanvas: React.FC = () => {
                 ? 'rpg-btn-primary'
                 : 'rpg-btn-ghost text-[#a69b88]'
             }`}
+            data-tool-label="Mover"
+            aria-pressed={tool === 'select' && !secretMarkerKind}
             title="Selecionar e Mover Tokens"
           >
             <MousePointer className="w-4 h-4" />
@@ -3715,6 +2720,8 @@ export const StageCanvas: React.FC = () => {
             className={`w-8 h-8 rounded flex items-center justify-center cursor-pointer transition ${
               tool === 'pointer' ? 'rpg-btn-primary' : 'rpg-btn-ghost text-[#a69b88]'
             }`}
+            data-tool-label="Apontar"
+            aria-pressed={tool === 'pointer' && !secretMarkerKind}
             title="Apontar no Mapa (Cursor compartilhado)"
           >
             <Navigation className="w-4 h-4" />
@@ -3732,6 +2739,8 @@ export const StageCanvas: React.FC = () => {
             className={`w-8 h-8 rounded flex items-center justify-center cursor-pointer transition ${
               tool === 'ruler' ? 'rpg-btn-primary' : 'rpg-btn-ghost text-[#a69b88]'
             }`}
+            data-tool-label="Medir"
+            aria-pressed={tool === 'ruler' && !secretMarkerKind}
             title="Régua — Medir Distância (m / ft)"
           >
             <Ruler className="w-4 h-4" />
@@ -3746,6 +2755,8 @@ export const StageCanvas: React.FC = () => {
             className={`w-8 h-8 rounded flex items-center justify-center cursor-pointer transition ${
               tool === 'ping' ? 'rpg-btn-primary' : 'rpg-btn-ghost text-[#a69b88]'
             }`}
+            data-tool-label="Marcar"
+            aria-pressed={tool === 'ping' && !secretMarkerKind}
             title="Ping Visual no Mapa (Atalho: Shift + Clique no mapa)"
           >
             <MapPin className="w-4 h-4" />
@@ -3761,6 +2772,8 @@ export const StageCanvas: React.FC = () => {
             className={`w-8 h-8 rounded flex items-center justify-center cursor-pointer transition ${
               tool === 'draw' ? 'rpg-btn-primary' : 'rpg-btn-ghost text-[#a69b88]'
             }`}
+            data-tool-label="Desenhar"
+            aria-pressed={tool === 'draw' && !secretMarkerKind}
             title={
               role === 'gm'
                 ? 'Desenho Tático no Mapa (Tinta Mágica 8s ou Permanente)'
@@ -3769,6 +2782,14 @@ export const StageCanvas: React.FC = () => {
           >
             <Pencil className="w-4 h-4" />
           </button>
+
+          {role === 'gm' && <button type="button" aria-label="Sempre mostrar nomes dos tokens"
+            aria-pressed={alwaysShowNames} title={alwaysShowNames ? 'Nomes na minha tela: sempre visíveis. Clique para mostrar só em destaque.' : 'Nomes na minha tela: só em destaque. Clique para mostrar sempre.'}
+            className={`w-8 h-8 rounded flex items-center justify-center cursor-pointer ${alwaysShowNames ? 'rpg-btn-primary' : 'rpg-btn-ghost'}`}
+            onClick={() => {
+              setAlwaysShowNames(!alwaysShowNames);
+              localStorage.setItem('chronicle_map_all_names', alwaysShowNames ? '0' : '1');
+            }}><Tags className="w-4 h-4" /></button>}
 
           {/* GM Tool Category Rail */}
           {role === 'gm' && (() => {
@@ -3833,6 +2854,8 @@ export const StageCanvas: React.FC = () => {
                             ? 'bg-[#221c12] border border-[#b89146]/60 text-[#e8c683]'
                             : 'rpg-btn-ghost text-[#a69b88]'
                       }`}
+                      data-tool-label={{ terrain: 'Terreno', secrets: 'Segredos', aoe: 'Áreas', 'monsters-map': 'Cena' }[t.id]}
+                      aria-expanded={isOpen}
                       title={t.label}
                     >
                       {t.icon}
@@ -4486,6 +3509,12 @@ export const StageCanvas: React.FC = () => {
                           title: 'Colocar fonte de luz estática no mapa',
                         },
                         {
+                          kind: 'sound' as const,
+                          label: 'Fonte sonora',
+                          icon: <Volume2 size={14}/>,
+                          title: 'Colocar uma fonte de som no mapa',
+                        },
+                        {
                           kind: 'chest' as const,
                           label: 'Baú',
                           icon: <Package className="w-3.5 h-3.5" />,
@@ -4531,6 +3560,17 @@ export const StageCanvas: React.FC = () => {
                       );
                     })}
                   </div>
+                  <MapSoundControls map={activeMap} selectedId={selectedSoundId} select={setSelectedSoundId}
+                    listenerId={listenAs.mapId === activeMap.id ? listenAs.tokenId : ''} listen={tokenId => setListenAs({ mapId: activeMap.id, tokenId })}
+                    patch={(id, change) => updateActiveMap(m => ({ ...m, soundSources: m.soundSources?.map(s => s.id === id ? { ...s, ...change } : s) }))}
+                    move={() => {
+                      const source = activeMap.soundSources?.find(s => s.id === selectedSoundId) || activeMap.soundSources?.[0];
+                      if (source) { setSelectedSoundId(source.id); setTool('select'); setSecretMarkerKind('move-sound'); }
+                    }}
+                    remove={async id => {
+                      if (await openConfirmDialog('Remover esta fonte sonora do mapa?', 'Excluir fonte'))
+                        updateActiveMap(m => ({ ...m, soundSources: m.soundSources?.filter(s => s.id !== id) }));
+                    }}/>
                   {secretMarkerKind && (
                     <button
                       type="button"
@@ -4786,6 +3826,14 @@ export const StageCanvas: React.FC = () => {
                         </select>
                       </label>
                       <label className="space-y-1">
+                        <span className="text-[10px] text-[#a69b88] block">Brasão de chegada</span>
+                        <select className="rpg-input w-full py-1 text-[11px]" value={activeMap.arrivalEmblem || ''}
+                          onChange={e=>{ const emblem=e.target.value as TacticalMap['arrivalEmblem']; updateActiveMap(m=>({...m,arrivalEmblem:emblem || undefined})); }}>
+                          <option value="">Pelo cenário</option>
+                          {Object.entries(placeEmblems).map(([key,entry])=><option key={key} value={key}>{entry.label}</option>)}
+                        </select>
+                      </label>
+                      <label className="space-y-1">
                         <span className="text-[10px] text-[#a69b88] block">Ciclo Solar</span>
                         <select
                           value={activeMap.timeOfDay || 'none'}
@@ -4854,7 +3902,7 @@ export const StageCanvas: React.FC = () => {
                           type="button"
                           onClick={() => updateActiveMap((m) => ({ ...m, battleScars: [] }))}
                           className="w-full py-1.5 px-2.5 rounded rpg-card border-red-500/40 text-[11px] font-display font-bold text-red-200 hover:border-red-400 flex items-center justify-center gap-1.5 cursor-pointer"
-                          title="Remover crateras, marcas de Black Flash e sangue do chão deste mapa"
+                          title="Remover crateras, marcas de crítico e sangue do chão deste mapa"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>Limpar Marcas de Batalha ({activeMap.battleScars?.length})</span>
@@ -4920,14 +3968,19 @@ export const StageCanvas: React.FC = () => {
       {/* =====================================================================
           BOTTOM-LEFT COMPACT MAP SWITCHER, VIEW MODE, CAMERA & ZOOM BAR
          ===================================================================== */}
-      <div className="fixed bottom-3 left-3 z-25 flex flex-wrap items-center gap-1.5 pointer-events-auto select-none max-w-[calc(100vw-24px)]">
+      <div
+        className={`fixed bottom-3 left-3 z-25 flex ${
+          role === 'gm' ? 'flex-col items-start' : 'flex-wrap items-center'
+        } gap-1.5 pointer-events-auto select-none max-w-[calc(100vw-24px)]`}
+      >
+        <div className={role === 'gm' ? 'relative z-10 flex flex-wrap items-center gap-1.5' : 'contents'}>
         <div className="rpg-rail rounded-md h-8 px-2 flex items-center gap-1.5">
           <MapIcon className="w-3.5 h-3.5 text-[#d4ad5c] shrink-0" />
           {role === 'gm' ? (
-            <select
-              value={activeMap.id}
-              onChange={(e) => {
-                const nextId = e.target.value;
+            <MapAtlas maps={campaign.maps} current={activeMap} mode={campaign.settings.mapViewMode || 'follow-gm'}
+              rename={(id,name) => updateCampaign(prev => renameMap(prev,id,name))}
+              remove={id => updateCampaign(prev => removeMap(prev,id))}
+              playerMapId={campaign.settings.playerVisibleMapId || campaign.activeMapId} resolveAssetUrl={resolveAssetUrl} select={nextId => {
                 updateCampaign((prev) => {
                   const curMode = prev.settings.mapViewMode || 'follow-gm';
                   return {
@@ -4944,15 +3997,7 @@ export const StageCanvas: React.FC = () => {
                   };
                 });
               }}
-              className="bg-transparent text-[11px] font-display font-semibold text-[#ece4d5] outline-none cursor-pointer max-w-[140px] truncate"
-              title="Alternar mapa do Mestre"
-            >
-              {campaign.maps.map((m) => (
-                <option key={m.id} value={m.id} className="bg-[#11131b] text-[#ece4d5]">
-                  {m.name}
-                </option>
-              ))}
-            </select>
+            />
           ) : (
             <span className="text-[11px] font-display font-semibold text-[#ece4d5] truncate max-w-[140px]">
               {activeMap.name}
@@ -5050,34 +4095,13 @@ export const StageCanvas: React.FC = () => {
             </div>
           );
         })()}
+        </div>
 
+        <div className={role === 'gm' ? 'relative z-20 flex flex-wrap items-center gap-1.5' : 'contents'}>
         {/* GM Player Radar by Map (1-click Locate, Bring Individual Hero, or Send to Any Map) */}
         {role === 'gm' && (() => {
-          const heroLocations = campaign.characters.map((ch) => {
-            let heroMap: (typeof campaign.maps)[number] | undefined;
-            let heroToken: (typeof activeMap.tokens)[number] | undefined;
-            for (const m of campaign.maps) {
-              const found = m.tokens.find(
-                (t) => t.type === 'character' && t.referenceId === ch.id
-              );
-              if (found) {
-                heroMap = m;
-                heroToken = found;
-                break;
-              }
-            }
-            const isOnline = connectedPlayers.some(
-              (p) =>
-                p.role !== 'gm' &&
-                (p.characterId === ch.id ||
-                  (Boolean(ch.ownerPlayerId) && p.playerId === ch.ownerPlayerId))
-            );
-            return { ch, heroMap, heroToken, isOnline };
-          });
-          const heroesAwayCount = heroLocations.filter(
-            (x) => x.heroMap && x.heroMap.id !== activeMap.id
-          ).length;
-          const onlineHeroCount = heroLocations.filter((x) => x.isOnline).length;
+          const locations = campaign.characters.map(hero => locateRadarHero(hero,campaign.maps,activeMap.id));
+          const heroesAwayCount = locations.filter(loc => loc && loc.map.id !== activeMap.id).length;
           return (
             <div ref={playerRadarRef} className="relative">
               <button
@@ -5116,7 +4140,7 @@ export const StageCanvas: React.FC = () => {
                         <span>Radar de Jogadores</span>
                       </div>
                       <div className="text-[10px] text-[#9b9180] truncate">
-                        {onlineHeroCount} online • Mapa atual: {activeMap.name}
+                        {campaign.characters.length} heróis · {activeMap.name}
                       </div>
                     </div>
                     <button
@@ -5129,112 +4153,8 @@ export const StageCanvas: React.FC = () => {
                     </button>
                   </div>
 
-                  {heroLocations.length === 0 ? (
-                    <div className="py-4 text-center text-[11px] text-[#8f8574]">
-                      Nenhum herói cadastrado nesta campanha.
-                    </div>
-                  ) : (
-                    <div className="space-y-1.5 max-h-[50vh] overflow-y-auto pr-0.5">
-                      {heroLocations.map(({ ch, heroMap, heroToken, isOnline }) => {
-                        const isHere = heroMap?.id === activeMap.id;
-                        return (
-                          <div
-                            key={ch.id}
-                            className="rounded-md bg-black/35 border border-white/10 px-2 py-1.5 space-y-1.5"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <span
-                                  className={`w-2 h-2 rounded-full shrink-0 ${
-                                    isOnline
-                                      ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]'
-                                      : 'bg-zinc-600'
-                                  }`}
-                                  title={isOnline ? 'Jogador online' : 'Offline'}
-                                />
-                                <span
-                                  className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30"
-                                  style={{ backgroundColor: ch.playerColor || ch.tokenColor || '#d4ad5c' }}
-                                />
-                                <span className="text-[11px] font-semibold text-[#ece4d5] truncate">
-                                  {ch.name}
-                                </span>
-                              </div>
-                              <span
-                                className={`text-[9px] font-display font-bold px-1.5 py-0.5 rounded border shrink-0 max-w-[130px] truncate ${
-                                  isHere
-                                    ? 'bg-emerald-950/75 border-emerald-400/45 text-emerald-200'
-                                    : heroMap
-                                      ? 'bg-cyan-950/75 border-cyan-400/45 text-cyan-200'
-                                      : 'bg-amber-950/70 border-amber-400/40 text-amber-200'
-                                }`}
-                                title={heroMap ? `Mapa: ${heroMap.name}` : 'Sem token posicionado'}
-                              >
-                                {isHere ? 'Mapa Atual' : heroMap ? heroMap.name : 'Sem token'}
-                              </span>
-                            </div>
-
-                            <div className="flex items-center gap-1.5">
-                              {heroMap && heroToken && (
-                                <button
-                                  type="button"
-                                  onClick={() => focusHeroInRadar(ch.id, heroMap.id, heroToken.id)}
-                                  className="px-2 py-0.5 rounded bg-[#211b12] border border-[#d4ad5c]/45 text-[10px] font-display font-semibold text-[#ecd5a4] hover:bg-[#2f2517] flex items-center gap-1 cursor-pointer shrink-0"
-                                  title={
-                                    isHere
-                                      ? `Centralizar câmera em ${ch.name}`
-                                      : `Ir para o mapa "${heroMap.name}" e focar em ${ch.name}`
-                                  }
-                                >
-                                  <Crosshair className="w-3 h-3" />
-                                  <span>{isHere ? 'Focar' : 'Ir'}</span>
-                                </button>
-                              )}
-
-                              {!isHere && (
-                                <button
-                                  type="button"
-                                  onClick={() => moveOrPlaceHeroOnMap(ch.id, activeMap.id)}
-                                  className="px-2 py-0.5 rounded bg-cyan-950/80 border border-cyan-400/50 text-[10px] font-display font-semibold text-cyan-200 hover:bg-cyan-900/80 flex items-center gap-1 cursor-pointer shrink-0"
-                                  title={
-                                    heroToken
-                                      ? `Trazer apenas ${ch.name} para "${activeMap.name}"`
-                                      : `Colocar token de ${ch.name} em "${activeMap.name}"`
-                                  }
-                                >
-                                  <MapPin className="w-3 h-3" />
-                                  <span>{heroToken ? 'Trazer' : 'Colocar'}</span>
-                                </button>
-                              )}
-
-                              {campaign.maps.length > 1 && (
-                                <select
-                                  value={heroMap?.id || ''}
-                                  onChange={(e) => {
-                                    const destId = e.target.value;
-                                    if (destId) moveOrPlaceHeroOnMap(ch.id, destId);
-                                  }}
-                                  className="ml-auto bg-black/55 border border-white/15 rounded px-1.5 py-0.5 text-[10px] text-[#d8cfbe] outline-none cursor-pointer max-w-[135px] truncate"
-                                  title={`Enviar ${ch.name} para outro mapa`}
-                                >
-                                  {!heroMap && (
-                                    <option value="" className="bg-[#11131b]">
-                                      Enviar para...
-                                    </option>
-                                  )}
-                                  {campaign.maps.map((m) => (
-                                    <option key={m.id} value={m.id} className="bg-[#11131b] text-[#ece4d5]">
-                                      {m.id === heroMap?.id ? `• ${m.name}` : `→ ${m.name}`}
-                                    </option>
-                                  ))}
-                                </select>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                  <HeroRadar heroes={campaign.characters} maps={campaign.maps} current={activeMap} players={connectedPlayers}
+                    follow={(campaign.settings.mapViewMode || 'follow-gm') === 'follow-gm'} focus={focusHeroInRadar} move={moveOrPlaceHeroOnMap}/>
                 </div>
               )}
             </div>
@@ -5470,11 +4390,11 @@ export const StageCanvas: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={triggerQuickCheck}
+                    disabled={!!activeSkillCheck} onClick={triggerQuickCheck}
                     className="rpg-btn-primary w-full py-2 rounded-md text-xs font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Dices className="w-3.5 h-3.5" />
-                    <span>Disparar Teste Agora</span>
+                    <span>{activeSkillCheck ? 'Encerre o teste em andamento' : 'Disparar Teste Agora'}</span>
                   </button>
                 </div>
               )}
@@ -5546,86 +4466,20 @@ export const StageCanvas: React.FC = () => {
             }`}
             title={
               autoCameraFocus
-                ? 'Auto-Foco de Câmera LIGADO (clique para desativar)'
-                : 'Auto-Foco de Câmera DESLIGADO (clique para ativar)'
+                ? 'Seguir turnos fora da tela e focos do mestre (ligado)'
+                : 'Seguir turnos fora da tela e focos do mestre (desligado)'
             }
           >
             <Video className="w-3.5 h-3.5" />
           </button>
-          <button
-            type="button"
-            onClick={() => setCinematicEnabled(!cinematicEnabled)}
-            className={`w-6 h-6 rounded flex items-center justify-center cursor-pointer transition ${
-              cinematicEnabled
-                ? 'bg-[#261f12] text-[#e8c683]'
-                : 'text-[#6c6457] hover:text-[#a69b88]'
-            }`}
-            title={
-              cinematicEnabled
-                ? 'Efeitos Cinemáticos LIGADOS (clique para desativar)'
-                : 'Efeitos Cinemáticos DESLIGADOS (clique para ativar)'
-            }
-          >
-            <Clapperboard className="w-3.5 h-3.5" />
-          </button>
+        </div>
         </div>
       </div>
 
-      {/* Pending Attack / Teleport Targeting Banner (anchored cleanly above Bottom Dock — never blocked by InitiativeBar) */}
-      {pendingAttackChoice && (() => {
-        const parsedRng = parseAttackRangeMeters(
-          pendingAttackChoice.range,
-          pendingAttackChoice.actionTitle
-        );
-        const dispRange = pendingAttackChoice.isTeleport
-          ? parsedRng > sqMeters
-            ? parsedRng
-            : 9
-          : parsedRng;
-        return (
-          <div
-            className={`fixed bottom-[98px] left-1/2 -translate-x-1/2 z-40 rpg-glass-panel rounded-md px-4 py-2 flex items-center gap-3 text-xs ${
-              pendingAttackChoice.isTeleport ? 'border-cyan-400/75' : 'border-[#b89146]/70'
-            }`}
-          >
-            {pendingAttackChoice.isTeleport ? (
-              <Sparkles className="w-4 h-4 text-cyan-300 shrink-0" />
-            ) : (
-              <Crosshair className="w-4 h-4 text-[#d6575b] shrink-0" />
-            )}
-            <span>
-              {pendingAttackChoice.isTeleport ? (
-                <>
-                  Teletransporte:{' '}
-                  <strong className="text-cyan-200">{pendingAttackChoice.actionTitle}</strong>{' '}
-                  <span className="text-[#c8bfb0]">
-                    — clique em um espaço livre
-                    {pendingAttackChoice.teleportRequiresSight !== false ? ' que você possa ver' : ''}
-                  </span>{' '}
-                  <span className="text-cyan-300/85 font-mono-dice">
-                    (até {dispRange}m • sem Atq. Oportunidade)
-                  </span>
-                </>
-              ) : (
-                <>
-                  Selecione no mapa quem receberá{' '}
-                  <strong className="text-[#e8c683]">{pendingAttackChoice.actionTitle}</strong>{' '}
-                  <span className="text-[#a69b88] font-mono-dice">
-                    (Alcance máx: {dispRange}m)
-                  </span>
-                </>
-              )}
-            </span>
-            <button
-              type="button"
-              onClick={() => setPendingAttackChoice(null)}
-              className="rpg-btn-crimson px-2.5 py-0.5 rounded text-[11px] cursor-pointer"
-            >
-              Cancelar
-            </button>
-          </div>
-        );
-      })()}
+      {pendingAttackChoice && <TargetingGuide action={pendingAttackChoice} squareMeters={sqMeters} targets={aimNames}
+        icon={aimingAbility && <AbilityIcon ability={aimingAbility} resolveAssetUrl={resolveAssetUrl} size={26}/>}
+        resource={pendingAttackChoice.costResourceId === 'hp' ? 'PV' : campaign.compendium.customResources?.find(r => r.id === pendingAttackChoice.costResourceId)?.shortName || campaign.settings.resourceShort}
+        onCancel={() => setPendingAttackChoice(null)} />}
 
       {/* Selected Target Indicator (cleanly above Bottom-Left Map Bar) */}
       {targetToken && (() => {
@@ -5677,7 +4531,7 @@ export const StageCanvas: React.FC = () => {
 
       {/* Ruler Distance Indicator */}
       {tool === 'ruler' && rulerMetrics && (
-        <div className="fixed top-[58px] left-[64px] z-25 rpg-glass-panel rounded-md px-3 py-1.5 text-xs font-mono-dice flex items-center gap-2">
+        <div className="fixed top-[58px] left-[var(--map-tools-end,64px)] z-25 rpg-glass-panel rounded-md px-3 py-1.5 text-xs font-mono-dice flex items-center gap-2">
           <Ruler className="w-3.5 h-3.5 text-[#d4ad5c]" />
           <span>
             <strong className="text-[#ece4d5]">{rulerMetrics.meters}m</strong> •{' '}
@@ -6017,10 +4871,13 @@ export const StageCanvas: React.FC = () => {
 
       {/* GM MULTI-SELECT FLOATING ACTION BAR */}
       {role === 'gm' && selectedTokenIds.length > 1 && (
-        <div className="absolute bottom-24 left-1/2 -translate-x-1/2 z-30 rpg-glass-panel rounded-lg px-3 py-2 border border-amber-400/60 shadow-2xl flex flex-wrap items-center gap-1.5 text-xs animate-ui-enter">
+        <div className="multi-token-tools absolute bottom-24 left-1/2 -translate-x-1/2 z-30 rpg-glass-panel rounded-lg px-3 py-2 border border-amber-400/60 shadow-2xl flex flex-wrap items-center gap-1.5 text-xs animate-ui-enter">
           <span className="font-display font-bold text-amber-200 mr-1">
             {selectedTokenIds.length} selecionados
           </span>
+          <SelectionFaces ids={selectedTokenIds} tokens={activeMap.tokens} heroes={campaign.characters}
+            onRemove={id => setSelectedTokenIds(ids => ids.filter(selected => selected !== id))}/>
+          {selectedHeroes.length > 0 && onRequestTest && <button type="button" className="rpg-btn-primary flex items-center gap-1" onClick={() => onRequestTest(selectedHeroes)}><Dices size={14}/> Pedir teste ({selectedHeroes.length})</button>}
           <button
             type="button"
             onClick={() =>
@@ -6125,7 +4982,7 @@ export const StageCanvas: React.FC = () => {
             setCameraPan({ x: 0, y: 0 });
           }
         }}
-        className={`flex-1 overflow-hidden relative flex items-center justify-center p-6 select-none ${
+        className={`battle-table flex-1 overflow-hidden relative flex items-center justify-center p-6 select-none ${
           isPanningWorld ? 'cursor-grabbing' : 'cursor-grab'
         }`}
         style={{ backgroundColor: 'var(--canvas-bg)' }}
@@ -6141,7 +4998,7 @@ export const StageCanvas: React.FC = () => {
                 beginWorldPan(e);
               }
             }}
-            className="rpg-panel rounded-lg p-2 shadow-[0_30px_85px_rgba(0,0,0,0.95)] shrink-0 relative cursor-default"
+            className="battle-frame rpg-panel rounded-lg p-2 shadow-[0_30px_85px_rgba(0,0,0,0.95)] shrink-0 relative cursor-default"
             style={{
               transform: `translate3d(${cameraPan.x}px, ${cameraPan.y}px, 0)`,
               transition:
@@ -6166,9 +5023,9 @@ export const StageCanvas: React.FC = () => {
                   if (secretMarkerKind) setSecretMarkerKind(null);
                 }}
                 className={`relative shadow-2xl select-none shrink-0 rounded border-2 ${
-                  cinematicEnabled && screenShakeIntensity === 'heavy'
+                  screenShakeIntensity === 'heavy'
                     ? 'animate-map-shake-heavy'
-                    : cinematicEnabled && screenShakeIntensity === 'light'
+                    : screenShakeIntensity === 'light'
                       ? 'animate-map-shake-light'
                       : ''
                 }`}
@@ -6698,24 +5555,7 @@ export const StageCanvas: React.FC = () => {
                   const dragTok = activeMap.tokens.find((t) => t.id === draggingTokenId);
                   if (!dragTok) return null;
                   const half = (dragTok.size * cellPx) / 2;
-                  const startsAtOrigin =
-                    dragPath[0]?.x === dragOrigin.x && dragPath[0]?.y === dragOrigin.y;
-                  const rawPts = startsAtOrigin ? dragPath : [dragOrigin, ...dragPath];
-                  const densePts: Array<{ x: number; y: number }> = [rawPts[0]];
-                  for (let pi = 1; pi < rawPts.length; pi++) {
-                    const seg = traceGridLine(
-                      rawPts[pi - 1].x,
-                      rawPts[pi - 1].y,
-                      rawPts[pi].x,
-                      rawPts[pi].y
-                    );
-                    for (let si = 1; si < seg.length; si++) {
-                      const prevP = densePts[densePts.length - 1];
-                      if (seg[si].x !== prevP.x || seg[si].y !== prevP.y) {
-                        densePts.push(seg[si]);
-                      }
-                    }
-                  }
+                  const densePts = dragPath;
                   const pts = densePts.map((p) => ({
                     x: p.x * cellPx + half,
                     y: p.y * cellPx + half,
@@ -6732,19 +5572,13 @@ export const StageCanvas: React.FC = () => {
                         }
                         if (dragTok.type === 'monster' && dragTok.referenceId) {
                           const mon = campaign.compendium.monsters.find((m) => m.id === dragTok.referenceId);
-                          if (mon) return mon.speed || 9;
+                          if (mon) return mon.speed ?? 9;
                         }
                         return 9;
                       })();
-                  const movedMeters = calculateMovementCostMeters(
-                    densePts[0],
-                    densePts[densePts.length - 1],
-                    activeMap.terrainCells,
-                    sqMeters,
-                    densePts,
-                    dragTok.size
-                  ).meters;
-                  const overBudget = movedMeters > maxMove + 0.05;
+                  const movedMeters = trailRef.current?.meters ?? 0;
+                  const freeMove = campaign.combat.active && isGmReposition(dragTok);
+                  const overBudget = !freeMove && movedMeters > maxMove + 0.05;
                   const strokeCol = overBudget ? '#ef4444' : '#fbbf24';
                   return (
                     <>
@@ -6783,14 +5617,14 @@ export const StageCanvas: React.FC = () => {
                         }`}
                         style={{ left: lastPt.x, top: Math.max(4, lastPt.y - half - 26) }}
                       >
-                        {movedMeters}m / {maxMove}m
+                        {movedMeters}m{freeMove ? ' · Mestre' : ` / ${maxMove}m`}
                       </div>
                     </>
                   );
                 })()}
 
                 {/* Live Tactical Targeting Sightline SVG when hovering enemy in pendingAttackChoice */}
-                {pendingAttackChoice && hoveredTokenId && (() => {
+                {pendingAttackChoice && !choosingDestination && !pendingAttackChoice.aoeShape && hoveredTokenId && (() => {
                   const atkTok =
                     (pendingAttackChoice.attackerTokenId &&
                       activeMap.tokens.find((t) => t.id === pendingAttackChoice.attackerTokenId)) ||
@@ -6801,7 +5635,7 @@ export const StageCanvas: React.FC = () => {
                           t.referenceId === pendingAttackChoice.attackerCharacterId
                       ));
                   const hovTok = activeMap.tokens.find((t) => t.id === hoveredTokenId);
-                  if (!atkTok || !hovTok || atkTok.id === hovTok.id) return null;
+                  if (!atkTok || !hovTok || (atkTok.id === hovTok.id && !aimingHeal)) return null;
 
                   const x1 = (atkTok.x + atkTok.size / 2) * cellPx;
                   const y1 = (atkTok.y + atkTok.size / 2) * cellPx;
@@ -6840,6 +5674,7 @@ export const StageCanvas: React.FC = () => {
                     attackerToken: atkTok,
                     defenderToken: hovTok,
                     attackerChar: atkChar,
+                    untrainedWeapon: Boolean(atkChar && pendingAttackChoice.attackFormula && weaponAccess(atkChar, pendingAttackChoice.weaponItemId, campaign.compendium).untrained),
                     defenderChar: defChar,
                     characters: campaign.characters,
                     npcs: campaign.npcs,
@@ -6863,8 +5698,6 @@ export const StageCanvas: React.FC = () => {
                         : sightlineMods.effectiveAdvantageMode === 'advantage'
                           ? '#10b981'
                           : '#f59e0b';
-                  const midX = (x1 + x2) / 2;
-                  const midY = (y1 + y2) / 2;
 
                   return (
                     <>
@@ -6879,8 +5712,8 @@ export const StageCanvas: React.FC = () => {
                           x2={x2}
                           y2={y2}
                           stroke={strokeCol}
-                          strokeWidth="2.8"
-                          strokeDasharray="7 5"
+                          strokeWidth="1.7"
+                          strokeDasharray={inRange && !losSightline.blockedByWall ? undefined : "6 5"}
                           opacity="0.9"
                         />
                         <circle cx={x1} cy={y1} r="4.5" fill="#fbbf24" />
@@ -6895,8 +5728,8 @@ export const StageCanvas: React.FC = () => {
                         />
                       </svg>
                       <div
-                        className="absolute pointer-events-none z-35 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1"
-                        style={{ left: midX, top: midY }}
+                        className="absolute pointer-events-none z-35 -translate-x-1/2 flex flex-col items-center gap-1"
+                        style={{ left: x2, top: y2 + hovTok.size * cellPx / 2 + 8 }}
                       >
                         <div
                           className={`px-2 py-0.5 rounded border text-[10px] font-display font-bold whitespace-nowrap shadow-xl ${
@@ -6905,9 +5738,14 @@ export const StageCanvas: React.FC = () => {
                               : 'bg-red-950/95 border-red-400 text-red-200'
                           }`}
                         >
+                          {aimTitle}
+                          <span className="block">{maskHiddenNameForRole(hovTok.name, role, campaign, hovTok.id)}
+                            {aimingHeal && (role === 'gm' || hovTok.type === 'character') &&
+                              (hovTok.hp >= hovTok.maxHp ? ' · Vida cheia' : ' · ' + Math.max(0, hovTok.maxHp - hovTok.hp) + ' PV faltando')}
+                          </span>
                           {losSightline.blockedByWall
-                            ? 'BLOQUEADO POR PAREDE'
-                            : `${distM}m${dist3DInfo.verticalMeters > 0 ? ` (Δ↑${dist3DInfo.verticalMeters}m)` : ''} • ${inRange ? 'NO ALCANCE' : `FORA (Máx ${maxM}m)`}`}
+                            ? 'Parede bloqueando a mira'
+                            : `${distM}m${dist3DInfo.verticalMeters > 0 ? ` (Δ↑${dist3DInfo.verticalMeters}m)` : ''} · ${inRange ? 'No alcance' : `faltam ${Number((distM - maxM).toFixed(1))} m para alcançar`}`}
                         </div>
                         {inRange && !losSightline.blockedByWall && combinedBadges.length > 0 && (
                           <div className="flex flex-col items-center gap-0.5">
@@ -6935,18 +5773,11 @@ export const StageCanvas: React.FC = () => {
             {/* D&D Movement Budget Perimeter while dragging in Combat */}
             {draggingTokenId && dragOrigin && campaign.combat.active && !dragOrigin.shiftFree && (() => {
               const dragTok = activeMap.tokens.find((t) => t.id === draggingTokenId);
-              if (!dragTok || (role === 'gm' && dragTok.type === 'character')) return null;
+              if (!dragTok || isGmReposition(dragTok)) return null;
               const cb = findTokenCombatant(dragTok);
-              const remMeters = cb ? cb.remainingMoveMeters ?? cb.speedMeters ?? 9 : 9;
+              const remMeters = cb ? cb.remainingMoveMeters ?? cb.speedMeters ?? 9 : 0;
               const maxSq = Math.max(0, Math.floor(remMeters / sqMeters));
-              const usedSquares = Math.max(
-                Math.abs(dragTok.x - dragOrigin.x),
-                Math.abs(dragTok.y - dragOrigin.y)
-              );
-              const used = {
-                squares: usedSquares,
-                meters: Math.round(usedSquares * sqMeters * 10) / 10,
-              };
+              const used = { squares: Math.max(0, dragPath.length - 1), meters: trailRef.current?.meters ?? 0 };
               const minX = Math.max(0, dragOrigin.x - maxSq);
               const minY = Math.max(0, dragOrigin.y - maxSq);
               const maxX = Math.min(activeMap.gridWidth - dragTok.size, dragOrigin.x + maxSq) + dragTok.size;
@@ -6992,7 +5823,7 @@ export const StageCanvas: React.FC = () => {
                 pendingAttackChoice.actionTitle,
                 sqMeters
               );
-              const maxSq = pendingAttackChoice.isTeleport && rawMaxSq <= 1
+              const maxSq = pendingAttackChoice.jumpMapId ? Math.floor(jumpRangeMeters / sqMeters) : pendingAttackChoice.isTeleport && rawMaxSq <= 1
                 ? Math.max(1, Math.round(9 / sqMeters))
                 : rawMaxSq;
               const minX = Math.max(0, atkTok.x - maxSq);
@@ -7002,7 +5833,7 @@ export const StageCanvas: React.FC = () => {
               return (
                 <div
                   className={`absolute pointer-events-none z-5 border-2 rounded ${
-                    pendingAttackChoice.isTeleport
+                    choosingDestination
                       ? 'border-cyan-400/80 border-dashed bg-cyan-500/10 shadow-[inset_0_0_24px_rgba(56,189,248,0.16)]'
                       : 'border-amber-400/75 bg-amber-500/8'
                   }`}
@@ -7017,7 +5848,7 @@ export const StageCanvas: React.FC = () => {
             })()}
 
             {/* Live Interactive Teleport Ghost Preview (Misty Step / Thunder Step / Dimension Door) */}
-            {pendingAttackChoice?.isTeleport && teleportHoverCell && (() => {
+            {pendingAttackChoice && choosingDestination && teleportHoverCell && (() => {
               const casterTok =
                 (pendingAttackChoice.attackerTokenId &&
                   activeMap.tokens.find((t) => t.id === pendingAttackChoice.attackerTokenId)) ||
@@ -7034,8 +5865,9 @@ export const StageCanvas: React.FC = () => {
                 pendingAttackChoice.range,
                 pendingAttackChoice.actionTitle
               );
-              const maxRangeMeters = parsedRng > sqMeters ? parsedRng : 9;
+              const maxRangeMeters = pendingAttackChoice.jumpMapId ? jumpRangeMeters : parsedRng > sqMeters ? parsedRng : 9;
               const val = validateTeleportDestination({
+                jumping: Boolean(pendingAttackChoice.jumpMapId),
                 map: activeMap,
                 casterToken: casterTok,
                 casterChar,
@@ -7068,7 +5900,10 @@ export const StageCanvas: React.FC = () => {
                 <div className="absolute inset-0 pointer-events-none z-35">
                   {/* Ethereal Blink Trajectory Line */}
                   <svg className="absolute inset-0 overflow-visible" width={totalW} height={totalH}>
-                    <line
+                    {pendingAttackChoice.jumpMapId ? <path
+                      d={`M ${origCxPx} ${origCyPx} Q ${(origCxPx + destCxPx) / 2} ${Math.min(origCyPx, destCyPx) - cellPx * 0.6} ${destCxPx} ${destCyPx}`}
+                      fill="none" stroke={accent} strokeWidth={2} strokeDasharray="5 4"
+                    /> : <line
                       x1={origCxPx}
                       y1={origCyPx}
                       x2={destCxPx}
@@ -7077,7 +5912,7 @@ export const StageCanvas: React.FC = () => {
                       strokeWidth={2}
                       strokeDasharray="5 4"
                       opacity={0.75}
-                    />
+                    />}
                   </svg>
                   {/* Optional Combined AoE Blast Preview (e.g. Passo Trovejante on departure or arrival) */}
                   {pendingAttackChoice.aoeShape && aoeRadPx > 0 && (
@@ -7131,7 +5966,7 @@ export const StageCanvas: React.FC = () => {
                     }}
                   >
                     {val.valid
-                      ? `Teletransportar (${val.distanceMeters}m)${
+                      ? `${pendingAttackChoice.jumpMapId ? 'Aterrissar' : 'Teletransportar'} (${val.distanceMeters}m)${
                           pendingAttackChoice.aoeShape
                             ? ` • AoE na ${
                                 pendingAttackChoice.teleportAoeOrigin === 'arrival' ? 'Chegada' : 'Saída'
@@ -7145,88 +5980,36 @@ export const StageCanvas: React.FC = () => {
             })()}
 
             {/* Live Interactive Geometric AoE Preview when casting an AoE Ability */}
-            {pendingAttackChoice?.aoeShape && !pendingAttackChoice?.isTeleport && (() => {
+            {pendingAttackChoice?.aoeShape && !choosingDestination && (() => {
               const shape = pendingAttackChoice.aoeShape;
               const sizeMeters = pendingAttackChoice.aoeSizeMeters || 6;
               // Diameter for sphere, full side for cube, full length for cone/line
               const totalSq = Math.max(1, sizeMeters / sqMeters);
               const radiusSq = shape === 'sphere' ? totalSq / 2 : totalSq;
-              const rPx = radiusSq * cellPx;
               const cx = aoeAimPos.x * cellPx;
               const cy = aoeAimPos.y * cellPx;
-              const col =
-                pendingAttackChoice.aoeColor ||
-                (pendingAttackChoice.damageType?.toLowerCase().includes('fogo')
-                  ? '#f97316'
-                  : pendingAttackChoice.damageType?.toLowerCase().includes('gelo') ||
-                      pendingAttackChoice.damageType?.toLowerCase().includes('frio')
-                    ? '#38bdf8'
-                    : '#a855f7');
+              const kind = pendingAttackChoice.vfxKind || (aimingAbility && 'vfxKind' in aimingAbility && aimingAbility.vfxKind) || detectProjectileKind({
+                title: pendingAttackChoice.actionTitle, damageType: pendingAttackChoice.damageType,
+                applyConditionId: pendingAttackChoice.applyConditionId, range: pendingAttackChoice.range,
+              });
+              const colors: Partial<Record<typeof kind, string>> = {fireball:'#f5a25c',frost:'#a6e4f5',heal:'#9ad9aa',lightning:'#f1d078'};
+              const col = pendingAttackChoice.aoeColor || colors[kind] || '#c7a4e1';
               return (
                 <div className="absolute inset-0 pointer-events-none z-35">
-                  {shape === 'sphere' && (
-                    <div
-                      className="absolute rounded-full border-2 border-dashed animate-pulse"
-                      style={{
-                        left: cx - rPx,
-                        top: cy - rPx,
-                        width: rPx * 2,
-                        height: rPx * 2,
-                        borderColor: col,
-                        backgroundColor: `${col}1f`,
-                        boxShadow: `0 0 18px ${col}44`,
-                      }}
-                    />
-                  )}
-                  {shape === 'cube' && (
-                    <div
-                      className="absolute rounded border-2 border-dashed"
-                      style={{
-                        left: cx - rPx / 2,
-                        top: cy - rPx / 2,
-                        width: rPx,
-                        height: rPx,
-                        borderColor: col,
-                        backgroundColor: `${col}1f`,
-                      }}
-                    />
-                  )}
-                  {(shape === 'cone' || shape === 'line') && (
-                    <svg
-                      className="absolute inset-0 overflow-visible"
-                      width={totalW}
-                      height={totalH}
-                    >
-                      <g transform={`translate(${cx}, ${cy}) rotate(${aoeAimPos.angleDeg})`}>
-                        {shape === 'cone' ? (
-                          <path
-                            d={`M 0 0 L ${rPx} ${-rPx * 0.52} A ${rPx} ${rPx} 0 0 1 ${rPx} ${rPx * 0.52} Z`}
-                            fill={`${col}24`}
-                            stroke={col}
-                            strokeWidth={2}
-                            strokeDasharray="6 4"
-                          />
-                        ) : (
-                          <rect
-                            x={0}
-                            y={-cellPx * 0.5}
-                            width={rPx}
-                            height={cellPx}
-                            rx={4}
-                            fill={`${col}24`}
-                            stroke={col}
-                            strokeWidth={2}
-                            strokeDasharray="6 4"
-                          />
-                        )}
-                      </g>
-                    </svg>
-                  )}
+                  <SpellAim
+                    shape={shape} x={aoeAimPos.x} y={aoeAimPos.y} radius={radiusSq} angle={aoeAimPos.angleDeg}
+                    cellPx={cellPx} kind={kind} color={col}/>
                   <div
                     className="absolute px-2 py-0.5 rounded bg-black/85 border text-[10px] font-display font-bold text-amber-200 whitespace-nowrap shadow-xl"
                     style={{ left: cx + 10, top: Math.max(4, cy - 26), borderColor: col }}
                   >
-                    {pendingAttackChoice.actionTitle} ({sizeMeters}m) • Clique para conjurar
+                    {aimTitle} ({sizeMeters} m)
+                    <span className="area-tally">{areaTargets.size ? [
+                      ['enemy','inimigo','inimigos'], ['ally','aliado','aliados'], ['neutral','outro alvo','outros alvos'],
+                    ].flatMap(([kind, singular, plural]) => {
+                      const count = [...areaTargets.values()].filter(value => value === kind).length;
+                      return count ? [`${count} ${count === 1 ? singular : plural}`] : [];
+                    }).join(' · ') : 'Nenhum alvo visível'}</span>
                     {shape === 'cone' || shape === 'line' ? ' • [R] Girar' : ''}
                   </div>
                 </div>
@@ -7245,6 +6028,8 @@ export const StageCanvas: React.FC = () => {
               const originPxX = (tmpl.x + 0.5) * cellPx;
               const originPxY = (tmpl.y + 0.5) * cellPx;
 
+              const widthSquares = templateLineWidth(tmpl);
+              const widthMeters = +(widthSquares * campaign.settings.gridSquareMeters).toFixed(2);
               const metricSquares = isCube || isLine ? tmpl.radiusSquares * 2 : tmpl.radiusSquares;
               const meters =
                 Math.round(metricSquares * campaign.settings.gridSquareMeters * 10) / 10;
@@ -7252,7 +6037,7 @@ export const StageCanvas: React.FC = () => {
               const shapeLabel = isCone
                 ? `Cone ${meters}m • ${feet} ft`
                 : isLine
-                  ? `Linha ${meters}m • ${feet} ft`
+                  ? `Linha ${meters} × ${widthMeters.toLocaleString('pt-BR')} m • ${feet} ft de comprimento`
                   : isCube
                     ? `Cubo ${meters}m • ${feet} ft`
                     : `Esfera ${meters}m • ${feet} ft`;
@@ -7286,12 +6071,9 @@ export const StageCanvas: React.FC = () => {
                 }));
               };
 
-              // Line beam thickness in viewBox (200x200) matching ~1 grid square width
-              const lineHalfThickVb = Math.max(5, Math.min(22, 50 / Math.max(1, extentSquares)));
-              const templateInteractiveClass =
-                role === 'gm' && !pendingAttackChoice
-                  ? 'pointer-events-auto cursor-grab active:cursor-grabbing'
-                  : 'pointer-events-none';
+              const editable = role === 'gm' && !pendingAttackChoice;
+              const ink = tmpl.color.replace(/^rgba\(([^,]+),([^,]+),([^,]+),[^)]+\)$/i,'rgb($1,$2,$3)')
+                .replace(/^(#[0-9a-f]{6})[0-9a-f]{2}$/i,'$1');
 
               return (
                 <div
@@ -7306,156 +6088,14 @@ export const StageCanvas: React.FC = () => {
                     zIndex: isSelected ? 14 : 8,
                   }}
                 >
-                  {isCone ? (
-                    <svg
-                      viewBox="0 0 200 200"
-                      className="w-full h-full pointer-events-none"
-                      style={{
-                        transform: `rotate(${tmpl.angleDeg}deg)`,
-                        transition: 'transform 0.1s ease-out',
-                      }}
-                    >
-                      {/* 60-degree directional cone originating at (100,100) pointing right */}
-                      <path
-                        d="M 100 100 L 186.6 50 A 100 100 0 0 1 186.6 150 Z"
-                        fill={tmpl.color}
-                        stroke="#fb923c"
-                        strokeWidth="3"
-                        strokeDasharray="6 4"
-                        className={templateInteractiveClass}
-                        onMouseDown={handleTemplateDown}
-                        onContextMenu={handleTemplateContext}
-                      >
-                        {role === 'gm' && (
-                          <title>Cone: Arraste (centros, bordas ou vértices) • Roda do mouse para girar • Botão direito remove</title>
-                        )}
-                      </path>
-                      <circle
-                        cx="100"
-                        cy="100"
-                        r="7"
-                        fill="#fbbf24"
-                        stroke="#090b10"
-                        strokeWidth="2"
-                        className={templateInteractiveClass}
-                        onMouseDown={handleTemplateDown}
-                        onContextMenu={handleTemplateContext}
-                      />
-                    </svg>
-                  ) : isLine ? (
-                    <svg
-                      viewBox="0 0 200 200"
-                      className="w-full h-full pointer-events-none"
-                      style={{
-                        transform: `rotate(${tmpl.angleDeg}deg)`,
-                        transition: 'transform 0.1s ease-out',
-                      }}
-                    >
-                      {/* Directional Line beam originating at (100,100) extending right */}
-                      <rect
-                        x="100"
-                        y={100 - lineHalfThickVb}
-                        width="98"
-                        height={lineHalfThickVb * 2}
-                        rx="3"
-                        fill={tmpl.color}
-                        stroke="#38bdf8"
-                        strokeWidth="2.5"
-                        strokeDasharray="6 4"
-                        className={templateInteractiveClass}
-                        onMouseDown={handleTemplateDown}
-                        onContextMenu={handleTemplateContext}
-                      >
-                        {role === 'gm' && (
-                          <title>Linha: Arraste (centros, bordas ou vértices) • Roda do mouse para girar • Botão direito remove</title>
-                        )}
-                      </rect>
-                      <line
-                        x1="100"
-                        y1="100"
-                        x2="196"
-                        y2="100"
-                        stroke="rgba(224,242,254,0.45)"
-                        strokeWidth="1.2"
-                        strokeDasharray="4 4"
-                        className="pointer-events-none"
-                      />
-                      <circle
-                        cx="100"
-                        cy="100"
-                        r="6.5"
-                        fill="#38bdf8"
-                        stroke="#090b10"
-                        strokeWidth="2"
-                        className={templateInteractiveClass}
-                        onMouseDown={handleTemplateDown}
-                        onContextMenu={handleTemplateContext}
-                      />
-                    </svg>
-                  ) : isCube ? (
-                    <svg viewBox="0 0 200 200" className="w-full h-full pointer-events-none">
-                      <rect
-                        x="4"
-                        y="4"
-                        width="192"
-                        height="192"
-                        rx="4"
-                        fill={tmpl.color}
-                        stroke="#c084fc"
-                        strokeWidth="3.5"
-                        strokeDasharray="8 5"
-                        className={templateInteractiveClass}
-                        onMouseDown={handleTemplateDown}
-                        onContextMenu={handleTemplateContext}
-                      >
-                        {role === 'gm' && (
-                          <title>Cubo: Arraste para mover • Clique para redimensionar ou disparar salvaguarda • Botão direito remove</title>
-                        )}
-                      </rect>
-                      <rect
-                        x="38"
-                        y="38"
-                        width="124"
-                        height="124"
-                        fill="none"
-                        stroke="rgba(255,255,255,0.2)"
-                        strokeWidth="1.5"
-                        className="pointer-events-none"
-                      />
-                    </svg>
-                  ) : (
-                    <svg viewBox="0 0 200 200" className="w-full h-full pointer-events-none">
-                      <circle
-                        cx="100"
-                        cy="100"
-                        r="96"
-                        fill={tmpl.color}
-                        stroke="#f87171"
-                        strokeWidth="3"
-                        strokeDasharray="8 5"
-                        className={templateInteractiveClass}
-                        onMouseDown={handleTemplateDown}
-                        onContextMenu={handleTemplateContext}
-                      >
-                        {role === 'gm' && (
-                          <title>Esfera: Arraste para mover • Clique para redimensionar ou disparar salvaguarda • Botão direito remove</title>
-                        )}
-                      </circle>
-                      <circle
-                        cx="100"
-                        cy="100"
-                        r="55"
-                        fill="none"
-                        stroke="rgba(255,255,255,0.25)"
-                        strokeWidth="1.5"
-                        className="pointer-events-none"
-                      />
-                    </svg>
-                  )}
+                  <SpellAim placed widthSquares={widthSquares} shape={tmpl.shape} x={extentSquares} y={extentSquares} radius={extentSquares}
+                    angle={tmpl.angleDeg} cellPx={cellPx} color={ink}
+                    title={editable ? shapeLabel+' · Arraste para mover; botão direito remove' : undefined}
+                    onMouseDown={editable ? handleTemplateDown : undefined} onContextMenu={editable ? handleTemplateContext : undefined}/>
 
                   {/* Center label */}
                   <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <span className="bg-black/80 px-2 py-0.5 rounded-md text-[10px] font-mono-dice font-bold text-white border border-white/25 whitespace-nowrap">
+                    <span className="area-template-label">
                       {shapeLabel}
                     </span>
                   </div>
@@ -7485,43 +6125,25 @@ export const StageCanvas: React.FC = () => {
                           <RotateCw className="w-3 h-3" /> Girar
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const step = isCube ? 0.5 : 1;
-                          const minVal = isCube ? 0.5 : 1;
-                          updateActiveMap((m) => ({
-                            ...m,
-                            templates: m.templates.map((t) =>
-                              t.id === tmpl.id
-                                ? { ...t, radiusSquares: Math.max(minVal, t.radiusSquares - step) }
-                                : t
-                            ),
-                          }));
-                        }}
-                        className="px-1.5 py-0.5 rounded bg-black/40 cursor-pointer"
-                        title="Diminuir tamanho"
-                      >
-                        -
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const step = isCube ? 0.5 : 1;
-                          updateActiveMap((m) => ({
-                            ...m,
-                            templates: m.templates.map((t) =>
-                              t.id === tmpl.id
-                                ? { ...t, radiusSquares: Math.min(10, t.radiusSquares + step) }
-                                : t
-                            ),
-                          }));
-                        }}
-                        className="px-1.5 py-0.5 rounded bg-black/40 cursor-pointer"
-                        title="Aumentar tamanho"
-                      >
-                        +
-                      </button>
+                      <div className="template-dimensions">
+                        {(isLine ? ['Comprimento', 'Largura'] : ['Tamanho']).map(label => {
+                          const width = label === 'Largura';
+                          const step = width || isCube ? .5 : 1;
+                          const value = width ? widthSquares : tmpl.radiusSquares;
+                          const max = width ? 20 : 10;
+                          return <div key={label}><span>{label}</span>
+                            {[-1, 1].map(dir => <button type="button" key={dir}
+                              aria-label={(dir < 0 ? 'Diminuir ' : 'Aumentar ') + label.toLowerCase()}
+                              disabled={dir < 0 ? value <= step : value >= max}
+                              onClick={() => updateActiveMap(map => ({...map, templates: map.templates.map(t => {
+                                if (t.id !== tmpl.id) return t;
+                                const current = width ? templateLineWidth(t) : t.radiusSquares;
+                                const next = Math.min(max, Math.max(step, current + dir * step));
+                                return width ? {...t, widthSquares: next} : {...t, radiusSquares: next};
+                              })}))}>{dir < 0 ? '−' : '+'}</button>)}
+                          </div>;
+                        })}
+                      </div>
                       <button
                         type="button"
                         onClick={() => setShowAoESaveForm((v) => !v)}
@@ -7881,6 +6503,9 @@ export const StageCanvas: React.FC = () => {
                 tok.type === 'character' && tok.referenceId
                   ? campaign.characters.find((c) => c.id === tok.referenceId)
                   : null;
+              const npcForMana = role === 'gm' && tok.type === 'npc'
+                ? campaign.npcs.find(n => n.id === tok.referenceId) : undefined;
+              const mana = npcForMana && npcMana(npcForMana);
               const linkedMonster =
                 tok.type === 'monster' && tok.referenceId
                   ? campaign.compendium.monsters.find((m) => m.id === tok.referenceId)
@@ -7893,36 +6518,18 @@ export const StageCanvas: React.FC = () => {
                   ((tok.type === 'character' && tok.referenceId === myCharacter.id) ||
                     tok.controlledByCharacterId === myCharacter.id)
               );
-              if (revealedFogSet && role !== 'gm' && !isOwnControlledTok) {
-                let anyCellRevealed = false;
-                const sz = Math.max(1, effectiveTokSize || 1);
-                for (let dx = 0; dx < sz && !anyCellRevealed; dx++) {
-                  for (let dy = 0; dy < sz && !anyCellRevealed; dy++) {
-                    if (revealedFogSet.has(`${Math.floor(tok.x) + dx},${Math.floor(tok.y) + dy}`)) {
-                      anyCellRevealed = true;
-                    }
-                  }
-                }
-                if (!anyCellRevealed) return null;
-              }
-              if (darknessLitCells && role !== 'gm' && !isOwnControlledTok) {
-                let anyCellLit = false;
-                const sz = Math.max(1, effectiveTokSize || 1);
-                for (let dx = 0; dx < sz && !anyCellLit; dx++) {
-                  for (let dy = 0; dy < sz && !anyCellLit; dy++) {
-                    if (darknessLitCells.has(`${Math.floor(tok.x) + dx},${Math.floor(tok.y) + dy}`)) {
-                      anyCellLit = true;
-                    }
-                  }
-                }
-                if (!anyCellLit) return null;
-              }
+              if (!canSeeFootprint(tok, effectiveTokSize, isOwnControlledTok)) return null;
+              const displayCell = tok.id === previewToken?.id && previewCell ? previewCell : tok;
+              const canReactToMove = opportunityReactors.has(tok.id);
+              const nearbyLabel = canReactToMove && markedTokens.some(other => other.id !== tok.id &&
+                other.y + other.size === tok.y + tok.size &&
+                Math.abs(other.x + other.size / 2 - tok.x - tok.size / 2) * cellPx < 88);
               const isTarget = tok.id === targetTokenId;
               const isMenuOpen = tok.id === selectedTokenId;
               const isCurrentTurn =
                 activeTurnCombatant &&
                 (activeTurnCombatant.tokenId === tok.id ||
-                  (tok.type === 'character' &&
+                  (!activeTurnCombatant.tokenId && tok.type === 'character' &&
                     activeTurnCombatant.type === 'character' &&
                     tok.referenceId &&
                     activeTurnCombatant.referenceId === tok.referenceId));
@@ -7937,7 +6544,7 @@ export const StageCanvas: React.FC = () => {
               const hpPct = Math.max(0, Math.min(100, (tok.hp / Math.max(1, tok.maxHp)) * 100));
               const tokenVfx = floatingVfx.filter((v) => v.tokenId === tok.id);
               const tokenSlashes = slashVfx.filter((s) => s.tokenId === tok.id);
-              const hasHitSlash = tokenSlashes.some((s) => s.kind === 'hit');
+              const missed = tokenSlashes.some((s) => s.kind === 'miss');
 
               // Active hero attacks for quick menu
               const activeHero =
@@ -7952,7 +6559,7 @@ export const StageCanvas: React.FC = () => {
                       (t) => t.type === 'character' && t.referenceId === activeHero.id
                     );
                     return [
-                      ...(activeHero.customAttacks || []).map((a) => ({
+                      ...(activeHero.customAttacks || []).filter(a=>!weaponAccess(activeHero,a.weaponItemId,campaign.compendium).blocked).map((a) => ({
                         attackerTokenId: heroTok?.id,
                         attackerName: activeHero.name,
                         attackerColor: activeHero.playerColor || activeHero.tokenColor,
@@ -7961,6 +6568,7 @@ export const StageCanvas: React.FC = () => {
                         attackerCharacterId: activeHero.id,
                         diceSkin: activeHero.diceSkin || 'gold',
                         actionTitle: a.name,
+                        weaponItemId: a.weaponItemId,
                         attackFormula: a.attackBonusFormula,
                         damageFormula: a.damageFormula,
                         damageType: a.damageType,
@@ -7981,6 +6589,7 @@ export const StageCanvas: React.FC = () => {
                           attackerCharacterId: activeHero.id,
                           diceSkin: activeHero.diceSkin || 'gold',
                           actionTitle: it.name,
+                          weaponItemId: it.id,
                           attackFormula: it.attackFormula,
                           damageFormula: it.damageFormula,
                           damageType: it.damageType,
@@ -8046,8 +6655,8 @@ export const StageCanvas: React.FC = () => {
                       return;
                     }
                     if (pendingAttackChoice) {
-                      if (pendingAttackChoice.isTeleport) {
-                        executeTeleportAbility(pendingAttackChoice, tok.x, tok.y);
+                      if (choosingDestination) {
+                        placeDestination(pendingAttackChoice, tok.x, tok.y);
                         return;
                       }
                       if (pendingAttackChoice.aoeShape) {
@@ -8161,18 +6770,17 @@ export const StageCanvas: React.FC = () => {
                         }
                       }
                       didDragTokenRef.current = false;
-                      const { gx: grabGx, gy: grabGy } = getCellFromEvent(e);
-                      const maxOff = Math.max(0, (tok.size || 1) - 1);
+                      const { rawX: grabX, rawY: grabY } = getCellFromEvent(e);
                       setDraggingTokenId(tok.id);
                       setDragOrigin({
                         tokenId: tok.id,
+                        turnKey,
                         x: tok.x,
                         y: tok.y,
-                        shiftFree: role === 'gm' && e.shiftKey,
-                        grabDx: Math.max(0, Math.min(maxOff, grabGx - tok.x)),
-                        grabDy: Math.max(0, Math.min(maxOff, grabGy - tok.y)),
+                        shiftFree: role === 'gm' && !campaign.combat.active && e.shiftKey,
+                        grabX, grabY,
                       });
-                      setDragPath([{ x: tok.x, y: tok.y }]);
+                      trailRef.current = startMovementTrail(tok);
                     } else if (tool === 'ruler') {
                       setRulerStart({ x: tok.x, y: tok.y });
                       setRulerEnd({ x: tok.x, y: tok.y });
@@ -8255,7 +6863,10 @@ export const StageCanvas: React.FC = () => {
                       ? ' • Arraste para mover'
                       : ''
                   }`}
-                  className={`absolute flex flex-col items-center justify-center ${
+                  ref={isCurrentTurn ? turnTokenRef : undefined}
+                  data-area-target={areaTargets.get(tok.id)}
+                  data-aiming={Boolean(pendingAttackChoice && !isOutOfPendingRange && (!pendingAtkToken || pendingAtkToken.id !== tok.id))}
+                  className={`map-miniature absolute flex flex-col items-center justify-center ${
                     tool === 'draw' ? 'pointer-events-none ' : ''
                   }${
                     pendingAttackChoice
@@ -8266,19 +6877,18 @@ export const StageCanvas: React.FC = () => {
                         ? 'cursor-grab active:cursor-grabbing'
                         : 'cursor-pointer'
                   } ${tok.isHidden ? 'opacity-60 ring-1 ring-amber-400/50 rounded-full' : ''} ${
-                    isTarget
-                      ? 'ring-[3px] ring-sky-400 ring-offset-2 ring-offset-black/80 rounded-full shadow-[0_0_24px_rgba(56,189,248,0.85)]'
-                      : selectedTokenIds.length > 1 && selectedTokenIds.includes(tok.id)
+                    !isTarget && selectedTokenIds.length > 1 && selectedTokenIds.includes(tok.id)
                         ? 'ring-2 ring-amber-400 ring-offset-2 ring-offset-black/70 rounded-full'
                         : ''
-                  } ${hasHitSlash ? 'animate-crit-shake' : ''}`}
+                  }`}
                   style={{
-                    left: tok.x * cellPx,
-                    top: tok.y * cellPx,
+                    left: displayCell.x * cellPx,
+                    top: displayCell.y * cellPx,
                     width: tokPx,
                     height: tokPx,
                     zIndex: isMenuOpen
                       ? 40
+                      : canReactToMove ? 22
                       : activeMap.darknessEnabled
                         ? isTarget || isCurrentTurn
                           ? 19
@@ -8386,25 +6996,16 @@ export const StageCanvas: React.FC = () => {
                     className="absolute bottom-[4%] w-[78%] h-[22%] rounded-full bg-black/75 blur-[3px] pointer-events-none"
                   />
 
-                  {/* Active Turn Carved Tactical Corner Chevrons (No harsh neon rectangle!) */}
-                  {isCurrentTurn && (
-                    <svg
-                      viewBox="0 0 100 100"
-                      className="absolute inset-[-4px] w-[calc(100%+8px)] h-[calc(100%+8px)] pointer-events-none"
-                      style={{
-                        color: tokenColor,
-                        filter: `drop-shadow(0 0 6px ${tokenColor})`,
-                      }}
-                    >
-                      <path
-                        d="M 8 24 L 8 8 L 24 8 M 76 8 L 92 8 L 92 24 M 92 76 L 92 92 L 76 92 M 24 92 L 8 92 L 8 76"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="4"
-                        strokeLinecap="round"
-                      />
-                    </svg>
-                  )}
+                  {isCurrentTurn && <span aria-hidden="true" className="mini-turn-ring" />}
+                  {canReactToMove && <>
+                    <span aria-hidden="true" className="mini-opportunity-ring" />
+                    <span className="mini-opportunity-label" style={{
+                      transform: `translateX(-50%) scale(${nearbyLabel ? Math.min(1, (cellPx - 2) / 86) : 1})`,
+                    }}>
+                      <span className="mini-opportunity-heading"><Swords aria-hidden="true" />Golpe de</span>{' '}
+                      <span>oportunidade</span>
+                    </span>
+                  </>}
 
                   {/* Active Opportunity Attack Pause Ring */}
                   {hasActiveOpportunityPrompt &&
@@ -8421,27 +7022,17 @@ export const StageCanvas: React.FC = () => {
                       />
                     )}
 
-                  {/* Selected / Targeted Ring */}
-                  {isTarget && (
-                    <div
-                      className="absolute rounded-full border-2 border-amber-400/90 pointer-events-none"
-                      style={{
-                        width: Math.max(26, Math.round(tokPx * 0.92)),
-                        height: Math.max(26, Math.round(tokPx * 0.92)),
-                        boxShadow: '0 0 14px rgba(245, 158, 11, 0.65)',
-                      }}
-                    />
-                  )}
+                  <span aria-hidden="true" className="mini-reticle" data-selected={isTarget} />
 
                   {/* Out-of-Range Indicator during targeting */}
-                  {isOutOfPendingRange && (
+                  {isOutOfPendingRange && (hoveredTokenId !== tok.id || pendingAttackChoice?.aoeShape || choosingDestination) && (
                     <div className="absolute -bottom-6 px-1.5 py-0.2 rounded bg-red-950/90 border border-red-500/60 text-[9px] text-red-200 whitespace-nowrap pointer-events-none z-25">
                       Fora ({pendingDist}m)
                     </div>
                   )}
 
                   {/* Token Stamp Miniature Coin + Animated Condition Aura */}
-                  <div className="relative flex items-center justify-center">
+                  <div className={`relative flex items-center justify-center ${missed ? 'token-evade' : ''}`}>
                     {tok.hp > 0 && (() => {
                       const aura = resolveConditionAuraKind(
                         Array.from(
@@ -8594,56 +7185,62 @@ export const StageCanvas: React.FC = () => {
                       key={s.id}
                       className="absolute inset-[-12px] pointer-events-none flex items-center justify-center z-30"
                     >
-                      {s.kind === 'hit' && (
-                        <svg viewBox="0 0 100 100" className="w-full h-full">
-                          <path
-                            d="M15,85 L85,15"
-                            stroke="#ef4444"
-                            strokeWidth="6"
-                            strokeLinecap="round"
-                            className="animate-slash-vfx"
-                          />
-                          <path
-                            d="M25,20 L80,80"
-                            stroke="#fde047"
-                            strokeWidth="4"
-                            strokeLinecap="round"
-                            className="animate-slash-vfx"
-                          />
-                        </svg>
-                      )}
-                      {s.kind === 'block' && (
-                        <div className="w-full h-full rounded-full border-4 border-sky-400 animate-impact-ripple" />
-                      )}
+                      {s.kind === 'hit' && <svg viewBox="0 0 100 100" className="token-contact">
+                        <path d="M18 76 Q37 45 74 19 L43 51 Z" fill="#ffe1a0" stroke="#ad5037" strokeWidth="2" />
+                      </svg>}
+                      {s.kind === 'miss' && <span className="token-miss">Errou</span>}
+                      {s.kind === 'block' && <span className="token-miss token-block-caption">Bloqueou</span>}
                       {s.kind === 'heal' && (
                         <div className="w-full h-full rounded-full border-4 border-emerald-400 animate-impact-ripple" />
                       )}
                     </div>
                   ))}
 
-                  {/* 3D Elevation Ground Shadow when flying above ground */}
-                  {(tok.elevationMeters || 0) > 0 && (
-                    <div
-                      className="absolute inset-[12%] rounded-full pointer-events-none"
-                      style={{
-                        background: 'radial-gradient(circle, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0) 72%)',
-                        transform: `translate(${Math.min(18, Math.round((tok.elevationMeters || 0) * 1.4))}px, ${Math.min(22, Math.round((tok.elevationMeters || 0) * 1.8))}px) scale(0.88)`,
-                      }}
-                    />
-                  )}
-
+                  {linkedChar && <RecoveryRibbon hero={linkedChar} log={campaign.combatLog}/>}
                   {/* Sculpted Metallic Mini HP Bar with Delayed Ghost Drain */}
                   {(role === 'gm' || tok.type === 'character') && (
                     <div className="absolute -bottom-1.5 w-[82%]">
                       <SculptedHealthBar hp={tok.hp} maxHp={tok.maxHp} heightClass="h-1.5" />
+                      {mana && mana.max > 0 && (
+                        <div className="absolute top-full mt-px h-1 w-full overflow-hidden rounded-sm border border-slate-950 bg-slate-900"
+                          title={`Mana: ${mana.current}/${mana.max}`}>
+                          <div className="h-full bg-sky-400" style={{ width: `${100 * mana.current / mana.max}%` }} />
+                        </div>
+                      )}
                     </div>
                   )}
 
+                  {hoveredTokenId === tok.id && !pendingAttackChoice && (() => {
+                    const cb = campaign.combat.active ? findTokenCombatant(tok) : undefined;
+                    const definitions = campaign.compendium.conditions;
+                    const conditions = new Set([...(linkedChar?.activeConditionIds || []), ...(tok.activeConditionIds || [])]);
+                    const rows: string[] = [];
+                    const timed = new Set<string>();
+                    for (const effect of cb?.effects || []) {
+                      const id = effect.conditionId || definitions.find(c => c.name.toLowerCase() === effect.label.toLowerCase())?.id;
+                      if (id && !conditions.has(id)) continue;
+                      if (id) timed.add(id);
+                      const n = effect.remainingRounds;
+                      rows.push(n > 0 ? `${effect.label} · ${n} ${n === 1 ? 'rodada' : 'rodadas'} (início do turno)` : effect.label);
+                    }
+                    for (const id of conditions) {
+                      const condition = definitions.find(c => c.id === id);
+                      if (!condition) continue;
+                      if (!timed.has(id)) rows.push(condition.name);
+                      if (condition.endOfTurnSave?.skillId) rows.push(`${condition.name} · teste no fim do turno`);
+                    }
+                    const spell = linkedChar?.concentratingSpell || cb?.concentratingSpell;
+                    if ((tok.elevationMeters || 0) > 0) rows.push('Elevação · ' + tok.elevationMeters + ' m');
+                    if (spell) rows.push(`Concentrando · ${spell}`);
+                    return rows.length > 0 && <div className="token-effects">{rows.map((row, i) => <span key={i}>{row}</span>)}</div>;
+                  })()}
                   {/* Carved Brass Nameplate */}
-                  <div
+                  <div data-context-name={role === 'gm' && !alwaysShowNames && !isCurrentTurn && !isTarget && !isMenuOpen && hoveredTokenId !== tok.id && !selectedTokenIds.includes(tok.id)} data-subdued={campaign.combat.active && role !== 'gm' && !isCurrentTurn && !isTarget && !isMenuOpen && hoveredTokenId !== tok.id && !isOwnControlledTok}
                     className="absolute -top-4 px-1.5 py-0.2 rounded-xs bg-[#0b0d14]/95 text-amber-100 text-[9px] font-display font-bold tracking-wide whitespace-nowrap pointer-events-none border shadow-md flex items-center gap-1"
                     style={{ borderColor: `${tokenColor}88` }}
                   >
+                    {isCurrentTurn && <span className="mini-state mini-turn"><Swords /> Turno</span>}
+                    {isTarget && <span className="mini-state mini-target"><Crosshair /> Alvo</span>}
                     {(tok.elevationMeters || 0) > 0 && (
                       <span
                         className="text-[8px] px-1 rounded bg-sky-950/90 text-sky-200 border border-sky-400/65 font-mono-dice"
@@ -8674,34 +7271,21 @@ export const StageCanvas: React.FC = () => {
                         ???
                       </span>
                     )}
-                    <span>
+                    <span className="miniature-name">
                       {role !== 'gm' && isTokenNameHiddenFromPlayers(tok, campaign)
                         ? '???'
                         : linkedChar?.name || tok.name}
                     </span>
                   </div>
 
-                  {/* Concentration Crest on Token Top-Left Rim */}
-                  {(linkedChar?.concentratingSpell ||
-                    campaign.combat.combatants.find((cb) => cb.tokenId === tok.id)
-                      ?.concentratingSpell) && (
-                    <div
-                      className="absolute -top-1.5 -left-1.5 w-5 h-5 rounded-md flex items-center justify-center text-[10px] pointer-events-none z-20 shadow-[0_2px_8px_rgba(0,0,0,0.9)]"
-                      style={{
-                        background:
-                          'linear-gradient(180deg, #e8c266 0%, #a87b22 100%)',
-                        border: '1px solid #fef08a',
-                        color: '#140e04',
-                      }}
-                      title={`Concentrando em: ${
-                        linkedChar?.concentratingSpell ||
-                        campaign.combat.combatants.find((cb) => cb.tokenId === tok.id)
-                          ?.concentratingSpell
-                      }`}
-                    >
-                      ✨
-                    </div>
-                  )}
+                  {(linkedChar?.concentratingSpell || findTokenCombatant(tok)?.concentratingSpell) &&
+                    <svg className="token-focus-seal" viewBox="0 0 20 26" aria-label="Concentração">
+                      <path d="M5 1q5 8 10 0 M10 5v4" fill="none" stroke="#e1c797" strokeWidth="1.5"/>
+                      <path d="M10 7l7 7-2 7-5 4-5-4-2-7z" fill="#392f42" stroke="#d8bc93"/>
+                      <path d="M10 11l3 5-3 5-3-5z" fill="#ceb7df"/>
+                    </svg>}
+                  {effectiveCondIds.includes('cond-caido') && <span className="token-prone-mark" aria-label="Caído"/>}
+                  {(tok.elevationMeters || 0) > 0 && <span className="token-flight-shadow" aria-label="Em voo"/>}
 
                   {/* Floating Combat Damage/Heal Numbers */}
                   {tokenVfx.map((v) => (
@@ -8723,7 +7307,7 @@ export const StageCanvas: React.FC = () => {
                   ))}
 
                   {/* Token Floating Context Action Menu (Unclipped + Auto-Flip Above/Below & Left/Right!) */}
-                  {isMenuOpen && (() => {
+                  {isMenuOpen && !draggingTokenId && (() => {
                     const gRect = gridRef.current?.getBoundingClientRect();
                     const tokScreenY = gRect ? gRect.top + tok.y * cellPx : tok.y * cellPx;
                     const tokScreenX = gRect
@@ -8742,9 +7326,11 @@ export const StageCanvas: React.FC = () => {
                       onMouseUp={(e) => e.stopPropagation()}
                       className={`absolute ${
                         openBelow ? 'top-[115%]' : 'bottom-[115%]'
-                      } ${horizClass} w-64 max-h-[62vh] overflow-y-auto rpg-glass-panel rounded-xl p-3 space-y-2 text-xs shadow-2xl z-50 cursor-default animate-popover`}
+                      } ${horizClass} token-command-menu w-64 max-h-[62vh] overflow-y-auto rpg-glass-panel rounded-xl p-3 space-y-2 text-xs shadow-2xl z-50 cursor-default animate-popover`}
                     >
                       <div className="flex items-center justify-between border-b pb-1.5" style={{ borderColor: 'var(--border-subtle)' }}>
+                        <TokenPortrait name={maskHiddenNameForRole(tok.name,role,campaign,tok.id)} imageUrl={linkedChar?.portraitUrl || tok.imageUrl}
+                          playerColor={linkedChar?.playerColor || tok.color} frameStyle={linkedChar?.tokenFrameStyle || tok.frameStyle} sizePx={34}/>
                         <div>
                           <div className="font-display font-bold text-sm">
                             {role !== 'gm' && isTokenNameHiddenFromPlayers(tok, campaign)
@@ -8811,131 +7397,29 @@ export const StageCanvas: React.FC = () => {
                         </button>
                       </div>
 
-                      {/* Cinematic RP Spotlight ("Em Cena") + Quick Form Switch + GM Cut-In */}
-                      {(() => {
-                        const isOwnerOfTok = Boolean(
-                          myCharacter && tok.type === 'character' && tok.referenceId === myCharacter.id
-                        );
-                        const canControlTokCinematic = role === 'gm' || isOwnerOfTok;
-                        if (!canControlTokCinematic) return null;
-                        const tokForms = linkedChar?.forms || [];
-                        return (
-                          <div className="rounded-lg bg-[#141724]/85 border border-[#d4ad5c]/30 px-2 py-1.5 space-y-1.5">
-                            <div className="flex items-center gap-1 flex-wrap">
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  const speech = await openTextPrompt(
-                                    `Fala em destaque de ${linkedChar?.name || tok.name} (deixe vazio para só exibir o retrato):`,
-                                    ''
-                                  );
-                                  if (speech === null) return;
-                                  const activeFormName = linkedChar?.forms?.find(
-                                    (f) => f.id === linkedChar.activeFormId
-                                  )?.name;
-                                  enterRpSpotlight({
-                                    slot: tok.type === 'character' ? 'left' : 'right',
-                                    speakerName: linkedChar?.name || tok.name,
-                                    subtitle:
-                                      activeFormName ||
-                                      (tok.isBoss ? tok.bossTitle || 'Chefe' : undefined),
-                                    characterId: linkedChar?.id,
-                                    tokenId: tok.id,
-                                    portraitUrl: linkedChar?.portraitUrl || tok.imageUrl,
-                                    color: linkedChar?.playerColor || tok.color || '#d4ad5c',
-                                    frameStyle: linkedChar?.tokenFrameStyle || tok.frameStyle,
-                                    dialogue: speech.trim(),
-                                    tone: tok.isBoss ? 'epic' : 'normal',
-                                  });
-                                  setSelectedTokenId(null);
-                                }}
-                                className="flex-1 py-1 px-2 rounded bg-[#211b12] hover:bg-[#312617] border border-[#d4ad5c]/45 text-[10px] font-display font-semibold text-[#f0dab0] flex items-center justify-center gap-1 cursor-pointer"
-                                title="Destacar retrato e fala deste personagem na tela de todos os jogadores"
-                              >
-                                <Clapperboard className="w-3 h-3 text-[#d4ad5c]" />
-                                <span>Em Cena</span>
-                              </button>
-
-                              {role === 'gm' && (
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    const techName = await openTextPrompt(
-                                      `Nome da Técnica Suprema / Domínio de ${linkedChar?.name || tok.name}:`,
-                                      tok.isBoss ? 'Expansão de Domínio' : 'Técnica Suprema'
-                                    );
-                                    if (!techName || !techName.trim()) return;
-                                    const phrase =
-                                      (await openTextPrompt(
-                                        'Frase de impacto (opcional):',
-                                        ''
-                                      )) || '';
-                                    const isDom = /dom[ií]nio|campo|santu[aá]rio|territ[oó]rio/i.test(
-                                      techName
-                                    );
-                                    triggerUltimateCutIn({
-                                      actorName: linkedChar?.name || tok.name,
-                                      techniqueName: techName.trim(),
-                                      catchphrase: phrase.trim() || undefined,
-                                      color: linkedChar?.playerColor || tok.color || '#dc2626',
-                                      portraitUrl: linkedChar?.portraitUrl || tok.imageUrl,
-                                      activateDomain: isDom,
-                                      domainTheme: tok.isBoss ? 'crimson' : 'void',
-                                      domainMapId: activeMap.id,
-                                      casterCharacterId: linkedChar?.id,
-                                      casterTokenId: tok.id,
-                                    });
-                                    setSelectedTokenId(null);
-                                  }}
-                                  className="py-1 px-2 rounded bg-[#231433] hover:bg-[#321b4a] border border-purple-400/55 text-[10px] font-display font-semibold text-purple-200 flex items-center justify-center gap-1 cursor-pointer"
-                                  title="Disparar Cut-In cinematográfico (use 'Domínio' no nome para expandir Domínio no mapa!)"
-                                >
-                                  <Sparkles className="w-3 h-3 text-purple-300" />
-                                  <span>Cut-In</span>
-                                </button>
-                              )}
-                            </div>
-
-                            {linkedChar && tokForms.length > 1 && (
-                              <div className="space-y-1 pt-0.5 border-t border-white/10">
-                                <div className="text-[9px] uppercase tracking-wider font-display text-[#9b9180]">
-                                  Formas ({tokForms.length})
-                                </div>
-                                <div className="flex flex-wrap gap-1">
-                                  {tokForms.map((fm) => {
-                                    const isAct = linkedChar.activeFormId === fm.id;
-                                    return (
-                                      <button
-                                        key={fm.id}
-                                        type="button"
-                                        onClick={() => switchCharacterForm(linkedChar.id, fm.id)}
-                                        className={`px-1.5 py-0.5 rounded text-[9px] font-display font-semibold border cursor-pointer transition ${
-                                          isAct
-                                            ? 'bg-amber-950/85 border-amber-400/75 text-amber-200'
-                                            : 'bg-black/40 border-white/15 text-[#c7bda9] hover:border-amber-400/45'
-                                        }`}
-                                      >
-                                        {fm.name}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })()}
-
+                      <TokenQuickActions
+                        onSheet={linkedChar && onOpenSheet && (role === 'gm' || myCharacter?.id === linkedChar.id)
+                          ? () => { setActiveCharacterId(linkedChar.id); setSelectedTokenId(null); onOpenSheet(); }
+                          : role === 'gm' && tok.referenceId && (tok.type === 'npc' || tok.type === 'monster')
+                            ? () => { setSelectedTokenId(null); openEntitySheet({kind: tok.type === 'monster' ? 'monster' : 'npc', id: tok.referenceId!}); }
+                            : undefined}
+                        onLocate={() => {
+                          const half = Math.max(1, tok.size || 1) / 2;
+                          setCameraPan({x: Math.round(totalW/2-(tok.x+half)*cellPx), y: Math.round(totalH/2-(tok.y+half)*cellPx)});
+                          setSelectedTokenId(null);
+                        }}
+                        onFocusTable={role === 'gm' ? () => {
+                          const half = Math.max(1, tok.size || 1) / 2;
+                          broadcastCameraFocus(tok.x+half, tok.y+half, tok.name);
+                          showTacticalAlert('Câmera da mesa focada em '+tok.name);
+                          setSelectedTokenId(null);
+                        } : undefined}/>
                       {/* 3D Elevation / Flight Controls (↑ / ↓ in 1.5m steps + Fall Damage Trigger) */}
                       {(() => {
                         const tokConds = linkedChar
                           ? linkedChar.activeConditionIds
                           : tok.activeConditionIds || [];
-                        const isFlyingTok = tokConds.some((cid) => {
-                          if (cid === 'cond-voando') return true;
-                          const cdef = campaign.compendium.conditions.find((c) => c.id === cid);
-                          return Boolean(cdef && /voando|voo|levit/i.test(cdef.name));
-                        });
+                        const isFlyingTok = hasFlight(tokConds, campaign.compendium.conditions);
                         const curElev = tok.elevationMeters || 0;
                         const isOwnerOfTok = Boolean(
                           myCharacter &&
@@ -8946,10 +7430,10 @@ export const StageCanvas: React.FC = () => {
                         const canLower = curElev > 0 && (role === 'gm' || isOwnerOfTok);
                         if (!canRaise && !canLower) return null;
                         return (
-                          <div className="rounded-lg bg-sky-950/35 border border-sky-400/35 px-2 py-1.5 space-y-1.5">
+                          <details className="token-elevation"><summary><ArrowUp size={14}/>Elevação <b>{curElev} m</b></summary><div className="space-y-1">
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-[10px] font-display font-bold text-sky-200 uppercase tracking-wider">
-                                Elevação / Voo
+                                Elevação
                               </span>
                               <span className="font-mono-dice text-[11px] font-bold text-sky-300">
                                 {curElev > 0 ? `↑ ${curElev}m` : 'Solo (0m)'}
@@ -8999,70 +7483,212 @@ export const StageCanvas: React.FC = () => {
                                 </button>
                               )}
                             </div>
-                          </div>
+                          </div></details>
                         );
                       })()}
 
-                      {/* Real Stealth Breakdown vs Passive Perception + 1-click Reveal */}
-                      {tok.stealthTotal != null &&
-                        (role === 'gm' ||
-                          (myCharacter &&
-                            tok.type === 'character' &&
-                            tok.referenceId === myCharacter.id)) && (() => {
-                          const hostiles = activeMap.tokens.filter(
-                            (o) =>
-                              o.id !== tok.id &&
-                              o.hp > 0 &&
-                              !o.isHidden &&
-                              isTokenHostileTo(tok, o, campaign.npcs)
-                          );
-                          const undetected = hostiles.filter(
-                            (o) => !doesObserverDetectStealthedToken(o, tok, campaign)
-                          );
-                          const detected = hostiles.filter((o) =>
-                            doesObserverDetectStealthedToken(o, tok, campaign)
-                          );
-                          return (
-                            <div className="rounded-lg bg-purple-950/40 border border-purple-400/40 px-2 py-1.5 space-y-1">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[10px] font-display font-bold text-purple-200">
-                                  Furtividade: {tok.stealthTotal}
-                                </span>
+                      <details className="token-command-group">
+                        <summary>Ficha e inspeção</summary>
+                        <div className="space-y-2">
+                      {/* BG3-Style Inspect Button (also triggered by pressing 'I' while hovering/selecting a token) */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedTokenId(null);
+                          openInspectEntity(tok.id);
+                        }}
+                        className="w-full rpg-card px-2.5 py-1 rounded-lg text-[11px] font-display font-semibold text-sky-200 hover:border-sky-400/70 flex items-center justify-center gap-1.5 cursor-pointer"
+                        title="Inspecionar criatura (Atalho: tecla I)"
+                      >
+                        <Eye className="w-3.5 h-3.5 text-sky-300" />
+                        <span>Inspecionar (I)</span>
+                      </button>
+
+                        </div>
+                      </details>
+                      <details className="token-command-group">
+                        <summary>Combate</summary>
+                        <div className="space-y-2">
+                      {/* Quick Attack Buttons against this token (Never against self or when dead) */}
+                      {heroAttacks.length > 0 &&
+                        activeHero &&
+                        activeHero.hp > 0 &&
+                        !(tok.type === 'character' && tok.referenceId === activeHero.id) && (
+                        <div className="space-y-1">
+                          <div className="text-[10px] uppercase tracking-wider opacity-70">
+                            Atacar este Alvo:
+                          </div>
+                          <div className="space-y-1 max-h-28 overflow-y-auto">
+                            {heroAttacks.map((atk, idx) => {
+                              const maxM = parseAttackRangeMeters(atk.range, atk.actionTitle);
+                              const distInfo =
+                                activeHeroTok && activeHeroTok.id !== tok.id
+                                  ? getToken3DDistance(activeHeroTok, tok, sqMeters).meters3D
+                                  : 0;
+                              const outOfRange =
+                                Boolean(activeHeroTok && activeHeroTok.id !== tok.id) &&
+                                distInfo > maxM + 0.05;
+                              const atkTargetDispName =
+                                role !== 'gm' && isTokenNameHiddenFromPlayers(tok, campaign)
+                                  ? '???'
+                                  : tok.name;
+                              return (
                                 <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateActiveMap((m) => ({
-                                      ...m,
-                                      tokens: m.tokens.map((t) =>
-                                        t.id === tok.id ? { ...t, stealthTotal: null } : t
-                                      ),
-                                    }))
+                                  key={idx}
+                                  disabled={outOfRange}
+                                  onClick={() => {
+                                    setSelectedTokenId(null);
+                                    startCombatDuel(atk, tok);
+                                  }}
+                                  className="w-full rpg-btn-crimson px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-between gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                  title={
+                                    outOfRange
+                                      ? `Fora de alcance: alvo a ${distInfo}m (máx ${maxM}m)`
+                                      : `Atacar ${atkTargetDispName} (${distInfo}m / máx ${maxM}m)`
                                   }
-                                  className="px-1.5 py-0.5 rounded bg-black/50 border border-purple-400/45 text-[9px] font-display font-bold text-purple-200 hover:bg-purple-900/50 cursor-pointer"
                                 >
-                                  Revelar
+                                  <span className="truncate flex items-center gap-1">
+                                    <Swords className="w-3 h-3 shrink-0" />
+                                    {atk.actionTitle}
+                                  </span>
+                                  <span className="font-mono-dice text-[10px] opacity-90 shrink-0">
+                                    {outOfRange
+                                      ? `${distInfo}m > ${maxM}m`
+                                      : formatFormulaForDisplay(atk.damageFormula || '')}
+                                  </span>
                                 </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Ally Help Action for Fallen Hero Token */}
+                      {role === 'player' &&
+                        linkedChar &&
+                        linkedChar.hp <= 0 &&
+                        myCharacter &&
+                        myCharacter.id !== linkedChar.id &&
+                        myCharacter.hp > 0 &&
+                        !linkedChar.deathSaves?.dead &&
+                        (linkedChar.deathSaves?.failures || 0) < 3 &&
+                        !linkedChar.deathSaves?.stabilized && (
+                          <button
+                            onClick={() => {
+                              setSelectedTokenId(null);
+                              assistDeathSave(myCharacter.id, linkedChar.id);
+                            }}
+                            className="w-full rpg-btn-primary px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
+                            title="Prestar socorro (Medicina CD 10) para estabilizar ou conceder Vantagem"
+                          >
+                            <Heart className="w-3.5 h-3.5 text-red-200" />
+                            <span>Ajudar no Teste de Morte</span>
+                          </button>
+                        )}
+
+                      {/* Player-Controlled Summon / Familiar Attacks */}
+                      {role === 'player' &&
+                        myCharacter &&
+                        tok.controlledByCharacterId === myCharacter.id &&
+                        tok.hp > 0 &&
+                        (() => {
+                          const linkedNpc =
+                            tok.type === 'npc' && tok.referenceId
+                              ? campaign.npcs.find((n) => n.id === tok.referenceId)
+                              : undefined;
+                          const summonAttacks =
+                            linkedMonster?.attacks ||
+                            (linkedNpc?.combatEnabled ? linkedNpc.attacks : []) ||
+                            [];
+                          const condGrants = getConditionGrantedAbilities(
+                            tok.activeConditionIds,
+                            campaign
+                          );
+                          if (summonAttacks.length === 0 && condGrants.length === 0) return null;
+                          return (
+                            <div
+                              className="space-y-1 pt-1.5 border-t"
+                              style={{ borderColor: 'var(--border-subtle)' }}
+                            >
+                              <div className="text-[10px] uppercase tracking-wider font-display font-bold text-emerald-300">
+                                🐾 Ataques de {tok.name} (Sua Invocação):
                               </div>
-                              {role === 'gm' && hostiles.length > 0 && (
-                                <div className="text-[9px] space-y-0.5 text-[#cfc6b6]">
-                                  {undetected.length > 0 && (
-                                    <div className="text-emerald-300">
-                                      Oculto de:{' '}
-                                      {undetected
-                                        .map((o) => `${o.name} (PP ${getTokenPassivePerception(o, campaign)})`)
-                                        .join(', ')}
-                                    </div>
-                                  )}
-                                  {detected.length > 0 && (
-                                    <div className="text-red-300">
-                                      Percebido por:{' '}
-                                      {detected
-                                        .map((o) => `${o.name} (PP ${getTokenPassivePerception(o, campaign)})`)
-                                        .join(', ')}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
+                              {summonAttacks.map((satk, i) => (
+                                <NpcSkillButton npc={linkedNpc} cost={npcSkillManaCost(creatureAbility(satk, campaign.compendium.abilities))}
+                                  key={`sum-atk-${i}`}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedTokenId(null);
+                                    setPendingAttackChoice(
+                                      buildPendingAttackFromMonsterAttack({
+                                        token: tok,
+                                        attack: satk,
+                                        campaign,
+                                        diceSkin: myCharacter.diceSkin || 'emerald',
+                                        frameFallback: 'emerald',
+                                      })
+                                    );
+                                  }}
+                                  className="w-full rpg-card px-2 py-1 rounded text-[11px] flex items-center justify-between hover:border-emerald-400 cursor-pointer"
+                                >
+                                  <span className="truncate">{satk.name}</span>
+                                  <span className="font-mono-dice text-[10px] text-emerald-300 shrink-0 ml-1">
+                                    {formatMonsterAttackSummary(satk, campaign)}
+                                  </span>
+                                </NpcSkillButton>
+                              ))}
+                              {condGrants.map(({ ability: ab, condition: cond }) => (
+                                <NpcSkillButton npc={linkedNpc} cost={npcSkillManaCost(ab)}
+                                  key={`sum-cond-${cond.id}-${ab.id}`}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedTokenId(null);
+                                    const parsedCondDur = parseAbilityDuration(
+                                      ab.duration,
+                                      ab.conditionDurationRounds
+                                    );
+                                    setPendingAttackChoice({
+                                      attackerTokenId: tok.id,
+                                      costMp: tok.type === 'npc' ? npcSkillManaCost(ab) : undefined,
+                                      attackerName: tok.name,
+                                      attackerColor: tok.color,
+                                      attackerImageUrl: tok.imageUrl,
+                                      attackerFrame: tok.frameStyle || 'emerald',
+                                      diceSkin: myCharacter.diceSkin || 'emerald',
+                                      actionTitle: ab.name,
+                                      attackFormula: ab.attackFormula,
+                                      damageFormula: ab.damageFormula,
+                                      damageType: ab.damageType,
+                                      range: ab.range,
+                                      actionCost: normalizeActionEconomyCost(ab.actionType),
+                                      applyConditionId: ab.applyConditionId,
+                                      conditionDurationRounds: parsedCondDur.isDiceFormula
+                                        ? undefined
+                                        : parsedCondDur.rounds,
+                                      conditionDurationFormula: parsedCondDur.isDiceFormula
+                                        ? parsedCondDur.formula
+                                        : undefined,
+                                      saveSkillId: ab.saveSkillId,
+                                      saveDcFormula: ab.saveDcFormula,
+                                      sfxPreset: ab.sfxPreset,
+                                      vfxKind: ab.vfxKind,
+                                      aoeShape: ab.aoeShape,
+                                      aoeSizeMeters: ab.aoeSizeMeters,
+                                      aoeColor: ab.aoeColor,
+                                      aoePersistent: ab.aoePersistent,
+                                      aoeTargetFilter: ab.aoeTargetFilter,
+                                      createsSurface: ab.createsSurface,
+                                    });
+                                  }}
+                                  className="w-full rpg-card px-2 py-1 rounded text-[11px] flex items-center justify-between border cursor-pointer"
+                                  style={{ borderColor: cond.color || '#f59e0b' }}
+                                >
+                                  <span className="truncate">
+                                    {cond.icon} {ab.name}
+                                  </span>
+                                  <span className="text-[10px] opacity-80">{ab.actionType}</span>
+                                </NpcSkillButton>
+                              ))}
                             </div>
                           );
                         })()}
@@ -9217,6 +7843,205 @@ export const StageCanvas: React.FC = () => {
                         );
                       })()}
 
+                        </div>
+                      </details>
+                      <details className="token-command-group">
+                        <summary>Cena e diálogo</summary>
+                        <div className="space-y-2">
+                      {/* Cinematic RP Spotlight ("Em Cena") + Quick Form Switch + GM Cut-In */}
+                      {(() => {
+                        const isOwnerOfTok = Boolean(
+                          myCharacter && tok.type === 'character' && tok.referenceId === myCharacter.id
+                        );
+                        const canControlTokCinematic = role === 'gm' || isOwnerOfTok;
+                        if (!canControlTokCinematic) return null;
+                        const tokForms = linkedChar?.forms || [];
+                        return (
+                          <div className="rounded-lg bg-[#141724]/85 border border-[#d4ad5c]/30 px-2 py-1.5 space-y-1.5">
+                            <div className="flex items-center gap-1 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const speech = await openTextPrompt(
+                                    `Fala em destaque de ${linkedChar?.name || tok.name} (deixe vazio para só exibir o retrato):`,
+                                    ''
+                                  );
+                                  if (speech === null) return;
+                                  const activeFormName = linkedChar?.forms?.find(
+                                    (f) => f.id === linkedChar.activeFormId
+                                  )?.name;
+                                  enterRpSpotlight({
+                                    slot: tok.type === 'character' ? 'left' : 'right',
+                                    speakerName: linkedChar?.name || tok.name,
+                                    subtitle:
+                                      activeFormName ||
+                                      (tok.isBoss ? tok.bossTitle || 'Chefe' : undefined),
+                                    characterId: linkedChar?.id,
+                                    tokenId: tok.id,
+                                    portraitUrl: linkedChar?.portraitUrl || tok.imageUrl,
+                                    color: linkedChar?.playerColor || tok.color || '#d4ad5c',
+                                    frameStyle: linkedChar?.tokenFrameStyle || tok.frameStyle,
+                                    dialogue: speech.trim(),
+                                    tone: tok.isBoss ? 'epic' : 'normal',
+                                  });
+                                  setSelectedTokenId(null);
+                                }}
+                                className="flex-1 py-1 px-2 rounded bg-[#211b12] hover:bg-[#312617] border border-[#d4ad5c]/45 text-[10px] font-display font-semibold text-[#f0dab0] flex items-center justify-center gap-1 cursor-pointer"
+                                title="Destacar retrato e fala deste personagem na tela de todos os jogadores"
+                              >
+                                <Clapperboard className="w-3 h-3 text-[#d4ad5c]" />
+                                <span>Em Cena</span>
+                              </button>
+
+                              {role === 'gm' && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const techName = await openTextPrompt(
+                                      `Nome da Técnica Suprema / Domínio de ${linkedChar?.name || tok.name}:`,
+                                      tok.isBoss ? 'Expansão de Domínio' : 'Técnica Suprema'
+                                    );
+                                    if (!techName || !techName.trim()) return;
+                                    const phrase =
+                                      (await openTextPrompt(
+                                        'Frase de impacto (opcional):',
+                                        ''
+                                      )) || '';
+                                    const isDom = /dom[ií]nio|campo|santu[aá]rio|territ[oó]rio/i.test(
+                                      techName
+                                    );
+                                    triggerUltimateCutIn({
+                                      actorName: linkedChar?.name || tok.name,
+                                      techniqueName: techName.trim(),
+                                      catchphrase: phrase.trim() || undefined,
+                                      color: linkedChar?.playerColor || tok.color || '#dc2626',
+                                      portraitUrl: linkedChar?.portraitUrl || tok.imageUrl,
+                                      activateDomain: isDom,
+                                      domainTheme: tok.isBoss ? 'crimson' : 'void',
+                                      domainMapId: activeMap.id,
+                                      casterCharacterId: linkedChar?.id,
+                                      casterTokenId: tok.id,
+                                    });
+                                    setSelectedTokenId(null);
+                                  }}
+                                  className="py-1 px-2 rounded bg-[#231433] hover:bg-[#321b4a] border border-purple-400/55 text-[10px] font-display font-semibold text-purple-200 flex items-center justify-center gap-1 cursor-pointer"
+                                  title="Disparar Cut-In cinematográfico (use 'Domínio' no nome para expandir Domínio no mapa!)"
+                                >
+                                  <Sparkles className="w-3 h-3 text-purple-300" />
+                                  <span>Cut-In</span>
+                                </button>
+                              )}
+                            </div>
+
+                            {linkedChar && tokForms.length > 1 && (
+                              <div className="space-y-1 pt-0.5 border-t border-white/10">
+                                <div className="text-[9px] uppercase tracking-wider font-display text-[#9b9180]">
+                                  Formas ({tokForms.length})
+                                </div>
+                                <div className="flex flex-wrap gap-1">
+                                  {tokForms.map((fm) => {
+                                    const isAct = linkedChar.activeFormId === fm.id;
+                                    return (
+                                      <button
+                                        key={fm.id}
+                                        type="button"
+                                        onClick={() => switchCharacterForm(linkedChar.id, fm.id)}
+                                        className={`px-1.5 py-0.5 rounded text-[9px] font-display font-semibold border cursor-pointer transition ${
+                                          isAct
+                                            ? 'bg-amber-950/85 border-amber-400/75 text-amber-200'
+                                            : 'bg-black/40 border-white/15 text-[#c7bda9] hover:border-amber-400/45'
+                                        }`}
+                                      >
+                                        {fm.name}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+
+                      {/* Quick RP Speech Bubble & Token Reactions (GM on any token, Player on own hero token) */}
+                      {(role === 'gm' ||
+                        (tok.type === 'character' &&
+                          myCharacter &&
+                          tok.referenceId === myCharacter.id)) && (
+                        <div
+                          className="space-y-1.5 border-b pb-2"
+                          style={{ borderColor: 'var(--border-subtle)' }}
+                        >
+                          <div className="text-[10px] uppercase tracking-wider text-amber-300/90 font-display font-bold">
+                            Fala RP &amp; Reações no Token
+                          </div>
+                          <div className="flex items-center gap-1">
+                            {(
+                              [
+                                { id: 'alert', label: 'Alerta (!)', icon: <AlertTriangle className="w-3.5 h-3.5 text-amber-300" /> },
+                                { id: 'question', label: 'Dúvida (?)', icon: <HelpCircle className="w-3.5 h-3.5 text-sky-300" /> },
+                                { id: 'thinking', label: 'Pensando (...)', icon: <MoreHorizontal className="w-3.5 h-3.5 text-slate-200" /> },
+                                { id: 'combat', label: 'Desafio / Combate', icon: <Swords className="w-3.5 h-3.5 text-red-300" /> },
+                                { id: 'skull', label: 'Perigo / Caveira', icon: <Skull className="w-3.5 h-3.5 text-purple-200" /> },
+                                { id: 'heart', label: 'Apoio / Vida', icon: <Heart className="w-3.5 h-3.5 text-emerald-300" /> },
+                              ] as const
+                            ).map((rx) => (
+                              <button
+                                key={rx.id}
+                                type="button"
+                                onClick={() => {
+                                  emitTokenSpeech({
+                                    mapId: activeMap.id,
+                                    tokenId: tok.id,
+                                    speakerName: linkedChar?.name || tok.name,
+                                    color: tokenColor,
+                                    reaction: rx.id,
+                                  });
+                                  setSelectedTokenId(null);
+                                }}
+                                className="rpg-card flex-1 py-1 rounded flex items-center justify-center hover:border-amber-400/65 cursor-pointer transition"
+                                title={rx.label}
+                              >
+                                {rx.icon}
+                              </button>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setSelectedTokenId(null);
+                              const spoken = await openTextPrompt(
+                                'Falar no Mapa (Balão RP)',
+                                '',
+                                {
+                                  description: `Digite a fala para aparecer em balão acima de ${linkedChar?.name || tok.name}:`,
+                                  placeholder: 'Ex: Cuidado! Ouvi passos atrás da porta...',
+                                  confirmLabel: 'Falar',
+                                }
+                              );
+                              if (spoken && spoken.trim()) {
+                                emitTokenSpeech({
+                                  mapId: activeMap.id,
+                                  tokenId: tok.id,
+                                  speakerName: linkedChar?.name || tok.name,
+                                  color: tokenColor,
+                                  text: spoken.trim().slice(0, 140),
+                                });
+                              }
+                            }}
+                            className="w-full rpg-card px-2.5 py-1 rounded text-[11px] font-display font-semibold text-[#e8c683] hover:border-[#d4ad5c]/70 flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5 text-[#d4ad5c]" />
+                            <span>Falar com Balão no Token</span>
+                          </button>
+                        </div>
+                      )}
+
+                        </div>
+                      </details>
+                      <details className="token-command-group">
+                        <summary>Luz e furtividade</summary>
+                        <div className="space-y-2">
                       {/* Light Source / Torch Controls (GM free on any token; Player ONLY from owned light items/abilities!) */}
                       {(role === 'gm' ||
                         (linkedChar && linkedChar.id === myCharacter?.id) ||
@@ -9314,294 +8139,78 @@ export const StageCanvas: React.FC = () => {
                           );
                         })()}
 
-                      {/* Quick Attack Buttons against this token (Never against self or when dead) */}
-                      {heroAttacks.length > 0 &&
-                        activeHero &&
-                        activeHero.hp > 0 &&
-                        !(tok.type === 'character' && tok.referenceId === activeHero.id) && (
-                        <div className="space-y-1">
-                          <div className="text-[10px] uppercase tracking-wider opacity-70">
-                            Atacar este Alvo:
-                          </div>
-                          <div className="space-y-1 max-h-28 overflow-y-auto">
-                            {heroAttacks.map((atk, idx) => {
-                              const maxM = parseAttackRangeMeters(atk.range, atk.actionTitle);
-                              const distInfo =
-                                activeHeroTok && activeHeroTok.id !== tok.id
-                                  ? getToken3DDistance(activeHeroTok, tok, sqMeters).meters3D
-                                  : 0;
-                              const outOfRange =
-                                Boolean(activeHeroTok && activeHeroTok.id !== tok.id) &&
-                                distInfo > maxM + 0.05;
-                              const atkTargetDispName =
-                                role !== 'gm' && isTokenNameHiddenFromPlayers(tok, campaign)
-                                  ? '???'
-                                  : tok.name;
-                              return (
-                                <button
-                                  key={idx}
-                                  disabled={outOfRange}
-                                  onClick={() => {
-                                    setSelectedTokenId(null);
-                                    startCombatDuel(atk, tok);
-                                  }}
-                                  className="w-full rpg-btn-crimson px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-between gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                                  title={
-                                    outOfRange
-                                      ? `Fora de alcance: alvo a ${distInfo}m (máx ${maxM}m)`
-                                      : `Atacar ${atkTargetDispName} (${distInfo}m / máx ${maxM}m)`
-                                  }
-                                >
-                                  <span className="truncate flex items-center gap-1">
-                                    <Swords className="w-3 h-3 shrink-0" />
-                                    {atk.actionTitle}
-                                  </span>
-                                  <span className="font-mono-dice text-[10px] opacity-90 shrink-0">
-                                    {outOfRange
-                                      ? `${distInfo}m > ${maxM}m`
-                                      : formatFormulaForDisplay(atk.damageFormula || '')}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Quick RP Speech Bubble & Token Reactions (GM on any token, Player on own hero token) */}
-                      {(role === 'gm' ||
-                        (tok.type === 'character' &&
-                          myCharacter &&
-                          tok.referenceId === myCharacter.id)) && (
-                        <div
-                          className="space-y-1.5 border-b pb-2"
-                          style={{ borderColor: 'var(--border-subtle)' }}
-                        >
-                          <div className="text-[10px] uppercase tracking-wider text-amber-300/90 font-display font-bold">
-                            Fala RP &amp; Reações no Token
-                          </div>
-                          <div className="flex items-center gap-1">
-                            {(
-                              [
-                                { id: 'alert', label: 'Alerta (!)', icon: <AlertTriangle className="w-3.5 h-3.5 text-amber-300" /> },
-                                { id: 'question', label: 'Dúvida (?)', icon: <HelpCircle className="w-3.5 h-3.5 text-sky-300" /> },
-                                { id: 'thinking', label: 'Pensando (...)', icon: <MoreHorizontal className="w-3.5 h-3.5 text-slate-200" /> },
-                                { id: 'combat', label: 'Desafio / Combate', icon: <Swords className="w-3.5 h-3.5 text-red-300" /> },
-                                { id: 'skull', label: 'Perigo / Caveira', icon: <Skull className="w-3.5 h-3.5 text-purple-200" /> },
-                                { id: 'heart', label: 'Apoio / Vida', icon: <Heart className="w-3.5 h-3.5 text-emerald-300" /> },
-                              ] as const
-                            ).map((rx) => (
-                              <button
-                                key={rx.id}
-                                type="button"
-                                onClick={() => {
-                                  emitTokenSpeech({
-                                    mapId: activeMap.id,
-                                    tokenId: tok.id,
-                                    speakerName: linkedChar?.name || tok.name,
-                                    color: tokenColor,
-                                    reaction: rx.id,
-                                  });
-                                  setSelectedTokenId(null);
-                                }}
-                                className="rpg-card flex-1 py-1 rounded flex items-center justify-center hover:border-amber-400/65 cursor-pointer transition"
-                                title={rx.label}
-                              >
-                                {rx.icon}
-                              </button>
-                            ))}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              setSelectedTokenId(null);
-                              const spoken = await openTextPrompt(
-                                'Falar no Mapa (Balão RP)',
-                                '',
-                                {
-                                  description: `Digite a fala para aparecer em balão acima de ${linkedChar?.name || tok.name}:`,
-                                  placeholder: 'Ex: Cuidado! Ouvi passos atrás da porta...',
-                                  confirmLabel: 'Falar',
-                                }
-                              );
-                              if (spoken && spoken.trim()) {
-                                emitTokenSpeech({
-                                  mapId: activeMap.id,
-                                  tokenId: tok.id,
-                                  speakerName: linkedChar?.name || tok.name,
-                                  color: tokenColor,
-                                  text: spoken.trim().slice(0, 140),
-                                });
-                              }
-                            }}
-                            className="w-full rpg-card px-2.5 py-1 rounded text-[11px] font-display font-semibold text-[#e8c683] hover:border-[#d4ad5c]/70 flex items-center justify-center gap-1.5 cursor-pointer"
-                          >
-                            <MessageSquare className="w-3.5 h-3.5 text-[#d4ad5c]" />
-                            <span>Falar com Balão no Token</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {/* BG3-Style Inspect Button (also triggered by pressing 'I' while hovering/selecting a token) */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedTokenId(null);
-                          openInspectEntity(tok.id);
-                        }}
-                        className="w-full rpg-card px-2.5 py-1 rounded-lg text-[11px] font-display font-semibold text-sky-200 hover:border-sky-400/70 flex items-center justify-center gap-1.5 cursor-pointer"
-                        title="Inspecionar criatura (Atalho: tecla I)"
-                      >
-                        <Eye className="w-3.5 h-3.5 text-sky-300" />
-                        <span>Inspecionar (I)</span>
-                      </button>
-
-                      {/* Ally Help Action for Fallen Hero Token */}
-                      {role === 'player' &&
-                        linkedChar &&
-                        linkedChar.hp <= 0 &&
-                        myCharacter &&
-                        myCharacter.id !== linkedChar.id &&
-                        myCharacter.hp > 0 &&
-                        !linkedChar.deathSaves?.dead &&
-                        (linkedChar.deathSaves?.failures || 0) < 3 &&
-                        !linkedChar.deathSaves?.stabilized && (
-                          <button
-                            onClick={() => {
-                              setSelectedTokenId(null);
-                              assistDeathSave(myCharacter.id, linkedChar.id);
-                            }}
-                            className="w-full rpg-btn-primary px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
-                            title="Prestar socorro (Medicina CD 10) para estabilizar ou conceder Vantagem"
-                          >
-                            <Heart className="w-3.5 h-3.5 text-red-200" />
-                            <span>Ajudar no Teste de Morte</span>
-                          </button>
-                        )}
-
-                      {/* Player-Controlled Summon / Familiar Attacks */}
-                      {role === 'player' &&
-                        myCharacter &&
-                        tok.controlledByCharacterId === myCharacter.id &&
-                        tok.hp > 0 &&
-                        (() => {
-                          const linkedNpc =
-                            tok.type === 'npc' && tok.referenceId
-                              ? campaign.npcs.find((n) => n.id === tok.referenceId)
-                              : undefined;
-                          const summonAttacks =
-                            linkedMonster?.attacks ||
-                            (linkedNpc?.combatEnabled ? linkedNpc.attacks : []) ||
-                            [];
-                          const condGrants = getConditionGrantedAbilities(
-                            tok.activeConditionIds,
-                            campaign
+                      {/* Real Stealth Breakdown vs Passive Perception + 1-click Reveal */}
+                      {tok.stealthTotal != null &&
+                        (role === 'gm' ||
+                          (myCharacter &&
+                            tok.type === 'character' &&
+                            tok.referenceId === myCharacter.id)) && (() => {
+                          const hostiles = activeMap.tokens.filter(
+                            (o) =>
+                              o.id !== tok.id &&
+                              o.hp > 0 &&
+                              !o.isHidden &&
+                              isTokenHostileTo(tok, o, campaign.npcs)
                           );
-                          if (summonAttacks.length === 0 && condGrants.length === 0) return null;
+                          const undetected = hostiles.filter(
+                            (o) => !doesObserverDetectStealthedToken(o, tok, campaign)
+                          );
+                          const detected = hostiles.filter((o) =>
+                            doesObserverDetectStealthedToken(o, tok, campaign)
+                          );
                           return (
-                            <div
-                              className="space-y-1 pt-1.5 border-t"
-                              style={{ borderColor: 'var(--border-subtle)' }}
-                            >
-                              <div className="text-[10px] uppercase tracking-wider font-display font-bold text-emerald-300">
-                                🐾 Ataques de {tok.name} (Sua Invocação):
+                            <div className="rounded-lg bg-purple-950/40 border border-purple-400/40 px-2 py-1.5 space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] font-display font-bold text-purple-200">
+                                  Furtividade: {tok.stealthTotal}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateActiveMap((m) => ({
+                                      ...m,
+                                      tokens: m.tokens.map((t) =>
+                                        t.id === tok.id ? { ...t, stealthTotal: null } : t
+                                      ),
+                                    }))
+                                  }
+                                  className="px-1.5 py-0.5 rounded bg-black/50 border border-purple-400/45 text-[9px] font-display font-bold text-purple-200 hover:bg-purple-900/50 cursor-pointer"
+                                >
+                                  Revelar
+                                </button>
                               </div>
-                              {summonAttacks.map((satk, i) => (
-                                <button
-                                  key={`sum-atk-${i}`}
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedTokenId(null);
-                                    setPendingAttackChoice(
-                                      buildPendingAttackFromMonsterAttack({
-                                        token: tok,
-                                        attack: satk,
-                                        campaign,
-                                        diceSkin: myCharacter.diceSkin || 'emerald',
-                                        frameFallback: 'emerald',
-                                      })
-                                    );
-                                  }}
-                                  className="w-full rpg-card px-2 py-1 rounded text-[11px] flex items-center justify-between hover:border-emerald-400 cursor-pointer"
-                                >
-                                  <span className="truncate">{satk.name}</span>
-                                  <span className="font-mono-dice text-[10px] text-emerald-300 shrink-0 ml-1">
-                                    {formatMonsterAttackSummary(satk, campaign)}
-                                  </span>
-                                </button>
-                              ))}
-                              {condGrants.map(({ ability: ab, condition: cond }) => (
-                                <button
-                                  key={`sum-cond-${cond.id}-${ab.id}`}
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedTokenId(null);
-                                    const parsedCondDur = parseAbilityDuration(
-                                      ab.duration,
-                                      ab.conditionDurationRounds
-                                    );
-                                    setPendingAttackChoice({
-                                      attackerTokenId: tok.id,
-                                      attackerName: tok.name,
-                                      attackerColor: tok.color,
-                                      attackerImageUrl: tok.imageUrl,
-                                      attackerFrame: tok.frameStyle || 'emerald',
-                                      diceSkin: myCharacter.diceSkin || 'emerald',
-                                      actionTitle: ab.name,
-                                      attackFormula: ab.attackFormula,
-                                      damageFormula: ab.damageFormula,
-                                      damageType: ab.damageType,
-                                      range: ab.range,
-                                      actionCost: normalizeActionEconomyCost(ab.actionType),
-                                      applyConditionId: ab.applyConditionId,
-                                      conditionDurationRounds: parsedCondDur.isDiceFormula
-                                        ? undefined
-                                        : parsedCondDur.rounds,
-                                      conditionDurationFormula: parsedCondDur.isDiceFormula
-                                        ? parsedCondDur.formula
-                                        : undefined,
-                                      saveSkillId: ab.saveSkillId,
-                                      saveDcFormula: ab.saveDcFormula,
-                                      sfxPreset: ab.sfxPreset,
-                                      vfxKind: ab.vfxKind,
-                                      aoeShape: ab.aoeShape,
-                                      aoeSizeMeters: ab.aoeSizeMeters,
-                                      aoeColor: ab.aoeColor,
-                                      aoePersistent: ab.aoePersistent,
-                                      aoeTargetFilter: ab.aoeTargetFilter,
-                                      createsSurface: ab.createsSurface,
-                                    });
-                                  }}
-                                  className="w-full rpg-card px-2 py-1 rounded text-[11px] flex items-center justify-between border cursor-pointer"
-                                  style={{ borderColor: cond.color || '#f59e0b' }}
-                                >
-                                  <span className="truncate">
-                                    {cond.icon} {ab.name}
-                                  </span>
-                                  <span className="text-[10px] opacity-80">{ab.actionType}</span>
-                                </button>
-                              ))}
+                              {role === 'gm' && hostiles.length > 0 && (
+                                <div className="text-[9px] space-y-0.5 text-[#cfc6b6]">
+                                  {undetected.length > 0 && (
+                                    <div className="text-emerald-300">
+                                      Oculto de:{' '}
+                                      {undetected
+                                        .map((o) => `${o.name} (PP ${getTokenPassivePerception(o, campaign)})`)
+                                        .join(', ')}
+                                    </div>
+                                  )}
+                                  {detected.length > 0 && (
+                                    <div className="text-red-300">
+                                      Percebido por:{' '}
+                                      {detected
+                                        .map((o) => `${o.name} (PP ${getTokenPassivePerception(o, campaign)})`)
+                                        .join(', ')}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
                             </div>
                           );
                         })()}
 
+                        </div>
+                      </details>
+                      <details className="token-command-group">
+                        <summary>Ferramentas do mestre</summary>
+                        <div className="space-y-2">
                       {/* GM Controls: Free Token Resize (1x1 to 8x8), Next-Attack Adv/Disadv, Monster Attacks, Death Save Rescue, Quick HP, Hide, Delete */}
                       {role === 'gm' && (
                         <div className="space-y-2 pt-1.5 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const sz = Math.max(1, tok.size || 1);
-                              broadcastCameraFocus(tok.x + sz / 2, tok.y + sz / 2, tok.name);
-                              showTacticalAlert(`🎯 Câmera da mesa focada em ${tok.name}!`);
-                              setSelectedTokenId(null);
-                            }}
-                            className="w-full py-1 rounded bg-sky-950/75 hover:bg-sky-900 border border-sky-400/50 text-sky-200 text-[10px] font-display font-bold cursor-pointer"
-                            title="Puxa suavemente a câmera de todos os jogadores conectados para este token!"
-                          >
-                            <Crosshair className="w-3.5 h-3.5 shrink-0" />
-                        <span>Focar Câmera da Mesa Aqui</span>
-                          </button>
                           <div className="flex items-center justify-between gap-1.5 text-[10px]">
                             <span className="font-display font-bold uppercase tracking-wider text-amber-300/90">
                               Tamanho: {tok.size}×{tok.size}
@@ -9655,7 +8264,7 @@ export const StageCanvas: React.FC = () => {
                                     Ataques por Condição:
                                   </div>
                                   {condGrants.map(({ ability: ab, condition: cond }) => (
-                                    <button
+                                    <NpcSkillButton npc={npcForMana} cost={npcSkillManaCost(ab)}
                                       key={`gm-tok-cond-${cond.id}-${ab.id}`}
                                       type="button"
                                       onClick={() => {
@@ -9666,6 +8275,7 @@ export const StageCanvas: React.FC = () => {
                                         );
                                         setPendingAttackChoice({
                                           attackerTokenId: tok.id,
+                                          costMp: tok.type === 'npc' ? npcSkillManaCost(ab) : undefined,
                                           attackerName: tok.name,
                                           attackerColor: tok.color,
                                           attackerImageUrl: tok.imageUrl,
@@ -9705,7 +8315,7 @@ export const StageCanvas: React.FC = () => {
                                       <span className="font-mono-dice text-amber-300 shrink-0">
                                         {ab.damageFormula || cond.name}
                                       </span>
-                                    </button>
+                                    </NpcSkillButton>
                                   ))}
                                 </div>
                               );
@@ -9848,7 +8458,7 @@ export const StageCanvas: React.FC = () => {
                                     Ataques de {tok.name}:
                                   </div>
                                   {linkedNpc.attacks.map((natk, i) => (
-                                    <button
+                                    <NpcSkillButton npc={linkedNpc} cost={npcSkillManaCost(creatureAbility(natk, campaign.compendium.abilities))}
                                       key={i}
                                       onClick={() => {
                                         setSelectedTokenId(null);
@@ -9868,7 +8478,7 @@ export const StageCanvas: React.FC = () => {
                                       <span className="font-mono-dice text-[10px] text-amber-300 shrink-0 ml-1">
                                         {formatMonsterAttackSummary(natk, campaign)}
                                       </span>
-                                    </button>
+                                    </NpcSkillButton>
                                   ))}
                                 </div>
                               );
@@ -9981,23 +8591,6 @@ export const StageCanvas: React.FC = () => {
                                 ))}
                               </div>
                             </div>
-                          )}
-
-                          {/* Open Full Sheet for Monster / NPC */}
-                          {(tok.type === 'monster' || tok.type === 'npc') && tok.referenceId && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedTokenId(null);
-                                openEntitySheet({
-                                  kind: tok.type === 'monster' ? 'monster' : 'npc',
-                                  id: tok.referenceId!,
-                                });
-                              }}
-                              className="w-full rpg-card py-1.5 rounded text-[11px] font-display font-bold text-amber-200 hover:border-amber-400/70 cursor-pointer"
-                            >
-                              📜 Abrir Ficha Completa
-                            </button>
                           )}
 
                           {/* Hide Name (???) Toggle for NPCs & Monsters (syncs to NPC record & map token) */}
@@ -10383,6 +8976,8 @@ export const StageCanvas: React.FC = () => {
                           )}
                         </div>
                       )}
+                        </div>
+                      </details>
                     </div>
                     );
                   })()}
@@ -10435,6 +9030,20 @@ export const StageCanvas: React.FC = () => {
               </>
             )}
 
+            {role === 'gm' && gmDrawerTab === 'secrets' && (() => {
+              const source = activeMap.soundSources?.find(s => s.id === selectedSoundId) || activeMap.soundSources?.[0];
+              if (!source) return null;
+              const diameter = 2 * source.radiusMeters * cellPx / (campaign.settings.gridSquareMeters || 1.5);
+              return <div aria-hidden="true" className="absolute pointer-events-none rounded-full border border-dashed border-amber-200/35"
+                style={{ left: (source.x + 0.5) * cellPx, top: (source.y + 0.5) * cellPx,
+                  width: diameter, height: diameter, transform: 'translate(-50%, -50%)' }}/>;
+            })()}
+            {role === 'gm' && activeMap.soundSources?.map(s => <button key={s.id} type="button"
+              title={mapSoundNames[s.preset] + ' · ' + s.radiusMeters + ' m'} aria-label={'Editar fonte sonora em ' + (s.x + 1) + ', ' + (s.y + 1)}
+              className="absolute z-20 rounded border border-amber-200/50 bg-stone-950 text-amber-200 p-0.5"
+              style={{ left: s.x * cellPx + 2, top: s.y * cellPx + 2, opacity: s.enabled ? 1 : 0.6, pointerEvents: tool === 'select' && !secretMarkerKind && !pendingAttackChoice ? 'auto' : 'none' }}
+              onMouseDown={e => e.stopPropagation()} onClick={() => { setSelectedSoundId(s.id); setGmDrawerTab('secrets'); }}>
+              <Volume2 size={13}/></button>)}
             {/* GM Secret Map Markers & Interactive Treasures Layer */}
             {(activeMap.gmMarkers || []).map((marker) => {
               const isSpottedByMe = Boolean(
@@ -11607,6 +10216,9 @@ export const StageCanvas: React.FC = () => {
             })}
 
             {/* Animated Spell / Arrow Projectiles & Critical Impact Bursts */}
+            <SceneEffectLayer key={activeMap.id} map={activeMap} heroes={campaign.characters} cellPx={cellPx}
+              canSee={tok => role === 'gm' || ((!tok.isHidden || !!myCharacter && !!tok.visibleToCharacterIds?.includes(myCharacter.id)) &&
+                canSeeFootprint(tok, tok.size, !!myCharacter && tok.referenceId === myCharacter.id))}/>
             <ProjectileVfxCanvas
               projectiles={projectileVfx.filter((p) => p.mapId === activeMap.id)}
               cellPx={cellPx}
@@ -11615,8 +10227,7 @@ export const StageCanvas: React.FC = () => {
             />
 
             {/* Expanding Cinematic Impact Shockwave Rings (Crits, AoE Explosions) */}
-            {cinematicEnabled &&
-              shockwaves
+            {shockwaves
                 .filter((sw) => sw.mapId === activeMap.id)
                 .map((sw) => (
                   <div

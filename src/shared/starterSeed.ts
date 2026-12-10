@@ -81,7 +81,8 @@ export function createStarterCampaign(): CampaignState {
           name: 'Em Fúria',
           color: '#ef4444',
           icon: '🔥',
-          description: '+2 em Ataques e +3 no Dano corpo a corpo.',
+          description: '+2 em Ataques e +3 no Dano corpo a corpo. Resistência a dano físico.',
+          resistances: ['Corte', 'Perfuração', 'Concussão'],
           modifiers: [
             { target: 'attack', value: 2, label: 'Fúria' },
             { target: 'damage', value: 3, label: 'Fúria' },
@@ -1099,6 +1100,7 @@ export function createStarterCampaign(): CampaignState {
         templates: [],
       },
     ],
+    classicRulesRevision: 1,
     activeMapId: 'map-cripta',
     combat: {
       active: false,

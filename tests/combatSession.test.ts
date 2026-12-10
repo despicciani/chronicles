@@ -1,0 +1,212 @@
+import { prepareMapArrival } from '../src/shared/mapArrival';
+import { revealFogCellsAroundToken } from '../src/shared/mapLighting';
+import { getCastAreaTargets, getTokensInsideTemplate } from '../src/shared/rulesEngine';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { expireTokenConditions } from '../src/shared/flight';
+import { combatOnMap, preserveNewCombatants, switchCombatMap } from '../src/shared/mapCombat';
+import { SavePromptQueue, upsertSaveHistory } from '../src/shared/savePromptQueue';
+import { buildCombatInitiative } from '../src/shared/combatInitiative';
+import { computeCharacterStats, isTokenInsideAoE, resolveViewedMapId, syncCampaignDerivedCharacterStats } from '../src/shared/rulesEngine';
+import type { TacticalSavePrompt, CombatLogEntry } from '../src/shared/types';
+import { campaignFixture, tokenFixture } from './fixtures';
+
+test('timed flight lands safely and concentration lasts until the last target loses the condition', () => {
+  const camp = campaignFixture();
+  const caster = camp.characters[0];
+  const id = 'cond-voando';
+  const flyer = tokenFixture('a', { hp: 9, elevationMeters: 12, activeConditionIds:[id] });
+  camp.maps[0].tokens = [flyer, { ...flyer, id:'b' }];
+  caster.concentratingSpell = 'Voo';
+  caster.activeTrackedEffects = [{ abilityKey:'voo', abilityName:'Voo', isConcentration:true, conditionId:id,
+    targetTokenIds:['a','b'], targetCharacterIds:[], targetNames:['a','b'] }];
+  const land = (token: typeof flyer) => expireTokenConditions(token, [id], camp.compendium.conditions);
+  const next = structuredClone(camp);
+  const landed = next.maps[0].tokens[0] = land(flyer);
+  assert.equal(landed.elevationMeters, 0);
+  assert.equal(landed.hp, 9);
+  assert.deepEqual(landed.activeConditionIds, []);
+  const first = syncCampaignDerivedCharacterStats(next, camp);
+  assert.equal(first.characters[0].concentratingSpell, 'Voo');
+  assert.deepEqual(first.characters[0].activeTrackedEffects?.[0].targetTokenIds, ['b']);
+  const last = structuredClone(first);
+  last.maps[0].tokens[1] = land(last.maps[0].tokens[1]);
+  assert.equal(syncCampaignDerivedCharacterStats(last, first).characters[0].concentratingSpell, null);
+  const levitation = { ...camp.compendium.conditions[0], id:'lev', name:'Levitação' };
+  assert.equal(expireTokenConditions({ ...flyer, activeConditionIds:[id,'lev'] }, [id], [levitation]).elevationMeters, 12);
+});
+
+test('two concurrent saves settle independently before queued concentration; stale close cannot erase it', () => {
+  const queue = new SavePromptQueue();
+  const area: TacticalSavePrompt = { id: 'area', kind: 'aoe', title: 'Fogo', saveSkillId: 'des', saveLabel: 'DES', dc: 15,
+    targets: ['a','b'].map(tokenId => ({tokenId, name: tokenId, color: '', type: 'character', status: 'pending', damageToApply: 8})) };
+  const concentration = { ...area, id: 'con', kind: 'concentration' as const, targets: area.targets.slice(0,1) };
+  const resolve = (id: string) => ({ ...area, targets: area.targets.map(t => t.tokenId === id
+    ? { ...t, applied: true, status: 'failed' as const } : t) });
+  queue.update(area);
+  assert.equal(queue.update(concentration)?.id, 'area');
+  assert.equal(queue.update(resolve('a'), {changedTargets:['a']})?.targets[1].status, 'pending');
+  const completed: string[] = [];
+  assert.equal(queue.update(resolve('b'), {changedTargets:['b']}, entry => {
+    completed.push(entry.id);
+    assert.deepEqual(entry.saveResults?.map(t => [t.name, t.status, t.applied]), [['a', 'failed', true], ['b', 'failed', true]]);
+  })?.id, 'con');
+  queue.update(null, {previousId:'area'}, entry => completed.push(entry.id));
+  assert.deepEqual(completed, ['save-log-area']);
+  queue.update(null, {previousId:'area'});
+  assert.equal(queue.update(area)?.id, 'con');
+});
+
+test('all four area shapes use the token center even for large tokens', () => {
+  for (const shape of ['sphere','cube','line','cone'] as const) {
+    assert.equal(isTokenInsideAoE({ x: 1.9, y: 0, size: 2 }, shape, 0, 0, 2, 0), false, shape);
+    assert.equal(isTokenInsideAoE({ x: 0, y: -1, size: 2 }, shape, 0, 0, 2, 0), true, shape);
+  }
+});
+
+test('switching maps pauses and resumes initiative without spending movement', () => {
+  const first = campaignFixture();
+  first.maps.push({ ...first.maps[0], id: 'other', tokens: [] });
+  first.combat = { ...first.combat, active: true, round: 4 };
+  const other = switchCombatMap(first, { ...first, activeMapId: 'other' });
+  assert.equal(other.combat.active, false);
+  assert.equal(combatOnMap(first, 'other').active, false);
+  assert.deepEqual(switchCombatMap(other, { ...other, activeMapId: first.activeMapId }).combat, first.combat);
+});
+
+test('a stale client patch cannot hide a newly spawned token and its initiative card', () => {
+  const camp = campaignFixture();
+  camp.maps[0].tokens = [tokenFixture('first'), tokenFixture('late')];
+  camp.combat = { active:true, round:1, currentTurnIndex:0, combatants:buildCombatInitiative(camp, undefined)!.combatants };
+  const stale = structuredClone(camp);
+  stale.maps[0].tokens = [stale.maps[0].tokens[0]];
+  stale.combat.combatants = stale.combat.combatants.filter(c => c.tokenId === 'first');
+  const next = preserveNewCombatants(camp, stale, {mapId:camp.activeMapId, tokenIds:['first'], combatantIds: stale.combat.combatants.map(c=>c.id)});
+  assert.equal(next.maps[0].tokens.length,2);
+  assert.equal(next.combat.combatants.length,2);
+  assert.equal(next.combat.combatants[next.combat.currentTurnIndex].tokenId,'first');
+});
+
+test('legacy stun spends an action immediately; leveling adds just the increase in maxima', () => {
+  const camp = campaignFixture();
+  const hero = camp.characters[0];
+  hero.hp = 2; hero.mp = 1; hero.activeConditionIds = [];
+  camp.maps[0].tokens = [tokenFixture('hero', { type:'character', referenceId:hero.id, elevationMeters:6 })];
+  camp.combat = {active:true, round:1, currentTurnIndex:0, combatants:buildCombatInitiative(camp, undefined)!.combatants};
+  const changed = structuredClone(camp);
+  changed.characters[0].activeConditionIds = ['cond-atordoado'];
+  const stunned = syncCampaignDerivedCharacterStats(changed, camp);
+  assert.equal(stunned.combat.combatants[0].actionsRemaining,0);
+  const leveled = structuredClone(camp);
+  leveled.characters[0].level++;
+  const before = computeCharacterStats(hero,camp);
+  const after = computeCharacterStats(leveled.characters[0],leveled);
+  const result = syncCampaignDerivedCharacterStats(leveled,camp).characters[0];
+  assert.equal(result.hp,hero.hp+after.maxHp-before.maxHp);
+  assert.equal(result.mp,hero.mp+after.maxMp-before.maxMp);
+});
+
+test('a transferred hero uses the arrival map even with an older copy of its token elsewhere', () => {
+  const camp = campaignFixture();
+  const hero = camp.characters[0];
+  camp.settings.mapViewMode = 'token-map';
+  hero.tokenMapId = 'arrival';
+  const tok = tokenFixture('hero', { type:'character', referenceId:hero.id });
+  camp.maps[0].tokens = [tok];
+  camp.maps.push({ ...camp.maps[0], id:'arrival', tokens:[{...tok,id:'arrived'}] });
+  assert.equal(resolveViewedMapId(camp,'player',hero.id),'arrival');
+  camp.maps.pop();
+  assert.equal(resolveViewedMapId(camp,'player',hero.id),camp.maps[0].id);
+});
+
+test('the chronicle keeps each cast separate and updates its queued concentration without duplicating targets', () => {
+  const queue = new SavePromptQueue();
+  let history: CombatLogEntry[] = [];
+  const publish = (p: TacticalSavePrompt) => queue.update(p, {}, undefined, row => {
+    history = upsertSaveHistory(history, row);
+  });
+  const area: TacticalSavePrompt = { id:'area-a', kind:'aoe', title:'Chamas', dc:14, saveLabel:'DES', saveSkillId:'des',
+    targets:['one','two'].map(tokenId => ({tokenId, name:tokenId, type:'character', color:'', status:'pending', damageToApply:0})) };
+  publish(area);
+  const focus: TacticalSavePrompt = {...area, id:'focus', parentEventId:area.id, kind:'concentration', targets:[area.targets[0]]};
+  publish(focus);
+  publish({...area, targets:area.targets.map((t,i) => ({...t, status:i ? 'passed' : 'failed', applied:true, damageToApply:i ? 4 : 8}))});
+  publish({...focus, targets:[{...focus.targets[0], status:'failed', applied:false}]});
+  assert.equal(history[1].concentrationState, 'pending');
+  publish({...focus, targets:[{...focus.targets[0], status:'failed', applied:true}]});
+  publish({...area, id:'area-b'});
+  assert.equal(history.length,3);
+  assert.deepEqual(history[0].saveResults?.map(t => t.status), ['failed','passed']);
+  assert.deepEqual([history[1].eventId,history[1].eventTargetId,history[1].concentrationState], ['area-a','one','lost']);
+  assert.equal(history[2].eventId, 'area-b');
+});
+
+test('a paused encounter drops transferred tokens and survives client/server reconciliation', () => {
+  const camp = campaignFixture(), map = camp.maps[0];
+  map.tokens = ['departing','staying'].map(id=>tokenFixture(id));
+  camp.combat = {active:true, round:4,currentTurnIndex:0,combatants:buildCombatInitiative(camp,undefined)!.combatants};
+  const staying = camp.combat.combatants[1].tokenId!;
+  camp.maps.push({...map,id:'elsewhere',tokens:[]});
+  const away = switchCombatMap(camp,{...camp,activeMapId:'elsewhere'});
+  const moved = switchCombatMap(away,{...away,maps:away.maps.map(m=>m.id===map.id ? {...m,tokens:m.tokens.filter(t=>t.id===staying)} : m)});
+  const resumed = switchCombatMap(moved,{...moved,activeMapId:map.id});
+  assert.deepEqual(resumed.combat.combatants.map(c=>c.tokenId),[staying]);
+  assert.equal(resumed.combat.currentTurnIndex,0);
+  assert.equal(resumed.combat.round,4);
+  assert.deepEqual(switchCombatMap(moved,resumed).combat,resumed.combat);
+  const empty = switchCombatMap(moved,{...moved,maps:moved.maps.map(m=>({...m,tokens:[]}))});
+  assert.equal(switchCombatMap(empty,{...empty,activeMapId:map.id}).combat.active,false);
+});
+
+test('transfer respects fog, hidden lights and rain exactly like walking', () => {
+  const camp = campaignFixture();
+  const map = {...camp.maps[0],gridWidth:12,gridHeight:12,tokens:[],terrainCells:{},wallMeta:{},gmMarkers:[],
+    fogEnabled:true,revealedCells:['0,0'],weather:'rain' as const,weatherEffectsEnabled:true};
+  const anchor = {x:6,y:6};
+  for (const isHidden of [false,true]) {
+    const torch=tokenFixture('torch',{...anchor,lightSource:'torch',isHidden});
+    const landed = prepareMapArrival(map,[torch],camp,anchor)!;
+    assert.deepEqual(landed.revealedCells,revealFogCellsAroundToken(map,torch,camp.settings.gridSquareMeters,camp));
+    assert.ok(!landed.revealedCells.includes('10,6'));
+    assert.equal(landed.revealedCells.includes('6,6'),!isHidden);
+  }
+});
+
+test('a transfer reserves space for the entire party before modifying the map', () => {
+  const camp = campaignFixture();
+  const map={...camp.maps[0],gridWidth:2,gridHeight:1,gmMarkers:[],terrainCells:{},tokens:[tokenFixture('resident',{x:0,y:0})]};
+  assert.equal(prepareMapArrival(map,[tokenFixture('one'),tokenFixture('two')],camp),null);
+  assert.equal(prepareMapArrival(map,[tokenFixture('large',{size:2})],camp),null);
+  assert.deepEqual(map.tokens.map(t=>t.id),['resident']);
+  assert.equal(prepareMapArrival(map,[tokenFixture('one')],camp)!.tokens[1].x,1);
+});
+
+test('line templates use the same centers, edges and reach as the spell', () => {
+  const camp=campaignFixture();
+  const map={...camp.maps[0],terrainCells:{},wallMeta:{},gmMarkers:[],tokens:[
+    tokenFixture('on',{x:3,y:0}),tokenFixture('side',{x:2,y:1}),tokenFixture('large',{x:2,y:0,size:3})]};
+  const template={id:'beam',label:'Raio',color:'#fff',shape:'line' as const,widthSquares:1,x:0,y:0,radiusSquares:2,angleDeg:0};
+  const hit=getCastAreaTargets(map,[],{aoeShape:'line'},.5,.5,4,0);
+  assert.deepEqual(hit.map(t=>t.id),['on']);
+  assert.deepEqual(getTokensInsideTemplate(map,template),hit);
+  const diagonal = tokenFixture('diagonal',{x:2,y:1});
+  const oldCast = {...template, id:'aoe-cast-old',widthSquares:undefined,angleDeg:45};
+  assert.deepEqual(getTokensInsideTemplate({...map,tokens:[diagonal]},oldCast),[]);
+  assert.deepEqual(getTokensInsideTemplate({...map,tokens:[diagonal]},{...oldCast,id:'aoe-manual'}),[diagonal]);
+});
+
+test('reused spell templates preserve cast geometry, visibility and caster targeting', () => {
+  const map = campaignFixture().maps[0];
+  map.terrainCells = {};
+  map.gmMarkers = [];
+  map.tokens = [tokenFixture('caster', {x:0,y:0}), tokenFixture('inside',{x:1,y:0}),
+    tokenFixture('large',{x:2,y:0,size:2}), tokenFixture('secret',{x:1,y:0,isHidden:true})];
+  const castSource = { attackerTokenId: 'caster', aoeTargetFilter: 'exclude-caster' as const };
+  for (const shape of ['sphere','cone','line','cube'] as const) {
+    const template = {id:'spell',label:'test',color:'red',shape,x:0,y:0,angleDeg:0,castSource,
+      radiusSquares: shape === 'line' || shape === 'cube' ? 1 : 2, widthSquares:1};
+    const expected = getCastAreaTargets(map, [], {...castSource,aoeShape:shape},.5,.5,2,0);
+    assert.deepEqual(expected.map(t=>t.id), ['inside']);
+    assert.deepEqual(getTokensInsideTemplate(map,template), expected);
+  }
+});

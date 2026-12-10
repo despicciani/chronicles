@@ -1,4 +1,3 @@
-import React, { useEffect, useState } from 'react';
 import {
   CloudRain,
   Coins,
@@ -8,11 +7,14 @@ import {
   DoorOpen,
   Flame,
   FlaskConical,
+  Footprints,
+  Hand,
   Heart,
+  Library, Users, Link2,
   Music,
   Pause,
   Play,
-  Repeat,
+  Repeat, Search,
   Shield,
   Shuffle,
   SkipBack,
@@ -28,10 +30,24 @@ import {
   Wand2,
   Zap,
 } from 'lucide-react';
-import { useCampaign } from '../context/CampaignContext';
+import React, { useEffect, useState } from 'react';
+import { useCampaignFields } from '../context/campaign/useCampaign';
 import { MusicPlaybackSnapshot, soundEngine } from '../utils/soundEngine';
 import { FileUploadButton } from './FileUploadButton';
+import { ChapterLinks } from './ChapterLinks';
 import { GrimoireModal } from './GrimoireModal';
+import { TokenPortrait } from './TokenPortrait';
+import { searchText } from '../utils/searchText';
+import { mapSoundNames } from '../shared/mapSound';
+
+const chapters = [
+  { id: 'sound-music', label: 'Reprodução', Icon: Music },
+  { id: 'sound-library', label: 'Biblioteca', Icon: Library },
+  { id: 'sound-users', label: 'Heróis', Icon: Users },
+  { id: 'sound-zap', label: 'Efeitos', Icon: Zap },
+  { id: 'sound-volume2', label: 'Ambientes', Icon: Volume2 },
+  { id: 'sound-link2', label: 'Link externo', Icon: Link2 },
+];
 
 interface SoundboardModalProps {
   onClose: () => void;
@@ -40,26 +56,29 @@ interface SoundboardModalProps {
 const AMBIENTS: Array<{ key: string; name: string; icon: React.ReactNode }> = [
   { key: 'tavern', name: 'Taverna & Lareira', icon: <Flame className="w-4 h-4 text-[#d4ad5c]" /> },
   { key: 'dungeon', name: 'Masmorra Sombria', icon: <Skull className="w-4 h-4 text-[#a69b88]" /> },
-  { key: 'exploration', name: 'Exploração & Mistério', icon: <Compass className="w-4 h-4 text-[#74c997]" /> },
+  { key: 'exploration', name: 'Sob as Raízes', icon: <Compass className="w-4 h-4 text-[#74c997]" /> },
   { key: 'rain', name: 'Chuva Noturna', icon: <CloudRain className="w-4 h-4 text-[#7cb4e8]" /> },
-  { key: 'boss', name: 'Tensão / Chefe', icon: <Swords className="w-4 h-4 text-[#e07a7d]" /> },
+  { key: 'boss', name: 'Marcha das Cinzas', icon: <Swords className="w-4 h-4 text-[#e07a7d]" /> },
 ];
 
-const SFX_PADS: Array<{ key: string; name: string; icon: React.ReactNode }> = [
-  { key: 'sword', name: 'Espada', icon: <Swords className="w-4 h-4 text-[#ece4d5]" /> },
-  { key: 'shield', name: 'Escudo', icon: <Shield className="w-4 h-4 text-[#d4ad5c]" /> },
-  { key: 'arrow', name: 'Flecha', icon: <Target className="w-4 h-4 text-[#c2b8a6]" /> },
-  { key: 'crit', name: 'Crítico', icon: <Zap className="w-4 h-4 text-[#e8c683]" /> },
-  { key: 'fireball', name: 'Fogo', icon: <Flame className="w-4 h-4 text-[#e07b42]" /> },
-  { key: 'thunder', name: 'Trovão', icon: <Zap className="w-4 h-4 text-[#7cb4e8]" /> },
-  { key: 'spell', name: 'Magia', icon: <Wand2 className="w-4 h-4 text-[#c9a8f0]" /> },
-  { key: 'heal', name: 'Cura', icon: <Heart className="w-4 h-4 text-[#74c997]" /> },
-  { key: 'roar', name: 'Rugido', icon: <Skull className="w-4 h-4 text-[#e07a7d]" /> },
-  { key: 'potion', name: 'Poção', icon: <FlaskConical className="w-4 h-4 text-[#6fd49a]" /> },
-  { key: 'coin', name: 'Ouro', icon: <Coins className="w-4 h-4 text-[#e8c683]" /> },
-  { key: 'levelup', name: 'Vitória', icon: <Crown className="w-4 h-4 text-[#d4ad5c]" /> },
-  { key: 'door', name: 'Porta', icon: <DoorOpen className="w-4 h-4 text-[#b89146]" /> },
-  { key: 'dice', name: 'Dados', icon: <Dices className="w-4 h-4 text-[#ece4d5]" /> },
+const padGroups = ['Combate', 'Magia', 'Cena', 'Recompensas'] as const;
+const SFX_PADS: Array<{ key: string; group: typeof padGroups[number]; name: string; icon: React.ReactNode }> = [
+  { key: 'sword', group: 'Combate', name: 'Espada', icon: <Swords className="w-4 h-4 text-[#ece4d5]" /> },
+  { key: 'shield', group: 'Combate', name: 'Escudo', icon: <Shield className="w-4 h-4 text-[#d4ad5c]" /> },
+  { key: 'arrow', group: 'Combate', name: 'Flecha', icon: <Target className="w-4 h-4 text-[#c2b8a6]" /> },
+  { key: 'crit', group: 'Combate', name: 'Crítico', icon: <Zap className="w-4 h-4 text-[#e8c683]" /> },
+  { key: 'fireball', group: 'Magia', name: 'Fogo', icon: <Flame className="w-4 h-4 text-[#e07b42]" /> },
+  { key: 'thunder', group: 'Magia', name: 'Trovão', icon: <Zap className="w-4 h-4 text-[#7cb4e8]" /> },
+  { key: 'spell', group: 'Magia', name: 'Magia', icon: <Wand2 className="w-4 h-4 text-[#c9a8f0]" /> },
+  { key: 'heal', group: 'Magia', name: 'Cura', icon: <Heart className="w-4 h-4 text-[#74c997]" /> },
+  { key: 'roar', group: 'Cena', name: 'Rugido', icon: <Skull className="w-4 h-4 text-[#e07a7d]" /> },
+  { key: 'potion', group: 'Magia', name: 'Poção', icon: <FlaskConical className="w-4 h-4 text-[#6fd49a]" /> },
+  { key: 'coin', group: 'Recompensas', name: 'Ouro', icon: <Coins className="w-4 h-4 text-[#e8c683]" /> },
+  { key: 'levelup', group: 'Recompensas', name: 'Vitória', icon: <Crown className="w-4 h-4 text-[#d4ad5c]" /> },
+  { key: 'door', group: 'Cena', name: 'Porta', icon: <DoorOpen className="w-4 h-4 text-[#b89146]" /> },
+  { key: 'steps', group: 'Cena', name: mapSoundNames.steps, icon: <Footprints className="w-4 h-4 text-[#b6a68b]" /> },
+  { key: 'doors', group: 'Cena', name: mapSoundNames.doors, icon: <Hand className="w-4 h-4 text-[#c99a66]" /> },
+  { key: 'dice', group: 'Cena', name: 'Dados', icon: <Dices className="w-4 h-4 text-[#ece4d5]" /> },
 ];
 
 const TRACK_CATEGORIES = [
@@ -86,9 +105,13 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
     triggerSound,
     updateCampaign,
     playCharacterTheme,
-  } = useCampaign();
+  } = useCampaignFields(
+    'campaign', 'role', 'activeAmbientName', 'triggerSound', 'updateCampaign',
+    'playCharacterTheme'
+  );
 
   const [musicVol, setMusicVol] = useState(Math.round(soundEngine.getMusicVolume() * 100));
+  const [mapVol, setMapVol] = useState(Math.round(soundEngine.getMapVolume() * 100));
   const [sfxVol, setSfxVol] = useState(Math.round(soundEngine.getSfxVolume() * 100));
   const [muted, setMuted] = useState(soundEngine.getMuted());
   const [loopOne, setLoopOne] = useState(soundEngine.getLoop());
@@ -102,10 +125,12 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
   const [trackFilter, setTrackFilter] = useState<string>('all');
   const [trackSearch, setTrackSearch] = useState('');
 
+  const [padSearch, setPadSearch] = useState('');
+  const matchingPads = SFX_PADS.filter(pad => searchText(pad.name + ' ' + pad.group).includes(searchText(padSearch)));
   const tracks = campaign.customMusicTracks || [];
   const filteredTracks = tracks.filter((t) => {
     const catOk = trackFilter === 'all' || (t.category || 'ambient') === trackFilter;
-    const qOk = !trackSearch.trim() || t.title.toLowerCase().includes(trackSearch.trim().toLowerCase());
+    const qOk = !trackSearch.trim() || searchText(t.title).includes(searchText(trackSearch));
     return catOk && qOk;
   });
 
@@ -194,71 +219,51 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
     soundEngine.setPlaybackRate(rate);
   };
 
+  const mapSources = soundEngine.getMapSoundCount();
+  const quickPads = ['doors', 'steps', 'sword', 'dice'].map(key => SFX_PADS.find(pad => pad.key === key)!);
+  const playPad = (pad: typeof SFX_PADS[number]) => triggerSound({ action: 'sfx', presetKey: pad.key, name: pad.name });
   const heroesWithThemes = campaign.characters.filter((c) => Boolean(c.themeMusicUrl));
 
   return (
     <GrimoireModal
       title="Mesa de Som & Trilha Sonora"
-      subtitle={
-        activeAmbientName
-          ? `Tocando agora: ${activeAmbientName}`
-          : 'Nenhuma trilha ambiente ativa'
-      }
       icon={<Volume2 className="w-4 h-4" />}
       onClose={onClose}
       size="xl"
-      bodyClassName="p-4 sm:p-5 space-y-4 text-xs"
+      bodyClassName="sound-desk p-4 sm:p-5 space-y-4 text-xs"
     >
-      {/* Dual Volume Controls (Music vs SFX) + Mute */}
-      <div className="rpg-card rounded-md p-3 grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-        <button
-          type="button"
-          onClick={toggleMute}
-          className={`md:col-span-3 px-3 py-1.5 rounded flex items-center justify-center gap-1.5 font-semibold cursor-pointer ${
-            muted ? 'rpg-btn-crimson' : 'rpg-btn-primary'
-          }`}
-        >
-          {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          <span>{muted ? 'Mutado (Local)' : 'Som Ativo'}</span>
-        </button>
-        <div className="md:col-span-9 grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="flex items-center gap-2">
-            <Music className="w-3.5 h-3.5 text-[#d4ad5c] shrink-0" />
-            <span className="shrink-0 font-display font-semibold text-[#ece4d5]">Música</span>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={musicVol}
-              onChange={(e) => handleMusicVolChange(Number(e.target.value))}
-              className="flex-1 accent-[#d4ad5c] cursor-pointer"
-            />
-            <span className="w-8 text-right font-mono-dice text-[#a69b88]">{musicVol}%</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Zap className="w-3.5 h-3.5 text-[#7cb4e8] shrink-0" />
-            <span className="shrink-0 font-display font-semibold text-[#ece4d5]">Efeitos</span>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={sfxVol}
-              onChange={(e) => handleSfxVolChange(Number(e.target.value))}
-              className="flex-1 accent-[#4a90d9] cursor-pointer"
-            />
-            <span className="w-8 text-right font-mono-dice text-[#a69b88]">{sfxVol}%</span>
-          </div>
+      <section className="session-mixer" data-muted={muted} aria-label="Mesa de som ao vivo">
+        <header><span className="music-signal" data-playing={snap.isPlaying && !muted && musicVol > 0} aria-hidden="true"><i/><i/><i/><i/></span><div><small>{snap.isPaused ? 'Em pausa' : 'Trilha da mesa'}</small>
+          <strong>{activeAmbientName || 'Sem trilha'}</strong></div>
+          <button type="button" aria-pressed={muted} onClick={toggleMute} title="Silenciar ou reativar o som neste dispositivo">
+            {muted ? <VolumeX size={16}/> : <Volume2 size={16}/>} {muted ? 'Silenciado' : 'Som local'}
+          </button>
+        </header>
+        <div className="mixer-channels">
+          {[
+            {label:'Música', volume:musicVol, change:handleMusicVolChange, icon:<Music size={14}/>},
+            {label:'Ambiente do mapa', volume:mapVol, change:(v:number) => {setMapVol(v); soundEngine.setMapVolume(v/100);}, icon:<Compass size={14}/>},
+            {label:'Efeitos', volume:sfxVol, change:handleSfxVolChange, icon:<Zap size={14}/>},
+          ].map(ch => <label key={ch.label}>{ch.icon}<span>{ch.label}</span><output>{ch.volume}%</output>
+            <input type="range" aria-label={'Volume local · '+ch.label} min={0} max={100} value={ch.volume} onChange={e=>ch.change(Number(e.target.value))}/>
+          </label>)}
         </div>
-      </div>
-
+        <footer><span><Compass size={12}/>{mapSources === 1 ? '1 fonte ao alcance' : mapSources+' fontes ao alcance'}</span>
+          {role === 'gm' && <div className="quick-foley" aria-label="Efeitos rápidos">{quickPads.map(pad =>
+            <button type="button" key={pad.key} onClick={()=>playPad(pad)} title={pad.name}>
+              {pad.icon}<span>{pad.name}</span></button>)}</div>}
+        </footer>
+      </section>
+      <div className="sound-chapters space-y-4">
           {role !== 'gm' ? (
             <div className="text-center py-6" style={{ color: 'var(--text-secondary)' }}>
-              Apenas o Mestre controla as músicas e efeitos sonoros da mesa. Ajuste seus volumes de Música e Efeitos acima!
+              Apenas o Mestre controla as músicas e efeitos sonoros da mesa. Os três controles de volume ajustam o som no seu dispositivo.
             </div>
           ) : (
             <>
+              <ChapterLinks chapters={chapters.filter(ch => ch.id !== 'sound-users' || heroesWithThemes.length > 0)} />
               {/* Active Music Deck Player (Play/Pause, Seek, Prev/Next, Loop/Shuffle, Fade Out, Speed) */}
-              <div className="rpg-card rounded-xl p-3.5 border border-amber-500/45 bg-gradient-to-r from-amber-950/35 via-black/40 to-amber-950/35 space-y-2.5">
+              <div id="sound-music" tabIndex={-1} className="rpg-card rounded-xl p-3.5 border border-amber-500/45 bg-gradient-to-r from-amber-950/35 via-black/40 to-amber-950/35 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Music className="w-4 h-4 text-amber-400 shrink-0" />
@@ -316,6 +321,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
                     <button
                       type="button"
                       onClick={toggleLoopMode}
+                      aria-pressed={loopOne}
                       className={`p-1.5 rounded border cursor-pointer transition ${
                         loopOne
                           ? 'bg-amber-500/25 border-amber-400 text-amber-200'
@@ -340,6 +346,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
                           ? 'bg-sky-500/25 border-sky-400 text-sky-200'
                           : 'rpg-card opacity-70 hover:opacity-100'
                       }`}
+                      aria-pressed={shuffleMode}
                       title="Modo Aleatório (Shuffle)"
                     >
                       <Shuffle className="w-3.5 h-3.5" />
@@ -381,6 +388,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
                   <input
                     type="range"
                     min={0}
+                    aria-label="Posição na faixa"
                     max={Math.max(1, snap.duration)}
                     step={0.5}
                     value={Math.min(snap.currentTime, snap.duration || 1)}
@@ -409,7 +417,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
               </div>
 
               {/* GM PC Music Library with Categories & Search */}
-              <div className="space-y-2.5 pt-1">
+              <div id="sound-library" tabIndex={-1} className="space-y-2.5 pt-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-display font-bold text-sm">
                     Biblioteca de Músicas do PC ({tracks.length})
@@ -545,7 +553,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
 
               {/* Character Theme Songs */}
               {heroesWithThemes.length > 0 && (
-                <div className="space-y-2 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div id="sound-users" tabIndex={-1} className="space-y-2 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
                   <h3 className="font-display font-bold text-sm flex items-center gap-1.5">
                     <Sparkles className="w-4 h-4 text-amber-400" />
                     Temas Épicos dos Personagens
@@ -558,10 +566,8 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
                         className="rpg-card p-2 rounded-xl flex items-center justify-between gap-2 hover:border-amber-400 cursor-pointer"
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            className="w-3 h-3 rounded-full shrink-0"
-                            style={{ backgroundColor: ch.playerColor || ch.tokenColor }}
-                          />
+                          <TokenPortrait name={ch.name} imageUrl={ch.portraitUrl} playerColor={ch.playerColor || ch.tokenColor}
+                            frameStyle={ch.tokenFrameStyle} sizePx={34}/>
                           <div className="text-left min-w-0">
                             <div className="font-bold truncate">{ch.name}</div>
                             <div className="text-[10px] opacity-75 truncate">
@@ -577,37 +583,35 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
               )}
 
               {/* Improved Studio-Quality SFX Pads (14 Foley Presets) */}
-              <div className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
+              <div id="sound-zap" tabIndex={-1} className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
                 <h3 className="font-display font-bold text-xs uppercase tracking-[0.14em] text-[#a69b88]">
                   Efeitos Sonoros Instantâneos ({SFX_PADS.length})
                 </h3>
-                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
-                  {SFX_PADS.map((sfx) => (
-                    <button
-                      key={sfx.key}
-                      type="button"
-                      onClick={() =>
-                        triggerSound({
-                          action: 'sfx',
-                          presetKey: sfx.key,
-                          name: sfx.name,
-                        })
-                      }
-                      className="rpg-hotbar-slot p-2.5 rounded flex flex-col items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <span>{sfx.icon}</span>
-                      <span className="font-display font-semibold text-[10px] leading-tight text-[#ece4d5]">
-                        {sfx.name}
-                      </span>
-                    </button>
-                  ))}
+                <label className="foley-search"><Search size={15} aria-hidden="true"/>
+                  <input type="search" value={padSearch} onChange={e=>setPadSearch(e.target.value)}
+                    aria-label="Buscar efeito sonoro" placeholder="Buscar efeito ou categoria"/>
+                </label>
+                {!matchingPads.length && <p role="status">Nenhum efeito corresponde à busca.</p>}
+                <div className="foley-library">
+                  {padGroups.map(group => {
+                    const pads = matchingPads.filter(pad => pad.group === group);
+                    return pads.length > 0 && <section key={group} aria-label={group}>
+                      <h4>{group}</h4>
+                      <div>{pads.map(pad => <button key={pad.key} type="button" onClick={event => {
+                        playPad(pad);
+                        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                          event.currentTarget.animate([{ backgroundColor: '#564733' }, { backgroundColor: '#242427' }], { duration: 340 });
+                        }
+                      }}>{pad.icon}<span>{pad.name}</span></button>)}</div>
+                    </section>;
+                  })}
                 </div>
               </div>
 
               {/* Ambient Loops */}
-              <div className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
+              <div id="sound-volume2" tabIndex={-1} className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
                 <h3 className="font-display font-bold text-xs uppercase tracking-[0.14em] text-[#a69b88]">
-                  Trilhas Ambiente Sintetizadas
+                  Trilhas de ambiente
                 </h3>
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   {AMBIENTS.map((amb) => {
@@ -615,6 +619,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
                     return (
                       <button
                         key={amb.key}
+                        aria-pressed={isPlaying}
                         type="button"
                         onClick={() =>
                           triggerSound({
@@ -638,7 +643,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
               </div>
 
               {/* External Audio URL */}
-              <div className="space-y-1.5 pt-3 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
+              <div id="sound-link2" tabIndex={-1} className="space-y-1.5 pt-3 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
                 <label className="font-display font-semibold text-xs uppercase tracking-[0.12em] text-[#a69b88] block">
                   Link Direto de Áudio Externo (.mp3 / .ogg)
                 </label>
@@ -686,6 +691,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
               </div>
             </>
           )}
+      </div>
     </GrimoireModal>
   );
 };

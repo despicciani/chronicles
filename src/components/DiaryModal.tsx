@@ -1,28 +1,18 @@
+import { inventoryCategory } from '../shared/weaponRules';
+import { Coins, Eye, EyeOff, MapPin, Plus, ScrollText, Swords, Trash2, Users } from 'lucide-react';
 import React, { useState } from 'react';
-import {
-  Coins,
-  Eye,
-  EyeOff,
-  MapPin,
-  Plus,
-  ScrollText,
-  Swords,
-  Trash2,
-  Users,
-  X,
-} from 'lucide-react';
-import { useCampaign } from '../context/CampaignContext';
+import { useCampaignFields } from '../context/campaign/useCampaign';
+import { openTextPrompt } from '../services/dialogs';
+import { openEntitySheet, openInspectNpc } from '../services/entityWindows';
 import {
   buildMonsterAttackFromAbility,
   findNearestFreeGridCell,
   getCampaignDamageTypes,
 } from '../shared/rulesEngine';
-import { MonsterAttack, NpcEntry, Quest, SharedLootItem } from '../shared/types';
+import { MonsterAttack, NpcEntry, SharedLootItem } from '../shared/types';
 import { FileUploadButton } from './FileUploadButton';
-import { openEntitySheet } from './EntitySheetModal';
 import { GrimoireModal } from './GrimoireModal';
-import { openInspectNpc } from './InspectEntityModal';
-import { openTextPrompt } from './PromptDialog';
+import { searchText } from '../utils/searchText';
 import { TokenPortrait } from './TokenPortrait';
 
 interface DiaryModalProps {
@@ -31,15 +21,17 @@ interface DiaryModalProps {
 }
 
 export const DiaryModal: React.FC<DiaryModalProps> = ({ onClose, mode = 'diary' }) => {
-  const { campaign, role, updateCampaign } = useCampaign();
+  const { campaign, role, updateCampaign } = useCampaignFields('campaign', 'role', 'updateCampaign');
   const [tab, setTab] = useState<'chronicle' | 'npcs' | 'treasury'>(
     mode === 'npcs' ? 'npcs' : 'chronicle'
   );
   const activeTab = mode === 'npcs' ? 'npcs' : tab;
 
+  const [npcQuery,setNpcQuery] = useState('');
   const addNpc = async () => {
     const name = await openTextPrompt('Nome do NPC:', 'Novo Personagem');
     if (!name) return;
+    setNpcQuery('');
     const npc: NpcEntry = {
       id: `npc-${Date.now()}`,
       name,
@@ -144,6 +136,7 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ onClose, mode = 'diary' 
           Math.floor(m.gridHeight / 2),
           1
         );
+        if (!pos) return m;
         return {
           ...m,
           tokens: [
@@ -197,6 +190,7 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ onClose, mode = 'diary' 
 
   const visibleNpcs = campaign.npcs.filter((n) => role === 'gm' || n.revealedToPlayers);
 
+  const matchingNpcs = visibleNpcs.filter(n => searchText([n.name,n.location,n.role].join(' ')).includes(searchText(npcQuery)));
   return (
     <GrimoireModal
       title={mode === 'npcs' ? 'Diretório de NPCs' : 'Diário & Tesouro do Grupo'}
@@ -213,12 +207,12 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ onClose, mode = 'diary' 
       {/* Tabs */}
       {mode !== 'npcs' && (
         <div
-          className="px-4 py-2 border-b flex items-center gap-2 shrink-0 bg-[#0d0f16]"
+          className="book-tabs px-4 py-2 border-b flex items-center gap-2 shrink-0 bg-[#0d0f16]"
           style={{ borderColor: 'var(--border-hairline)' }}
         >
           <button
             type="button"
-            onClick={() => setTab('chronicle')}
+            aria-pressed={activeTab === 'chronicle'} onClick={() => setTab('chronicle')}
             className={`px-3 py-1 rounded text-xs font-display font-semibold flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'chronicle' ? 'rpg-btn-primary' : 'rpg-btn-ghost'
             }`}
@@ -228,7 +222,7 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ onClose, mode = 'diary' 
           </button>
           <button
             type="button"
-            onClick={() => setTab('treasury')}
+            aria-pressed={activeTab === 'treasury'} onClick={() => setTab('treasury')}
             className={`px-3 py-1 rounded text-xs font-display font-semibold flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'treasury' ? 'rpg-btn-primary' : 'rpg-btn-ghost'
             }`}
@@ -344,8 +338,10 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ onClose, mode = 'diary' 
                 )}
               </div>
 
+              <input type="search" aria-label="Buscar NPC" placeholder="Buscar por nome, local ou função" className="rpg-input book-search" value={npcQuery} onChange={e => setNpcQuery(e.target.value)} />
+              {npcQuery && !matchingNpcs.length && <p role="status">Nenhum NPC corresponde à busca.</p>}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {visibleNpcs.map((npc) => {
+                {matchingNpcs.map((npc) => {
                   const npcColor =
                     npc.tokenColor ||
                     (npc.disposition === 'Hostil'
@@ -614,7 +610,7 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ onClose, mode = 'diary' 
                                     combatEnabled: e.target.checked,
                                     maxHp: npc.maxHp || 15,
                                     defense: npc.defense || 11,
-                                    speed: npc.speed || 9,
+                                    speed: npc.speed ?? 9,
                                   })
                                 }
                                 className="accent-amber-400"
@@ -703,10 +699,10 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ onClose, mode = 'diary' 
                                         title="Importar arma ou habilidade criada no Compêndio"
                                       >
                                         <option value="">+ Do Compêndio...</option>
-                                        {campaign.compendium.items.filter((i) => i.type === 'Arma').length > 0 && (
+                                        {campaign.compendium.items.filter((i) => inventoryCategory(i) === 'Arma').length > 0 && (
                                           <optgroup label="Armas">
                                             {campaign.compendium.items
-                                              .filter((i) => i.type === 'Arma')
+                                              .filter((i) => inventoryCategory(i) === 'Arma')
                                               .map((it) => (
                                                 <option key={it.id} value={`item::${it.id}`}>
                                                   ⚔ {it.name}

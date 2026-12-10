@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Shield, Sparkles } from 'lucide-react';
+import { isMagical } from '../shared/weaponRules';
+import React, { useId, useRef, useState } from 'react';
+import { Check, Shield } from 'lucide-react';
 import {
   ComputedCharacterStats,
   EQUIP_SLOT_LABELS,
@@ -17,7 +18,8 @@ import {
   ItemDef,
   PaperdollArchetype,
 } from '../shared/types';
-import { OrnateFrame } from './OrnateFrame';
+
+const INVENTORY_DRAG_TYPE = 'application/x-chronicles-inventory-entry';
 
 interface EquipmentPaperdollProps {
   character: Character;
@@ -25,98 +27,67 @@ interface EquipmentPaperdollProps {
   stats: ComputedCharacterStats;
   charClassName?: string;
   classPaperdollArchetype?: PaperdollArchetype;
-  charColor: string;
-  resolveAssetUrl: (url?: string) => string;
+  resolveAssetUrl: (url: string) => string;
   onToggleEquip: (invId: string) => void;
+  onEquipInSlot: (invId: string, slot: EquipSlot) => void;
+  canDragEquipment: boolean;
+  children: (startDrag: (event: React.DragEvent, entry: InventoryEntry) => void) => React.ReactNode;
 }
 
 const ARCHETYPE_OPTIONS: Array<{
   id: PaperdollArchetype;
   label: string;
-  subtitle: string;
   imagePath: string;
 }> = [
   {
     id: 'warrior',
     label: 'Guerreiro',
-    subtitle: 'Armadura Pesada',
-    imagePath: '/paperdoll/warrior.jpg',
+    imagePath: '/paperdoll/arsenal-warrior.png',
   },
   {
     id: 'arcane',
     label: 'Arcano',
-    subtitle: 'Manto & Runas',
-    imagePath: '/paperdoll/arcane.jpg',
+    imagePath: '/paperdoll/arsenal-arcane.png',
   },
   {
     id: 'rogue',
     label: 'Ladino',
-    subtitle: 'Couro & Sombras',
-    imagePath: '/paperdoll/rogue.jpg',
+    imagePath: '/paperdoll/arsenal-rogue.png',
   },
 ];
 
-const ANCHOR_POINTS: Record<
-  EquipSlot,
-  { xPct: number; yPct: number; label: string }
-> = {
-  head: { xPct: 50, yPct: 14, label: 'Cabeça' },
-  amulet: { xPct: 50, yPct: 24, label: 'Pescoço / Manto' },
-  armor: { xPct: 50, yPct: 35, label: 'Armadura' },
-  mainHand: { xPct: 22, yPct: 49, label: 'Mão Principal' },
-  offHand: { xPct: 78, yPct: 49, label: 'Mão Secundária' },
-  ring: { xPct: 25, yPct: 56, label: 'Anel / Relíquia' },
-  boots: { xPct: 50, yPct: 86, label: 'Pés / Botas' },
+const SOCKETS: ReadonlyArray<{ slot: EquipSlot; hint: string }> = [
+  { slot: 'head', hint: 'Elmos, capuzes e coroas' },
+  { slot: 'amulet', hint: 'Colares, amuletos e mantos' },
+  { slot: 'armor', hint: 'Armaduras, couraças e vestes' },
+  { slot: 'mainHand', hint: 'Armas e cajados' },
+  { slot: 'offHand', hint: 'Escudos, grimórios e focos' },
+  { slot: 'ring', hint: 'Anéis, luvas e relíquias' },
+  { slot: 'boots', hint: 'Botas e grevas' },
+];
+
+// Anatomical landmarks measured as percentages of each engraving.
+const LANDMARKS: Record<PaperdollArchetype, Record<EquipSlot, [number, number]>> = {
+  warrior: { head: [62, 12], amulet: [62, 22], armor: [61, 31], mainHand: [34, 51], offHand: [87, 50], ring: [85, 54], boots: [45, 92] },
+  arcane: { head: [50, 14], amulet: [50, 23], armor: [50, 34], mainHand: [20, 51], offHand: [81, 50], ring: [81, 55], boots: [35, 93] },
+  rogue: { head: [41, 14], amulet: [47, 22], armor: [47, 34], mainHand: [17, 52], offHand: [70, 51], ring: [69, 55], boots: [26, 93] },
 };
 
-const RARITY_STYLES: Record<
-  CardRarity,
-  {
-    label: string;
-    border: string;
-    glow: string;
-    badgeBg: string;
-    runeColor: string;
-    stroke: string;
-  }
-> = {
-  comum: {
-    label: 'Comum',
-    border: 'border-amber-500/65',
-    glow: 'shadow-[0_0_18px_rgba(212,170,72,0.16)]',
-    badgeBg: 'bg-stone-900/90 border-amber-500/40 text-amber-200',
-    runeColor: '#e4ba52',
-    stroke: '#e8c266',
-  },
-  raro: {
-    label: 'Raro',
-    border: 'border-sky-400/80',
-    glow: 'shadow-[0_0_22px_rgba(56,189,248,0.22)]',
-    badgeBg: 'bg-sky-950/90 border-sky-400/60 text-sky-200',
-    runeColor: '#38bdf8',
-    stroke: '#7dd3fc',
-  },
-  epico: {
-    label: 'Épico',
-    border: 'border-purple-400/85',
-    glow: 'shadow-[0_0_24px_rgba(168,85,247,0.26)]',
-    badgeBg: 'bg-purple-950/90 border-purple-400/65 text-purple-200',
-    runeColor: '#c084fc',
-    stroke: '#d8b4fe',
-  },
-  lendario: {
-    label: 'Lendário',
-    border: 'border-amber-300',
-    glow: 'shadow-[0_0_28px_rgba(250,204,21,0.34)]',
-    badgeBg: 'bg-amber-950/95 border-amber-300/80 text-amber-100',
-    runeColor: '#facc15',
-    stroke: '#fef08a',
-  },
+// Offset these seals to leave the face and collar visible and the ring separately operable.
+const CALLOUTS: Partial<Record<EquipSlot, [number, number]>> = {
+  head: [14, 12], amulet: [86, 23], ring: [85, 65],
+};
+
+const RARITY_STYLES: Record<CardRarity, { label: string; runeColor: string; stroke: string }> = {
+  comum: { label: 'Comum', runeColor: '#cfb483', stroke: '#e8d2a3' },
+  raro: { label: 'Raro', runeColor: '#76b8d1', stroke: '#b8e1ee' },
+  epico: { label: 'Épico', runeColor: '#b79bd5', stroke: '#dfc5f1' },
+  lendario: { label: 'Lendário', runeColor: '#e1af42', stroke: '#ffe19b' },
 };
 
 function inferItemRarity(item: ItemDef): CardRarity {
   if (item.rarity) return item.rarity;
-  if (item.type === 'Item Mágico') return 'raro';
+  if (isMagical(item)) return 'raro';
   if (item.valueGold >= 500) return 'epico';
   if (item.valueGold >= 150) return 'raro';
   return 'comum';
@@ -124,7 +95,7 @@ function inferItemRarity(item: ItemDef): CardRarity {
 
 function renderSubtypeIcon(slot: EquipSlot, item?: ItemDef, active = false): React.ReactNode {
   const rarity = item ? inferItemRarity(item) : 'comum';
-  const strokeCol = active ? RARITY_STYLES[rarity].stroke : '#64748b';
+  const strokeCol = active ? RARITY_STYLES[rarity].stroke : '#c4bdad';
   const fillCol = active ? `${RARITY_STYLES[rarity].runeColor}38` : 'rgba(30, 41, 59, 0.45)';
   const lowerName = (item?.name || '').toLowerCase();
 
@@ -244,361 +215,194 @@ export const EquipmentPaperdoll: React.FC<EquipmentPaperdollProps> = ({
   stats,
   charClassName,
   classPaperdollArchetype,
-  charColor,
   resolveAssetUrl,
   onToggleEquip,
+  onEquipInSlot,
+  canDragEquipment,
+  children,
 }) => {
-  const [hoveredSlot, setHoveredSlot] = useState<EquipSlot | null>(null);
+  const [selectedSlot, setSelectedSlot] = useState<EquipSlot>('mainHand');
+  const [drag, setDrag] = useState<{ entryId: string; slot: EquipSlot; over: boolean } | null>(null);
+  const inspector = useRef<HTMLElement>(null);
+  const inspectorId = useId();
+  const pickerId = useId();
+  const activeArchetype = classPaperdollArchetype || inferPaperdollArchetype(charClassName);
+  const archetypeInfo = ARCHETYPE_OPTIONS.find((a) => a.id === activeArchetype) || ARCHETYPE_OPTIONS[0];
+  const landmarks = LANDMARKS[archetypeInfo.id];
+  const choices = new Map<EquipSlot, { inv: InventoryEntry; item: ItemDef }[]>();
+  const equipped = new Map<EquipSlot, ItemDef>();
+  const definitions = new Map(campaign.compendium.items.map(item => [item.id, item]));
 
-  // Strictly bound to the character's chosen class (GM can customize per class in Compendium)
-  const activeArchetype: PaperdollArchetype =
-    classPaperdollArchetype || inferPaperdollArchetype(charClassName);
-  const archetypeInfo =
-    ARCHETYPE_OPTIONS.find((a) => a.id === activeArchetype) || ARCHETYPE_OPTIONS[0];
+  for (const inv of character.inventory) {
+    const item = definitions.get(inv.itemId);
+    if (!item) continue;
+    const slot = inv.equippedSlot || resolveItemEquipSlot(item);
+    if (!slot) continue;
+    const entries = choices.get(slot) || [];
+    entries.push({ inv, item });
+    choices.set(slot, entries);
+    if (inv.equipped && !equipped.has(slot)) equipped.set(slot, item);
+  }
 
-  const slotToEquipped = new Map<EquipSlot, { inv: InventoryEntry; item: ItemDef }>();
-  character.inventory.forEach((inv) => {
-    if (!inv.equipped) return;
-    const it = campaign.compendium.items.find((i) => i.id === inv.itemId);
-    if (!it) return;
-    const slot = inv.equippedSlot || resolveItemEquipSlot(it);
-    if (slot && !slotToEquipped.has(slot)) {
-      slotToEquipped.set(slot, { inv, item: it });
+  const draggedEntry = drag && choices.get(drag.slot)?.find(({inv}) => inv.id === drag.entryId);
+  const dragActive = Boolean(canDragEquipment && draggedEntry);
+  React.useEffect(() => {
+    if (!dragActive) {
+      setDrag(null);
+      return;
     }
-  });
+    const finish = () => setDrag(null);
+    window.addEventListener('dragend', finish);
+    window.addEventListener('drop', finish);
+    window.addEventListener('blur', finish);
+    return () => {
+      window.removeEventListener('dragend', finish);
+      window.removeEventListener('drop', finish);
+      window.removeEventListener('blur', finish);
+    };
+  }, [dragActive]);
 
-  const renderSlotSocket = (slot: EquipSlot, hint: string) => {
-    const eq = slotToEquipped.get(slot);
-    const rarity: CardRarity = eq ? inferItemRarity(eq.item) : 'comum';
-    const rStyle = RARITY_STYLES[rarity];
-    const isHovered = hoveredSlot === slot;
+  const entries = choices.get(selectedSlot) || [];
+  const current = entries.find(entry => entry.inv.equipped);
+  const item = current?.item;
+  const slotName = EQUIP_SLOT_LABELS[selectedSlot];
+  const rarity = item && RARITY_STYLES[inferItemRarity(item)];
+  const defense = item ? extractItemDefenseBonus(item) +
+    (item.modifiers || []).reduce((total, mod) => total + (mod.target === 'defense' ? mod.value : 0), 0) : 0;
 
-    const compatibleEntries = character.inventory.flatMap((inv) => {
-      const it = campaign.compendium.items.find((i) => i.id === inv.itemId);
-      if (!it) return [];
-      const itSlot = inv.equippedSlot || resolveItemEquipSlot(it);
-      return itSlot === slot ? [{ inv, item: it }] : [];
-    });
+  function startItemDrag(event: React.DragEvent, entry: InventoryEntry) {
+    const definition = definitions.get(entry.itemId);
+    if (!canDragEquipment || !definition || definition.type === 'Consumível' || definition.type === 'Carta') {
+      event.preventDefault();
+      return;
+    }
+    const slot = entry.equippedSlot || resolveItemEquipSlot(definition);
+    if (!slot) {
+      event.preventDefault();
+      return;
+    }
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData(INVENTORY_DRAG_TYPE, entry.id);
+    setDrag({ entryId: entry.id, slot, over: false });
+  }
 
-    const eqDefBonus = eq ? extractItemDefenseBonus(eq.item) : 0;
-    const eqModDef =
-      eq?.item.modifiers
-        ?.filter((m) => m.target === 'defense')
-        .reduce((acc, m) => acc + m.value, 0) || 0;
-    const totalSlotAc = eqDefBonus + eqModDef;
+  function allowDrop(event: React.DragEvent, slot: EquipSlot) {
+    if (!dragActive || drag?.slot !== slot || !event.dataTransfer.types.includes(INVENTORY_DRAG_TYPE)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    if (!drag.over) setDrag({ ...drag, over: true });
+  }
 
-    return (
-      <div
-        key={slot}
-        onMouseEnter={() => setHoveredSlot(slot)}
-        onMouseLeave={() => setHoveredSlot((curr) => (curr === slot ? null : curr))}
-        className={`rpg-card rounded-lg p-2.5 border transition relative ${
-          eq
-            ? `${rStyle.border} ${rStyle.glow} bg-gradient-to-br from-[#191512]/95 via-[#10131e]/95 to-[#090b12]/95`
-            : 'border-amber-500/20 bg-[#0a0d15]/90 hover:border-amber-400/50'
-        } ${isHovered ? 'ring-1 ring-amber-300/70' : ''}`}
-      >
-        <div className="flex items-start gap-2.5">
-          {/* Beveled Metallic Item Socket */}
-          <div
-            className={`w-11 h-11 rounded-md rpg-socket flex items-center justify-center shrink-0 border transition ${
-              eq ? rStyle.border : 'border-white/10 opacity-75'
-            }`}
-            style={
-              eq
-                ? {
-                    boxShadow: `inset 0 2px 10px rgba(0,0,0,0.92), 0 0 12px ${rStyle.runeColor}44`,
-                  }
-                : undefined
-            }
-          >
-            {renderSubtypeIcon(slot, eq?.item, Boolean(eq))}
-          </div>
+  function dropItem(event: React.DragEvent, slot: EquipSlot) {
+    if (!drag) return;
+    setDrag(null);
+    if (!dragActive || drag.slot !== slot || event.dataTransfer.getData(INVENTORY_DRAG_TYPE) !== drag.entryId) return;
+    event.preventDefault();
+    if (draggedEntry && !draggedEntry.inv.equipped) onEquipInSlot(drag.entryId, slot);
+    setSelectedSlot(slot);
+  }
 
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between gap-1">
-              <span className="text-[10px] font-display font-bold uppercase tracking-wider text-amber-300 truncate">
-                {EQUIP_SLOT_LABELS[slot]}
-              </span>
-              <div className="flex items-center gap-1 shrink-0">
-                {eq && rarity !== 'comum' && (
-                  <span
-                    className={`px-1.5 py-0.2 rounded-xs border text-[8px] font-display font-bold uppercase ${rStyle.badgeBg}`}
-                  >
-                    {rStyle.label}
-                  </span>
-                )}
-                {totalSlotAc > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-xs bg-emerald-950/90 border border-emerald-400/60 text-[9px] font-mono-dice font-bold text-emerald-300">
-                    +{totalSlotAc} CA
-                  </span>
-                )}
-              </div>
-            </div>
+  function selectSlot(slot: EquipSlot) {
+    setSelectedSlot(slot);
+    if (window.matchMedia('(max-width: 650px)').matches) {
+      inspector.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }
 
-            {eq ? (
-              <div className="mt-0.5">
-                <div className="font-display font-bold text-xs text-amber-100 truncate">
-                  {eq.item.name}
-                </div>
-                <div className="text-[10px] font-mono-dice text-amber-200/80 truncate">
-                  {eq.item.damageFormula
-                    ? `Dano: ${formatFormulaForDisplay(eq.item.damageFormula, stats, character)}`
-                    : eq.item.description}
-                </div>
-              </div>
-            ) : (
-              <div
-                className="mt-0.5 text-[10px] font-lore italic truncate"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Vazio — {hint}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Rich Hover Tooltip Card */}
-        {isHovered && eq && (
-          <div className="hidden md:block absolute left-1/2 -translate-x-1/2 bottom-[calc(100%+8px)] w-64 z-50 pointer-events-none">
-            <div
-              className={`rpg-glass-panel rounded-lg p-3 border ${rStyle.border} shadow-[0_14px_38px_rgba(0,0,0,0.96)] space-y-1.5 text-left`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-display font-bold text-xs text-amber-100 truncate">
-                  {eq.item.name}
-                </span>
-                <span
-                  className={`px-1.5 py-0.2 rounded-xs border text-[8px] font-display font-bold uppercase shrink-0 ${rStyle.badgeBg}`}
-                >
-                  {rStyle.label}
-                </span>
-              </div>
-              <div className="text-[10px] text-amber-300/85 font-mono-dice flex flex-wrap gap-x-2 gap-y-0.5">
-                {totalSlotAc > 0 && <span>+{totalSlotAc} CA</span>}
-                {eq.item.attackFormula && <span>Atq: {eq.item.attackFormula}</span>}
-                {eq.item.damageFormula && (
-                  <span>
-                    Dano: {eq.item.damageFormula}
-                    {eq.item.damageType ? ` (${eq.item.damageType})` : ''}
-                  </span>
-                )}
-                {eq.item.range && <span>Alcance: {eq.item.range}</span>}
-              </div>
-              {eq.item.modifiers && eq.item.modifiers.length > 0 && (
-                <div className="text-[10px] text-emerald-300/90 space-y-0.5">
-                  {eq.item.modifiers.map((m, idx) => (
-                    <div key={idx}>
-                      • {m.label || m.target}: {m.value >= 0 ? `+${m.value}` : m.value}
-                      {m.diceBonus ? ` ${m.diceBonus}` : ''}
-                    </div>
-                  ))}
-                </div>
-              )}
-              <p className="text-[10px] font-lore leading-snug text-slate-300">
-                {eq.item.description}
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* 1-Click Inline Swap / Unequip */}
-        <div className="mt-2 pt-1.5 border-t border-white/10 flex items-center gap-1.5">
-          {compatibleEntries.length > 0 ? (
-            <select
-              value={eq?.inv.id || ''}
-              onChange={(e) => {
-                const pickedInvId = e.target.value;
-                if (!pickedInvId) {
-                  if (eq) onToggleEquip(eq.inv.id);
-                } else if (pickedInvId !== eq?.inv.id) {
-                  onToggleEquip(pickedInvId);
-                }
-              }}
-              className="rpg-input flex-1 text-[10px] py-0.5 px-1.5"
-            >
-              <option value="">— Nenhum vestido —</option>
-              {compatibleEntries.map(({ inv, item }) => {
-                const b =
-                  extractItemDefenseBonus(item) +
-                  (item.modifiers
-                    ?.filter((m) => m.target === 'defense')
-                    .reduce((a, m) => a + m.value, 0) || 0);
-                return (
-                  <option key={inv.id} value={inv.id}>
-                    {item.name}
-                    {b > 0 ? ` (+${b} CA)` : item.damageFormula ? ` (${item.damageFormula})` : ''}
-                  </option>
-                );
-              })}
-            </select>
-          ) : (
-            <span className="text-[9px] opacity-55 flex-1">
-              Sem item de {EQUIP_SLOT_LABELS[slot].toLowerCase()} na mochila
-            </span>
-          )}
-          {eq && (
-            <button
-              onClick={() => onToggleEquip(eq.inv.id)}
-              className="px-2 py-0.5 rounded bg-red-950/80 border border-red-500/40 text-red-200 hover:bg-red-800 text-[10px] font-display font-bold cursor-pointer shrink-0"
-              title="Desequipar deste slot"
-            >
-              Tirar
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  };
+  function slotEmblem(slot: EquipSlot) {
+    const gear = equipped.get(slot);
+    return <>
+      {renderSubtypeIcon(slot, gear, Boolean(gear))}
+      {gear?.imageUrl && <img key={gear.imageUrl} className="socket-illustration" src={resolveAssetUrl(gear.imageUrl)}
+        alt="" onError={event => { event.currentTarget.hidden = true; }} />}
+    </>;
+  }
 
   return (
-    <OrnateFrame
-      accentColor={charColor}
-      cornerSize={16}
-      className="rpg-panel rounded-lg p-4 shadow-[inset_0_0_55px_rgba(0,0,0,0.85)]"
-    >
-      {/* Reliquary Header: Archetype Selector + Live CA Breakdown */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3.5 border-b"
-        style={{ borderColor: 'var(--border-subtle)' }}
-      >
-        <div>
-          <div className="text-[10px] font-display uppercase tracking-[0.22em] text-amber-400/90 font-bold flex items-center gap-1.5">
-            <Sparkles className="w-3 h-3" />
-            <span>Relicário Anatômico • 7 Partes do Corpo</span>
-          </div>
-          <h4 className="font-chronicle font-bold text-base chronicle-gold-text">
-            Corpo do Aventureiro — {character.name}
-          </h4>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Class-Bound Archetype Emblem (Read-only, derived automatically from Class) */}
-          <div className="rpg-socket rounded-md px-2.5 py-1.5 flex items-center gap-1.5 border border-amber-500/30">
-            <span className="text-[10px] font-display font-bold uppercase tracking-wider text-amber-200">
-              {charClassName || archetypeInfo.label}
-            </span>
-            <span className="text-[10px] opacity-40">•</span>
-            <span className="text-[10px] font-lore italic text-amber-300/80">
-              {archetypeInfo.subtitle}
-            </span>
-          </div>
-
-          {/* Live CA Shield Readout */}
-          <div className="rpg-socket rounded-md px-3 py-1.5 flex items-center gap-2 border border-amber-400/50">
-            <Shield className="w-4 h-4 text-amber-400 shrink-0" />
-            <div>
-              <div className="font-chronicle font-black text-base text-amber-200 leading-none">
-                CA {stats.defense}
-              </div>
-              <div className="text-[9px] font-mono-dice text-amber-300/80 mt-0.5">
-                {stats.defenseBreakdown.join(' • ')}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-center">
-        {/* Left Column Sockets: Head, Main Hand, Ring */}
-        <div className="lg:col-span-4 space-y-2.5">
-          {renderSlotSocket('head', 'Elmo / Capuz / Coroa')}
-          {renderSlotSocket('mainHand', 'Arma Principal / Cajado')}
-          {renderSlotSocket('ring', 'Anel / Luvas / Relíquia')}
-        </div>
-
-        {/* Centerpiece: High-Res Illustrated Dark-Fantasy Hero Reliquary + Armor Socket */}
-        <div className="lg:col-span-4 flex flex-col items-center gap-2.5">
-          <div
-            className="relative w-full max-w-[270px] aspect-[3/4] rounded-lg overflow-hidden border border-amber-500/45 shadow-[0_14px_40px_rgba(0,0,0,0.92),inset_0_0_24px_rgba(0,0,0,0.9)]"
-            style={{ backgroundColor: '#08090e' }}
-          >
-            {/* High-Resolution Archetype Illustration */}
-            <img
-              src={resolveAssetUrl(archetypeInfo.imagePath)}
-              alt={`Silhueta ${archetypeInfo.label}`}
-              className="w-full h-full object-cover object-center select-none pointer-events-none"
-              draggable={false}
-            />
-
-            {/* Soft Edge Vignette for Seamless Obsidian Integration */}
-            <div
-              className="absolute inset-0 pointer-events-none"
-              style={{
-                background:
-                  'radial-gradient(ellipse at 50% 48%, transparent 56%, rgba(8,9,14,0.65) 86%, rgba(8,9,14,0.96) 100%)',
-              }}
-            />
-
-            {/* Engraved Inner Filigree Frame */}
-            <div className="absolute inset-2 rounded border border-amber-400/20 pointer-events-none" />
-
-            {/* Illuminated Anatomical Rune Anchors for All 7 Slots */}
-            {(Object.keys(ANCHOR_POINTS) as EquipSlot[]).map((slot) => {
-              const pt = ANCHOR_POINTS[slot];
-              const eq = slotToEquipped.get(slot);
-              const rarity = eq ? inferItemRarity(eq.item) : 'comum';
-              const runeCol = eq ? RARITY_STYLES[rarity].runeColor : '#64748b';
-              const isHighlighted = hoveredSlot === slot;
-
-              return (
-                <div
-                  key={slot}
-                  onMouseEnter={() => setHoveredSlot(slot)}
-                  onMouseLeave={() => setHoveredSlot((curr) => (curr === slot ? null : curr))}
-                  className="absolute -translate-x-1/2 -translate-y-1/2 z-10 cursor-pointer"
-                  style={{ left: `${pt.xPct}%`, top: `${pt.yPct}%` }}
-                  title={
-                    eq
-                      ? `${pt.label}: ${eq.item.name}`
-                      : `${pt.label}: vazio`
+    <section className="armory">
+      <header className="armory-heading">
+        <h3>Equipamento</h3>
+        <span title={stats.defenseBreakdown.join(' • ')}><Shield size={15} /> Defesa {stats.defense}</span>
+      </header>
+      <div className="armory-layout">
+        <figure className="armory-portrait">
+          <div className="armory-diagram" data-dragging={dragActive} role="group" aria-label="Encaixes na silhueta">
+            <img className="armory-silhouette" src={archetypeInfo.imagePath} width={512} height={1024} alt={'Silhueta do arquétipo ' + archetypeInfo.label} draggable={false} />
+            <svg className="socket-leader" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              {SOCKETS.map(({ slot }) => {
+                const seal = CALLOUTS[slot];
+                if (!seal) return null;
+                const [x, y] = landmarks[slot];
+                return <g key={slot}>
+                  <line x1={x} y1={y} x2={seal[0]} y2={seal[1]} vectorEffect="non-scaling-stroke" />
+                  <circle cx={x} cy={y} r="0.7" />
+                </g>;
+              })}
+            </svg>
+            {SOCKETS.map(({ slot }) => {
+              const [x, y] = CALLOUTS[slot] || landmarks[slot];
+              const gear = equipped.get(slot);
+              const label = EQUIP_SLOT_LABELS[slot] + ' — ' + (gear?.name || 'vazio');
+              return <button key={slot} type="button" className="body-socket" data-slot={slot}
+                data-drop-target={dragActive && drag?.slot === slot} data-drop-over={dragActive && drag?.slot === slot && drag.over}
+                onDragOver={event => allowDrop(event, slot)}
+                onDragLeave={event => {
+                  if (drag?.slot === slot && drag.over && !event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setDrag({ ...drag, over: false });
                   }
-                >
-                  {/* Localized Aura Glow when Equipped or Hovered */}
-                  {(eq || isHighlighted) && (
-                    <div
-                      className="absolute -inset-4 rounded-full pointer-events-none transition-opacity"
-                      style={{
-                        background: `radial-gradient(circle, ${runeCol}${isHighlighted ? '66' : '38'} 0%, transparent 70%)`,
-                      }}
-                    />
-                  )}
-                  {/* Runic Diamond Anchor Node */}
-                  <div
-                    className="relative w-3.5 h-3.5 rotate-45 border transition-transform"
-                    style={{
-                      transform: isHighlighted ? 'scale(1.35) rotate(45deg)' : 'rotate(45deg)',
-                      backgroundColor: eq ? `${runeCol}cc` : 'rgba(12, 15, 24, 0.85)',
-                      borderColor: eq || isHighlighted ? '#fef08a' : 'rgba(212, 170, 72, 0.45)',
-                      boxShadow: eq
-                        ? `0 0 10px ${runeCol}, inset 0 0 4px rgba(255,255,255,0.6)`
-                        : '0 2px 6px rgba(0,0,0,0.85)',
-                    }}
-                  />
-                </div>
-              );
+                }}
+                onDrop={event => dropItem(event, slot)}
+                data-equipped={Boolean(gear)} aria-pressed={selectedSlot === slot}
+                aria-controls={inspectorId} aria-label={label} title={label} onClick={() => selectSlot(slot)}
+                style={{ left: x + '%', top: y + '%' }}>
+                {slotEmblem(slot)}
+                {gear && <Check className="socket-check" size={12} aria-hidden="true" />}
+              </button>;
             })}
-
-            {/* Subtle Archetype Emblem Footer */}
-            <div className="absolute bottom-2 inset-x-0 flex justify-center pointer-events-none">
-              <span className="px-2.5 py-0.5 rounded bg-black/75 border border-amber-500/35 text-[9px] font-display uppercase tracking-[0.2em] text-amber-200/90">
-                {archetypeInfo.label} • {slotToEquipped.size}/7 Equipados
-              </span>
-            </div>
           </div>
-
-          <div className="w-full">
-            {renderSlotSocket('armor', 'Armadura / Couraça / Veste')}
+          <figcaption><strong>{charClassName || archetypeInfo.label}</strong><span>{equipped.size}/{SOCKETS.length} equipados</span></figcaption>
+        </figure>
+        <div className="armory-ledger">
+          <section className="armory-pack" aria-label="Itens do inventário">
+            <header><h4>Mochila</h4>{canDragEquipment && character.inventory.length > 0 &&
+              <span>{dragActive && drag ? 'Solte em ' + EQUIP_SLOT_LABELS[drag.slot] : 'Arraste uma peça até o encaixe iluminado.'}</span>}</header>
+            {character.inventory.length > 0 ? children(startItemDrag) : <p>A mochila está vazia.</p>}
+          </section>
+          <section className="armory-inspector" id={inspectorId} ref={inspector} aria-label={slotName}>
+            <h4>{slotName}</h4>
+            {item && rarity ? <>
+              <div className="inspected-name"><strong>{item.name}</strong><span style={{color: rarity.stroke}}>{rarity.label}</span></div>
+              {item.description && <p>{item.description}</p>}
+              <div className="inspected-stats">
+                {defense !== 0 && <span>Defesa {defense > 0 ? '+' : ''}{defense}</span>}
+                {item.attackFormula && <span>Ataque {item.attackFormula}</span>}
+                {item.damageFormula && <span>Dano {formatFormulaForDisplay(item.damageFormula, stats, character)} {item.damageType}</span>}
+                {item.range && <span>Alcance {item.range}</span>}
+                {item.modifiers?.map((mod, index) => <span key={index}>{mod.label || mod.target} {mod.value >= 0 ? '+' : ''}{mod.value} {mod.diceBonus}</span>)}
+              </div>
+            </> : <p>{SOCKETS.find(({slot}) => slot === selectedSlot)?.hint}</p>}
+            {entries.length > 0 ? <div className="armory-picker">
+              <label htmlFor={pickerId}>Equipar em {slotName}</label>
+              <select className="rpg-input" id={pickerId} value={current?.inv.id || ''} onChange={event => {
+                const next = event.target.value || current?.inv.id;
+                if (next) onToggleEquip(next);
+              }}>
+                <option value="">Sem equipamento</option>
+                {entries.map(({ inv, item: choice }) => <option key={inv.id} value={inv.id}>{choice.name}</option>)}
+              </select>
+              {current && <button type="button" className="rpg-btn-secondary" onClick={() => onToggleEquip(current.inv.id)}
+                aria-label={'Desequipar ' + current.item.name}>Desequipar</button>}
+            </div> : <p className="armory-empty">Nenhum item compatível no inventário.</p>}
+          </section>
+          <div className="armory-register" role="group" aria-label="Equipamento por encaixe">
+            {SOCKETS.map(({ slot }) => <button key={slot} type="button" aria-pressed={selectedSlot === slot}
+              aria-controls={inspectorId} onClick={() => selectSlot(slot)}>
+              <span className="register-icon" aria-hidden="true">{renderSubtypeIcon(slot, equipped.get(slot), equipped.has(slot))}</span>
+              <span><strong>{EQUIP_SLOT_LABELS[slot]}</strong><small>{equipped.get(slot)?.name || 'Vazio'}</small></span>
+            </button>)}
           </div>
-        </div>
-
-        {/* Right Column Sockets: Amulet, Off-Hand, Boots */}
-        <div className="lg:col-span-4 space-y-2.5">
-          {renderSlotSocket('amulet', 'Colar / Amuleto / Manto')}
-          {renderSlotSocket('offHand', 'Escudo / Grimório / Foco')}
-          {renderSlotSocket('boots', 'Botas / Grevas')}
         </div>
       </div>
-    </OrnateFrame>
+    </section>
   );
 };

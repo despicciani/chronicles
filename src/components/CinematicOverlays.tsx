@@ -1,15 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { BattleReport } from './BattleReport';
+import { passesRequestedCheck } from '../shared/skillChallenge';
+import { CheckPortraits } from './CheckPortraits';
+import { PlaceBanner } from './HudHeraldry';
 import {
   ArrowDown,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Clock,
+
   Crown,
   Dices,
   Feather,
   Flame,
-  Heart,
   Lock,
   Moon,
   Music,
@@ -22,8 +24,8 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { useCampaign } from '../context/CampaignContext';
-import { soundEngine } from '../utils/soundEngine';
+import React, { useEffect, useRef, useState } from 'react';
+import { useCampaignFields } from '../context/campaign/useCampaign';
 import {
   buildPreviewDiceForFormula,
   computeCharacterStats,
@@ -33,11 +35,12 @@ import {
   maskHiddenNameForRole,
   maskHiddenNamesInText,
 } from '../shared/rulesEngine';
-import { OrnateDivider, OrnateFrame, SculptedHealthBar } from './OrnateFrame';
-import { TokenPortrait } from './TokenPortrait';
-import { UltimateCutInOverlay } from './UltimateCutInOverlay';
+import { soundEngine } from '../utils/soundEngine';
 import { BlackFlashOverlay } from './BlackFlashOverlay';
 import { ExecutionOverlay } from './ExecutionOverlay';
+import { OrnateFrame, SculptedHealthBar } from './OrnateFrame';
+import { TokenPortrait } from './TokenPortrait';
+import { UltimateCutInOverlay } from './UltimateCutInOverlay';
 
 export const CinematicOverlays: React.FC = () => {
   const {
@@ -75,28 +78,48 @@ export const CinematicOverlays: React.FC = () => {
     activeMvpSummary,
     dismissMvpSummary,
     awardXp,
+    viewedMapId,
     mapBannerName,
     dismissMapBanner,
     announceBoss,
     resolveAssetUrl,
     screenShakeActive,
-    cinematicEnabled,
     triggerScreenShake,
-  } = useCampaign();
+  } = useCampaignFields(
+    'campaign', 'role', 'myCharacter', 'activeCharacterId', 'activeSkillCheck',
+    'submitSkillCheckResult', 'dismissSkillCheck', 'fallDamagePrompt', 'rollFallDamageNow',
+    'useFeatherFallReaction', 'dismissFallDamagePrompt', 'counterspellPrompt',
+    'triggerCounterspellReaction', 'dismissCounterspellPrompt', 'activeCutIn', 'dismissCutIn',
+    'activeBlackFlash', 'dismissBlackFlash', 'activeExecution', 'dismissExecution', 'rpSpotlight',
+    'clearRpSpotlight', 'sendRoll', 'openManualRoll', 'recentRollToasts', 'dismissRollToast',
+    'activeReward', 'dismissReward', 'activeThemeBanner', 'activeRestBanner', 'dismissRestBanner',
+    'activeMvpSummary', 'dismissMvpSummary', 'awardXp', 'viewedMapId', 'mapBannerName', 'dismissMapBanner',
+    'announceBoss', 'resolveAssetUrl', 'screenShakeActive',
+    'triggerScreenShake'
+  );
 
   const activeChar =
     role === 'player'
       ? myCharacter
       : campaign.characters.find((c) => c.id === activeCharacterId);
 
+  const tests = [...campaign.compendium.skills, ...campaign.compendium.attributes];
+  const personalTestId = (role === 'player' && activeChar && activeSkillCheck?.assignments?.[activeChar.id]) || activeSkillCheck?.skillOrAttrId || '';
+  const personalTestLabel = activeSkillCheck?.assignments && role === 'player'
+    ? tests.find(test => test.id === personalTestId)?.name || activeSkillCheck.label : activeSkillCheck?.label;
+  const assignmentLabel = (id: string) => {
+    const test = activeSkillCheck?.assignments?.[id];
+    return tests.find(t => t.id === (test || activeSkillCheck?.skillOrAttrId))?.name || test || activeSkillCheck?.label || '';
+  };
+
   const handleRollRequestedCheck = () => {
-    if (!activeSkillCheck || !activeChar) return;
+    if (!activeSkillCheck || !activeChar || (activeSkillCheck.assignments && (role !== 'player' || !activeSkillCheck.assignments[activeChar.id]))) return;
     const stats = computeCharacterStats(activeChar, campaign);
     const skill = campaign.compendium.skills.find(
-      (s) => s.id === activeSkillCheck.skillOrAttrId
+      (s) => s.id === personalTestId
     );
     const attr = campaign.compendium.attributes.find(
-      (a) => a.id === activeSkillCheck.skillOrAttrId
+      (a) => a.id === personalTestId
     );
 
     const bonus = skill
@@ -110,11 +133,12 @@ export const CinematicOverlays: React.FC = () => {
     }`;
 
     openManualRoll({
-      title: `Teste Pedido: ${activeSkillCheck.label}`,
+      title: `Teste Pedido: ${personalTestLabel}`,
+      difficulty: activeSkillCheck.hideDc && role !== 'gm' ? undefined : activeSkillCheck.dc,
       subtitle:
         activeSkillCheck.hideDc && role !== 'gm'
           ? 'CD Oculta (Mestre revelará o resultado)'
-          : `Dificuldade: CD ${activeSkillCheck.dc}`,
+          : undefined,
       formula: formulaStr,
       displayFormula: formulaStr,
       previewDice: buildPreviewDiceForFormula(formulaStr, 'normal'),
@@ -127,19 +151,21 @@ export const CinematicOverlays: React.FC = () => {
         const res = evaluateFormula(formulaStr, stats, activeChar, {
           advantageMode: chosenMode,
         });
-        const passed = res.isCrit || (!res.isFumble && res.total >= activeSkillCheck.dc);
+        const passed = passesRequestedCheck(activeSkillCheck.dc, res.total, res.d20Natural, activeSkillCheck.challengeId);
 
         sendRoll({
           rollerName: activeChar.name,
           rollerRole: role,
           rollerColor: activeChar.playerColor || activeChar.tokenColor,
           diceSkin: activeChar.diceSkin || 'gold',
-          title: `Teste Pedido: ${activeSkillCheck.label}`,
+          title: `Teste Pedido: ${personalTestLabel}`,
           formula: res.resolvedFormula,
           individualRolls: res.individualRolls,
           rolledDice: res.rolledDice,
           d20Natural: res.d20Natural,
           total: res.total,
+          difficulty: activeSkillCheck.hideDc ? undefined : activeSkillCheck.dc,
+          checkPassed: activeSkillCheck.hideDc ? undefined : passed,
           isCrit: res.isCrit,
           isFumble: res.isFumble,
           isSecret: false,
@@ -161,7 +187,7 @@ export const CinematicOverlays: React.FC = () => {
     });
   };
 
-  const myResult = activeSkillCheck?.results.find(
+  const myResult = role === 'gm' && activeSkillCheck?.assignments ? undefined : activeSkillCheck?.results.find(
     (r) => r.characterId === activeChar?.id
   );
 
@@ -265,7 +291,6 @@ export const CinematicOverlays: React.FC = () => {
     if (isMyTurn) {
       soundEngine.playSfxPreset('turn');
     }
-    if (!cinematicEnabled) return;
     if (isMyTurn || role === 'gm') {
       const id = `turn-${Date.now()}`;
       setTurnBanner({
@@ -281,7 +306,7 @@ export const CinematicOverlays: React.FC = () => {
         turnBannerTimerRef.current = null;
       }, isMyTurn ? 3400 : 2200);
     }
-  }, [campaign.combat, cinematicEnabled, myCharacter, role]);
+  }, [campaign.combat, myCharacter, role]);
 
   // Boss Phase Transition Cinematic Banner (auto-triggers when any visible Boss enters Phase 2, 3, ...)
   const [bossPhaseBanner, setBossPhaseBanner] = useState<{
@@ -300,29 +325,27 @@ export const CinematicOverlays: React.FC = () => {
         const prevPhase = bossPhaseMapRef.current[tok.id];
         bossPhaseMapRef.current[tok.id] = curPhase;
         if (prevPhase !== undefined && curPhase > prevPhase && curPhase >= 2) {
-          if (cinematicEnabled) {
-            const bid = `bphase-${Date.now()}`;
-            const isHiddenName =
-              role !== 'gm' && isTokenNameHiddenFromPlayers(tok, campaign);
-            const displayName = isHiddenName ? '???' : tok.name;
-            setBossPhaseBanner({
-              id: bid,
-              bossName: displayName,
-              phase: curPhase,
-              phaseTitle: isHiddenName ? undefined : tok.bossPhase2Title,
-            });
-            triggerScreenShake('heavy');
-            if (bossPhaseTimerRef.current) window.clearTimeout(bossPhaseTimerRef.current);
-            bossPhaseTimerRef.current = window.setTimeout(() => {
-              setBossPhaseBanner((curr) => (curr?.id === bid ? null : curr));
-              bossPhaseTimerRef.current = null;
-            }, 3800);
-          }
+          const bid = `bphase-${Date.now()}`;
+          const isHiddenName =
+            role !== 'gm' && isTokenNameHiddenFromPlayers(tok, campaign);
+          const displayName = isHiddenName ? '???' : tok.name;
+          setBossPhaseBanner({
+            id: bid,
+            bossName: displayName,
+            phase: curPhase,
+            phaseTitle: isHiddenName ? undefined : tok.bossPhase2Title,
+          });
+          triggerScreenShake('heavy');
+          if (bossPhaseTimerRef.current) window.clearTimeout(bossPhaseTimerRef.current);
+          bossPhaseTimerRef.current = window.setTimeout(() => {
+            setBossPhaseBanner((curr) => (curr?.id === bid ? null : curr));
+            bossPhaseTimerRef.current = null;
+          }, 3800);
           soundEngine.playSfxPreset('crit');
         }
       }
     }
-  }, [campaign, campaign.maps, cinematicEnabled, role, triggerScreenShake]);
+  }, [campaign, campaign.maps, role, triggerScreenShake]);
 
   // Downed (0 PV) & Damage Taken Crimson Edge Vignette Pulse for Player
   const [downedFlashKey, setDownedFlashKey] = useState<number | null>(null);
@@ -332,7 +355,7 @@ export const CinematicOverlays: React.FC = () => {
     const curHp = myCharacter?.hp;
     const prevHp = prevMyHpRef.current;
     prevMyHpRef.current = curHp;
-    if (!cinematicEnabled || role !== 'player' || prevHp === undefined || curHp === undefined) return;
+    if (role !== 'player' || prevHp === undefined || curHp === undefined) return;
     if (prevHp > 0 && curHp <= 0) {
       const k = Date.now();
       setDownedFlashKey(k);
@@ -356,13 +379,13 @@ export const CinematicOverlays: React.FC = () => {
         damageFlashTimerRef.current = null;
       }, 460);
     }
-  }, [cinematicEnabled, myCharacter?.hp, role, triggerScreenShake]);
+  }, [myCharacter?.hp, role, triggerScreenShake]);
 
   return (
     <>
       {/* 0. CRITICAL HIT & DOWNED CINEMATIC EDGE VIGNETTES */}
       {/* 0. CRIT & DAMAGE EDGE FLASHES (gated by Cinematic toggle) */}
-      {cinematicEnabled && damageFlashKey && (
+      {damageFlashKey && (
         <div
           key={`dmg-flash-${damageFlashKey}`}
           className="fixed inset-0 pointer-events-none z-[58] animate-damage-edge-flash"
@@ -371,7 +394,7 @@ export const CinematicOverlays: React.FC = () => {
           }}
         />
       )}
-      {cinematicEnabled && screenShakeActive && (
+      {screenShakeActive && (
         <div
           className="fixed inset-0 z-40 pointer-events-none animate-crit-edge-flash"
           style={{
@@ -379,7 +402,7 @@ export const CinematicOverlays: React.FC = () => {
           }}
         />
       )}
-      {cinematicEnabled && downedFlashKey !== null && (
+      {downedFlashKey !== null && (
         <div
           key={downedFlashKey}
           className="fixed inset-0 z-40 pointer-events-none animate-downed-edge-flash"
@@ -390,7 +413,7 @@ export const CinematicOverlays: React.FC = () => {
       )}
 
       {/* 0Z. BOSS PHASE TRANSITION CINEMATIC BANNER */}
-      {cinematicEnabled && bossPhaseBanner && (
+      {bossPhaseBanner && (
         <div
           onClick={() => setBossPhaseBanner(null)}
           className="fixed top-[148px] left-1/2 -translate-x-1/2 z-50 pointer-events-auto cursor-pointer animate-herald-unfurl"
@@ -419,7 +442,7 @@ export const CinematicOverlays: React.FC = () => {
       )}
 
       {/* 0A. "É O SEU TURNO!" / Turn Herald Banner */}
-      {cinematicEnabled && turnBanner && (
+      {turnBanner && (
         <div
           onClick={() => setTurnBanner(null)}
           className="fixed top-[146px] left-1/2 -translate-x-1/2 z-45 pointer-events-auto cursor-pointer animate-herald-unfurl"
@@ -486,18 +509,18 @@ export const CinematicOverlays: React.FC = () => {
       {activeMvpSummary && (
         <div
           data-modal-overlay="true"
-          data-sub-overlay="true"
+          data-sub-overlay="true" role="dialog" aria-modal="true" aria-label="Combate encerrado"
           onClick={dismissMvpSummary}
           className="fixed inset-0 z-55 bg-[#040508]/82 backdrop-blur-[3px] flex items-center justify-center p-4 pointer-events-auto"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="max-w-lg w-full animate-modal-unfurl"
+            className="max-w-2xl w-full animate-modal-unfurl"
           >
             <OrnateFrame
               accentColor="#b89146"
               cornerSize={16}
-              className="rpg-panel rpg-grain rounded-lg p-5 space-y-4"
+              className="battle-folio rpg-panel rpg-grain rounded-lg"
             >
               <div className="flex items-start justify-between gap-3 border-b pb-3" style={{ borderColor: 'var(--border-subtle)' }}>
                 <div className="flex items-center gap-2.5">
@@ -519,89 +542,13 @@ export const CinematicOverlays: React.FC = () => {
                 <button
                   type="button"
                   onClick={dismissMvpSummary}
-                  className="rpg-card w-8 h-8 rounded flex items-center justify-center cursor-pointer"
+                  aria-label="Fechar resumo de combate" className="rpg-card w-8 h-8 rounded flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* MVP Highlights */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center">
-                <div className="rpg-card rounded p-2.5 border-[#9e2427]/40">
-                  <div className="text-[9px] font-display uppercase tracking-wider text-[#e07a7d] flex items-center justify-center gap-1">
-                    <Swords className="w-3 h-3" /> Maior Dano
-                  </div>
-                  <div className="font-display font-bold text-xs text-[#ece4d5] truncate mt-1">
-                    {activeMvpSummary.topDamageDealer?.name
-                      ? maskHiddenNameForRole(activeMvpSummary.topDamageDealer.name, role, campaign)
-                      : '—'}
-                  </div>
-                  <div className="font-mono-dice font-bold text-sm text-[#e0585c]">
-                    {activeMvpSummary.topDamageDealer
-                      ? `${activeMvpSummary.topDamageDealer.value} dano`
-                      : '0'}
-                  </div>
-                </div>
-                <div className="rpg-card rounded p-2.5 border-[#2f8556]/40">
-                  <div className="text-[9px] font-display uppercase tracking-wider text-[#74c997] flex items-center justify-center gap-1">
-                    <Heart className="w-3 h-3" /> Maior Cura
-                  </div>
-                  <div className="font-display font-bold text-xs text-[#ece4d5] truncate mt-1">
-                    {activeMvpSummary.topHealer?.name
-                      ? maskHiddenNameForRole(activeMvpSummary.topHealer.name, role, campaign)
-                      : '—'}
-                  </div>
-                  <div className="font-mono-dice font-bold text-sm text-[#6fd49a]">
-                    {activeMvpSummary.topHealer ? `+${activeMvpSummary.topHealer.value} PV` : '0'}
-                  </div>
-                </div>
-                <div className="rpg-card rounded p-2.5 border-[#b89146]/45">
-                  <div className="text-[9px] font-display uppercase tracking-wider text-[#d4ad5c] flex items-center justify-center gap-1">
-                    <Sparkles className="w-3 h-3" /> Críticos
-                  </div>
-                  <div className="font-display font-bold text-xs text-[#ece4d5] truncate mt-1">
-                    {activeMvpSummary.topCrits?.name
-                      ? maskHiddenNameForRole(activeMvpSummary.topCrits.name, role, campaign)
-                      : '—'}
-                  </div>
-                  <div className="font-mono-dice font-bold text-sm text-[#e8c683]">
-                    {activeMvpSummary.topCrits ? `${activeMvpSummary.topCrits.value}×` : '0'}
-                  </div>
-                </div>
-              </div>
-
-              {/* Participant Scoreboard */}
-              {activeMvpSummary.participants.length > 0 && (
-                <div className="space-y-1 max-h-44 overflow-y-auto pr-1">
-                  <div className="text-[10px] font-display uppercase tracking-wider text-amber-300/80">
-                    Placar da Batalha
-                  </div>
-                  {activeMvpSummary.participants.map((p) => (
-                    <div
-                      key={p.name}
-                      className="rpg-card rounded-md px-3 py-1.5 flex items-center justify-between text-xs"
-                    >
-                      <span className="flex items-center gap-2 font-display font-bold truncate">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: p.color }}
-                        />
-                        <span className="truncate">
-                          {maskHiddenNameForRole(p.name, role, campaign)}
-                        </span>
-                      </span>
-                      <span className="font-mono-dice text-[11px] flex items-center gap-3 shrink-0">
-                        <span className="text-red-300">{p.damage} dano</span>
-                        {p.healing > 0 && (
-                          <span className="text-emerald-300">+{p.healing} cura</span>
-                        )}
-                        {p.crits > 0 && <span className="text-amber-300">{p.crits} crit</span>}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
+              <BattleReport key={activeMvpSummary.id} summary={activeMvpSummary} displayName={name => maskHiddenNameForRole(name, role, campaign)}/>
               {/* Footer */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 {role === 'gm' ? (
@@ -614,7 +561,7 @@ export const CinematicOverlays: React.FC = () => {
                       onChange={(e) => setMvpXpInput(e.target.value)}
                       disabled={mvpXpDelivered}
                       className="rpg-input w-20 py-1 px-2 text-xs font-mono-dice text-center"
-                      placeholder="XP"
+                      placeholder="XP" aria-label="XP por herói"
                       title="Quantidade de XP para entregar ao grupo"
                     />
                     <button
@@ -775,34 +722,7 @@ export const CinematicOverlays: React.FC = () => {
       })()}
 
       {/* 2. CINEMATIC LOCATION BANNER */}
-      {mapBannerName && (
-        <div
-          key={mapBannerName}
-          onClick={dismissMapBanner}
-          title="Clique para fechar"
-          className="fixed top-28 left-1/2 -translate-x-1/2 z-40 pointer-events-auto cursor-pointer animate-modal-unfurl"
-        >
-          <OrnateFrame
-            accentColor="#d4aa48"
-            cornerSize={18}
-            className="rpg-glass-panel px-12 py-3 rounded-lg text-center shadow-2xl relative overflow-hidden"
-          >
-            <div className="text-[10px] font-display uppercase tracking-[0.3em] text-amber-300/80">
-              Você Chegou a
-            </div>
-            <div className="font-chronicle font-bold text-2xl tracking-wider chronicle-gold-text mt-0.5">
-              {mapBannerName}
-            </div>
-            <OrnateDivider className="mt-1.5" />
-            <div className="absolute bottom-0 inset-x-0 h-0.5 bg-black/50">
-              <div
-                className="h-full animate-banner-drain"
-                style={{ background: 'linear-gradient(90deg, #9a7020, #fde047)' }}
-              />
-            </div>
-          </OrnateFrame>
-        </div>
-      )}
+      {mapBannerName && <PlaceBanner key={viewedMapId} name={mapBannerName} map={campaign.maps.find(m=>m.id===viewedMapId)} onClose={dismissMapBanner}/>}
 
       {/* 3. CHARACTER THEME MUSIC PLAYING BANNER */}
       {activeThemeBanner && (
@@ -881,6 +801,9 @@ export const CinematicOverlays: React.FC = () => {
                   >
                     {entry.total}
                   </div>
+                  {entry.checkPassed !== undefined && <strong className={entry.checkPassed ? 'text-emerald-200' : 'text-red-200'}>
+                    {entry.checkPassed ? 'Passou' : 'Falhou'} · CD {entry.difficulty}
+                  </strong>}
                   {entry.damageTotal !== undefined && entry.damageTotal > 0 && (
                     <div className="text-[9px] font-mono-dice text-red-300 leading-tight mt-0.5">
                       {entry.damageType?.toLowerCase() === 'cura'
@@ -931,7 +854,7 @@ export const CinematicOverlays: React.FC = () => {
           totalExpected > 0 && passedCount >= Math.ceil(totalExpected / 2);
         const revealOutcome = role === 'gm' || !activeSkillCheck.hideDc;
         const canThisUserRoll = Boolean(
-          activeChar &&
+          activeChar && (!activeSkillCheck.assignments || role === 'player') &&
             !myResult &&
             (!hasExplicitTargets || activeSkillCheck.targetCharacterIds!.includes(activeChar.id))
         );
@@ -943,7 +866,7 @@ export const CinematicOverlays: React.FC = () => {
                 <Crown className="w-4 h-4 text-amber-400 shrink-0" />
                 <div className="min-w-0">
                   <div className="text-xs font-display font-bold text-[#ece4d5] truncate max-w-[165px]">
-                    {activeSkillCheck.label}
+                    {personalTestLabel}
                   </div>
                   <div className="text-[10px] text-[#a69b88] font-mono-dice">
                     {rolledCount}/{totalExpected} rolaram
@@ -979,7 +902,7 @@ export const CinematicOverlays: React.FC = () => {
                 )}
               </div>
             ) : (
-              <div className="rpg-glass-panel rounded-2xl p-4 space-y-3 shadow-2xl w-80 sm:w-96">
+              <div className="rpg-glass-panel rounded-2xl p-4 space-y-3 shadow-2xl w-80 sm:w-96 max-w-[95vw] max-h-[80vh] overflow-y-auto">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Crown className="w-5 h-5 text-amber-400 shrink-0" />
@@ -1004,7 +927,7 @@ export const CinematicOverlays: React.FC = () => {
                         )}
                       </div>
                       <h4 className="font-display font-bold text-base leading-tight truncate">
-                        Teste de {activeSkillCheck.label}
+                        Teste de {personalTestLabel}
                       </h4>
                     </div>
                   </div>
@@ -1047,7 +970,7 @@ export const CinematicOverlays: React.FC = () => {
                 )}
 
                 {/* Official D&D 5e Group Check Verdict (>= 50% pass) */}
-                {activeSkillCheck.isGroupCheck && revealOutcome && rolledCount > 0 && (
+                {activeSkillCheck.isGroupCheck && !activeSkillCheck.challengeId && revealOutcome && rolledCount > 0 && (
                   <div
                     className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-display font-bold flex items-center justify-between ${
                       allDone
@@ -1079,11 +1002,11 @@ export const CinematicOverlays: React.FC = () => {
                   >
                     <Dices className="w-5 h-5" />
                     <span>
-                      Rolar {activeSkillCheck.label} Agora (
+                      Rolar {personalTestLabel} Agora (
                       {(() => {
                         const stats = computeCharacterStats(activeChar, campaign);
-                        const sk = stats.skills[activeSkillCheck.skillOrAttrId];
-                        const at = stats.attributes[activeSkillCheck.skillOrAttrId];
+                        const sk = stats.skills[personalTestId];
+                        const at = stats.attributes[personalTestId];
                         return formatSigned(sk ? sk.total : at ? at.mod : 0);
                       })()}
                       )
@@ -1091,7 +1014,7 @@ export const CinematicOverlays: React.FC = () => {
                   </button>
                 )}
 
-                {myResult && (
+                {myResult && (!activeSkillCheck.assignments || role === 'player') && (
                   <div
                     className={`p-2.5 rounded-lg text-xs font-bold flex items-center justify-between gap-2 ${
                       !revealOutcome
@@ -1130,71 +1053,8 @@ export const CinematicOverlays: React.FC = () => {
                   </div>
                 )}
 
-                {/* Live Results Feed (Já Rolaram) */}
-                {activeSkillCheck.results.length > 0 && (
-                  <div
-                    className="space-y-1 pt-1.5 border-t max-h-36 overflow-y-auto"
-                    style={{ borderColor: 'var(--border-subtle)' }}
-                  >
-                    <div className="text-[10px] font-display uppercase tracking-wider text-emerald-300/80">
-                      Já Rolaram ({activeSkillCheck.results.length})
-                    </div>
-                    {activeSkillCheck.results.map((r) => (
-                      <div
-                        key={r.characterId}
-                        className="flex items-center justify-between text-xs px-2 py-1 rounded bg-black/25"
-                      >
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span
-                            className="w-2.5 h-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: r.playerColor }}
-                          />
-                          <span className="font-semibold truncate">{r.characterName}</span>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="font-mono-dice font-bold">{r.total}</span>
-                          {revealOutcome && (
-                            <span
-                              className={
-                                r.passed ? 'text-emerald-400 font-bold' : 'text-red-400 font-bold'
-                              }
-                            >
-                              {r.passed ? '✓' : '✕'}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* Pending Roster (Falta Rolar) */}
-                {pendingHeroes.length > 0 && (
-                  <div
-                    className="space-y-1.5 pt-1.5 border-t"
-                    style={{ borderColor: 'var(--border-subtle)' }}
-                  >
-                    <div className="text-[10px] font-display uppercase tracking-wider text-amber-300/75 flex items-center gap-1">
-                      <Clock className="w-3 h-3" /> Aguardando ({pendingHeroes.length})
-                    </div>
-                    <div className="flex flex-wrap gap-1">
-                      {pendingHeroes.map((hero) => (
-                        <span
-                          key={hero.id}
-                          className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] bg-black/35 border border-[#b89146]/25 text-[#c8bfb0]"
-                        >
-                          <span
-                            className="w-2 h-2 rounded-full shrink-0"
-                            style={{
-                              backgroundColor: hero.playerColor || hero.tokenColor || '#94a3b8',
-                            }}
-                          />
-                          <span className="truncate max-w-[110px]">{hero.name}</span>
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                <CheckPortraits heroes={expectedHeroes} results={activeSkillCheck.results} testLabel={assignmentLabel}
+                  revealOutcome={revealOutcome} ownId={role === 'player' ? activeChar?.id : undefined}/>
               </div>
             )}
           </div>
@@ -1250,7 +1110,8 @@ export const CinematicOverlays: React.FC = () => {
         const isMyHeroFalling = Boolean(
           myCharacter && fallDamagePrompt.characterId === myCharacter.id
         );
-        const canActOnFall = role === 'gm' || isMyHeroFalling || fallDamagePrompt.canFeatherFall;
+        const casters = (fallDamagePrompt.featherCasters || []).filter(c => role === 'gm' || c.id === myCharacter?.id);
+        const canActOnFall = role === 'gm' || isMyHeroFalling || casters.length > 0;
         if (!canActOnFall) return null;
         return (
           <div className="fixed bottom-24 right-6 z-50 pointer-events-auto animate-ui-enter max-w-sm w-80">
@@ -1299,16 +1160,16 @@ export const CinematicOverlays: React.FC = () => {
               </div>
 
               <div className="space-y-1.5">
-                {fallDamagePrompt.canFeatherFall && (
+                {casters.map(caster => (
                   <button
                     type="button"
-                    onClick={useFeatherFallReaction}
+                    key={caster.id} onClick={() => useFeatherFallReaction(caster.id)}
                     className="w-full py-2 px-3 rounded-lg bg-[#14253a] hover:bg-[#1b334f] border border-[#5ba3e0] text-[#dcecfb] text-xs font-display font-bold flex items-center justify-center gap-2 cursor-pointer transition"
                   >
                     <Feather className="w-4 h-4 text-[#7cb4e8]" />
-                    <span>Usar Reação: Queda Suave (0 Dano)</span>
+                    <span>{caster.name} · Queda Suave (Reação)</span>
                   </button>
-                )}
+                ))}
                 {(role === 'gm' || isMyHeroFalling) && (
                   <button
                     type="button"
@@ -1393,7 +1254,7 @@ export const CinematicOverlays: React.FC = () => {
                         >
                           <Shield className="w-4 h-4 text-purple-300" />
                           <span>
-                            {role === 'gm' ? `${reactor.name}: ` : ''}Usar Contramágica ({reactor.mpCost} PM)
+                            {role === 'gm' ? `${reactor.name}: ` : ''}Usar Contramágica ({reactor.mpCost} {reactor.costResourceId === 'hp' ? 'PV' : campaign.compendium.customResources?.find(r => r.id === reactor.costResourceId)?.shortName || campaign.settings.resourceShort})
                           </span>
                         </button>
                       )
@@ -1443,7 +1304,7 @@ export const CinematicOverlays: React.FC = () => {
       )}
 
       {/* 8B. VISCERAL BLACK FLASH (NATURAL 20 CRITICAL IMPACT) */}
-      {cinematicEnabled && activeBlackFlash && (
+      {activeBlackFlash && (
         <BlackFlashOverlay
           event={{
             ...activeBlackFlash,
@@ -1462,7 +1323,7 @@ export const CinematicOverlays: React.FC = () => {
       )}
 
       {/* 8C. VISCERAL EXECUTION ("COMO VOCÊ QUER FAZER ISSO?") */}
-      {cinematicEnabled && activeExecution && !activeCutIn && (
+      {activeExecution && !activeCutIn && (
         <ExecutionOverlay
           event={{
             ...activeExecution,

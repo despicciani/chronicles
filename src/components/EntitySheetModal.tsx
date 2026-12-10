@@ -1,10 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import { inventoryCategory } from '../shared/weaponRules';
+import { NpcSkillButton } from './NpcSkillButton';
+import { creatureAbility, npcMana, npcSkillManaCost } from '../shared/npcMana';
 import {
   Backpack,
   BookOpen,
   Crown,
   Dices,
   Plus,
+  Pencil,
   ScrollText,
   Shield,
   Skull,
@@ -13,7 +16,9 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useCampaign } from '../context/CampaignContext';
+import React, { useEffect, useState } from 'react';
+import { useCampaignFields } from '../context/campaign/useCampaign';
+import { openInspectNpc } from '../services/entityWindows';
 import {
   buildMonsterAttackFromAbility,
   formatSigned,
@@ -22,20 +27,11 @@ import {
 } from '../shared/rulesEngine';
 import { MonsterAttack, MonsterDef, NpcEntry } from '../shared/types';
 import { FileUploadButton } from './FileUploadButton';
-import { openInspectNpc } from './InspectEntityModal';
 import { OrnateFrame } from './OrnateFrame';
 import { TokenPortrait } from './TokenPortrait';
+import { CreatureActionList } from './CreatureActionList';
 
-export interface EntitySheetTarget {
-  kind: 'monster' | 'npc';
-  id: string;
-}
-
-let entitySheetListener: ((target: EntitySheetTarget | null) => void) | null = null;
-
-export function openEntitySheet(target: EntitySheetTarget) {
-  entitySheetListener?.(target);
-}
+import { subscribeEntitySheet, type EntitySheetTarget } from '../services/entityWindows';
 
 const DEFAULT_ATTRS: Record<string, number> = {
   for: 10,
@@ -86,12 +82,13 @@ const SignedIntInput: React.FC<{
 };
 
 export const EntitySheetHost: React.FC = () => {
-  const { campaign, role, updateCampaign, quickRollFormula } = useCampaign();
+  const { campaign, role, updateCampaign, quickRollFormula, resolveAssetUrl, spendNpcMana } = useCampaignFields('campaign', 'role', 'updateCampaign', 'quickRollFormula', 'resolveAssetUrl', 'spendNpcMana');
+  const [editingActions, setEditingActions] = useState(false);
   const [target, setTarget] = useState<EntitySheetTarget | null>(null);
   const [tab, setTab] = useState<'combat' | 'actions' | 'skills-loot' | 'lore'>('combat');
 
   useEffect(() => {
-    entitySheetListener = (next) => {
+    return subscribeEntitySheet((next) => {
       if (next && role !== 'gm') {
         if (next.kind === 'npc') {
           openInspectNpc(next.id);
@@ -100,11 +97,9 @@ export const EntitySheetHost: React.FC = () => {
         return;
       }
       setTarget(next);
+      setEditingActions(false);
       setTab('combat');
-    };
-    return () => {
-      entitySheetListener = null;
-    };
+    });
   }, [role]);
 
   useEffect(() => {
@@ -132,6 +127,7 @@ export const EntitySheetHost: React.FC = () => {
   if (!monster && !npc) return null;
 
   const canEdit = role === 'gm';
+  const mana = npc && npcMana(npc);
   const entityName = monster ? monster.name : npc!.name;
   const entityColor = monster ? monster.tokenColor : npc!.tokenColor || '#e0b84c';
   const entityImage = monster ? monster.imageUrl : npc!.imageUrl;
@@ -139,6 +135,9 @@ export const EntitySheetHost: React.FC = () => {
   const saves = (monster ? monster.saves : npc!.saves) || { fort: 0, ref: 0, von: 0 };
   const attacks: MonsterAttack[] = (monster ? monster.attacks : npc!.attacks) || [];
   const abilities: string[] = (monster ? monster.abilities : npc!.abilities) || [];
+  const rollAttack = (atk: MonsterAttack) =>
+    quickRollFormula(`${entityName}: ${atk.name}`, `1d20 + ${atk.attackBonus}`, entityName, atk.damageFormula, atk.damageType, undefined,
+      npc ? () => spendNpcMana(npc.id, npcSkillManaCost(creatureAbility(atk, campaign.compendium.abilities))) : undefined);
   const skills: string[] = (monster ? monster.skills : npc!.skills) || [];
   const loot: string = (monster ? monster.loot : npc!.loot) || '';
   const damageResistances = (monster ? monster.damageResistances : npc!.damageResistances) || [];
@@ -307,7 +306,7 @@ export const EntitySheetHost: React.FC = () => {
 
   return (
     <div
-      data-modal-overlay="true"
+      data-modal-overlay="true" role="dialog" aria-modal="true" aria-label={`Ficha de ${entityName}`}
       data-sub-overlay="true"
       className="fixed inset-0 z-[95] bg-[#040508]/80 backdrop-blur-[3px] flex items-center justify-center p-3 md:p-5"
       onClick={() => setTarget(null)}
@@ -319,11 +318,11 @@ export const EntitySheetHost: React.FC = () => {
         <OrnateFrame
           accentColor={monster?.isBoss ? '#9e2427' : '#b89146'}
           cornerSize={16}
-          className="rpg-panel rpg-grain rounded-lg w-full h-full flex flex-col overflow-hidden"
+          className="grimoire-volume rpg-panel rpg-grain rounded-lg w-full h-full flex flex-col overflow-hidden"
         >
           {/* Header with top-right pinned Close X */}
           <div
-            className="px-5 py-3.5 border-b flex items-center justify-between gap-3 shrink-0 bg-[#0d0f16]"
+            className="entity-masthead px-5 py-3.5 border-b flex items-center justify-between gap-3 shrink-0 bg-[#0d0f16]"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
             <div className="flex items-center gap-3 min-w-0">
@@ -382,18 +381,19 @@ export const EntitySheetHost: React.FC = () => {
 
           {/* 4 Structured Sheet Tabs */}
           <div
-            className="px-5 py-2 border-b flex items-center gap-2 overflow-x-auto shrink-0"
+            className="sheet-index px-5 py-2 border-b flex items-center gap-2 overflow-x-auto shrink-0"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
             {[
               { id: 'combat' as const, label: 'Combate & Atributos', icon: <Shield className="w-3.5 h-3.5" /> },
               { id: 'actions' as const, label: `Ataques & Poderes (${attacks.length + abilities.length})`, icon: <Swords className="w-3.5 h-3.5" /> },
-              { id: 'skills-loot' as const, label: 'Perícias & Loot', icon: <Backpack className="w-3.5 h-3.5" /> },
+              { id: 'skills-loot' as const, label: 'Perícias e espólios', icon: <Backpack className="w-3.5 h-3.5" /> },
               { id: 'lore' as const, label: 'História & Notas', icon: <ScrollText className="w-3.5 h-3.5" /> },
             ].map((t) => (
               <button
                 key={t.id}
                 type="button"
+                aria-pressed={tab === t.id}
                 onClick={() => setTab(t.id)}
                 className={`px-3 py-1.5 rounded-md text-xs font-display font-bold flex items-center gap-1.5 shrink-0 cursor-pointer transition ${
                   tab === t.id ? 'rpg-btn-primary' : 'rpg-card hover:border-amber-400/50'
@@ -488,6 +488,22 @@ export const EntitySheetHost: React.FC = () => {
 
                 {/* Vitals & Combat Stats */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {mana && (
+                    <div className="rpg-card rounded-lg p-3 text-center">
+                      <div className="text-[10px] uppercase opacity-75 mb-1">Mana atual / máxima</div>
+                      <div className="flex items-center gap-1 text-sky-300">
+                        <input aria-label="Mana atual" type="number" min={0} max={mana.max} value={mana.current}
+                          className="rpg-input w-full min-w-0 text-center" onChange={e => patchNpc({ mp: Math.min(mana.max, Math.max(0, Math.floor(Number(e.target.value) || 0))) })} />
+                        <span>/</span>
+                        <input aria-label="Mana máxima" type="number" min={0} value={mana.max}
+                          className="rpg-input w-full min-w-0 text-center" onChange={e => {
+                            const maxMp = Math.max(0, Math.floor(Number(e.target.value) || 0));
+                            patchNpc({ maxMp, mp: Math.max(0, maxMp - (mana.max - mana.current)) });
+                          }} />
+                      </div>
+                      <progress aria-label="Mana do NPC" className="w-full h-1 accent-sky-400" value={mana.current} max={mana.max || 1} />
+                    </div>
+                  )}
                   <div className="rpg-card rounded-lg p-3 text-center">
                     <div className="text-[10px] uppercase opacity-75 mb-1">PV Máximo</div>
                     <input
@@ -778,6 +794,12 @@ export const EntitySheetHost: React.FC = () => {
 
             {tab === 'actions' && (
               <div className="space-y-4">
+                <div className="repertoire-tools" aria-label="Modo de exibição dos poderes" role="group">
+                  <button type="button" aria-pressed={!editingActions} onClick={() => setEditingActions(false)}><Swords size={15}/> Em sessão</button>
+                  <button type="button" aria-pressed={editingActions} onClick={() => setEditingActions(true)}><Pencil size={14}/> Editar repertório</button>
+                </div>
+                {!editingActions ? <CreatureActionList npc={npc} attacks={attacks} traits={abilities} compendium={campaign.compendium}
+                  roll={rollAttack} resolveAssetUrl={resolveAssetUrl}/> : <>
                 {/* Attacks */}
                 <div className="rpg-card rounded-lg p-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -818,10 +840,10 @@ export const EntitySheetHost: React.FC = () => {
                           title="Importar arma ou habilidade criada no Compêndio como ataque"
                         >
                           <option value="">+ Importar do Compêndio...</option>
-                          {campaign.compendium.items.filter((i) => i.type === 'Arma').length > 0 && (
+                          {campaign.compendium.items.filter((i) => inventoryCategory(i) === 'Arma').length > 0 && (
                             <optgroup label="Armas do Compêndio">
                               {campaign.compendium.items
-                                .filter((i) => i.type === 'Arma')
+                                .filter((i) => inventoryCategory(i) === 'Arma')
                                 .map((it) => (
                                   <option key={it.id} value={`item::${it.id}`}>
                                     ⚔ {it.name} ({it.damageFormula || '1d8'})
@@ -954,21 +976,13 @@ export const EntitySheetHost: React.FC = () => {
                               </span>
                             )}
                             {!isNoDamage && (
-                              <button
+                              <NpcSkillButton npc={npc} cost={npcSkillManaCost(creatureAbility(atk, campaign.compendium.abilities))}
                                 type="button"
-                                onClick={() =>
-                                  quickRollFormula(
-                                    `${entityName}: ${atk.name}`,
-                                    `1d20 + ${atk.attackBonus}`,
-                                    entityName,
-                                    atk.damageFormula,
-                                    atk.damageType
-                                  )
-                                }
+                                onClick={() => rollAttack(atk)}
                                 className="rpg-btn-primary px-2.5 py-1 rounded text-[11px] flex items-center gap-1 cursor-pointer"
                               >
                                 <Dices className="w-3 h-3" /> Rolar
-                              </button>
+                              </NpcSkillButton>
                             )}
                             {canEdit && (
                               <button
@@ -1160,6 +1174,7 @@ export const EntitySheetHost: React.FC = () => {
                     ))}
                   </div>
                 </div>
+                </>}
               </div>
             )}
 

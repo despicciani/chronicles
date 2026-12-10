@@ -1,0 +1,105 @@
+import { syncCampaignDerivedCharacterStats } from '../src/shared/rulesEngine';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { buildCombatInitiative } from '../src/shared/combatInitiative';
+import { findHelpRecipient, leavesThreatenedReach, preventsOpportunity, resolveJump } from '../src/shared/combatManeuvers';
+import { evaluateTacticalAttackModifiers, parseHeroPayloadFromJson } from '../src/shared/rulesEngine';
+import { campaignFixture, tokenFixture } from './fixtures';
+
+function encounter() {
+  const campaign = campaignFixture();
+  const map = campaign.maps.find(m => m.id === campaign.activeMapId)!;
+  const mover = tokenFixture('mover');
+  map.tokens = [mover];
+  map.terrainCells = {};
+  map.gmMarkers = [];
+  campaign.settings.gridSquareMeters = 1.5;
+  campaign.combat = { active: true, round: 1, currentTurnIndex: 0,
+    combatants: buildCombatInitiative(campaign, undefined, () => 0.5)!.combatants };
+  return { campaign, map, mover };
+}
+
+test('weapon inexperience adds disadvantage and cancels an existing advantage', () => {
+  const roll = evaluateTacticalAttackModifiers({ untrainedWeapon: true });
+  assert.equal(roll.effectiveAdvantageMode, 'disadvantage');
+  assert.ok(roll.summaryBadges.some(label => label.includes('Arma sem proficiência')));
+  assert.equal(evaluateTacticalAttackModifiers({ untrainedWeapon: true, manualAdvantageMode: 'advantage' }).effectiveAdvantageMode, 'normal');
+});
+
+test('prone penalizes the attacker and grants adjacent advantage without penalizing a distant shot', () => {
+  const attackerToken = tokenFixture('archer');
+  const defenderToken = tokenFixture('target', { x: 8, activeConditionIds: ['cond-caido'] });
+  const shot = { attackerToken, defenderToken, actionTitle: 'Arco', range: '18m' };
+  assert.equal(evaluateTacticalAttackModifiers(shot).effectiveAdvantageMode, 'normal');
+  assert.equal(evaluateTacticalAttackModifiers({ ...shot, manualAdvantageMode: 'advantage' }).effectiveAdvantageMode, 'advantage');
+  attackerToken.activeConditionIds = ['cond-caido'];
+  assert.equal(evaluateTacticalAttackModifiers(shot).effectiveAdvantageMode, 'disadvantage');
+  attackerToken.activeConditionIds = [];
+  defenderToken.x = attackerToken.x + 1;
+  assert.equal(evaluateTacticalAttackModifiers({ ...shot, actionTitle: 'Espada', range: 'Corpo a corpo' }).effectiveAdvantageMode, 'advantage');
+});
+
+test('jump crosses cover and creatures and spends only one bonus on landing', () => {
+  const { campaign, map, mover } = encounter();
+  map.terrainCells = { '3,2': 'cover' };
+  map.tokens.push(tokenFixture('between', { x: 3 }));
+  const jump = (x: number) => resolveJump(campaign, map.id, mover.id, x, 2, false);
+  assert.ok(jump(2).error);
+  assert.ok(jump(3).error);
+  assert.ok(jump(5).error);
+  const result = jump(4);
+  assert.ok(result.state);
+  assert.equal(result.distance, 3);
+  assert.equal(result.state.maps.find(m => m.id === map.id)!.tokens[0].x, 4);
+  assert.equal(result.state.combat.combatants[0].remainingMoveMeters, campaign.combat.combatants[0].remainingMoveMeters);
+  assert.equal(result.state.combat.combatants[0].bonusActionAvailable, false);
+  assert.ok(resolveJump(result.state, map.id, mover.id, 2, 2, false).error);
+  assert.equal(campaign.combat.combatants[0].bonusActionAvailable, true);
+  map.terrainCells['3,2'] = 'wall';
+  assert.ok(jump(4).error);
+  map.terrainCells = {};
+  campaign.combat.currentTurnIndex = 1;
+  assert.ok(jump(4).error);
+  campaign.combat.active = false;
+  assert.ok(jump(4).error);
+});
+
+test('help finds a living adjacent ally on the acting map and gives a monster an actual roll advantage', () => {
+  const { campaign, map, mover } = encounter();
+  map.tokens.push(tokenFixture('enemy', { x:3, faction:'ally' }), tokenFixture('down', { y:3, hp:0 }),
+    tokenFixture('distant', { x:5 }));
+  assert.equal(findHelpRecipient(campaign,map,mover,false), undefined);
+  const ally = tokenFixture('ally', { y:3, helpedNextAttack:true });
+  map.tokens.push(ally);
+  assert.equal(findHelpRecipient(campaign,map,mover,false), ally);
+  assert.equal(evaluateTacticalAttackModifiers({attackerToken:ally}).effectiveAdvantageMode,'advantage');
+});
+
+test('opportunity checks each departure even when the route ends adjacent', () => {
+  const {map, mover} = encounter();
+  const enemy = tokenFixture('enemy', {x:1});
+  const path = [{x:2,y:2},{x:3,y:2},{x:3,y:3},{x:2,y:3}];
+  assert.equal(leavesThreatenedReach(map,mover,enemy,path,1.5), true);
+  assert.equal(leavesThreatenedReach(map,mover,enemy,[path[0],path[3]],1.5), false);
+  const cond = {id:'custom', name:'Velocidade (Haste)',description:'',icon:'',color:'red',modifiers:[]};
+  assert.equal(preventsOpportunity(cond.id,[cond]),false);
+  assert.equal(preventsOpportunity(cond.id,[{...cond,preventsOpportunityAttacks:true}]),true);
+  assert.equal(preventsOpportunity('cond-invisivel',[{...cond,id:'cond-invisivel',preventsOpportunityAttacks:false}]),false);
+});
+
+test('vault round trip retains spent Action Surge and empty HP and MP', () => {
+  const campaign = campaignFixture();
+  const character = {...campaign.characters[0],hp:0,mp:0,actionSurgeUsed:true};
+  const restored = parseHeroPayloadFromJson(JSON.parse(JSON.stringify({character})),campaign)!;
+  assert.deepEqual([restored.hp,restored.mp,restored.actionSurgeUsed],[0,0,true]);
+});
+
+test('a landing token finds a free ground footprint and preserves the occupant', () => {
+  const c=campaignFixture();
+  const m=c.maps[0], flyer={...m.tokens[0],x:2,y:2,elevationMeters:6}, ground={...m.tokens[1],x:2,y:2,elevationMeters:0};
+  m.tokens=[flyer,ground]; m.terrainCells={}; m.wallMeta={}; m.gmMarkers=[];
+  const landed=syncCampaignDerivedCharacterStats({...c,maps:[{...m,tokens:[{...flyer,elevationMeters:0},ground]}]},c).maps[0].tokens;
+  assert.equal(landed[0].elevationMeters,0);
+  assert.notDeepEqual([landed[0].x,landed[0].y],[2,2]);
+  assert.deepEqual([landed[1].x,landed[1].y],[2,2]);
+});

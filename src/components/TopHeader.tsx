@@ -1,9 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { FontSpecimen } from './FontSpecimen';
 import {
   ArrowLeft,
   BookOpen,
   ChevronDown,
-  Compass,
   Copy,
   Crown,
   Download,
@@ -13,13 +12,9 @@ import {
   Moon,
   Palette,
   RotateCcw,
-  ScrollText,
   Settings,
-  Shield,
-  Skull,
   Sun,
   Swords,
-  Type,
   Undo2,
   Upload,
   User,
@@ -30,15 +25,18 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { useCampaign } from '../context/CampaignContext';
+import React, { useEffect, useRef, useState } from 'react';
+import { useCampaignFields } from '../context/campaign/useCampaign';
+import { openAlertDialog, openConfirmDialog } from '../services/dialogs';
+import { openEntitySheet } from '../services/entityWindows';
 import { PLAYER_COLOR_PALETTE } from '../shared/rulesEngine';
 import { soundEngine } from '../utils/soundEngine';
-import { openEntitySheet } from './EntitySheetModal';
+import { volumes } from './GrimoireNavigation';
 import { GrimoireModal } from './GrimoireModal';
-import { openAlertDialog, openConfirmDialog } from './PromptDialog';
 
 export type ActiveModalType =
   | null
+  | 'notes-archive'
   | 'sheet'
   | 'compendium'
   | 'bestiary'
@@ -60,6 +58,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
     isConnected,
     connectedClients,
     connectedPlayers,
+    runGmCommand,
     serverUrl,
     setServerUrl,
     networkAddresses,
@@ -82,7 +81,13 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
     undoCount,
     undoLastAction,
     partyRest,
-  } = useCampaign();
+  } = useCampaignFields(
+    'campaign', 'setInLobby', 'isConnected', 'connectedClients', 'connectedPlayers', 'runGmCommand', 'serverUrl',
+    'setServerUrl', 'networkAddresses', 'publicTunnel', 'startPublicTunnel', 'stopPublicTunnel',
+    'myPlayerColor', 'setMyPlayerColor', 'myCharacter', 'role', 'hasGmPrivilege', 'setRole',
+    'activeCharacterId', 'setActiveCharacterId', 'targetTokenId', 'activeAmbientName',
+    'resetCampaign', 'importCampaign', 'canUndo', 'undoCount', 'undoLastAction', 'partyRest'
+  );
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [showNetworkModal, setShowNetworkModal] = useState(false);
@@ -121,15 +126,6 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
       return 'philosopher';
     }
   });
-
-  const UI_FONT_OPTIONS = [
-    { id: 'philosopher', label: 'Philosopher', note: 'Semi-serifa fantasia', css: "'Philosopher', Georgia, serif" },
-    { id: 'marcellus', label: 'Marcellus', note: 'Clássica RPG', css: "'Marcellus', Georgia, serif" },
-    { id: 'spectral', label: 'Spectral', note: 'Serifa sombria', css: "'Spectral', Georgia, serif" },
-    { id: 'eb-garamond', label: 'EB Garamond', note: 'Grimório clássico', css: "'EB Garamond', Georgia, serif" },
-    { id: 'lora', label: 'Lora', note: 'Serifa suave', css: "'Lora', Georgia, serif" },
-    { id: 'jakarta', label: 'Jakarta Sans', note: 'Moderna nítida', css: "'Plus Jakarta Sans', system-ui, sans-serif" },
-  ] as const;
 
   const applyUiFont = (fontId: string) => {
     setUiFont(fontId);
@@ -228,60 +224,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  const grimoireItems: Array<{
-    id: ActiveModalType;
-    label: string;
-    desc: string;
-    icon: React.ReactNode;
-    gmOnly?: boolean;
-  }> = [
-    {
-      id: 'compendium',
-      label: 'Regras & Compêndio',
-      desc: 'Atributos, perícias, magias e itens',
-      icon: <BookOpen className="w-4 h-4" />,
-    },
-    {
-      id: 'bestiary',
-      label: 'Bestiário',
-      desc: 'Criaturas, chefes e encontros',
-      icon: <Skull className="w-4 h-4" />,
-      gmOnly: true,
-    },
-    {
-      id: 'npcs',
-      label: 'NPCs',
-      desc: 'Aliados, mercadores e facções',
-      icon: <Users className="w-4 h-4" />,
-    },
-    {
-      id: 'quests',
-      label: 'Missões',
-      desc: 'Objetivos ativos e recompensas',
-      icon: <Compass className="w-4 h-4" />,
-    },
-    {
-      id: 'diary',
-      label: 'Diário',
-      desc: 'Crônicas, notas e arquivos',
-      icon: <ScrollText className="w-4 h-4" />,
-    },
-    {
-      id: 'gm-shield',
-      label: 'Escudo do Mestre',
-      desc: 'Testes, handouts e controle secreto',
-      icon: <Shield className="w-4 h-4" />,
-      gmOnly: true,
-    },
-    {
-      id: 'soundboard',
-      label: 'Som & Ambiente',
-      desc: activeAmbientName ? `Tocando: ${activeAmbientName}` : 'Trilhas sonoras e efeitos',
-      icon: <Volume2 className="w-4 h-4" />,
-    },
-  ];
-
-  const visibleGrimoireItems = grimoireItems.filter((item) => !item.gmOnly || role === 'gm');
+  const visibleGrimoireItems = volumes.filter(v => !v.gmOnly || role === 'gm').map(v => ({
+    ...v, icon: <v.Icon size={16} />, desc: v.id === 'soundboard' && activeAmbientName ? 'Tocando: ' + activeAmbientName : v.desc,
+  }));
   const activeGrimoireItem = visibleGrimoireItems.find((item) => item.id === activeModal);
 
   const currentColor =
@@ -290,7 +235,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
   return (
     <>
       <header
-        className="fixed top-0 inset-x-0 h-[44px] px-3 flex items-center justify-between gap-2 z-35 select-none bg-[#0c0e15]/94 backdrop-blur-[8px] border-b"
+        className="table-masthead fixed top-0 inset-x-0 h-[44px] px-3 flex items-center justify-between gap-2 z-35 select-none bg-[#0c0e15]/94 backdrop-blur-[8px] border-b"
         style={{
           borderColor: 'rgba(184, 145, 70, 0.28)',
           boxShadow: '0 4px 20px rgba(0, 0, 0, 0.72)',
@@ -311,18 +256,18 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
             <div className="w-6 h-6 rounded rpg-socket flex items-center justify-center text-[#d4ad5c]">
               <Swords className="w-3.5 h-3.5" />
             </div>
-            <div className="hidden sm:flex flex-col leading-none">
+            <div className="campaign-nameplate hidden sm:flex flex-col leading-none" title={campaign.name}>
               <span className="font-chronicle font-bold text-[10px] tracking-[0.2em] chronicle-gold-text">
                 CHRONICLES
               </span>
-              <span className="text-[11px] font-medium text-[#b6ab97] truncate max-w-[155px] mt-0.5">
+              <span className="campaign-title truncate max-w-[155px] mt-0.5">
                 {campaign.name}
               </span>
             </div>
           </div>
 
           {/* Lean Navigation: Direct "Ficha" + "Grimório" Dropdown */}
-          <nav className="flex items-center gap-1 shrink-0">
+          <nav aria-label="Campanha" className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -352,6 +297,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
                     ? 'text-[#f0d89d] bg-[#d4ad5c]/10'
                     : 'text-[#c7bda9] hover:text-[#f3ece0] hover:bg-white/[0.04]'
                 }`}
+                aria-expanded={showGrimoireMenu}
                 title="Abrir Grimório (Regras, NPCs, Missões, Diário, Som...)"
               >
                 <BookOpen
@@ -377,7 +323,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
               </button>
 
               {showGrimoireMenu && (
-                <div className="absolute left-0 top-full mt-2 w-64 rpg-glass-panel rounded-lg p-1.5 z-50 animate-popover space-y-0.5">
+                <div className="grimoire-index absolute left-0 top-full mt-2 w-64 rpg-glass-panel rounded-lg p-1.5 z-50 animate-popover space-y-0.5">
                   <div className="px-2.5 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8f8574]">
                     Grimório da Campanha
                   </div>
@@ -421,6 +367,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
                 </div>
               )}
             </div>
+            {campaign.skillChallenges?.some(c => c.status === 'active') && !activeModal && <button className="rpg-btn-ghost px-2 text-xs" onClick={() => setActiveModal('quests')} title="Abrir o desafio de perícia em andamento">
+              <Users size={15}/> Desafio em andamento
+            </button>}
           </nav>
         </div>
 
@@ -429,18 +378,23 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
           {/* Active Character Selector (GM) or Player Hero Badge */}
           {role === 'gm' ? (
             campaign.characters.length > 0 && (
-              <select
-                value={activeCharacterId}
-                onChange={(e) => setActiveCharacterId(e.target.value)}
-                className="rpg-input h-7 py-0 px-2 text-[11px] max-w-[138px] hidden xl:block"
+              <div
+                className="hidden xl:flex items-center relative h-7 rounded-md bg-[#0a0c12] border border-[#ceac66]/25 hover:border-[#ceac66]/45 focus-within:border-[#d4ad5c] shadow-[inset_0_2px_5px_rgba(0,0,0,0.62)] transition"
                 title="Personagem ativo para atalhos da Ficha"
               >
-                {campaign.characters.map((ch) => (
-                  <option key={ch.id} value={ch.id}>
-                    {ch.name} (Nv {ch.level})
-                  </option>
-                ))}
-              </select>
+                <select
+                  value={activeCharacterId}
+                  onChange={(e) => setActiveCharacterId(e.target.value)}
+                  className="appearance-none bg-transparent border-0 pl-2.5 pr-6 py-0 h-full text-[11px] font-medium leading-none text-[#ece4d5] outline-none cursor-pointer max-w-[152px] truncate"
+                >
+                  {campaign.characters.map((ch) => (
+                    <option key={ch.id} value={ch.id} className="bg-[#11131b] text-[#ece4d5]">
+                      {ch.name} (Nv {ch.level})
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-[#c7bda9] absolute right-1.5 pointer-events-none" />
+              </div>
             )
           ) : (
             myCharacter && (
@@ -624,7 +578,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
             </button>
 
             {showOnlineRoster && (
-              <div className="absolute right-0 top-full mt-2 w-72 rpg-glass-panel rounded-lg p-3 z-50 animate-popover space-y-2.5 text-xs">
+              <div className="max-h-[calc(100dvh-64px)] overflow-y-auto absolute right-0 top-full mt-2 w-72 max-h-[85vh] overflow-y-auto rpg-glass-panel rounded-lg p-3 z-50 animate-popover space-y-2.5 text-xs">
                 <div
                   className="flex items-center justify-between pb-2 border-b"
                   style={{ borderColor: 'var(--border-hairline)' }}
@@ -658,7 +612,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
                             setActiveCharacterId(plr.characterId);
                           }
                         }}
-                        className={`rpg-card rounded px-2.5 py-2 flex items-center justify-between gap-2 ${
+                        className={`rpg-card rounded px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 ${
                           role === 'gm' && plr.characterId ? 'cursor-pointer' : ''
                         }`}
                       >
@@ -689,6 +643,21 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
                         >
                           {plr.role === 'gm' ? 'Mestre' : 'Online'}
                         </span>
+                        {role === 'gm' && plr.role === 'player' && (
+                          <div className="w-full flex items-center gap-2 pt-1 border-t border-[#b89146]/20" onClick={e => e.stopPropagation()}>
+                            <select aria-label={`Personagem de ${plr.playerName}`} className="min-w-0 flex-1 bg-[#17151a] py-1 text-xs text-[#e2d4bd]"
+                              value={campaign.characters.find(c => c.ownerPlayerId === plr.playerId)?.id || ''}
+                              onChange={e => void runGmCommand({ kind: 'assign', socketId: plr.socketId, characterId: e.target.value })}>
+                              <option value="" disabled>Escolher personagem</option>
+                              {campaign.characters.filter(c => !c.ownerPlayerId || c.ownerPlayerId === plr.playerId).map(c =>
+                                <option key={c.id} value={c.id}>{c.name}</option>)}
+                            </select>
+                            <button type="button" className="px-1 text-[#e4a39a] hover:underline" onClick={async () => {
+                              if (await openConfirmDialog(`Expulsar ${plr.playerName} da sala? A ficha fica salva e o jogador pode entrar novamente.`, 'Expulsar jogador', { confirmLabel: 'Expulsar' }))
+                                await runGmCommand({ kind: 'kick', socketId: plr.socketId });
+                            }}>Expulsar</button>
+                          </div>
+                        )}
                       </div>
                     ))
                   )}
@@ -723,13 +692,18 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
               className={`w-7 h-7 rounded flex items-center justify-center cursor-pointer transition ${
                 showSettingsMenu ? 'rpg-btn-primary' : 'rpg-btn-ghost'
               }`}
+              aria-expanded={showSettingsMenu}
               title="Configurações, Cor, Backup JSON e Atalhos"
             >
               <Settings className="w-3.5 h-3.5" />
             </button>
 
             {showSettingsMenu && (
-              <div className="absolute right-0 top-full mt-2 w-72 rpg-glass-panel rounded-lg p-3 z-50 animate-popover space-y-3 text-xs">
+              <div data-settings-menu="true" className="absolute right-0 top-full mt-2 w-72 rpg-glass-panel rounded-lg p-3 z-50 animate-popover space-y-3 text-xs">
+                <button type="button" className="rpg-btn w-full justify-start" onClick={() => {
+                  setShowSettingsMenu(false);
+                  setActiveModal('notes-archive');
+                }}><BookOpen size={15}/> Anotações antigas</button>
                 {/* Player Color */}
                 <div className="space-y-2">
                   <div className="flex items-center gap-1.5 text-[10px] font-display font-bold uppercase tracking-[0.14em] text-[#a69b88]">
@@ -741,6 +715,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
                       <button
                         key={col}
                         type="button"
+                        aria-label={`Cor do marcador ${col}`}
+                        aria-pressed={currentColor.toLowerCase() === col.toLowerCase()}
                         onClick={() => setMyPlayerColor(col)}
                         className={`w-5 h-5 rounded-full cursor-pointer transition border ${
                           currentColor.toLowerCase() === col.toLowerCase()
@@ -762,40 +738,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
 
                 <div className="h-px bg-[#b89146]/18" />
 
-                {/* Live UI Font Selector */}
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#a69b88]">
-                    <Type className="w-3 h-3 text-[#d4ad5c]" />
-                    <span>Fonte da Interface</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {UI_FONT_OPTIONS.map((opt) => {
-                      const active = uiFont === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => applyUiFont(opt.id)}
-                          className={`px-2 py-1.5 rounded text-left cursor-pointer transition border ${
-                            active
-                              ? 'bg-[#2a2112] border-[#d4ad5c] text-[#f3dfb0]'
-                              : 'rpg-card hover:border-[#d4ad5c]/50 text-[#dcd4c6]'
-                          }`}
-                        >
-                          <div
-                            className="text-[13px] font-semibold leading-tight truncate"
-                            style={{ fontFamily: opt.css }}
-                          >
-                            {opt.label}
-                          </div>
-                          <div className="text-[10px] text-[#8f8574] truncate mt-0.5">
-                            {opt.note}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                <FontSpecimen selected={uiFont} apply={applyUiFont}/>
 
                 <div className="h-px bg-[#b89146]/18" />
 

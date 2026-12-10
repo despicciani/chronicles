@@ -1,3 +1,5 @@
+import { renderAmbientScore } from './ambientScore';
+
 export interface MusicPlaybackSnapshot {
   isPlaying: boolean;
   isPaused: boolean;
@@ -8,7 +10,53 @@ export interface MusicPlaybackSnapshot {
   playbackRate: number;
 }
 
+function readVolume(key: string, fallback: number): number {
+  try {
+    const saved = localStorage.getItem(key);
+    if (!saved?.trim()) return fallback;
+    const value = Number(saved);
+    return Number.isFinite(value) && value >= 0 && value <= 1 ? value : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+import { MapSoundMixer } from './mapSoundMixer';
+import type { AudibleSource } from '../shared/mapSound';
+
+const ambientRecordings = new Map([
+  ['boss', '/audio/marcha-das-cinzas.wav'],
+  ['exploration', '/audio/sob-as-raizes.wav'],
+]);
+const diceRecording = '/audio/d20/rolls.wav';
+
 class SoundEngine {
+  private mapMixer?: MapSoundMixer;
+  private mapGain?: GainNode;
+  private audibleSourceCount = 0;
+
+  getMapSoundCount() { return this.audibleSourceCount; }
+  getMapVolume() { return this.mapVolume; }
+  setMapVolume(volume: number) {
+    this.mapVolume = Math.max(0, Math.min(1, volume));
+    if (this.mapGain) this.mapGain.gain.value = this.muted ? 0 : this.mapVolume;
+    try { localStorage.setItem('chronicle_map_vol', String(this.mapVolume)); } catch { /* Local-only preference */ }
+  }
+
+  setMapSounds(sources: AudibleSource[]) {
+    this.audibleSourceCount = sources.length;
+    if (!this.mapMixer && sources.length) {
+      const ctx = this.getCtx();
+      this.mapGain = ctx.createGain();
+      this.mapGain.gain.value = this.muted ? 0 : this.mapVolume;
+      this.mapGain.connect(ctx.destination);
+      this.mapMixer = new MapSoundMixer(ctx, this.mapGain);
+    }
+    this.mapMixer?.update(sources);
+  }
+  private recordedBuffers = new Map<string, Promise<AudioBuffer>>();
+  private remainingRolls: number[] = [];
+  private lastRoll = -1;
   private ctx: AudioContext | null = null;
   private reverbNode: ConvolverNode | null = null;
   private sfxMasterGain: GainNode | null = null;
@@ -17,22 +65,9 @@ class SoundEngine {
   private ambientStopper: (() => void) | null = null;
   private activeAudioEl: HTMLAudioElement | null = null;
   private activeAudioUrl = '';
-  private musicVolume = (() => {
-    try {
-      const v = Number(localStorage.getItem('chronicle_music_vol'));
-      return Number.isFinite(v) && v >= 0 && v <= 1 ? v : 0.38;
-    } catch {
-      return 0.38;
-    }
-  })();
-  private sfxVolume = (() => {
-    try {
-      const v = Number(localStorage.getItem('chronicle_sfx_vol'));
-      return Number.isFinite(v) && v >= 0 && v <= 1 ? v : 0.24;
-    } catch {
-      return 0.24;
-    }
-  })();
+  private musicVolume = readVolume('chronicle_music_vol', 0.38);
+  private mapVolume = readVolume('chronicle_map_vol', this.musicVolume);
+  private sfxVolume = readVolume('chronicle_sfx_vol', 0.24);
   private muted = (() => {
     try {
       return localStorage.getItem('chronicle_muted') === '1';
@@ -209,6 +244,7 @@ class SoundEngine {
 
   setMuted(muted: boolean) {
     this.muted = muted;
+    if (this.mapGain) this.mapGain.gain.value = muted ? 0 : this.mapVolume;
     try {
       localStorage.setItem('chronicle_muted', muted ? '1' : '0');
     } catch {
@@ -218,9 +254,6 @@ class SoundEngine {
     // Keep music & ambient alive at volume 0 so unmuting resumes smoothly right where it was!
     if (this.activeAudioEl) {
       this.activeAudioEl.volume = muted ? 0 : this.musicVolume;
-      if (!muted && this.activeAudioEl.paused && this.activeAudioUrl) {
-        this.activeAudioEl.play().catch(() => {});
-      }
     }
     if (this.ambientGainNode) {
       this.ambientGainNode.gain.value = muted ? 0 : this.musicVolume * 0.22;
@@ -372,102 +405,108 @@ class SoundEngine {
     gain.connect(ctx.destination);
     this.ambientGainNode = gain;
 
-    let stopped = false;
-
-    if (presetKey === 'tavern' || presetKey === 'rain') {
-      const buffer = this.createNoiseBuffer(ctx, 2.5);
-      const noise = ctx.createBufferSource();
-      noise.buffer = buffer;
-      noise.loop = true;
-
+    const sources: AudioBufferSourceNode[] = [];
+    if (presetKey === 'rain') {
+      const rain = ctx.createBufferSource();
+      rain.buffer = this.createNoiseBuffer(ctx, 3);
+      rain.loop = true;
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = presetKey === 'rain' ? 1100 : 420;
-
-      noise.connect(filter);
-      filter.connect(gain);
-      noise.start();
-
-      this.ambientStopper = () => {
-        stopped = true;
-        try {
-          noise.stop();
-          noise.disconnect();
-        } catch {
-          // ignore
-        }
-      };
-    } else if (presetKey === 'dungeon' || presetKey === 'boss') {
-      const freqs = presetKey === 'boss' ? [55, 82.41, 110, 123.47] : [65.41, 98.0, 130.81];
-      const oscs = freqs.map((f) => {
-        const osc = ctx.createOscillator();
-        osc.type = presetKey === 'boss' ? 'sawtooth' : 'sine';
-        osc.frequency.value = f;
-        const subGain = ctx.createGain();
-        subGain.gain.value = presetKey === 'boss' ? 0.08 : 0.14;
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.frequency.value = presetKey === 'boss' ? 280 : 220;
-        osc.connect(filter);
-        filter.connect(subGain);
-        subGain.connect(gain);
-        osc.start();
-        return osc;
-      });
-
-      this.ambientStopper = () => {
-        stopped = true;
-        oscs.forEach((o) => {
-          try {
-            o.stop();
-            o.disconnect();
-          } catch {
-            // ignore
-          }
-        });
-      };
-    } else {
-      const osc = ctx.createOscillator();
-      osc.type = 'triangle';
-      osc.frequency.value = 110;
-      const subGain = ctx.createGain();
-      subGain.gain.value = 0.1;
-      osc.connect(subGain);
-      subGain.connect(gain);
-      osc.start();
-
-      const timer = window.setInterval(() => {
-        if (stopped) return;
-        const notes = [220, 261.63, 293.66, 329.63, 392.0];
-        const freq = notes[Math.floor(Math.random() * notes.length)];
-        const ping = ctx.createOscillator();
-        const pGain = ctx.createGain();
-        ping.type = 'sine';
-        ping.frequency.value = freq;
-        pGain.gain.setValueAtTime(0.001, ctx.currentTime);
-        pGain.gain.exponentialRampToValueAtTime(this.musicVolume * 0.12, ctx.currentTime + 0.1);
-        pGain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.8);
-        ping.connect(pGain);
-        pGain.connect(gain);
-        ping.start();
-        ping.stop(ctx.currentTime + 1.9);
-      }, 2400);
-
-      this.ambientStopper = () => {
-        stopped = true;
-        window.clearInterval(timer);
-        try {
-          osc.stop();
-        } catch {
-          // ignore
-        }
-      };
+      filter.frequency.value = 1450;
+      const bed = ctx.createGain();
+      bed.gain.value = .32;
+      rain.connect(filter).connect(bed).connect(gain);
+      rain.start();
+      sources.push(rain);
     }
+    let stopped = false;
+    this.ambientStopper = () => {
+      stopped = true;
+      sources.forEach(source => { source.stop(); source.disconnect(); });
+      gain.disconnect();
+    };
+    const recording = ambientRecordings.get(presetKey);
+    const score = recording
+      ? this.loadRecording(ctx, recording)
+      : renderAmbientScore(presetKey);
+    void score.then(buffer => {
+      if (stopped) return;
+      const player = ctx.createBufferSource();
+      player.buffer = buffer;
+      player.loop = true;
+      player.connect(gain);
+      player.start();
+      sources.push(player);
+    }).catch(error => console.warn('Falha ao carregar a trilha ambiente', error));
+  }
+
+  private loadRecording(ctx: AudioContext, url: string) {
+    let recording = this.recordedBuffers.get(url);
+    if (!recording) {
+      recording = fetch(url)
+        .then(response => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response.arrayBuffer();
+        })
+        .then(bytes => ctx.decodeAudioData(bytes))
+        .catch(error => {
+          this.recordedBuffers.delete(url);
+          throw error;
+        });
+      this.recordedBuffers.set(url, recording);
+    }
+    return recording;
+  }
+
+  private async playRecording(ctx: AudioContext, out: AudioNode, url: string) {
+    const buffer = await this.loadRecording(ctx, url);
+    if (this.muted || this.sfxVolume <= .005) return;
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = buffer;
+    gain.gain.value = this.sfxVolume;
+    source.connect(gain).connect(out);
+    source.onended = () => { source.disconnect(); gain.disconnect(); };
+    source.start();
+  }
+
+  prepareDiceRoll() {
+    if (this.muted || this.sfxVolume <= .005) return;
+    // A failed preload is evicted by loadRecording, so the roll itself can retry.
+    void this.loadRecording(this.getCtx(), diceRecording).catch(() => {});
+  }
+
+  private async playRecordedRoll(ctx: AudioContext, out: AudioNode) {
+    // Each 1.25-second slot holds one complete throw, including its natural tail.
+    const slotSeconds = 1.25;
+    const buffer = await this.loadRecording(ctx, diceRecording);
+    if (this.muted || this.sfxVolume <= .005) return;
+    if (!this.remainingRolls.length) this.remainingRolls = [0, 1, 2, 3];
+    const candidates = this.remainingRolls.filter(roll => roll !== this.lastRoll);
+    const roll = candidates[Math.floor(Math.random() * candidates.length)];
+    this.remainingRolls.splice(this.remainingRolls.indexOf(roll), 1);
+    this.lastRoll = roll;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.value = this.sfxVolume;
+    source.connect(gain).connect(out);
+    source.onended = () => { source.disconnect(); gain.disconnect(); };
+    source.start(ctx.currentTime, roll * slotSeconds, slotSeconds);
   }
 
   playSfxPreset(presetKey: string) {
     if (this.muted || this.sfxVolume <= 0.005) return;
     const ctx = this.getCtx();
+    if (presetKey === 'dice') {
+      void this.playRecordedRoll(ctx, this.getSfxOutput(ctx)).catch(error => console.warn('Falha ao reproduzir o d20', error));
+      return;
+    }
+    if (presetKey === 'steps' || presetKey === 'doors') {
+      void this.playRecording(ctx, this.getSfxOutput(ctx), '/audio/map/' + presetKey + '.wav')
+        .catch(error => console.warn('Falha ao reproduzir efeito sonoro', presetKey, error));
+      return;
+    }
     const now = ctx.currentTime;
     const vol = Math.max(0.02, Math.min(0.65, this.sfxVolume * 0.65));
     const reverb = this.getReverb(ctx);
@@ -478,35 +517,43 @@ class SoundEngine {
       if (wetAmount > 0) {
         const wet = ctx.createGain();
         wet.gain.value = wetAmount;
-        node.connect(reverb);
-        reverb.connect(wet);
-        wet.connect(sfxOut);
+        node.connect(wet);
+        wet.connect(reverb);
+        reverb.connect(sfxOut);
       }
     };
 
     switch (presetKey) {
-      case 'dice': {
-        // Realistic wooden table dice rattle (staggered bandpass clicks + resonant wood taps)
-        const timings = [0, 0.048, 0.092, 0.145, 0.19, 0.24];
-        timings.forEach((offset, idx) => {
-          const decay = Math.pow(0.84, idx);
-          const src = ctx.createBufferSource();
-          src.buffer = this.createNoiseBuffer(ctx, 0.04);
-          const bp = ctx.createBiquadFilter();
-          bp.type = 'bandpass';
-          bp.frequency.value = 950 + Math.random() * 1400;
-          bp.Q.value = 3.2;
-          const dg = ctx.createGain();
-          dg.gain.setValueAtTime(vol * 0.34 * decay, now + offset);
-          dg.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.038);
-          src.connect(bp);
-          bp.connect(dg);
-          dg.connect(sfxOut);
-          src.start(now + offset);
+      case 'lobby-master':
+      case 'lobby-player':
+      case 'lobby-page': {
+        const page = presetKey === 'lobby-page';
+        const notes = page ? [196] : presetKey === 'lobby-master' ? [146.83, 220] : [220, 293.66];
+        notes.forEach((frequency, index) => {
+          // A short delay line gives each plucked string its pitch and decay.
+          const period = Math.round(ctx.sampleRate / frequency);
+          const string = Float32Array.from({ length: period }, () => Math.random() * 2 - 1);
+          const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * (page ? 0.22 : 0.82)), ctx.sampleRate);
+          const samples = buffer.getChannelData(0);
+          for (let i = 0; i < samples.length; i++) {
+            const pos = i % period;
+            const sample = string[pos];
+            string[pos] = 0.494 * (sample + string[(pos + 1) % period]);
+            samples[i] = sample * Math.min(1, i / (ctx.sampleRate * 0.008), (samples.length - i) / (ctx.sampleRate * 0.08));
+          }
+          const source = ctx.createBufferSource();
+          source.buffer = buffer;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.value = page ? 640 : 1500;
+          const gain = ctx.createGain();
+          gain.gain.value = vol * (page ? 0.28 : 0.67);
+          source.connect(filter).connect(gain);
+          connectWithReverb(gain, 0.09);
+          source.start(now + index * 0.095);
         });
         break;
       }
-
       case 'sword': {
         // Layered Steel Slash: Air Whoosh + Metallic Ring Partials + Low Impact Thud
         const whoosh = ctx.createBufferSource();
@@ -741,6 +788,7 @@ class SoundEngine {
         break;
       }
 
+      case 'magic':
       case 'spell': {
         // Arcane Ethereal Sweep + Crystalline Chime
         const sweep = ctx.createOscillator();
@@ -1087,6 +1135,19 @@ class SoundEngine {
         break;
       }
 
+      case 'impact': {
+        const thump = ctx.createOscillator();
+        thump.frequency.setValueAtTime(135, now);
+        thump.frequency.exponentialRampToValueAtTime(48, now + 0.14);
+        const envelope = ctx.createGain();
+        envelope.gain.setValueAtTime(vol * 0.85, now);
+        envelope.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+        thump.connect(envelope);
+        connectWithReverb(envelope, 0.12);
+        thump.start(now);
+        thump.stop(now + 0.22);
+        break;
+      }
       default: {
         // Heavy Dungeon Door Creak + Wooden Latch Thud
         const thud = ctx.createOscillator();
@@ -1121,7 +1182,7 @@ class SoundEngine {
     const audio = this.activeAudioEl;
     const amb = this.ambientGainNode;
     const origMusicVol = this.musicVolume;
-    const duckedMusicVol = Math.max(0.01, origMusicVol * targetRatio);
+    const duckedMusicVol = origMusicVol * targetRatio;
 
     if (audio) {
       audio.volume = duckedMusicVol;
@@ -1191,14 +1252,14 @@ class SoundEngine {
 
     if (customAudioUrl && customAudioUrl.trim()) {
       const audio = new Audio(customAudioUrl);
-      audio.volume = Math.min(1, Math.max(0.68, this.sfxVolume * 2.4));
+      audio.volume = Math.min(1, this.sfxVolume * 2.4);
       audio.play().catch(() => {});
       return;
     }
 
     const ctx = this.getCtx();
     const now = ctx.currentTime;
-    const vol = Math.min(0.95, Math.max(0.42, this.sfxVolume * 2.1));
+    const vol = Math.min(0.95, this.sfxVolume * 2.1);
     const sfxOut = this.getSfxOutput(ctx);
     const reverb = this.getReverb(ctx);
 
@@ -1782,7 +1843,7 @@ class SoundEngine {
     this.duckMusicTemporarily(1150, 0.18);
     const ctx = this.getCtx();
     const now = ctx.currentTime;
-    const vol = Math.min(0.95, Math.max(0.48, this.sfxVolume * 2.2));
+    const vol = Math.min(0.95, this.sfxVolume * 2.2);
     const sfxOut = this.getSfxOutput(ctx);
     const reverb = this.getReverb(ctx);
 
@@ -1875,7 +1936,7 @@ class SoundEngine {
     this.duckMusicTemporarily(isBoss ? 2200 : 1400, 0.18);
     const ctx = this.getCtx();
     const now = ctx.currentTime;
-    const vol = Math.min(0.95, Math.max(0.45, this.sfxVolume * 2.1));
+    const vol = Math.min(0.95, this.sfxVolume * 2.1);
     const sfxOut = this.getSfxOutput(ctx);
     const reverb = this.getReverb(ctx);
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { eligibleForPartyReward } from '../shared/partyRewards';
 import {
   CheckCircle2,
   Coins,
@@ -8,13 +8,15 @@ import {
   Sparkles,
   Trash2,
   Trophy,
-  X,
   XCircle,
 } from 'lucide-react';
-import { useCampaign } from '../context/CampaignContext';
+import React, { useState } from 'react';
+import { useCampaignFields } from '../context/campaign/useCampaign';
+import { openConfirmDialog } from '../services/dialogs';
+import { searchText } from '../utils/searchText';
 import { QuestEntry } from '../shared/types';
+import { SkillChallengePanel } from './SkillChallengePanel';
 import { GrimoireModal } from './GrimoireModal';
-import { openConfirmDialog } from './PromptDialog';
 
 interface QuestLogModalProps {
   onClose: () => void;
@@ -27,16 +29,16 @@ const CATEGORY_LABELS: Record<QuestEntry['category'], { label: string; color: st
 };
 
 export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
-  const { campaign, role, updateCampaign, awardXp, pushCombatLog, triggerSound } = useCampaign();
+  const { campaign, role, updateCampaign, runGmCommand, triggerSound } = useCampaignFields('campaign', 'role', 'updateCampaign', 'runGmCommand', 'triggerSound');
   const quests = campaign.questLog || [];
-  const [tab, setTab] = useState<'active' | 'completed' | 'failed'>('active');
+  const [tab, setTab] = useState<'active' | 'completed' | 'failed' | 'challenges'>(campaign.skillChallenges?.some(c => c.status === 'active') ? 'challenges' : 'active');
   const [selectedId, setSelectedId] = useState<string | null>(() => quests[0]?.id || null);
   const [newObjText, setNewObjText] = useState('');
 
-  const filtered = quests.filter((q) => q.status === tab);
+  const [query,setQuery] = useState('');
+  const filtered = quests.filter(q => q.status === tab && searchText(q.title + ' ' + (q.giver || '')).includes(searchText(query)));
   const selected =
     filtered.find((q) => q.id === selectedId) ||
-    quests.find((q) => q.id === selectedId && q.status === tab) ||
     filtered[0] ||
     null;
 
@@ -71,6 +73,7 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
       questLog: [fresh, ...(prev.questLog || [])],
     }));
     setTab('active');
+    setQuery('');
     setSelectedId(id);
   };
 
@@ -92,52 +95,21 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
     const alreadyDelivered = Boolean(quest.rewardsDelivered);
     const xp = alreadyDelivered ? 0 : Math.max(0, quest.rewardXp || 0);
     const gold = alreadyDelivered ? 0 : Math.max(0, quest.rewardGold || 0);
-    const msg =
+    const pending = !alreadyDelivered && (xp > 0 || gold > 0) && !campaign.characters.some(eligibleForPartyReward);
+    const msg = pending ? 'Nenhum herói vivo para receber a recompensa. Concluir a missão e deixar a entrega pendente?' :
       xp > 0 || gold > 0
         ? `Concluir "${quest.title}" e entregar +${xp} XP e +${gold} PO para cada herói vivo do grupo?`
         : alreadyDelivered
           ? `Marcar "${quest.title}" como Concluída novamente? (As recompensas já foram entregues anteriormente.)`
           : `Marcar a missão "${quest.title}" como Concluída?`;
     const ok = await openConfirmDialog(msg, 'Concluir Missão', {
-      confirmLabel: xp > 0 || gold > 0 ? 'Concluir & Recompensar' : 'Concluir',
+      confirmLabel: pending ? 'Deixar entrega pendente' : xp > 0 || gold > 0 ? 'Concluir & Recompensar' : 'Concluir',
       cancelLabel: 'Cancelar',
     });
     if (!ok) return;
 
-    updateCampaign((prev) => ({
-      ...prev,
-      questLog: (prev.questLog || []).map((q) =>
-        q.id === quest.id
-          ? {
-              ...q,
-              status: 'completed',
-              rewardsDelivered: true,
-              objectives: q.objectives.map((o) => ({ ...o, completed: true })),
-            }
-          : q
-      ),
-      characters:
-        gold > 0
-          ? prev.characters.map((c) =>
-              c.hp > 0 && !c.deathSaves?.dead ? { ...c, gold: (c.gold || 0) + gold } : c
-            )
-          : prev.characters,
-    }));
-
-    if (xp > 0) {
-      window.setTimeout(() => {
-        awardXp('all', xp);
-      }, 90);
-    }
-
+    await runGmCommand({kind:'quest-complete', questId:quest.id});
     triggerSound({ action: 'sfx', presetKey: gold > 0 ? 'coin' : 'levelup', name: quest.title });
-    pushCombatLog({
-      category: 'xp',
-      actorName: 'Crônica',
-      actorKind: 'system',
-      actorColor: '#f59e0b',
-      summary: `Missão Concluída: "${quest.title}"${xp > 0 || gold > 0 ? ` (+${xp} XP • +${gold} PO por herói)` : ''}!`,
-    });
     setTab('completed');
     setSelectedId(quest.id);
   };
@@ -162,7 +134,7 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
       size="xl"
       bodyClassName="flex flex-col overflow-hidden"
       headerActions={
-        role === 'gm' ? (
+        role === 'gm' && tab !== 'challenges' ? (
           <button
             type="button"
             onClick={handleCreateQuest}
@@ -176,7 +148,7 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
     >
       {/* Status Tabs */}
       <div
-        className="px-4 py-2 border-b flex items-center gap-1.5 shrink-0 bg-[#0d0f16]"
+        className="book-tabs px-4 py-2 border-b flex items-center gap-1.5 shrink-0 bg-[#0d0f16]"
         style={{ borderColor: 'var(--border-hairline)' }}
       >
         {(
@@ -184,35 +156,38 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
             { id: 'active', label: `Ativas (${activeCount})` },
             { id: 'completed', label: `Concluídas (${completedCount})` },
             { id: 'failed', label: `Falhas (${failedCount})` },
+            { id: 'challenges', label: 'Desafios de perícia' },
           ] as const
         ).map((t) => (
           <button
             key={t.id}
+            aria-pressed={tab === t.id}
             type="button"
             onClick={() => setTab(t.id)}
             className={`px-3 py-1 rounded text-xs font-display font-semibold transition cursor-pointer ${
               tab === t.id ? 'rpg-btn-primary' : 'rpg-btn-ghost'
             }`}
           >
-            {t.label}
+            {t.id === 'active' ? <Compass size={15}/> : t.id === 'completed' ? <Trophy size={15}/> : t.id === 'challenges' ? <Sparkles size={15}/> : <XCircle size={15}/>} {t.label}
           </button>
         ))}
       </div>
 
-      {/* Body: Left Quest List + Right Quest Details */}
+      {tab === 'challenges' ? <SkillChallengePanel onRequest={onClose}/> : (
       <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[260px_1fr] overflow-hidden">
             {/* Quest List */}
             <div
-              className="border-r overflow-y-auto p-3 space-y-2"
+              className="book-entries border-r overflow-y-auto p-3 space-y-2"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
+              <input type="search" aria-label="Buscar missão" placeholder="Buscar missão ou contratante" className="book-search rpg-input" value={query} onChange={e => setQuery(e.target.value)} />
               {filtered.length === 0 ? (
                 <div className="text-center py-10 px-3 space-y-2 opacity-65">
                   <ScrollText className="w-8 h-8 mx-auto text-amber-400/60" />
                   <div className="text-xs font-display">
-                    Nenhuma missão nesta aba.
+                    {query ? 'Nenhuma missão corresponde à busca.' : 'Nenhuma missão nesta aba.'}
                   </div>
-                  {role === 'gm' && tab === 'active' && (
+                  {role === 'gm' && !query && tab === 'active' && (
                     <button
                       type="button"
                       onClick={handleCreateQuest}
@@ -230,6 +205,7 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
                   return (
                     <button
                       key={q.id}
+                      aria-pressed={isSel}
                       type="button"
                       onClick={() => setSelectedId(q.id)}
                       className={`w-full text-left p-2.5 rounded-lg border transition cursor-pointer ${
@@ -263,6 +239,9 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
                           Contratante: {q.giver}
                         </div>
                       )}
+                      {q.objectives.length > 0 && (
+                        <progress className="quest-thread" aria-label="Objetivos concluídos" value={doneCount} max={q.objectives.length} />
+                      )}
                     </button>
                   );
                 })
@@ -270,7 +249,7 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
             </div>
 
             {/* Quest Detail Pane */}
-            <div className="overflow-y-auto p-5 space-y-4">
+            <div key={selected?.id ?? tab} className="quest-page overflow-y-auto p-5 space-y-4">
               {!selected ? (
                 <div className="h-full flex flex-col items-center justify-center text-center opacity-55 py-12">
                   <Compass className="w-10 h-10 text-amber-400/50 mb-2" />
@@ -442,6 +421,7 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
                     <div className="text-[10px] font-display uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
                       <Trophy className="w-3.5 h-3.5" />
                       <span>Recompensas por Herói</span>
+                      {selected.status === 'completed' && !selected.rewardsDelivered && Boolean(selected.rewardGold || selected.rewardXp) && <span className="ml-auto text-amber-200">Entrega pendente</span>}
                       {selected.rewardsDelivered && (
                         <span className="ml-auto text-emerald-300 text-[10px]">
                           ✓ Entregues ao Grupo
@@ -498,6 +478,9 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
                   {role === 'gm' && (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
                       <div className="flex items-center gap-2">
+                        {selected.status === 'completed' && !selected.rewardsDelivered && Boolean(selected.rewardGold || selected.rewardXp) && (
+                          <button className="rpg-btn-primary px-3 py-1.5 rounded" onClick={() => handleCompleteAndDeliver(selected)}>Entregar recompensa pendente</button>
+                        )}
                         {selected.status === 'active' ? (
                           <>
                             <button
@@ -546,7 +529,7 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
                 </>
               )}
             </div>
-          </div>
+          </div>)}
     </GrimoireModal>
   );
 };

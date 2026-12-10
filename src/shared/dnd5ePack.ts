@@ -296,6 +296,7 @@ export const DND5E_CLASSIC_ITEMS: ItemDef[] = [
     weight: 0.5,
     valueGold: 600,
     description: 'Manto encantado que concede +1 na Classe de Armadura e salvaguardas.',
+    modifiers: [{target: 'save', value: 1, label: 'Manto da Proteção'}],
     defenseBonus: 1,
   },
   {
@@ -648,7 +649,7 @@ export const DND5E_CLASSIC_MONSTERS: MonsterDef[] = [
     saves: { fort: 1, ref: 1, von: 6 },
     attacks: [
       { name: 'Tentáculos', attackBonus: 7, damageFormula: '2d10+4', damageType: 'Psíquico', range: 'Corpo a Corpo (1,5m)' },
-      { name: 'Explosão Mental (Cone 18m • INT CD 15)', attackBonus: 7, damageFormula: '4d8+4', damageType: 'Psíquico', range: 'Distância Média (18m)' },
+      { name: 'Explosão Mental (Cone 18m • INT CD 15)', aoeShape: 'cone', aoeSizeMeters: 18, saveSkillId: 'salv-inteligencia', saveDcFormula: '15', halfOnSuccess: false, attackBonus: 7, damageFormula: '4d8+4', damageType: 'Psíquico', range: 'Distância Média (18m)' },
     ],
     abilities: ['Resistência à Magia.', 'Extrair Cérebro: 10d10 perfuração em alvo incapacitado agarrado.'],
     description: 'Tirano psiônico do Subterrâneo com rosto de tentáculos.',
@@ -767,7 +768,7 @@ export const DND5E_CLASSIC_MONSTERS: MonsterDef[] = [
     attacks: [
       { name: 'Mordida Flamejante', attackBonus: 14, damageFormula: '2d10+8+2d6', damageType: 'Fogo', range: 'Alcance Corpo a Corpo (3m)' },
       { name: 'Garras', attackBonus: 14, damageFormula: '2d6+8', damageType: 'Corte', range: 'Corpo a Corpo (1,5m)' },
-      { name: 'Sopro de Fogo (Cone 18m • DES CD 21)', attackBonus: 14, damageFormula: '18d6', damageType: 'Fogo', range: 'Distância Média (18m)' },
+      { name: 'Sopro de Fogo (Cone 18m • DES CD 21)', aoeShape: 'cone', aoeSizeMeters: 18, saveSkillId: 'reflexos', saveDcFormula: '21', halfOnSuccess: true, attackBonus: 14, damageFormula: '18d6', damageType: 'Fogo', range: 'Distância Média (18m)' },
     ],
     abilities: [
       'Presença Aterradora (SAB CD 19).',

@@ -1,0 +1,8 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { compatibleVersion, TABLE_VERSION } from '../src/shared/version';
+
+test('the room accepts exactly its published version including on reconnection', () => {
+  assert.equal(TABLE_VERSION,'3.3.4'); assert.ok(compatibleVersion('3.3.4'));
+  for (const other of [undefined,null,'','3.1','3.2','3.2.0','3.2.1','3.2.1-hud.1','3.3','3.3.1','3.3.2','3.3.3',3.2]) assert.equal(compatibleVersion(other),false);
+});

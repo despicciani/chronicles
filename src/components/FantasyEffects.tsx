@@ -1,5 +1,5 @@
 import React from 'react';
-import { useCampaign } from '../context/CampaignContext';
+import { useCampaignFields } from '../context/campaign/useCampaign';
 
 /**
  * Architectural & cartographic dark-fantasy backdrop (zero floating orb particles).
@@ -7,7 +7,7 @@ import { useCampaign } from '../context/CampaignContext';
 export const FantasyParticlesBackground: React.FC<{ intensity?: 'low' | 'high' }> = ({
   intensity = 'low',
 }) => {
-  const { theme } = useCampaign();
+  const { theme } = useCampaignFields('theme');
   const isBright = theme === 'bright-fantasy';
 
   return (

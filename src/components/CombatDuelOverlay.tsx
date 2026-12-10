@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import { RollMounts } from './RollMounts';
 import { Dices, Flame, Heart, Shield, Sparkles, Star, Swords, X, Zap } from 'lucide-react';
-import { useCampaign } from '../context/CampaignContext';
+import React, { useEffect, useState } from 'react';
+import { useCampaignFields } from '../context/campaign/useCampaign';
 import {
   formatFormulaForDisplay,
   getHeroInspirationPoints,
@@ -11,6 +12,7 @@ import {
 import { OrnateDivider, OrnateFrame, OrnateHeaderBanner, SculptedHealthBar } from './OrnateFrame';
 import { PolyhedronShape } from './PolyhedralDiceOverlay';
 import { TokenPortrait } from './TokenPortrait';
+import { soundEngine } from '../utils/soundEngine';
 
 export const CombatDuelOverlay: React.FC = () => {
   const {
@@ -27,9 +29,16 @@ export const CombatDuelOverlay: React.FC = () => {
     dismissDuelReaction,
     advanceDuelPhase,
     dismissDuel,
-    cinematicEnabled,
-  } = useCampaign();
+  } = useCampaignFields(
+    'campaign', 'role', 'myCharacter', 'activeCutIn', 'activeDuel', 'rollDuelAttack',
+    'rollDuelDamage', 'rerollDuelAttackWithInspiration', 'triggerDuelShieldReaction',
+    'triggerDuelUncannyDodgeReaction', 'dismissDuelReaction', 'advanceDuelPhase', 'dismissDuel'
+
+  );
   const [tickNums, setTickNums] = useState<number[]>([20, 20, 8, 6]);
+  useEffect(() => {
+    if (activeDuel?.phase === 'ready-attack' || activeDuel?.phase === 'attack-result') soundEngine.prepareDiceRoll();
+  }, [activeDuel?.id, activeDuel?.phase]);
 
   useEffect(() => {
     if (!activeDuel || activeCutIn) return;
@@ -122,6 +131,8 @@ export const CombatDuelOverlay: React.FC = () => {
       ? '???'
       : maskHiddenNameForRole(activeDuel.defenderName, role, campaign, activeDuel.defenderTokenId);
   const currentDefenderHp = liveDefenderToken ? liveDefenderToken.hp : activeDuel.defenderHpBefore;
+  const vitality = campaign.combatLog?.find(e => e.eventId === activeDuel.id && e.vitality)?.vitality;
+  const hpChange = vitality?.hpApplied ?? (currentDefenderHp - activeDuel.defenderHpBefore);
   const isHeal = activeDuel.damageType?.toLowerCase() === 'cura';
   const isDefenderMonster =
     activeDuel.defenderType === 'monster' || liveDefenderToken?.type === 'monster';
@@ -169,8 +180,8 @@ export const CombatDuelOverlay: React.FC = () => {
       <OrnateFrame
         accentColor={activeDuel.isCrit ? '#d8b56c' : activeDuel.attackerColor}
         cornerSize={16}
-        className={`rpg-panel rpg-grain rounded-lg max-w-3xl w-full p-5 sm:p-6 space-y-4 ${
-          cinematicEnabled && isAttackResult && activeDuel.isCrit
+        className={`duel-folio rpg-panel rpg-grain rounded-lg max-w-3xl w-full p-5 sm:p-6 space-y-4 ${
+          isAttackResult && activeDuel.isCrit
             ? 'animate-crit-shake animate-critical-nova'
             : 'animate-modal-unfurl'
         }`}
@@ -179,14 +190,14 @@ export const CombatDuelOverlay: React.FC = () => {
         <div className="flex items-center justify-between gap-3">
           <OrnateHeaderBanner
             title={activeDuel.actionTitle}
-            subtitle="Confronto de Combate"
+            subtitle={isDamageRolling || isDamageResult ? (isHeal ? 'Resolução de cura' : 'Resolução de dano') : 'Confronto de combate'}
             icon={<Swords className="w-5 h-5" style={{ color: activeDuel.attackerColor }} />}
           />
           {canDismissDuelViaClose && (
             <button
               onClick={dismissDuel}
               className="rpg-card p-1.5 rounded-md hover:border-amber-400 cursor-pointer shrink-0"
-              title={isReadyAttack ? 'Cancelar ataque sem gastar recursos' : 'Fechar duelo'}
+              title={isReadyAttack && !activeDuel.deferredCostCommitted ? 'Cancelar ataque sem gastar recursos' : 'Fechar duelo'}
             >
               <X className="w-4 h-4" />
             </button>
@@ -223,10 +234,10 @@ export const CombatDuelOverlay: React.FC = () => {
         )}
 
         {/* Duelists Row: Attacker (with Lunge) vs CA Shield (with Shards/Block) vs Defender (with Ghost HP) */}
-        <div className="grid grid-cols-1 md:grid-cols-11 gap-4 items-center">
+        <div className="duel-lineup">
           {/* Attacker */}
           <div
-            className={`md:col-span-4 rpg-card rounded-lg p-4 flex flex-col items-center text-center gap-2 ${
+            className={`duelist flex flex-col items-center text-center gap-2 ${
               !isAttackRolling && activeDuel.hitSuccess && (isAttackResult || isDamageRolling)
                 ? 'animate-attacker-lunge'
                 : ''
@@ -252,7 +263,7 @@ export const CombatDuelOverlay: React.FC = () => {
           </div>
 
           {/* Center Clash: CA Shield with SVG Cracks & Shards */}
-          <div className="md:col-span-3 flex flex-col items-center justify-center gap-2 relative">
+          <div className="duel-guard flex flex-col items-center justify-center gap-2 relative">
             <div
               className={`relative w-24 h-28 flex flex-col items-center justify-center transition-all ${
                 (isAttackResult || isDamageRolling || isDamageResult) && activeDuel.hitSuccess
@@ -330,8 +341,8 @@ export const CombatDuelOverlay: React.FC = () => {
 
           {/* Defender + Live Ghost-Drain HP Bar + Hit Recoil */}
           <div
-            className={`md:col-span-4 rpg-card rounded-lg p-4 flex flex-col items-center text-center gap-2 ${
-              cinematicEnabled && isDamageResult && !isHeal && (activeDuel.damageTotal || 0) > 0
+            className={`duelist flex flex-col items-center text-center gap-2 ${
+              isDamageResult && !isHeal && (activeDuel.damageTotal || 0) > 0
                 ? 'animate-defender-recoil'
                 : ''
             }`}
@@ -357,7 +368,7 @@ export const CombatDuelOverlay: React.FC = () => {
                       </span>
                       {isDamageResult && activeDuel.damageTotal !== undefined && (
                         <span className={`font-mono-dice ${isHeal ? 'text-emerald-400' : 'text-red-400'}`}>
-                          ({isHeal ? `+${activeDuel.damageTotal}` : `-${activeDuel.damageTotal}`})
+                          ({hpChange > 0 ? '+' : ''}{hpChange} PV)
                         </span>
                       )}
                     </div>
@@ -378,7 +389,7 @@ export const CombatDuelOverlay: React.FC = () => {
                     </span>
                     {isDamageResult && activeDuel.damageTotal !== undefined && (
                       <span className={isHeal ? 'text-emerald-400' : 'text-red-400'}>
-                        ({isHeal ? `+${activeDuel.damageTotal}` : `-${activeDuel.damageTotal}`})
+                        ({hpChange > 0 ? '+' : ''}{hpChange} PV)
                       </span>
                     )}
                   </div>
@@ -389,37 +400,43 @@ export const CombatDuelOverlay: React.FC = () => {
         </div>
 
         {/* STAGE 1 OR STAGE 2 DICE & ACTION PANEL */}
-        <div className="rpg-socket rounded-lg p-4 flex flex-col items-center gap-3 text-center">
+        <div className="duel-tray roll-chamber flex flex-col items-center gap-3 text-center" data-phase={isDamageRolling || isDamageResult ? (isHeal ? "heal" : "damage") : "attack"}>
+          <RollMounts/>
           {isReadyAttack && (
             <>
-              <div className="text-xs uppercase tracking-widest font-display font-bold text-amber-200/90">
-                Etapa 1 — Pronto para Atacar ({formatFormulaForDisplay(activeDuel.attackFormula || activeDuel.rawAttackFormula || '1d20')})
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-5">
+              <strong className="roll-heading">Preparar ataque</strong>
+              <div className="roll-chart" data-many={activeDuel.attackRolledDice.length > 2}>
+                <div className="roll-pool">
                 {activeDuel.attackRolledDice.map((die, idx) => (
                   <PolyhedronShape
                     key={idx}
                     die={die}
-                    displayValue="?"
+                    displayValue={`d${die.sides}`}
                     skin={activeDuel.diceSkin}
                     rolling={false}
                     onClick={canRollDuel ? rollDuelAttack : undefined}
                   />
                 ))}
               </div>
+              </div>
+              <div className="roll-equation"><span aria-hidden="true"/><code>{formatFormulaForDisplay(activeDuel.attackFormula || activeDuel.rawAttackFormula || '1d20')}</code><span aria-hidden="true"/></div>
               {canRollDuel ? (
                 <div className="space-y-1.5">
                   <button
                     onClick={rollDuelAttack}
-                    className="rpg-btn-primary px-7 py-2.5 rounded-md text-sm font-display font-bold flex items-center gap-2 mx-auto cursor-pointer shadow-xl"
+                    className="roll-launch mx-auto"
                   >
                     <Dices className="w-4 h-4" />
                     <span>
-                      Rolar Ataque ({formatFormulaForDisplay(activeDuel.attackFormula || activeDuel.rawAttackFormula || '1d20')})
+                      Rolar ataque
                     </span>
                   </button>
                   <div className="text-[10px] font-lore italic" style={{ color: 'var(--text-muted)' }}>
-                    Clique no dado ou no botão acima para girar o teste de acerto
+                    {activeDuel.deferredCostCommitted ? 'Clique no dado para girar o teste de acerto' : (
+                      <button type="button" onClick={dismissDuel} className="cursor-pointer underline underline-offset-4 hover:text-amber-100">
+                        Cancelar ataque sem gastar recursos
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -434,10 +451,9 @@ export const CombatDuelOverlay: React.FC = () => {
             <>
               {activeDuel.attackRolledDice.length > 0 && (
                 <>
-                  <div className="text-xs uppercase tracking-widest font-display font-bold text-amber-200/90">
-                    Etapa 1 — Teste de Acerto ({formatFormulaForDisplay(activeDuel.attackFormula || '')})
-                  </div>
-                  <div className="flex flex-wrap items-center justify-center gap-5">
+                  <strong className="roll-heading">Teste de acerto</strong>
+              <div className="roll-chart" data-many={activeDuel.attackRolledDice.length > 2}>
+                <div className="roll-pool">
                     {activeDuel.attackRolledDice.map((die, idx) => (
                       <PolyhedronShape
                         key={idx}
@@ -445,11 +461,13 @@ export const CombatDuelOverlay: React.FC = () => {
                         displayValue={isAttackRolling ? tickNums[idx % tickNums.length] : die.value}
                         skin={activeDuel.diceSkin}
                         rolling={isAttackRolling}
-                        isCritDie={!isAttackRolling && die.sides === 20 && die.value === 20}
-                        isFumbleDie={!isAttackRolling && die.sides === 20 && die.value === 1}
+                        isCritDie={!isAttackRolling && !die.discarded && die.sides === 20 && die.value === 20}
+                        isFumbleDie={!isAttackRolling && !die.discarded && die.sides === 20 && die.value === 1}
                       />
                     ))}
                   </div>
+              </div>
+              <div className="roll-equation"><span aria-hidden="true"/><code>{formatFormulaForDisplay(activeDuel.attackFormula || '')}</code><span aria-hidden="true"/></div>
                 </>
               )}
 
@@ -487,6 +505,11 @@ export const CombatDuelOverlay: React.FC = () => {
                                 <Zap className="w-3.5 h-3.5 text-amber-300" />
                                 <span>Reação Defensiva Disponível ({displayDefenderName})</span>
                               </div>
+                              <p className="text-xs text-center text-slate-200">
+                                {displayAttackerName} acertou {displayDefenderName}.
+                                {hasShieldReactionOption && !hideEnemyAc && (activeDuel.attackTotal === undefined || activeDuel.attackTotal < activeDuel.defenderDefense + 5
+                                  ? ' O Escudo Arcano bloquearia este golpe.' : ' Mesmo com Escudo Arcano, este golpe acertaria.')}
+                              </p>
                               <div className="flex flex-wrap items-center justify-center gap-2">
                                 {hasShieldReactionOption && (
                                   <button
@@ -495,7 +518,7 @@ export const CombatDuelOverlay: React.FC = () => {
                                     className="px-3.5 py-1.5 rounded text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer bg-[#14253a] hover:bg-[#1b334f] border border-[#5ba3e0] text-[#dcecfb] transition"
                                   >
                                     <Shield className="w-3.5 h-3.5 text-[#7cb4e8]" />
-                                    <span>Escudo Arcano (+5 CA)</span>
+                                    <span>Escudo Arcano</span>
                                   </button>
                                 )}
                                 {hasUncannyDodgeOption && (
@@ -617,10 +640,9 @@ export const CombatDuelOverlay: React.FC = () => {
 
           {(isDamageRolling || isDamageResult) && activeDuel.damageRolledDice && (
             <>
-              <div className="text-xs uppercase tracking-widest font-display font-bold text-[#e07a7d]">
-                Etapa 2 — Rolagem de {isHeal ? 'Cura' : 'Dano'} ({formatFormulaForDisplay(activeDuel.damageFormula || '')})
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-5">
+              <strong className="roll-heading">{isHeal ? "Rolagem de cura" : "Rolagem de dano"}</strong>
+              <div className="roll-chart" data-many={activeDuel.damageRolledDice.length > 2}>
+                <div className="roll-pool">
                 {activeDuel.damageRolledDice.map((die, idx) => (
                   <PolyhedronShape
                     key={idx}
@@ -631,16 +653,18 @@ export const CombatDuelOverlay: React.FC = () => {
                   />
                 ))}
               </div>
+              </div>
+              <div className="roll-equation"><span aria-hidden="true"/><code>{formatFormulaForDisplay(activeDuel.damageFormula || '')}</code><span aria-hidden="true"/></div>
 
               {isDamageResult && (
                 <div className="space-y-2.5 animate-ui-enter">
-                  <div className={`font-chronicle font-black text-3xl drop-shadow ${isHeal ? 'text-[#6fd49a]' : 'text-[#e0585c]'}`}>
+                  <div className={`duel-damage-total font-chronicle font-black text-3xl drop-shadow ${isHeal ? 'text-[#6fd49a]' : 'text-[#e0585c]'}`}>
                     {isHeal
                       ? `+${activeDuel.damageTotal} PV de Cura`
                       : `-${activeDuel.damageTotal} de Dano (${activeDuel.damageType || 'Físico'})`}
                   </div>
                   <div className="text-xs text-[#a69b88]">
-                    Dispare o golpe para executar a animação no mapa e aplicar em {displayDefenderName}.
+                    Resultado aplicado em {displayDefenderName}. Conclua para ver a animação no mapa.
                   </div>
                   {canRollDuel ? (
                     <button
@@ -651,12 +675,12 @@ export const CombatDuelOverlay: React.FC = () => {
                       {isHeal ? (
                         <>
                           <Heart className="w-3.5 h-3.5" />
-                          <span>Disparar Cura &amp; Aplicar</span>
+                          <span>Concluir cura</span>
                         </>
                       ) : (
                         <>
                           <Swords className="w-3.5 h-3.5" />
-                          <span>Disparar Golpe &amp; Aplicar Dano</span>
+                          <span>Concluir golpe</span>
                         </>
                       )}
                     </button>

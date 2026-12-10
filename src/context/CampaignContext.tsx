@@ -1,5 +1,94 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { npcMana, npcManaError } from '../shared/npcMana';
+import { collectTreasure } from '../shared/collectTreasure';
+import { duelUnavailable } from '../shared/duelAvailability';
+import { claimLoot, type LootClaim } from '../shared/lootClaims';
+import { validDiceFormula } from '../shared/rulesEngine';
+import { weaponAccess, weaponAttackFormula } from '../shared/weaponRules';
+import { prepareMapArrival } from '../shared/mapArrival';
+import { compatibleVersion, TABLE_VERSION, versionMessage } from '../shared/version';
+import { findHelpRecipient, resolveJump } from '../shared/combatManeuvers';
+import { applyXp, eligibleForPartyReward } from '../shared/partyRewards';
+import { findShield, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../shared/tacticalSaves';
+import { combatOnMap, switchCombatMap } from '../shared/mapCombat';
+import { SavePromptQueue, upsertSaveHistory } from '../shared/savePromptQueue';
+import { criticalCinematic } from '../shared/criticalCinematic';
+import { applyChallengeCommand, recordChallengeRoll } from '../shared/skillChallenge';
+import { completeQuest } from '../shared/partyRewards';
+import { correctVitality } from '../shared/vitalityCorrection';
+import type { GmTableCommand, VitalityRecord } from '../shared/types';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
+import { publishCampaignSnapshot } from '../services/campaignTransport';
+import { openAlertDialog, openConfirmDialog, openTextPrompt } from '../services/dialogs';
+import { mergeSavedHeroLists, readLocalHeroVault, writeLocalHeroVault } from '../services/heroVaultStorage';
+import {
+  checkAbilityUsesRemaining,
+  checkCharacterResource,
+  decrementAbilityUse,
+  deductCharacterResource,
+  deductChargedInventoryItem,
+} from '../shared/abilityResources';
+import { reconcileCampaignSnapshot } from '../shared/campaignSync';
+import type { CombatStats } from '../shared/combatMvp';
+import { addLateCombatants } from '../shared/lateCombatants';
+import { flipAttackedNpcsToHostile, isOffensiveCondition } from '../shared/npcHostility';
+import {
+  applyBg3ReviveActionPenalty,
+  applyCharacterRestToState,
+  buildPreviewDiceForFormula,
+  computeCharacterStats,
+  computeSyntheticEntityStats,
+  consumeCombatantEconomy,
+  doesStepCrossWall,
+  doesTokenCollideAt,
+  evaluateFormula,
+  evaluateLineOfSightAndCover,
+  evaluateTacticalAttackModifiers,
+  findNearestFreeGridCell,
+  formatFormulaForDisplay,
+  getCharacterAttacksPerAction,
+  getCharacterCustomResourceState,
+  getCombatantActionsRemaining,
+  getConditionExtraEconomy,
+  getEffectiveFlankingMode,
+  getEffectiveTerrainCells,
+  getEffectiveWallMeta,
+  getGridSpanDistance,
+  getHeroInspirationPoints,
+  getToken3DDistance,
+  getTokenPassivePerception,
+  getTokensInsideTemplate,
+  hasContinuousWallLineOfSight,
+  isThinEdgeWall,
+  isTokenHostileTo,
+  isTokenIncapacitated,
+  isTokenInsideAoE,
+  getCastAreaTargets,
+  getSpellAreaCells,
+  describeDamage,
+  isTokenNameHiddenFromPlayers,
+  maskHiddenNamesInText,
+  normalizeActionEconomyCost,
+  normalizeHeroCharacter,
+  parseAbilityDuration,
+  parseAttackRangeMeters,
+  parseAttackRangeSquares,
+  pickRandomPlayerColor,
+  resolveDamageWithAffinities,
+  resolveElementalSurfaceCombo,
+  resolveFormulaVariablesToRaw,
+  formatSigned,
+  resolveViewedMapId,
+  RollAdvantageMode,
+  syncCampaignDerivedCharacterStats,
+  validateTeleportDestination,
+} from '../shared/rulesEngine';
+import { createStarterCampaign } from '../shared/starterSeed';
+import {
+  normalizeAbilityKey,
+  removeTrackedEffectsFromState,
+  upsertTrackedEffectOnCharacter,
+} from '../shared/trackedEffects';
 import {
   ActionEconomyCost,
   ActiveDomainState,
@@ -13,8 +102,8 @@ import {
   CardRewardNotification,
   Character,
   ChatMessageEntry,
-  Combatant,
   CombatDuelState,
+  CombatLogEntry,
   CombatMvpSummary,
   ConnectedPlayerInfo,
   CounterspellPrompt,
@@ -33,12 +122,11 @@ import {
   MapToken,
   OpportunityAttackPrompt,
   PendingAttackChoice,
-  CombatLogEntry,
   PendingManualRoll,
   PlayerRequest,
   ProjectileVfxKind,
-  RollLogEntry,
   RolledDieVisual,
+  RollLogEntry,
   RpSpotlightEntry,
   RpSpotlightState,
   SavedHeroEntry,
@@ -51,497 +139,30 @@ import {
   UltimateSfxPreset,
   UserRole,
 } from '../shared/types';
-import { createStarterCampaign } from '../shared/starterSeed';
-import {
-  applyBg3ReviveActionPenalty,
-  applyCharacterRestToState,
-  areTokensAllied,
-  buildPreviewDiceForFormula,
-  compareInitiativeOrder,
-  computeCharacterStats,
-  computeLevelForXp,
-  consumeCombatantEconomy,
-  doesObserverDetectStealthedToken,
-  doesStepCrossWall,
-  doesTokenCollideAt,
-  evaluateFormula,
-  evaluateLineOfSightAndCover,
-  evaluateTacticalAttackModifiers,
-  findNearestFreeGridCell,
-  formatFormulaForDisplay,
-  getAttributePointsGainedAtLevel,
-  getCharacterAttacksPerAction,
-  getCharacterCustomResourceState,
-  getCombatantActionsRemaining,
-  getConditionExtraEconomy,
-  getEffectiveFlankingMode,
-  getEffectiveTerrainCells,
-  getEffectiveWallMeta,
-  getGridSpanDistance,
-  getHeroInspirationPoints,
-  getToken3DDistance,
-  getTokenPassivePerception,
-  getTokensInsideTemplate,
-  hasContinuousWallLineOfSight,
-  isHeroFactionToken,
-  isThinEdgeWall,
-  isTokenHostileTo,
-  isTokenIncapacitated,
-  isTokenInsideAoE,
-  isTokenNameHiddenFromPlayers,
-  maskHiddenNamesInText,
-  normalizeActionEconomyCost,
-  computeSyntheticEntityStats,
-  normalizeHeroCharacter,
-  parseAbilityDuration,
-  parseAttackRangeMeters,
-  parseAttackRangeSquares,
-  pickRandomPlayerColor,
-  resolveDamageWithAffinities,
-  resolveElementalSurfaceCombo,
-  resolveFormulaVariablesToRaw,
-  resolveViewedMapId,
-  RollAdvantageMode,
-  syncCampaignDerivedCharacterStats,
-  validateTeleportDestination,
-} from '../shared/rulesEngine';
+import { showSceneEffect, tokenCenter, type SceneEffect } from '../shared/sceneEffects';
+import { detectProjectileKind } from '../utils/projectileKind';
 import { resolveAbilitySfxPreset, soundEngine } from '../utils/soundEngine';
-import { openAlertDialog, openConfirmDialog, openTextPrompt } from '../components/PromptDialog';
-
-const LOCAL_HERO_VAULT_KEY = 'chronicle_hero_vault_v1';
-
-function isOffensiveCondition(condDef?: {
-  name?: string;
-  modifiers?: Array<{ value: number }>;
-  tickEffect?: { mode?: 'damage' | 'heal' };
-}): boolean {
-  if (!condDef) return false;
-  if (condDef.tickEffect?.mode === 'heal') return false;
-  if (condDef.tickEffect?.mode === 'damage') return true;
-  const name = condDef.name || '';
-  if (
-    /abencoad|abençoad|velocidade|inspirad|escudo|protegid|invis[ií]vel|voo|voando|regenera|f[uú]ria|fortalec|b[êe]n[çc][ãa]o|cura/i.test(
-      name
-    )
-  ) {
-    return false;
-  }
-  if (
-    /envenenad|paralisad|atordoad|ceg|amedrontad|ca[ií]d|derrubad|imobilizad|agarrad|amaldic|amaldiç|petrificad|queimand|sangrand|corro[ií]d|congelad|surd|enfeiti[çc]ad|exausto|inconscient|incapacitad|vulner[aá]vel|lent/i.test(
-      name
-    )
-  ) {
-    return true;
-  }
-  const mods = condDef.modifiers || [];
-  if (mods.length > 0 && mods.some((m) => m.value < 0) && !mods.some((m) => m.value > 0)) {
-    return true;
-  }
-  return false;
-}
-
-function flipAttackedNpcsToHostile(
-  prev: CampaignState,
-  targetTokens: MapToken[]
-): { nextState: CampaignState; turnedHostileNames: string[] } {
-  const npcIdsToFlip = new Set<string>();
-  const turnedHostileNames: string[] = [];
-  for (const tok of targetTokens) {
-    if (tok.type === 'npc' && tok.referenceId) {
-      const npc = prev.npcs.find((n) => n.id === tok.referenceId);
-      if (npc && npc.disposition !== 'Hostil') {
-        npcIdsToFlip.add(npc.id);
-        turnedHostileNames.push(npc.name);
-      }
-    }
-  }
-  if (npcIdsToFlip.size === 0) {
-    return { nextState: prev, turnedHostileNames };
-  }
-  return {
-    turnedHostileNames,
-    nextState: {
-      ...prev,
-      npcs: prev.npcs.map((n) =>
-        npcIdsToFlip.has(n.id)
-          ? { ...n, disposition: 'Hostil', combatEnabled: true }
-          : n
-      ),
-      maps: prev.maps.map((m) => ({
-        ...m,
-        tokens: m.tokens.map((t) =>
-          t.type === 'npc' && t.referenceId && npcIdsToFlip.has(t.referenceId)
-            ? { ...t, frameStyle: 'crimson', color: '#ef4444' }
-            : t
-        ),
-      })),
-    },
-  };
-}
-
-function readLocalHeroVault(): SavedHeroEntry[] {
-  try {
-    const raw = localStorage.getItem(LOCAL_HERO_VAULT_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLocalHeroVault(list: SavedHeroEntry[]): void {
-  try {
-    localStorage.setItem(LOCAL_HERO_VAULT_KEY, JSON.stringify(list));
-  } catch {
-    // ignore quota limits
-  }
-}
-
-function mergeSavedHeroLists(...lists: SavedHeroEntry[][]): SavedHeroEntry[] {
-  const byId = new Map<string, SavedHeroEntry>();
-  for (const list of lists) {
-    for (const entry of list || []) {
-      if (!entry?.id || !entry?.character?.name) continue;
-      const existing = byId.get(entry.id);
-      if (
-        !existing ||
-        new Date(entry.updatedAt || 0).getTime() >= new Date(existing.updatedAt || 0).getTime()
-      ) {
-        byId.set(entry.id, entry);
-      }
-    }
-  }
-  return Array.from(byId.values()).sort(
-    (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
-  );
-}
-
-export function triggerHeroJsonDownload(char: Character): void {
-  const blob = new Blob([JSON.stringify(char, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${char.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'heroi'}.hero.json`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-export interface RestBannerState {
-  id: string;
-  kind: 'short' | 'long';
-  summary: string;
-  affectedCount: number;
-}
-
-function getAbilityUsesRemaining(
-  char: Character,
-  ability: { id: string; maxUsesPerRest?: number } | undefined
-): number | null {
-  if (!ability?.maxUsesPerRest || ability.maxUsesPerRest <= 0) return null;
-  const current = char.abilityUsesRemaining?.[ability.id];
-  return typeof current === 'number' ? Math.max(0, current) : ability.maxUsesPerRest;
-}
-
-function checkAbilityUsesRemaining(
-  char: Character,
-  ability: { id: string; name: string; maxUsesPerRest?: number; restType?: 'curto' | 'longo' } | undefined
-): { ok: true } | { ok: false; error: string } {
-  const rem = getAbilityUsesRemaining(char, ability);
-  if (rem === null) return { ok: true };
-  if (rem <= 0) {
-    const restLabel = ability?.restType === 'curto' ? 'Descanso Curto' : 'Descanso Longo';
-    return {
-      ok: false,
-      error: `"${ability?.name}" sem usos restantes (0/${ability?.maxUsesPerRest})! Recarregue com um ${restLabel}.`,
-    };
-  }
-  return { ok: true };
-}
-
-function decrementAbilityUse(
-  c: Character,
-  ability: { id: string; maxUsesPerRest?: number } | undefined
-): Record<string, number> {
-  if (!ability?.maxUsesPerRest || ability.maxUsesPerRest <= 0) {
-    return c.abilityUsesRemaining || {};
-  }
-  const current = getAbilityUsesRemaining(c, ability) ?? ability.maxUsesPerRest;
-  return {
-    ...(c.abilityUsesRemaining || {}),
-    [ability.id]: Math.max(0, current - 1),
-  };
-}
-
-function deductChargedInventoryItem(
-  c: Character,
-  inventoryEntryId: string | undefined,
-  compendiumItems: CampaignState['compendium']['items']
-): Character['inventory'] {
-  if (!inventoryEntryId) return c.inventory;
-  const inv = c.inventory.find((x) => x.id === inventoryEntryId);
-  if (!inv) return c.inventory;
-  const itemDef = compendiumItems.find((i) => i.id === inv.itemId);
-  const maxChg = Math.max(0, Math.floor(itemDef?.maxCharges ?? 0));
-  if (!itemDef || maxChg <= 0) return c.inventory;
-  const curChg = typeof inv.chargesRemaining === 'number' ? inv.chargesRemaining : maxChg;
-  const nextChg = Math.max(0, curChg - 1);
-  const isConsumable = itemDef.rechargeType === 'consumable';
-  return c.inventory
-    .map((entry) => {
-      if (entry.id !== inventoryEntryId) return entry;
-      if (isConsumable && nextChg <= 0) {
-        const nextQty = (entry.quantity ?? 1) - 1;
-        if (nextQty <= 0) return null;
-        return { ...entry, quantity: nextQty, chargesRemaining: maxChg };
-      }
-      return { ...entry, chargesRemaining: nextChg };
-    })
-    .filter(Boolean) as Character['inventory'];
-}
-
-function detectProjectileKind(params: {
-  title?: string;
-  damageType?: string;
-  applyConditionId?: string;
-  range?: string;
-}): ProjectileVfxKind {
-  const dt = (params.damageType || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-  const title = (params.title || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-  const range = (params.range || '').toLowerCase();
-
-  if (dt === 'cura' || title.includes('cura')) return 'heal';
-  if (
-    title.includes('demon') ||
-    title.includes('sangue') ||
-    title.includes('furia') ||
-    title.includes('infernal') ||
-    dt.includes('sangue')
-  ) {
-    return 'blood';
-  }
-  if (dt.includes('fogo') || dt.includes('chama') || title.includes('fogo') || title.includes('chama')) {
-    return 'fireball';
-  }
-  if (dt.includes('trovao') || dt.includes('sonor') || title.includes('trovao') || title.includes('onda')) {
-    return 'thunder';
-  }
-  if (dt.includes('eletric') || dt.includes('relampago') || dt.includes('raio')) {
-    return 'lightning';
-  }
-  if (dt.includes('frio') || dt.includes('gelo') || dt.includes('gelid') || title.includes('gelo')) {
-    return 'frost';
-  }
-  if (dt.includes('radiante') || title.includes('divin') || title.includes('solar') || title.includes('pilar')) {
-    return 'radiant';
-  }
-  if (title.includes('bencao') || title.includes('sagrad') || title.includes('escudo da fe')) {
-    return 'blessing';
-  }
-  if (dt.includes('veneno') || dt.includes('acido') || title.includes('veneno') || title.includes('acido')) {
-    return 'poison';
-  }
-  if (dt.includes('necrot') || dt.includes('sombri') || dt.includes('trevas') || title.includes('sombra') || title.includes('necrot')) {
-    return 'necrotic';
-  }
-  if (dt.includes('psiquic')) {
-    return 'curse';
-  }
-  if (!dt && params.applyConditionId) {
-    if (/demon|furia|sangue/i.test(`${params.applyConditionId} ${title}`)) return 'blood';
-    return /abencoado|velocidade|inspirado|escudo|protegido/i.test(
-      `${params.applyConditionId} ${title}`
-    )
-      ? 'blessing'
-      : 'curse';
-  }
-  if (
-    title.includes('arco') ||
-    title.includes('flecha') ||
-    title.includes('besta') ||
-    title.includes('tiro') ||
-    title.includes('disparo') ||
-    (dt.includes('perfur') && (range.includes('dist') || range.includes('m')))
-  ) {
-    return 'arrow';
-  }
-  if (dt.includes('cort') || dt.includes('concuss') || dt.includes('impact') || dt.includes('perfur')) {
-    return 'slash';
-  }
-  return 'arcane';
-}
-
-function normalizeAbilityKey(name: string): string {
-  return name.trim().toLowerCase();
-}
-
-function checkCharacterResource(
-  char: Character,
-  costMp: number | undefined,
-  costResourceId: string | undefined,
-  campaign: CampaignState
-): { ok: true } | { ok: false; error: string } {
-  if (!costMp || costMp <= 0) return { ok: true };
-  const resId = costResourceId || 'mp';
-  if (resId === 'hp') {
-    if (char.hp <= costMp) {
-      return { ok: false, error: `Vida (PV) insuficiente para conjurar (${char.hp}/${costMp} PV).` };
-    }
-    return { ok: true };
-  }
-  if (resId === 'mp') {
-    if (char.mp < costMp) {
-      return {
-        ok: false,
-        error: `${campaign.settings.resourceName} insuficiente (${char.mp}/${costMp} ${campaign.settings.resourceShort}).`,
-      };
-    }
-    return { ok: true };
-  }
-  const resDef = (campaign.compendium.customResources || []).find((r) => r.id === resId);
-  if (resDef) {
-    const st = getCharacterCustomResourceState(char, resDef);
-    if (st.current < costMp) {
-      return {
-        ok: false,
-        error: `${resDef.name} insuficiente (${st.current}/${costMp} ${resDef.shortName}).`,
-      };
-    }
-  }
-  return { ok: true };
-}
-
-function deductCharacterResource(
-  c: Character,
-  costMp: number | undefined,
-  costResourceId: string | undefined,
-  customResources: CampaignState['compendium']['customResources']
-): Pick<Character, 'hp' | 'mp' | 'customResourceValues'> {
-  let nextHp = c.hp;
-  let nextMp = c.mp;
-  let nextCustomRes = c.customResourceValues;
-  if (costMp && costMp > 0) {
-    const resId = costResourceId || 'mp';
-    if (resId === 'hp') {
-      nextHp = Math.max(1, c.hp - costMp);
-    } else if (resId === 'mp') {
-      nextMp = Math.max(0, c.mp - costMp);
-    } else {
-      const resDef = (customResources || []).find((r) => r.id === resId);
-      if (resDef) {
-        const st = getCharacterCustomResourceState(c, resDef);
-        nextCustomRes = {
-          ...(c.customResourceValues || {}),
-          [resDef.id]: {
-            ...(c.customResourceValues?.[resDef.id] || {}),
-            current: Math.max(0, st.current - costMp),
-          },
-        };
-      }
-    }
-  }
-  return { hp: nextHp, mp: nextMp, customResourceValues: nextCustomRes };
-}
-
-function removeTrackedEffectsFromState(
-  prev: CampaignState,
-  casterCharId: string,
-  effectsToRemove: ActiveTrackedAbilityEffect[]
-): CampaignState {
-  if (effectsToRemove.length === 0) return prev;
-  const removeKeys = new Set(effectsToRemove.map((e) => e.abilityKey));
-
-  const condRemovalsByChar = new Map<string, Set<string>>();
-  const condRemovalsByToken = new Map<string, Set<string>>();
-  effectsToRemove.forEach((eff) => {
-    if (!eff.conditionId) return;
-    eff.targetCharacterIds.forEach((cid) => {
-      if (!condRemovalsByChar.has(cid)) condRemovalsByChar.set(cid, new Set());
-      condRemovalsByChar.get(cid)!.add(eff.conditionId!);
-    });
-    eff.targetTokenIds.forEach((tid) => {
-      if (!condRemovalsByToken.has(tid)) condRemovalsByToken.set(tid, new Set());
-      condRemovalsByToken.get(tid)!.add(eff.conditionId!);
-    });
-  });
-
-  return {
-    ...prev,
-    characters: prev.characters.map((c) => {
-      let next = c;
-      const toRem = condRemovalsByChar.get(c.id);
-      if (toRem && toRem.size > 0) {
-        next = {
-          ...next,
-          activeConditionIds: next.activeConditionIds.filter((id) => !toRem.has(id)),
-        };
-      }
-      if (c.id === casterCharId && c.activeTrackedEffects?.length) {
-        next = {
-          ...next,
-          activeTrackedEffects: c.activeTrackedEffects.filter(
-            (e) => !removeKeys.has(e.abilityKey)
-          ),
-        };
-      }
-      return next;
-    }),
-    maps: prev.maps.map((m) => {
-      let changed = false;
-      const nextTokens = m.tokens.map((t) => {
-        const toRem = condRemovalsByToken.get(t.id);
-        if (!toRem || toRem.size === 0) return t;
-        changed = true;
-        return {
-          ...t,
-          activeConditionIds: (t.activeConditionIds || []).filter((id) => !toRem.has(id)),
-        };
-      });
-      return changed ? { ...m, tokens: nextTokens } : m;
-    }),
-    combat: prev.combat.active
-      ? {
-          ...prev.combat,
-          combatants: prev.combat.combatants.map((cb) => {
-            const toRemTok = cb.tokenId ? condRemovalsByToken.get(cb.tokenId) : undefined;
-            const toRemChar = cb.referenceId ? condRemovalsByChar.get(cb.referenceId) : undefined;
-            if ((!toRemTok || toRemTok.size === 0) && (!toRemChar || toRemChar.size === 0)) {
-              return cb;
-            }
-            return {
-              ...cb,
-              effects: cb.effects.filter(
-                (ef) =>
-                  !(
-                    ef.conditionId &&
-                    ((toRemTok && toRemTok.has(ef.conditionId)) ||
-                      (toRemChar && toRemChar.has(ef.conditionId)))
-                  )
-              ),
-            };
-          }),
-        }
-      : prev.combat,
-  };
-}
-
-function upsertTrackedEffectOnCharacter(
-  c: Character,
-  entry: ActiveTrackedAbilityEffect
-): Character {
-  const existing = c.activeTrackedEffects || [];
-  const filtered = existing.filter((e) => e.abilityKey !== entry.abilityKey);
-  return {
-    ...c,
-    activeTrackedEffects: [...filtered, entry],
-  };
-}
+import type { FlyingTokenSnapshot } from './campaign/combat/types';
+import { useCombatLifecycle } from './campaign/combat/useCombatLifecycle';
+import { useCounterspell, type CheckAndTriggerCounterspell } from './campaign/combat/useCounterspell';
+import { useDeathSaves } from './campaign/combat/useDeathSaves';
+import { useFallDamage } from './campaign/combat/useFallDamage';
+import type {
+  CampaignContextValue,
+  FloatingCombatVfx,
+  MapPing,
+  NetworkAddress,
+  RestBannerState,
+  SlashVfxEvent,
+  ThemeMusicBanner,
+} from './campaign/types';
+import { CampaignBindingsProvider } from './campaign/useCampaign';
+import { useTokenMovement } from './campaign/useTokenMovement';
+export { triggerHeroJsonDownload } from '../services/heroVaultStorage';
+export type {
+  FloatingCombatVfx, MapPing, NetworkAddress, RestBannerState, SlashVfxEvent, ThemeMusicBanner,
+} from './campaign/types';
+export { useCampaign, useCampaignFields } from './campaign/useCampaign';
 
 async function confirmAbilityConflictIfNeeded(
   char: Character | undefined,
@@ -601,465 +222,6 @@ async function confirmAbilityConflictIfNeeded(
   return { proceed: true, effectsToClear };
 }
 
-export interface MapPing {
-  id: string;
-  mapId: string;
-  x: number;
-  y: number;
-  color: string;
-  sender: string;
-}
-
-export interface NetworkAddress {
-  name: string;
-  address: string;
-  url: string;
-  roomCode: string;
-}
-
-export interface FloatingCombatVfx {
-  id: string;
-  tokenId: string;
-  amount: number;
-  isHeal: boolean;
-  note?: string;
-}
-
-export interface ThemeMusicBanner {
-  id: string;
-  characterName: string;
-  characterColor: string;
-  title: string;
-}
-
-export interface SlashVfxEvent {
-  id: string;
-  tokenId: string;
-  kind: 'hit' | 'block' | 'heal';
-}
-
-interface CampaignContextValue {
-  campaign: CampaignState;
-  savedCampaigns: CampaignSummary[];
-  refreshSavedCampaigns: () => Promise<void>;
-  savedHeroes: SavedHeroEntry[];
-  refreshSavedHeroes: () => Promise<void>;
-  saveCharacterToVault: (char: Character, opts?: { silent?: boolean }) => Promise<void>;
-  deleteSavedHero: (heroId: string) => Promise<void>;
-  importSavedHeroIntoCampaign: (hero: Character) => void;
-  claimCampaignCharacter: (characterId: string) => void;
-  lastSavedHeroFeedback: { id: string; name: string; syncedAt: string } | null;
-  isRemoteTunnelSession: boolean;
-  inLobby: boolean;
-  setInLobby: (v: boolean) => void;
-  loading: boolean;
-  isConnected: boolean;
-  connectedClients: number;
-  connectedPlayers: ConnectedPlayerInfo[];
-  serverUrl: string;
-  setServerUrl: (url: string) => void;
-  networkAddresses: NetworkAddress[];
-  publicTunnel: { status: 'idle' | 'starting' | 'active' | 'error'; url: string; error?: string };
-  startPublicTunnel: () => Promise<void>;
-  stopPublicTunnel: () => Promise<void>;
-  resolveAssetUrl: (url?: string) => string;
-
-  // Player identity & color
-  myPlayerId: string;
-  myPlayerName: string;
-  setMyPlayerName: (name: string) => void;
-  myPlayerColor: string;
-  setMyPlayerColor: (color: string) => void;
-  myCharacter: Character | undefined;
-  viewedMapId: string;
-
-  theme: ThemeMode;
-  setTheme: (theme: ThemeMode) => void;
-  role: UserRole;
-  setRole: (role: UserRole) => void;
-  hasGmPrivilege: boolean;
-  activeCharacterId: string;
-  setActiveCharacterId: (id: string) => void;
-  targetTokenId: string | null;
-  setTargetTokenId: (id: string | null) => void;
-  advantageMode: RollAdvantageMode;
-  setAdvantageMode: (mode: RollAdvantageMode) => void;
-  secretRoll: boolean;
-  setSecretRoll: (v: boolean) => void;
-
-  // Overlays & VFX
-  activeHandout: HandoutPayload | null;
-  dismissHandout: () => void;
-  latestRollForOverlay: RollLogEntry | null;
-  dismissRollOverlay: () => void;
-  recentRollToasts: RollLogEntry[];
-  dismissRollToast: (id: string) => void;
-  pendingManualRoll: PendingManualRoll | null;
-  openManualRoll: (req: Omit<PendingManualRoll, 'id'>) => void;
-  cancelManualRoll: () => void;
-  executeManualRoll: (chosenMode?: RollAdvantageMode) => void;
-  activeAmbientName: string | null;
-  activeThemeBanner: ThemeMusicBanner | null;
-  pings: MapPing[];
-  tokenSpeeches: Record<string, TokenSpeechEvent>;
-  emitTokenSpeech: (payload: Omit<TokenSpeechEvent, 'id' | 'createdAt'>) => void;
-  tempDrawings: MapDrawingStroke[];
-  emitTempDrawing: (stroke: Omit<MapDrawingStroke, 'id' | 'createdAt'>) => void;
-  clearMapDrawings: (mapId: string) => void;
-  activePointers: Record<string, MapPointerState>;
-  emitPointerMove: (mapId: string, xPct: number, yPct: number) => void;
-  emitPointerHide: () => void;
-  activeSkillCheck: SkillCheckRequest | null;
-  requestSkillCheck: (
-    skillOrAttrId: string,
-    label: string,
-    dc: number,
-    options?: {
-      targetCharacterIds?: string[];
-      targetScopeLabel?: string;
-      hideDc?: boolean;
-      isGroupCheck?: boolean;
-    }
-  ) => void;
-  submitSkillCheckResult: (res: {
-    checkId: string;
-    characterId: string;
-    characterName: string;
-    playerColor: string;
-    total: number;
-    d20?: number;
-    passed: boolean;
-  }) => void;
-  dismissSkillCheck: () => void;
-  pendingRequests: PlayerRequest[];
-  pendingHeroJoinRequest: PlayerRequest | null;
-  heroJoinFeedback: { status: 'approved' | 'rejected'; message: string } | null;
-  clearHeroJoinFeedback: () => void;
-  cancelHeroJoinRequest: () => void;
-  sendPlayerRequest: (type: PlayerRequest['type'], label: string, note?: string) => void;
-  resolvePlayerRequest: (requestId: string, approved: boolean) => void;
-  requestToast: { id: string; label: string; approved: boolean } | null;
-  activeReward: CardRewardNotification | null;
-  grantCardReward: (reward: Omit<CardRewardNotification, 'id'>) => void;
-  dismissReward: () => void;
-  floatingVfx: FloatingCombatVfx[];
-  slashVfx: SlashVfxEvent[];
-  triggerSlashVfx: (tokenId: string, kind: 'hit' | 'block' | 'heal') => void;
-  mapBannerName: string | null;
-  dismissMapBanner: () => void;
-
-  // Combat Duel, Tactical Turn Economy, Opportunity Attacks & Initiative Ceremony
-  pendingAttackChoice: PendingAttackChoice | null;
-  setPendingAttackChoice: (choice: PendingAttackChoice | null) => void;
-  tacticalAlert: { id: string; message: string } | null;
-  showTacticalAlert: (message: string) => void;
-  opportunityPrompt: OpportunityAttackPrompt | null;
-  opportunityQueueCount: number;
-  triggerOpportunityPrompt: (prompt: OpportunityAttackPrompt | null) => void;
-  enqueueOpportunityPrompts: (prompts: OpportunityAttackPrompt[]) => void;
-  performCombatManeuver: (
-    maneuver:
-      | 'dash'
-      | 'disengage'
-      | 'dodge'
-      | 'action-surge'
-      | 'shove'
-      | 'grapple'
-      | 'escape-grapple'
-      | 'release-grapple'
-      | 'ready'
-      | 'hide'
-      | 'help'
-      | 'jump',
-    actorTokenId?: string
-  ) => void;
-  toggleHeroInspiration: (characterId: string) => void;
-  adjustHeroInspiration: (characterId: string, delta: number) => void;
-  spendHeroInspiration: (characterId: string, mode?: 'advantage' | 'reroll') => void;
-  useChargedItemAbility: (characterId: string, inventoryEntryId: string) => void;
-  useConsumable: (characterId: string, inventoryEntryId: string, itemId: string) => void;
-  rerollDuelAttackWithInspiration: () => void;
-  rerollSaveWithInspiration: (tokenId: string) => void;
-  acceptFailedSaveTarget: (tokenId: string) => void;
-  startTacticalSavePrompt: (params: {
-    kind: TacticalSavePrompt['kind'];
-    title: string;
-    subtitle?: string;
-    saveSkillId: string;
-    saveLabel: string;
-    dc: number;
-    damageFormula?: string;
-    damageType?: string;
-    halfOnSuccess?: boolean;
-    applyConditionId?: string;
-    removeConditionOnPassId?: string;
-    conditionDurationRounds?: number;
-    casterCharacterId?: string;
-    casterName?: string;
-    requiresConcentration?: boolean;
-    singleTargetOnly?: boolean;
-    tokens: MapToken[];
-  }) => void;
-  triggerDuelShieldReaction: () => void;
-  triggerDuelUncannyDodgeReaction: () => void;
-  dismissDuelReaction: () => void;
-  fallDamagePrompt: FallDamagePrompt | null;
-  setTokenElevation: (mapId: string, tokenId: string, nextElevationMeters: number) => void;
-  triggerFallDamageCheck: (tokenId: string, mapId?: string, reason?: string) => void;
-  rollFallDamageNow: () => void;
-  useFeatherFallReaction: () => void;
-  dismissFallDamagePrompt: () => void;
-  counterspellPrompt: CounterspellPrompt | null;
-  triggerCounterspellReaction: (reactorTokenId: string) => void;
-  dismissCounterspellPrompt: () => void;
-  activeCutIn: CutInCinematicEvent | null;
-  triggerUltimateCutIn: (params: {
-    kind?: CutInCinematicEvent['kind'];
-    actorName: string;
-    techniqueName: string;
-    catchphrase?: string;
-    color?: string;
-    portraitUrl?: string;
-    style?: CutInStylePreset;
-    sfxPreset?: UltimateSfxPreset;
-    sfxUrl?: string;
-    domainTheme?: DomainThemePreset;
-    activateDomain?: boolean;
-    domainMapId?: string;
-    domainDurationRounds?: number;
-    domainMusicUrl?: string;
-    casterCharacterId?: string;
-    casterTokenId?: string;
-  }) => void;
-  dismissCutIn: () => void;
-  activeBlackFlash: BlackFlashCinematicEvent | null;
-  dismissBlackFlash: () => void;
-  activeExecution: ExecutionCinematicEvent | null;
-  dismissExecution: () => void;
-  clearMapBattleScars: (mapId?: string) => void;
-  dismissDomainExpansion: () => void;
-  switchCharacterForm: (characterId: string, formId: string) => void;
-  rpSpotlight: RpSpotlightState;
-  enterRpSpotlight: (entry: Omit<RpSpotlightEntry, 'id' | 'updatedAt'>) => void;
-  clearRpSpotlight: (slot?: 'left' | 'right' | 'all') => void;
-  activeDuel: CombatDuelState | null;
-  startCombatDuel: (choice: PendingAttackChoice, defenderToken: MapToken) => void;
-  rollDuelAttack: () => void;
-  rollDuelDamage: () => void;
-  advanceDuelPhase: (phase: CombatDuelState['phase']) => void;
-  dismissDuel: () => void;
-  initiativeCeremony: InitiativeCeremonyState | null;
-  showInitiativeCeremony: (ceremony: InitiativeCeremonyState | null) => void;
-  startCombatFromMap: (options?: {
-    forceReroll?: boolean;
-    openingAttacker?: {
-      tokenId?: string;
-      characterId?: string;
-      actionCost?: ActionEconomyCost;
-      isWeaponAttack?: boolean;
-    };
-    reason?: string;
-  }) => void;
-
-  // Phase 2: Unified Hybrid Save Prompts (Traps, AoE, Concentration) & RP Chat / Whispers
-  activeSavePrompt: TacticalSavePrompt | null;
-  rollSavePromptTarget: (tokenId: string) => void;
-  rollAllPendingSaveTargets: () => void;
-  applySavePromptDamages: () => void;
-  dismissSavePrompt: () => void;
-  triggerTrapOnToken: (markerId: string, token: MapToken) => void;
-  triggerAoESavePrompt: (
-    templateId: string,
-    params: {
-      title: string;
-      saveSkillId: string;
-      saveLabel: string;
-      dc: number;
-      damageFormula: string;
-      damageType: string;
-      halfOnSuccess: boolean;
-    }
-  ) => void;
-  setCharacterConcentration: (characterId: string, spellName: string | null) => void;
-  chatMessages: ChatMessageEntry[];
-  unreadChatCount: number;
-  sendChatMessage: (
-    text: string,
-    recipientName?: string,
-    imageUrl?: string,
-    options?: {
-      speakerOverride?: {
-        name: string;
-        color: string;
-        tokenId?: string;
-        npcId?: string;
-        fireBubble?: boolean;
-      };
-    }
-  ) => void;
-  markChatRead: () => void;
-
-  // Lobby Actions
-  createNewCampaign: (params: {
-    name: string;
-    description: string;
-    coverUrl?: string;
-    gmName?: string;
-    attributePointBudget?: number;
-    maxTrainedSkills?: number;
-  }) => Promise<void>;
-  loadSavedCampaign: (id: string) => Promise<boolean>;
-  deleteSavedCampaign: (id: string) => Promise<void>;
-  enterTableAsPlayer: (params: {
-    targetServerUrl: string;
-    playerName: string;
-    playerColor: string;
-  }) => Promise<void>;
-
-  // Gameplay Actions
-  updateCampaign: (updater: (prev: CampaignState) => CampaignState) => void;
-  moveTokensLive: (
-    mapId: string,
-    moves: Array<{ id: string; x: number; y: number }>,
-    flushNow?: boolean
-  ) => void;
-  setLocallyDraggedTokenIds: (ids: string[]) => void;
-  deleteCharacter: (characterId: string) => void;
-  rollDeathSave: (characterId: string) => void;
-  setDeathSaveManual: (
-    characterId: string,
-    patch: Partial<Character['deathSaves']> & { hp?: number }
-  ) => void;
-  assistDeathSave: (helperCharacterId: string, targetCharacterId: string) => void;
-  gmResolveDeathSave: (
-    characterId: string,
-    mode: 'stabilize' | 'save-full' | 'revive-1' | 'revive-full'
-  ) => void;
-  activeSecretPassage: SecretPassageAlert | null;
-  triggerSecretPassage: (markerId: string, token?: MapToken) => void;
-  dismissSecretPassage: () => void;
-  moveTokensToMap: (
-    sourceMapId: string,
-    targetMapId: string,
-    tokenIds: string[] | 'all-heroes',
-    targetMarkerId?: string
-  ) => void;
-  useBossLegendaryResistance: (tokenId: string) => void;
-  claimTreasureMarker: (markerId: string) => void;
-  sendRoll: (entry: Omit<RollLogEntry, 'id' | 'timestamp'>) => void;
-  quickRollFormula: (
-    title: string,
-    formula: string,
-    rollerName?: string,
-    damageFormula?: string,
-    damageType?: string
-  ) => void;
-  rollCharacterAction: (params: {
-    characterId: string;
-    title: string;
-    attackFormula?: string;
-    damageFormula?: string;
-    damageType?: string;
-    range?: string;
-    actionCost?: ActionEconomyCost;
-    saveSkillId?: string;
-    saveDcFormula?: string;
-    costMp?: number;
-    costResourceId?: string;
-    chargedInventoryEntryId?: string;
-    applyConditionId?: string;
-    conditionDurationRounds?: number;
-    aoeShape?: 'sphere' | 'cone' | 'line' | 'cube';
-    aoeSizeMeters?: number;
-    aoeColor?: string;
-    aoePersistent?: boolean;
-    isTeleport?: boolean;
-    teleportRequiresSight?: boolean;
-    teleportAoeOrigin?: 'departure' | 'arrival';
-    isWeaponAttack?: boolean;
-    critRange?: number;
-    critMultiplier?: number;
-    extraBonus?: number;
-    extraDice?: string[];
-  }) => void;
-  pushCombatLog: (entry: Omit<CombatLogEntry, 'id' | 'timestamp'>) => void;
-  awardXp: (characterIds: string[] | 'all', amount: number) => void;
-  castAoEAbility: (
-    choice: PendingAttackChoice,
-    originX: number,
-    originY: number,
-    angleDeg: number,
-    options?: { skipCostAndEconomy?: boolean }
-  ) => void;
-  executeTeleportAbility: (
-    choice: PendingAttackChoice,
-    targetX: number,
-    targetY: number
-  ) => void;
-  applyDamage: (
-    targetTokenId: string,
-    amount: number,
-    isHeal?: boolean,
-    rollId?: string,
-    damageType?: string,
-    applyConditionId?: string,
-    conditionDurationRounds?: number,
-    isCrit?: boolean,
-    options?: {
-      suppressExecution?: boolean;
-      skipRevivePenalty?: boolean;
-      killerName?: string;
-      killerColor?: string;
-      killerPortraitUrl?: string;
-    }
-  ) => void;
-  activeRestBanner: RestBannerState | null;
-  dismissRestBanner: () => void;
-  partyRest: (kind: 'short' | 'long') => void;
-  projectileVfx: MapProjectileVfx[];
-  screenShakeActive: boolean;
-  screenShakeIntensity: 'none' | 'light' | 'heavy';
-  cinematicEnabled: boolean;
-  setCinematicEnabled: (enabled: boolean) => void;
-  autoCameraFocus: boolean;
-  setAutoCameraFocus: (enabled: boolean) => void;
-  shockwaves: Array<{ id: string; mapId: string; x: number; y: number; color: string; sizePx?: number }>;
-  triggerShockwave: (
-    x: number,
-    y: number,
-    color?: string,
-    sizePx?: number,
-    explicitMapId?: string
-  ) => void;
-  triggerScreenShake: (intensity?: 'light' | 'heavy') => void;
-  cameraFocusSignal: { id: string; mapId: string; x: number; y: number; label?: string } | null;
-  broadcastCameraFocus: (x: number, y: number, label?: string) => void;
-  activeMvpSummary: CombatMvpSummary | null;
-  dismissMvpSummary: () => void;
-  endCombatWithSummary: () => void;
-  setCharacterNextAttackOverride: (
-    characterId: string,
-    override: 'advantage' | 'disadvantage' | null
-  ) => void;
-  canUndo: boolean;
-  undoCount: number;
-  undoLastAction: () => void;
-  sendHandout: (handout: Omit<HandoutPayload, 'id' | 'sentAt'>) => void;
-  triggerSound: (payload: {
-    action: 'ambient' | 'sfx' | 'stop-ambient';
-    presetKey: string;
-    name: string;
-    customUrl?: string;
-  }) => void;
-  playCharacterTheme: (char: Character) => void;
-  announceBoss: (boss: BossBannerState | null) => void;
-  sendPing: (mapId: string, x: number, y: number, color: string) => void;
-  resetCampaign: () => Promise<void>;
-  importCampaign: (next: CampaignState) => Promise<void>;
-}
-
-const CampaignContext = createContext<CampaignContextValue | null>(null);
-
 function getOrCreatePlayerId(): string {
   const existing = localStorage.getItem('rpg_player_id');
   if (existing) return existing;
@@ -1095,19 +257,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const gmServerLostTimerRef = useRef<number | null>(null);
   const deletedHeroIdsRef = useRef<Set<string>>(new Set());
   const lastChatCampaignIdRef = useRef<string>('');
+  const resumeSpellRef = useRef<(id:string,effect: NonNullable<CounterspellPrompt['paidEffect']>) => void>(()=>{});
+  const resumePaidDuelRef = useRef<() => void>(() => {});
   const pendingCounterspellActionRef = useRef<(() => void) | null>(null);
-  const deferredDuelCommitRef = useRef<{
-    duelId: string;
-    commit: () => void;
-    spellMeta?: {
-      casterToken: MapToken;
-      casterName: string;
-      casterColor: string;
-      spellName: string;
-      costMp: number;
-      activeMap: CampaignState['maps'][number];
-    };
-  } | null>(null);
   const resetLocalEphemeralStateRef = useRef<(() => void) | null>(null);
   const setInLobby = useCallback((nextInLobby: boolean) => {
     inLobbyRef.current = nextInLobby;
@@ -1189,37 +341,18 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const cutInTimerRef = useRef<number | null>(null);
   const [activeBlackFlash, setActiveBlackFlash] = useState<BlackFlashCinematicEvent | null>(null);
   const blackFlashTimerRef = useRef<number | null>(null);
+  const seenBlackFlashIdsRef = useRef<Set<string>>(new Set());
+  const playBlackFlashLocalRef = useRef<((evt: BlackFlashCinematicEvent) => void) | null>(null);
   const [activeExecution, setActiveExecution] = useState<ExecutionCinematicEvent | null>(null);
   const executionTimerRef = useRef<number | null>(null);
   const queuedExecutionRef = useRef<ExecutionCinematicEvent | null>(null);
   const launchExecutionLocalRef = useRef<((evt: ExecutionCinematicEvent) => void) | null>(null);
-  const triggerBlackFlashRef = useRef<
-    | ((params: {
-        attackerName: string;
-        attackerColor?: string;
-        targetName?: string;
-        targetTokenId?: string;
-        damageTotal?: number;
-      }) => void)
-    | null
-  >(null);
   const [rpSpotlight, setRpSpotlight] = useState<RpSpotlightState>({ left: null, right: null });
   const rpSpotlightRef = useRef<RpSpotlightState>({ left: null, right: null });
   rpSpotlightRef.current = rpSpotlight;
   const triggerUltimateCutInRef = useRef<CampaignContextValue['triggerUltimateCutIn'] | null>(null);
-  const checkAndTriggerCounterspellRef = useRef<
-    | ((params: {
-        casterToken: MapToken;
-        casterName: string;
-        casterColor: string;
-        spellName: string;
-        costMp: number;
-        activeMap: CampaignState['maps'][number];
-        onProceedIfNotCountered?: () => void;
-      }) => boolean)
-    | null
-  >(null);
-  const prevFlyingTokensRef = useRef<Map<string, { mapId: string; flying: boolean; elevation: number; hp: number }>>(new Map());
+  const checkAndTriggerCounterspellRef = useRef<CheckAndTriggerCounterspell | null>(null);
+  const prevFlyingTokensRef = useRef<FlyingTokenSnapshot>(new Map());
   const [pendingRequests, setPendingRequests] = useState<PlayerRequest[]>([]);
   const [pendingHeroJoinRequest, setPendingHeroJoinRequest] = useState<PlayerRequest | null>(null);
   const [heroJoinFeedback, setHeroJoinFeedback] = useState<{
@@ -1237,24 +370,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [projectileVfx, setProjectileVfx] = useState<MapProjectileVfx[]>([]);
   const [screenShakeActive, setScreenShakeActive] = useState(false);
   const [screenShakeIntensity, setScreenShakeIntensity] = useState<'none' | 'light' | 'heavy'>('none');
-  const [cinematicEnabled, setCinematicEnabledState] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('chronicle_cinematic_vfx') !== '0';
-    } catch {
-      return true;
-    }
-  });
-  const cinematicEnabledRef = useRef(cinematicEnabled);
-  cinematicEnabledRef.current = cinematicEnabled;
-  const setCinematicEnabled = useCallback((enabled: boolean) => {
-    setCinematicEnabledState(enabled);
-    try {
-      localStorage.setItem('chronicle_cinematic_vfx', enabled ? '1' : '0');
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
   const [autoCameraFocus, setAutoCameraFocusState] = useState<boolean>(() => {
     try {
       return localStorage.getItem('chronicle_auto_camera') !== '0';
@@ -1283,7 +398,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   } | null>(null);
 
   const triggerScreenShake = useCallback((intensity: 'light' | 'heavy' = 'light') => {
-    if (!cinematicEnabledRef.current) return;
     setScreenShakeActive(true);
     setScreenShakeIntensity(intensity);
     window.setTimeout(
@@ -1297,7 +411,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const triggerShockwave = useCallback(
     (x: number, y: number, color = '#f59e0b', sizePx = 110, explicitMapId?: string) => {
-      if (!cinematicEnabledRef.current) return;
       const mapId = explicitMapId || campaignRef.current.activeMapId;
       if (!mapId) return;
       const id = `sw-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -1311,7 +424,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const launchExecutionLocal = useCallback(
     (evt: ExecutionCinematicEvent) => {
-      if (!cinematicEnabledRef.current || inLobbyRef.current) return;
+      if (inLobbyRef.current) return;
       if (executionTimerRef.current) {
         window.clearTimeout(executionTimerRef.current);
         executionTimerRef.current = null;
@@ -1377,9 +490,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const [activeMvpSummary, setActiveMvpSummary] = useState<CombatMvpSummary | null>(null);
   const dismissMvpSummary = useCallback(() => setActiveMvpSummary(null), []);
-  const combatStatsRef = useRef<
-    Record<string, { name: string; color: string; damage: number; healing: number; crits: number }>
-  >({});
+  const combatStatsRef = useRef<CombatStats>({});
   const [mapBannerName, setMapBannerName] = useState<string | null>(null);
   const [pendingAttackChoice, setPendingAttackChoice] = useState<PendingAttackChoice | null>(null);
   const [tacticalAlert, setTacticalAlert] = useState<{ id: string; message: string } | null>(null);
@@ -1394,12 +505,19 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [initiativeCeremony, setInitiativeCeremony] = useState<InitiativeCeremonyState | null>(null);
 
   const socketRef = useRef<Socket | null>(null);
+  const emitSceneEffect = useCallback((effect: SceneEffect) => {
+    showSceneEffect(effect);
+    if (socketRef.current?.connected) socketRef.current.emit('vfx:scene', effect);
+  }, []);
   const roleRef = useRef(role);
   const activeCharRef = useRef(activeCharacterId);
   const campaignRef = useRef(campaign);
+  const { moveTokensLive, setLocallyDraggedTokenIds, locallyDraggedTokensRef } =
+    useTokenMovement({ socketRef, campaignRef, setCampaign });
   const serverUrlRef = useRef(serverUrl);
   const prevMapIdRef = useRef<string>(campaign.activeMapId);
   const activeDuelRef = useRef<CombatDuelState | null>(null);
+  const offlineSaveQueue = useRef(new SavePromptQueue());
   const activeSavePromptRef = useRef<TacticalSavePrompt | null>(null);
   const startConcentrationPromptRef = useRef<
     | ((payload: {
@@ -1409,32 +527,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         spellName: string;
         dc: number;
         damageTaken: number;
+        eventId?: string;
       }) => void)
     | null
   >(null);
   const pendingAttackRef = useRef<PendingAttackChoice | null>(null);
   const hasPlayerCharRef = useRef<boolean>(false);
-  const locallyDraggedTokensRef = useRef<Set<string>>(new Set());
-  const pendingTokenMovesRef = useRef<{
-    mapId: string;
-    moves: Map<string, { x: number; y: number }>;
-  } | null>(null);
-  const tokenMoveFlushTimerRef = useRef<number | null>(null);
-  const lastTokenMoveEmitRef = useRef<number>(0);
 
   const startDuelRef = useRef<((choice: PendingAttackChoice, tok: MapToken) => void) | null>(null);
-  const startCombatFromMapRef = useRef<
-    | ((options?: {
-        openingAttacker?: {
-          tokenId?: string;
-          characterId?: string;
-          actionCost?: ActionEconomyCost;
-          isWeaponAttack?: boolean;
-        };
-        reason?: string;
-      }) => void)
-    | null
-  >(null);
+  const startCombatFromMapRef = useRef<CampaignContextValue['startCombatFromMap'] | null>(null);
   const pendingAutoCombatOnSaveRef = useRef<{
     tokenId?: string;
     characterId?: string;
@@ -1593,10 +694,16 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const myCharacter = campaign.characters.find((c) => c.ownerPlayerId === myPlayerId);
   const viewedMapId = resolveViewedMapId(campaign, role, myCharacter?.id);
 
+  const viewedCampaign = useMemo(() => viewedMapId === campaign.activeMapId ? campaign
+    : { ...campaign, combat: combatOnMap(campaign, viewedMapId) }, [campaign, viewedMapId]);
+
   // Show cinematic location banner + arrival sound when the user's OWN viewed map changes
   useEffect(() => {
     if (!inLobby && viewedMapId && viewedMapId !== prevMapIdRef.current) {
       prevMapIdRef.current = viewedMapId;
+      pendingAttackRef.current = null;
+      setPendingAttackChoice(null);
+      setTargetTokenId(null);
       const m = campaignRef.current.maps.find((x) => x.id === viewedMapId);
       if (m) {
         setMapBannerName(m.name);
@@ -1679,7 +786,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const base = serverUrl || '';
     const initRole = roleRef.current === 'gm' || isGmHostSessionRef.current ? 'gm' : 'player';
 
-    fetch(`${base}/api/campaign?role=${initRole}&playerId=${encodeURIComponent(myPlayerId)}`)
+    fetch(`${base}/api/campaign?version=${TABLE_VERSION}&role=${initRole}&playerId=${encodeURIComponent(myPlayerId)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: CampaignState | null) => {
         if (mounted && data && data.compendium) {
@@ -1715,6 +822,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       .catch(() => {});
 
     const socketOpts = {
+      auth: { version: TABLE_VERSION },
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionAttempts: Infinity,
@@ -1725,6 +833,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const socket = base ? io(base, socketOpts) : io(socketOpts);
     socketRef.current = socket;
 
+    socket.on('connect_error', (error: Error & { data?: { version?: string } }) => {
+      if (!mounted || error.message !== 'VERSION_MISMATCH') return;
+      if (!inLobbyRef.current || base) {
+        resetLocalEphemeralStateRef.current?.();
+        setServerUrl(''); serverUrlRef.current = '';
+        setInLobbyState(true); inLobbyRef.current = true;
+        void openAlertDialog(versionMessage(error.data?.version), 'Versões diferentes');
+      }
+    });
     socket.on('connect', () => {
       if (!mounted) return;
       setIsConnected(true);
@@ -1767,7 +884,17 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     });
 
-    socket.on('room:closed', (payload?: { reason?: string }) => {
+    socket.on('room:assigned', ({ characterId }: { characterId: string }) => {
+      if (!mounted) return;
+      pendingAttackRef.current = null;
+      setPendingAttackChoice(null);
+      setPendingManualRoll(null);
+      setTargetTokenId(null);
+      setPendingHeroJoinRequest(null);
+      setActiveCharacterId(characterId);
+    });
+
+    socket.on('room:closed', (payload?: { reason?: string; title?: string }) => {
       if (!mounted) return;
       if (roleRef.current === 'player' && !isGmHostSessionRef.current && !inLobbyRef.current) {
         resetLocalEphemeralStateRef.current?.();
@@ -1777,7 +904,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         inLobbyRef.current = true;
         openAlertDialog(
           payload?.reason || 'O Mestre saiu da mesa — a sala foi encerrada automaticamente.',
-          'Sala Encerrada'
+          payload?.title || 'Sala Encerrada'
         );
       }
     });
@@ -1803,48 +930,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     socket.on('campaign:updated', (next: CampaignState) => {
       if (mounted && next && next.compendium) {
-        let synced = syncCampaignDerivedCharacterStats(next);
-        // Preserve recent local rollLog entries ONLY when staying in the SAME campaign!
-        const curLocalRolls = campaignRef.current?.rollLog || [];
-        if (
-          synced.id === campaignRef.current?.id &&
-          synced.rollLog.length > 0 &&
-          curLocalRolls.length > 0
-        ) {
-          const syncedIds = new Set(synced.rollLog.map((r) => r.id));
-          const missingLocal = curLocalRolls.slice(0, 12).filter((r) => r?.id && !syncedIds.has(r.id));
-          if (missingLocal.length > 0) {
-            synced = {
-              ...synced,
-              rollLog: [...missingLocal, ...synced.rollLog].slice(0, 120),
-            };
-          }
-        }
-        // Preserve coordinates of any tokens we are actively dragging locally so simultaneous edits never snap our token back
-        if (locallyDraggedTokensRef.current.size > 0 && synced.id === campaignRef.current?.id) {
-          const curLocal = campaignRef.current;
-          const localMapById = new Map(curLocal.maps.map((m) => [m.id, m]));
-          const preserved: CampaignState = {
-            ...synced,
-            maps: synced.maps.map((m) => {
-              const lm = localMapById.get(m.id);
-              if (!lm) return m;
-              const localTokById = new Map(lm.tokens.map((t) => [t.id, t]));
-              let patched = false;
-              const nextTokens = m.tokens.map((t) => {
-                if (!locallyDraggedTokensRef.current.has(t.id)) return t;
-                const lt = localTokById.get(t.id);
-                if (!lt || (lt.x === t.x && lt.y === t.y)) return t;
-                patched = true;
-                return { ...t, x: lt.x, y: lt.y };
-              });
-              return patched ? { ...m, tokens: nextTokens } : m;
-            }),
-          };
-          campaignRef.current = preserved;
-          setCampaign(preserved);
-          return;
-        }
+        const synced = reconcileCampaignSnapshot(next, campaignRef.current, locallyDraggedTokensRef.current);
         campaignRef.current = synced;
         setCampaign(synced);
       }
@@ -1908,9 +994,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (inLobbyRef.current) return;
       if (roleRef.current === 'player' && !hasPlayerCharRef.current) return;
       if (entry.isSecret && roleRef.current !== 'gm') return;
+
+      const critical = criticalCinematic(entry, campaignRef.current.activeMapId);
+      if (critical) window.setTimeout(() => {
+        if (mounted) playBlackFlashLocalRef.current?.(critical);
+      }, 720);
+
       const isMyRoll = Boolean(entry.rollerPlayerId && entry.rollerPlayerId === myPlayerId);
       if (isMyRoll) {
-        if (activeDuelRef.current) return;
+        if (activeDuelRef.current && !entry.saveDecision) return;
         if (
           entry.rolledDice &&
           entry.rolledDice.length > 0 &&
@@ -1922,6 +1014,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
       // For other players' rolls, never hijack screen with fullscreen 3D dice — show a discreet corner toast instead
+      if (entry.rolledDice?.length && (!activeDuelRef.current || entry.saveDecision)) soundEngine.playSfxPreset('dice');
       setRecentRollToasts((prev) => [
         ...prev.filter((r) => r.id !== entry.id).slice(-3),
         entry,
@@ -1933,6 +1026,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     socket.on('duel:updated', (duel: CombatDuelState | null) => {
       if (!mounted) return;
+      const previous = activeDuelRef.current;
+      if (duel && (duel.id !== previous?.id || duel.phase !== previous.phase) &&
+          !inLobbyRef.current && (roleRef.current === 'gm' || hasPlayerCharRef.current)) {
+        if (duel.phase === 'rolling-attack' || duel.phase === 'rolling-damage') soundEngine.playSfxPreset('dice');
+        if (duel.phase === 'attack-result' && previous?.id === duel.id && previous.phase === 'rolling-attack') {
+          soundEngine.playSfxPreset(duel.hitSuccess ? 'sword' : 'shield');
+        }
+      }
+      activeDuelRef.current = duel;
       setActiveDuel(duel);
     });
 
@@ -1941,7 +1043,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setInitiativeCeremony(ceremony);
     });
 
-    socket.on('vfx:slash', (payload: { tokenId: string; kind: 'hit' | 'block' | 'heal' }) => {
+    socket.on('vfx:slash', (payload: { tokenId: string; kind: 'hit' | 'miss' | 'block' | 'heal' }) => {
       if (!mounted) return;
       const id = `svfx-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
       setSlashVfx((prev) => [...prev, { ...payload, id }]);
@@ -1950,17 +1052,18 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }, 800);
     });
 
-    socket.on('opportunity:prompt', (prompt: OpportunityAttackPrompt | null) => {
-      if (!mounted) return;
-      setOpportunityQueue((prev) => {
-        if (!prompt) {
-          return prev.length > 1 ? prev.slice(1) : [];
-        }
-        if (prev[0]?.id === prompt.id) return prev;
-        return [prompt, ...prev.filter((p) => p.id !== prompt.id)];
-      });
+    socket.on('opportunity:queue', (queue: OpportunityAttackPrompt[]) => {
+      if (mounted) setOpportunityQueue(queue);
     });
 
+    socket.on('spell:ready',(id:string) => {
+      socket.emit('spell:take',id,(effect:CounterspellPrompt['paidEffect']) => {
+        if (effect) resumeSpellRef.current(id,effect);
+      });
+    });
+    socket.on('duel:resume-paid', (id: string) => {
+      if (roleRef.current === 'gm') window.setTimeout(() => { if (activeDuelRef.current?.id === id && activeDuelRef.current.deferredCostCommitted) resumePaidDuelRef.current(); }, 150);
+    });
     socket.on('fall:prompt', (prompt: FallDamagePrompt | null) => {
       if (!mounted) return;
       fallDamagePromptRef.current = prompt;
@@ -1969,6 +1072,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     socket.on('counterspell:prompt', (prompt: CounterspellPrompt | null) => {
       if (!mounted) return;
+      const previous = counterspellPromptRef.current;
+      if (previous && (!prompt || (prompt.id === previous.id && prompt.resolved))) {
+        const resume = pendingCounterspellActionRef.current;
+        pendingCounterspellActionRef.current = null;
+        if (resume && !prompt?.resolved?.countered && !previous.resolved) window.setTimeout(resume, 60);
+      }
       counterspellPromptRef.current = prompt;
       setCounterspellPrompt(prompt);
     });
@@ -2016,34 +1125,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     socket.on('cinematic:blackflash', (evt: BlackFlashCinematicEvent | null) => {
       if (!mounted) return;
-      if (blackFlashTimerRef.current) {
-        window.clearTimeout(blackFlashTimerRef.current);
-        blackFlashTimerRef.current = null;
-      }
       if (!evt) {
+        if (blackFlashTimerRef.current) {
+          window.clearTimeout(blackFlashTimerRef.current);
+          blackFlashTimerRef.current = null;
+        }
         setActiveBlackFlash(null);
         return;
       }
-      if (!cinematicEnabledRef.current || inLobbyRef.current) return;
-      setActiveBlackFlash(evt);
-      soundEngine.playBlackFlashSfx();
-      triggerScreenShake('heavy');
-      const curCamp = campaignRef.current;
-      const m =
-        curCamp.maps.find((mp) => mp.id === evt.mapId) ||
-        curCamp.maps.find((mp) => mp.id === curCamp.activeMapId);
-      const tok = evt.targetTokenId
-        ? m?.tokens.find((t) => t.id === evt.targetTokenId)
-        : undefined;
-      if (tok) {
-        const cx = tok.x + (tok.size || 1) / 2;
-        const cy = tok.y + (tok.size || 1) / 2;
-        triggerShockwave(cx, cy, '#dc2626', 180, m?.id);
-        window.setTimeout(() => triggerShockwave(cx, cy, '#050507', 120, m?.id), 90);
-      }
-      blackFlashTimerRef.current = window.setTimeout(() => {
-        setActiveBlackFlash((cur) => (cur?.id === evt.id ? null : cur));
-      }, 780);
+      playBlackFlashLocalRef.current?.(evt);
     });
 
     socket.on('cinematic:execution', (evt: ExecutionCinematicEvent | null) => {
@@ -2057,7 +1147,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setActiveExecution(null);
         return;
       }
-      if (!cinematicEnabledRef.current || inLobbyRef.current) return;
+      if (inLobbyRef.current) return;
       // Queue behind active Ultimate Cut-In so Execution is never swallowed!
       if (activeCutInRef.current) {
         queuedExecutionRef.current = evt;
@@ -2117,6 +1207,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         spellName: string;
         dc: number;
         damageTaken: number;
+        eventId?: string;
       }) => {
         if (!mounted) return;
         // Deterministic single initiator to prevent GM & Player racing with duplicate Save Prompt IDs!
@@ -2135,7 +1226,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ? isTargetPlayer
           : roleRef.current === 'gm' || isTargetPlayer;
         if (!shouldInitiate) return;
-        if (activeSavePromptRef.current?.kind === 'concentration' && activeSavePromptRef.current.targets.some((t) => t.tokenId === payload.tokenId)) {
+        if (!payload.eventId && activeSavePromptRef.current?.kind === 'concentration' && activeSavePromptRef.current.targets.some((t) => t.tokenId === payload.tokenId)) {
           return;
         }
         startConcentrationPromptRef.current?.(payload);
@@ -2163,18 +1254,17 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }, 4200);
     });
 
+    socket.on('vfx:scene', showSceneEffect);
     socket.on('vfx:projectile', (proj: MapProjectileVfx) => {
       if (!mounted || !proj?.id) return;
       setProjectileVfx((prev) => [...prev, proj]);
       if (proj.isCrit) {
-        if (cinematicEnabledRef.current) {
-          setScreenShakeActive(true);
-          setScreenShakeIntensity('heavy');
-          window.setTimeout(() => {
-            setScreenShakeActive(false);
-            setScreenShakeIntensity('none');
-          }, 520);
-        }
+        setScreenShakeActive(true);
+        setScreenShakeIntensity('heavy');
+        window.setTimeout(() => {
+          setScreenShakeActive(false);
+          setScreenShakeIntensity('none');
+        }, 520);
         soundEngine.playSfxPreset('crit');
         if (proj.toX !== undefined && proj.toY !== undefined) {
           triggerShockwave(proj.toX, proj.toY, '#facc15', 145);
@@ -2557,6 +1647,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setUndoCount(0);
     activeDuelRef.current = null;
     setActiveDuel(null);
+    offlineSaveQueue.current = new SavePromptQueue();
     activeSavePromptRef.current = null;
     setActiveSavePrompt(null);
     fallDamagePromptRef.current = null;
@@ -2587,148 +1678,24 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const updateCampaign = useCallback(
     (updater: (prev: CampaignState) => CampaignState) => {
+      if (socketRef.current && !socketRef.current.connected) { showTacticalAlertRef.current?.('Conexão interrompida. Aguarde a reconexão para alterar a mesa.'); return; }
       const prev = campaignRef.current;
-      const lateJoinAnnouncements: Array<{
-        name: string;
-        kind: 'hero' | 'monster' | 'npc';
-        color: string;
-        d20: number;
-        bonus: number;
-        total: number;
-        isHidden: boolean;
-      }> = [];
-
-      const updatedRaw = updater(prev);
-      if (updatedRaw === prev) return;
+      const view = resolveViewedMapId(prev, roleRef.current, prev.characters.find(c => c.ownerPlayerId === myPlayerId)?.id);
+      const local = view === prev.activeMapId ? prev : { ...prev, combat: combatOnMap(prev, view) };
+      const change = updater(local);
+      if (change === local) return;
+      const updatedRaw = local === prev ? change : { ...change, combat: prev.combat };
 
       pushUndoSnapshot(prev);
-      let next = syncCampaignDerivedCharacterStats(updatedRaw, prev);
-
-      // Auto-roll Initiative for any token spawned/added to any map while Combat is already running!
-      if (prev.combat.active && next.combat.active) {
-        const prevMap = prev.maps.find((m) => m.id === prev.activeMapId);
-        const nextMap = next.maps.find((m) => m.id === next.activeMapId);
-        if (prevMap && nextMap && prevMap.id === nextMap.id) {
-          const prevTokenIds = new Set(prevMap.tokens.map((t) => t.id));
-          const existingCombatants = next.combat.combatants;
-          const lateTokens = nextMap.tokens.filter((tok) => {
-            if (prevTokenIds.has(tok.id)) return false;
-            const alreadyIn = existingCombatants.some(
-              (cb) =>
-                cb.tokenId === tok.id ||
-                (tok.type === 'character' && tok.referenceId && cb.referenceId === tok.referenceId)
-            );
-            return !alreadyIn;
-          });
-
-          if (lateTokens.length > 0) {
-            const nextCombatants = [...existingCombatants];
-            let nextTurnIdx = next.combat.currentTurnIndex;
-
-            for (const tok of lateTokens) {
-              let initBonus = 1;
-              let speedMeters = 9;
-              let tokColor = tok.color;
-              let condIds = tok.activeConditionIds || [];
-
-              if (tok.type === 'character' && tok.referenceId) {
-                const ch = next.characters.find((c) => c.id === tok.referenceId);
-                if (ch) {
-                  const st = computeCharacterStats(ch, next);
-                  initBonus = st.initiative;
-                  speedMeters = st.speed || 9;
-                  tokColor = ch.playerColor || ch.tokenColor;
-                  condIds = ch.activeConditionIds || [];
-                }
-              } else if (tok.type === 'monster' && tok.referenceId) {
-                const mon = next.compendium.monsters.find((m) => m.id === tok.referenceId);
-                if (mon) {
-                  initBonus = mon.initiativeBonus;
-                  speedMeters = mon.speed || 9;
-                }
-              }
-
-              const d20 = Math.floor(Math.random() * 20) + 1;
-              const total = d20 + initBonus;
-              const extraEcon = getConditionExtraEconomy(condIds, next);
-              const maxActs = 1 + extraEcon.extraActions;
-              const maxBon = 1 + extraEcon.extraBonusActions;
-
-              const newCb = {
-                id: `comb-${tok.id}`,
-                tokenId: tok.id,
-                referenceId: tok.referenceId,
-                controlledByCharacterId: tok.controlledByCharacterId,
-                type: (tok.type === 'character' ? 'character' : 'monster') as
-                  | 'character'
-                  | 'monster',
-                name: tok.name,
-                initiative: total,
-                d20Roll: d20,
-                initBonus,
-                hp: tok.hp,
-                maxHp: tok.maxHp,
-                defense: tok.defense,
-                speedMeters,
-                remainingMoveMeters: speedMeters,
-                actionsRemaining: maxActs,
-                actionAvailable: maxActs > 0,
-                bonusActionsRemaining: maxBon,
-                bonusActionAvailable: maxBon > 0,
-                reactionAvailable: true,
-                disengaged: false,
-                dodging: false,
-                isHidden: tok.isHidden,
-                color: tokColor,
-                effects: [],
-              };
-
-              let insertIdx = nextCombatants.findIndex(
-                (cb) => compareInitiativeOrder(newCb, cb) < 0
-              );
-              if (insertIdx === -1) insertIdx = nextCombatants.length;
-              nextCombatants.splice(insertIdx, 0, newCb);
-              if (insertIdx <= nextTurnIdx && nextCombatants.length > 1) {
-                nextTurnIdx += 1;
-              }
-
-              lateJoinAnnouncements.push({
-                name: tok.name,
-                kind: tok.type === 'character' ? 'hero' : tok.type === 'npc' ? 'npc' : 'monster',
-                color: tokColor,
-                d20,
-                bonus: initBonus,
-                total,
-                isHidden: Boolean(tok.isHidden),
-              });
-            }
-
-            next = {
-              ...next,
-              combat: {
-                ...next.combat,
-                currentTurnIndex: nextTurnIdx,
-                combatants: nextCombatants,
-              },
-            };
-          }
-        }
-      }
+      const { next, announcements: lateJoinAnnouncements } = addLateCombatants(
+        prev, syncCampaignDerivedCharacterStats(switchCombatMap(prev, updatedRaw), prev)
+      );
 
       // Synchronous ref update + pure React state commit (StrictMode-safe: zero side effects inside setCampaign!)
       campaignRef.current = next;
       setCampaign(next);
 
-      if (socketRef.current?.connected) {
-        socketRef.current.emit('campaign:patch', next);
-      } else {
-        const base = serverUrlRef.current || '';
-        fetch(`${base}/api/campaign/update`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(next),
-        }).catch(() => {});
-      }
+      publishCampaignSnapshot(next, socketRef.current, serverUrlRef.current, fetch, prev);
 
       const knownIds = new Set(savedHeroesRef.current.map((h) => h.id));
       const charsToSync = next.characters.filter(
@@ -2765,26 +1732,18 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }, 40);
       }
     },
-    [persistHeroToVault, pushUndoSnapshot]
+    [myPlayerId, persistHeroToVault, pushUndoSnapshot]
   );
 
   const undoLastAction = useCallback(() => {
     if (roleRef.current !== 'gm' || undoHistoryRef.current.length === 0) return;
+    if (socketRef.current && !socketRef.current.connected) { showTacticalAlertRef.current?.('Conexão interrompida. Aguarde a reconexão para alterar a mesa.'); return; }
     const previous = undoHistoryRef.current[undoHistoryRef.current.length - 1];
     undoHistoryRef.current = undoHistoryRef.current.slice(0, -1);
     setUndoCount(undoHistoryRef.current.length);
     const restored = syncCampaignDerivedCharacterStats(previous);
     setCampaign(restored);
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('campaign:patch', restored);
-    } else {
-      const base = serverUrlRef.current || '';
-      fetch(`${base}/api/campaign/update`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(restored),
-      }).catch(() => {});
-    }
+    publishCampaignSnapshot(restored, socketRef.current, serverUrlRef.current);
   }, []);
 
   useEffect(() => {
@@ -2944,8 +1903,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         lastSyncedAt: new Date().toISOString(),
       };
       const stats = computeCharacterStats(finalChar, camp);
-      const clampedHp = Math.max(0, Math.min(stats.maxHp, finalChar.hp || stats.maxHp));
-      const clampedMp = Math.max(0, Math.min(stats.maxMp, finalChar.mp || stats.maxMp));
+      const clampedHp = Math.max(0, Math.min(stats.maxHp, finalChar.hp ?? stats.maxHp));
+      const clampedMp = Math.max(0, Math.min(stats.maxMp, finalChar.mp ?? stats.maxMp));
       finalChar.hp = clampedHp;
       finalChar.mp = clampedMp;
 
@@ -2985,6 +1944,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             4 + (prev.characters.length % 4),
             1
           );
+          if (!spawnPos) return m;
           return {
             ...m,
             tokens: [
@@ -3027,10 +1987,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     (characterId: string) => {
       const target = campaignRef.current.characters.find((c) => c.id === characterId);
       if (!target) return;
+      if (roleRef.current === 'player' && target.ownerPlayerId && target.ownerPlayerId !== myPlayerId) {
+        showTacticalAlertRef.current?.('Este herói já pertence a outro jogador.'); return;
+      }
 
       // Players claiming an existing campaign hero require GM approval ONLY when a GM is online
-      const hasOnlineGm = connectedPlayersRef.current.some((p) => p.role === 'gm');
-      if (roleRef.current === 'player' && socketRef.current?.connected && hasOnlineGm) {
+      if (roleRef.current === 'player' && socketRef.current?.connected) {
         setHeroJoinFeedback(null);
         const reqPayload: PlayerRequest = {
           id: `req-claim-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
@@ -3094,26 +2056,27 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [myPlayerId, updateCampaign]
   );
 
-  const sendRoll = useCallback((entry: Omit<RollLogEntry, 'id' | 'timestamp'>) => {
+  const sendRoll = useCallback((entry: Omit<RollLogEntry, 'id' | 'timestamp'>, playDiceSound = true) => {
     const full: RollLogEntry = {
       ...entry,
       rollerPlayerId: entry.rollerPlayerId || myPlayerId,
       id: `roll-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
     };
-    soundEngine.playSfxPreset('dice');
+    if (playDiceSound) soundEngine.playSfxPreset('dice');
 
     // Optimistically prepend to local rollLog immediately (0ms lag — never waits for next turn or round-trip!)
     setCampaign((prev) => {
       if (prev.rollLog.some((r) => r.id === full.id)) return prev;
-      const nextState = { ...prev, rollLog: [full, ...prev.rollLog].slice(0, 120) };
+      const base = !socketRef.current?.connected && !serverUrlRef.current ? recordChallengeRoll(prev, full) : prev;
+      const nextState = { ...base, rollLog: [full, ...prev.rollLog].slice(0, 120) };
       campaignRef.current = nextState;
       return nextState;
     });
 
     // Show 3D polyhedral dice immediately for the roller whenever dice were rolled (and no fullscreen duel is open)
     if (
-      !activeDuelRef.current &&
+      (!activeDuelRef.current || full.saveDecision) &&
       full.rolledDice &&
       full.rolledDice.length > 0 &&
       (!full.isSecret || roleRef.current === 'gm')
@@ -3126,22 +2089,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       socketRef.current.emit('roll:send', full);
     }
 
-    // Trigger synchronized BLACK FLASH strictly on Combat Attack Natural 20 (or 19-20 weapon crit) right as the d20 lands (~600ms)!
-    if (
-      full.isAttackRoll &&
-      !full.isSecret &&
-      full.d20Natural !== undefined &&
-      (full.d20Natural === 20 || (full.isCrit && full.d20Natural >= 19))
-    ) {
-      window.setTimeout(() => {
-        triggerBlackFlashRef.current?.({
-          attackerName: full.rollerName,
-          attackerColor: full.rollerColor,
-          targetName: full.targetName,
-          targetTokenId: full.targetTokenId,
-          damageTotal: full.damageTotal,
-        });
-      }, 600);
+    const critical = criticalCinematic(full, campaignRef.current.activeMapId);
+    if (critical && (!full.isSecret || roleRef.current === 'gm')) {
+      window.setTimeout(() => playBlackFlashLocalRef.current?.(critical), 680);
     }
 
     // Auto-reveal hidden GM markers with perceptionDc when a hero rolls Percepção >= perceptionDc!
@@ -3219,16 +2169,45 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   }, []);
 
-  const executeManualRoll = useCallback((chosenMode?: RollAdvantageMode) => {
+  const executeManualRoll = useCallback((chosenMode?: RollAdvantageMode, optionalDc?: number) => {
     setPendingManualRoll((curr) => {
       if (!curr) return null;
       const modeToUse = chosenMode ?? curr.advantageMode;
       window.setTimeout(() => {
-        curr.onExecute(modeToUse);
+        curr.onExecute(modeToUse, curr.allowOptionalDc && Number.isSafeInteger(optionalDc) ? optionalDc : undefined);
       }, 0);
       return null;
     });
   }, []);
+
+  const spendNpcMana = useCallback(async (npcId: string | undefined, cost = 0) => {
+    if (cost <= 0) return true;
+    const socket = socketRef.current;
+    if (socket) {
+      if (socket.connected) {
+        try {
+          const error = await socket.timeout(5000).emitWithAck('npc:spend-mana', npcId, cost);
+          if (!error) return true;
+          showTacticalAlertRef.current?.(error);
+          return false;
+        } catch { /* The session will restore the authoritative balance on reconnection. */ }
+      }
+      showTacticalAlertRef.current?.('Aguarde a reconexão para usar a habilidade.');
+      return false;
+    }
+    let spent = false;
+    updateCampaign(prev => {
+      const npc = prev.npcs.find(n => n.id === npcId);
+      const error = npcManaError(npc, cost);
+      if (!npc || error) {
+        showTacticalAlertRef.current?.(error || 'Ficha do NPC indisponível.');
+        return prev;
+      }
+      spent = true;
+      return { ...prev, npcs: prev.npcs.map(n => n === npc ? { ...n, mp: npcMana(n).current - cost } : n) };
+    });
+    return spent;
+  }, [updateCampaign]);
 
   const quickRollFormula = useCallback(
     (
@@ -3236,7 +2215,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       formula: string,
       rollerName?: string,
       damageFormula?: string,
-      damageType?: string
+      damageType?: string,
+      difficulty?: number,
+      beforeRoll?: () => Promise<boolean>
     ) => {
       const activeChar = campaignRef.current.characters.find((c) => c.id === activeCharRef.current);
       const stats = activeChar ? computeCharacterStats(activeChar, campaignRef.current) : undefined;
@@ -3245,10 +2226,17 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const resolvedRollerColor =
         roleRef.current === 'gm' ? '#e0b84c' : activeChar?.playerColor || myPlayerColor;
       const resolvedSkin = (activeChar?.diceSkin || 'gold') as DiceSkin;
+      if ([formula, damageFormula].some(f => f?.trim() && !validDiceFormula(f))) {
+        showTacticalAlertRef.current?.('Fórmula inválida. Use dados e modificadores inteiros, como 2d6 + FOR.');
+        return;
+      }
       const isD20Roll = formula.toLowerCase().includes('d20');
 
       openManualRoll({
         title,
+        difficulty,
+        allowOptionalDc: difficulty === undefined && !(isD20Roll && targetTokenId) && !damageFormula,
+        defenseTargetId: difficulty === undefined && isD20Roll ? targetTokenId || undefined : undefined,
         subtitle: damageFormula ? `Com rolagem secundária: ${formatFormulaForDisplay(damageFormula, stats, activeChar)}` : undefined,
         formula,
         displayFormula: formatFormulaForDisplay(formula, stats, activeChar),
@@ -3258,7 +2246,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         diceSkin: resolvedSkin,
         allowAdvantageToggle: isD20Roll,
         advantageMode,
-        onExecute: (chosenMode) => {
+        onExecute: async (chosenMode, optionalDc) => {
+          if (beforeRoll && !await beforeRoll()) return;
+          const testDc = difficulty ?? optionalDc;
           const currChar = campaignRef.current.characters.find((c) => c.id === activeCharRef.current);
           const currStats = currChar ? computeCharacterStats(currChar, campaignRef.current) : undefined;
           const res = evaluateFormula(formula, currStats, currChar, { advantageMode: chosenMode });
@@ -3281,7 +2271,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           );
           const targetToken = activeMap?.tokens.find((t) => t.id === targetTokenId);
           let hitStatus: 'hit' | 'miss' | null = null;
-          if (targetToken && isD20Roll) {
+          if (targetToken && isD20Roll && testDc === undefined) {
             hitStatus =
               res.isCrit || (!res.isFumble && res.total >= targetToken.defense) ? 'hit' : 'miss';
           }
@@ -3291,10 +2281,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             rollerRole: roleRef.current,
             rollerColor: resolvedRollerColor,
             diceSkin: resolvedSkin,
+            difficulty: testDc,
+            checkPassed: testDc === undefined ? undefined : res.total >= testDc,
             title,
             formula: res.resolvedFormula,
             individualRolls: res.individualRolls,
             rolledDice: allRolledDice,
+            hasNatural20InPool: res.rolledDice.some(die => die.sides === 20 && die.value === 20 && !die.discarded),
             d20Natural: res.d20Natural,
             total: res.total,
             isCrit: res.isCrit,
@@ -3305,7 +2298,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             targetTokenId: targetToken?.id,
             targetDefense: targetToken?.defense,
             hitStatus,
-            isAttackRoll: Boolean(targetToken && isD20Roll),
+            isAttackRoll: Boolean(isD20Roll && (targetToken || (damageFormula && damageFormula.trim()))),
             isSecret: roleRef.current === 'gm' && secretRoll,
             details,
           });
@@ -3318,6 +2311,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const startTacticalSavePromptRef = useRef<
     | ((params: {
         kind: TacticalSavePrompt['kind'];
+      parentEventId?: string;
         title: string;
         subtitle?: string;
         saveSkillId: string;
@@ -3370,6 +2364,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const rollCharacterAction: CampaignContextValue['rollCharacterAction'] = useCallback(
     ({
+      weaponItemId,
       characterId,
       title,
       attackFormula,
@@ -3397,6 +2392,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       extraBonus,
       extraDice,
     }) => {
+      if ([attackFormula, damageFormula, saveDcFormula].some(f => f?.trim() && !validDiceFormula(f))) {
+        showTacticalAlertRef.current?.('Fórmula inválida. Use dados e modificadores inteiros, como 2d6 + FOR.');
+        return;
+      }
       // Toggle off if clicking the same skill/attack that is already selected for targeting!
       if (
         pendingAttackRef.current &&
@@ -3410,12 +2409,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const char = campaignRef.current.characters.find((c) => c.id === characterId);
       if (!char) return;
 
+      const access = weaponAccess(char, weaponItemId, campaignRef.current.compendium);
+      if (access.blocked) { showTacticalAlert(access.blocked); return; }
+
       // Guarantee Bonus/Reaction/Free abilities NEVER accidentally spend a Standard Action
       const titleKey = normalizeAbilityKey(title);
       const matchedAbilityForCost =
-        char.customAbilities?.find((ab) => normalizeAbilityKey(ab.name) === titleKey) ||
+        char.customAbilities?.find((ab) => !isWeaponAttack && normalizeAbilityKey(ab.name) === titleKey) ||
         campaignRef.current.compendium.abilities.find(
-          (ab) => normalizeAbilityKey(ab.name) === titleKey
+          (ab) => !isWeaponAttack && normalizeAbilityKey(ab.name) === titleKey
         );
       const normalizedPassedCost = normalizeActionEconomyCost(actionCost);
       const effectiveActionCost: ActionEconomyCost =
@@ -3465,7 +2467,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       }
 
-      const combat = campaignRef.current.combat;
+      const combat = combatOnMap(campaignRef.current, activeMap?.id);
       const activeTurnCb = combat.active ? combat.combatants[combat.currentTurnIndex] : undefined;
       const charCb = combat.active
         ? combat.combatants.find((cb) => cb.referenceId === char.id)
@@ -3523,6 +2525,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           showTacticalAlert('Você já usou sua Ação Padrão neste turno! Use uma Ação Bônus ou encerre o turno.');
           return;
         }
+        if (actionCost === 'Movimento' && (charCb.remainingMoveMeters ?? charCb.speedMeters ?? 0) <= 0) { showTacticalAlert('Movimento esgotado.'); return; }
         if (actionCost === 'Bônus' && charCb.bonusActionAvailable === false) {
           showTacticalAlert('Você já usou sua Ação Bônus neste turno!');
           return;
@@ -3534,10 +2537,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       const matchingAbilityForAoe = campaignRef.current.compendium.abilities.find(
-        (ab) => ab.name.trim().toLowerCase() === title.trim().toLowerCase()
+        (ab) => !isWeaponAttack && ab.name.trim().toLowerCase() === title.trim().toLowerCase()
       );
       const matchingCustomAbEarly = char.customAbilities?.find(
-        (ab) => ab.name.trim().toLowerCase() === title.trim().toLowerCase()
+        (ab) => !isWeaponAttack && ab.name.trim().toLowerCase() === title.trim().toLowerCase()
       );
       const usesCheck = checkAbilityUsesRemaining(char, matchingAbilityForAoe);
       if (!usesCheck.ok) {
@@ -3550,36 +2553,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         matchingAbilityForAoe?.costResourceId ||
         'mp';
 
-      if (costMp && costMp > 0) {
-        if (resolvedCostResId === 'hp') {
-          if (char.hp <= costMp) {
-            showTacticalAlert(`Vida (PV) insuficiente para conjurar (${char.hp}/${costMp} PV).`);
-            return;
-          }
-        } else if (resolvedCostResId === 'mp') {
-          if (char.mp < costMp) {
-            showTacticalAlert(
-              `${campaignRef.current.settings.resourceName} insuficiente (${char.mp}/${costMp} ${campaignRef.current.settings.resourceShort}).`
-            );
-            return;
-          }
-        } else {
-          const resDef = (campaignRef.current.compendium.customResources || []).find(
-            (r) => r.id === resolvedCostResId
-          );
-          if (resDef) {
-            const st = getCharacterCustomResourceState(char, resDef);
-            if (st.current < costMp) {
-              showTacticalAlert(`${resDef.name} insuficiente (${st.current}/${costMp} ${resDef.shortName}).`);
-              return;
-            }
-          }
-        }
+      const resourceCheck = checkCharacterResource(char, costMp, resolvedCostResId, campaignRef.current);
+      if (!resourceCheck.ok) {
+        showTacticalAlert(resourceCheck.error);
+        return;
       }
 
       const targetToken = activeMap?.tokens.find((t) => t.id === targetTokenId);
       const matchingCustomAb = char.customAbilities?.find(
-        (ab) => ab.name.trim().toLowerCase() === title.trim().toLowerCase()
+        (ab) => !isWeaponAttack && ab.name.trim().toLowerCase() === title.trim().toLowerCase()
       );
       const resolvedIsTeleport = Boolean(
         isTeleport ?? matchingAbilityForAoe?.isTeleport ?? matchingCustomAb?.isTeleport
@@ -3605,7 +2587,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const isAbilityWithNoDamageType = Boolean(
         matchingAbilityForAoe && (!damageType || !damageType.trim())
       );
-      const cleanAttackFormula =
+      let cleanAttackFormula =
         !isAbilityWithNoDamageType && attackFormula && /\d*d\d+/i.test(attackFormula.trim())
           ? attackFormula.trim()
           : undefined;
@@ -3641,6 +2623,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       if (isTargetedAction) {
         const choice: PendingAttackChoice = {
+          weaponItemId,
           attackerTokenId: myToken?.id,
           attackerName: char.name,
           attackerColor: char.playerColor || char.tokenColor,
@@ -3692,6 +2675,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       const stats = computeCharacterStats(char, campaignRef.current);
+      if (cleanAttackFormula && weaponItemId) cleanAttackFormula = weaponAttackFormula(cleanAttackFormula, stats, char, access.untrained);
       const matchingAbility = matchingAbilityForAoe;
       const shouldSetConcentration = Boolean(matchingAbility?.requiresConcentration);
       const isSingleTargetOnly = Boolean(matchingAbility?.singleTargetOnly);
@@ -3955,13 +2939,17 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ...(cleanAttackFormula ? stats.attackDiceBonuses : []),
         ];
 
+        const untrainedRoll = Boolean(cleanAttackFormula && access.untrained);
+        const attackMode = untrainedRoll
+          ? evaluateTacticalAttackModifiers({ untrainedWeapon: true, manualAdvantageMode: advantageMode }).effectiveAdvantageMode
+          : advantageMode;
         const executeActionRoll = (chosenMode: RollAdvantageMode) => {
           // Commit MP/Action/Uses/Charges ONLY when roll is confirmed (canceling dice modal burns zero resources!)
           commitSelfCostAndEffects(resolvedStaticDurationRounds ?? 3);
 
           const attackRes = cleanAttackFormula
             ? evaluateFormula(cleanAttackFormula, stats, char, {
-                advantageMode: chosenMode,
+                advantageMode: untrainedRoll ? attackMode : chosenMode,
                 extraFlatBonus: combinedExtraBonus,
                 extraDiceBonuses: combinedDice,
                 critRange,
@@ -3987,7 +2975,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             if (isHealing && isSelfRange && dmgTotal > 0) {
               const healTargetId = targetTokIdForSelf || char.id;
               window.setTimeout(() => {
-                applyDamage(healTargetId, dmgTotal!, true, undefined, 'Cura');
+                applyDamage(healTargetId, dmgTotal!, true, undefined, 'Cura', undefined, undefined, false, {healerCharacterId:char.id});
                 if (targetTokIdForSelf) triggerSlashVfx(targetTokIdForSelf, 'heal');
               }, 60);
             }
@@ -4056,15 +3044,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             displayFormula: formatFormulaForDisplay(previewFormulaWithBonuses, stats, char),
             previewDice: buildPreviewDiceForFormula(
               previewFormulaWithBonuses,
-              cleanAttackFormula ? advantageMode : 'normal'
+              cleanAttackFormula ? attackMode : 'normal'
             ),
             rollerName: char.name,
             rollerColor: char.playerColor || char.tokenColor,
             diceSkin: char.diceSkin || 'gold',
             allowAdvantageToggle: Boolean(
-              cleanAttackFormula && cleanAttackFormula.toLowerCase().includes('d20')
+              !untrainedRoll && cleanAttackFormula && cleanAttackFormula.toLowerCase().includes('d20')
             ),
-            advantageMode: cleanAttackFormula ? advantageMode : 'normal',
+            advantageMode: cleanAttackFormula ? attackMode : 'normal',
             onExecute: executeActionRoll,
           });
         } else if (!needsDurationDiceRoll) {
@@ -4122,83 +3110,17 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const targetIds = new Set(
         characterIds === 'all'
           ? curr.characters
-              .filter((c) => !c.deathSaves?.dead && (c.deathSaves?.failures ?? 0) < 3)
+              .filter(eligibleForPartyReward)
               .map((c) => c.id)
           : characterIds
       );
       if (targetIds.size === 0) return;
 
-      const leveledUpNames: string[] = [];
-      const newLogs: CombatLogEntry[] = [];
-      const nowIso = new Date().toISOString();
-
-      updateCampaign((prev) => {
-        const thresholds = prev.settings.xpThresholds;
-        const nextChars = prev.characters.map((c) => {
-          if (!targetIds.has(c.id)) return c;
-          const prevXp = c.xp ?? 0;
-          const nextXp = Math.max(0, prevXp + cleanAmt);
-          const computedLv = computeLevelForXp(nextXp, thresholds);
-          const nextLevel = Math.max(c.level, computedLv);
-
-          newLogs.push({
-            id: `clog-xp-${Date.now()}-${c.id}`,
-            timestamp: nowIso,
-            category: 'xp',
-            actorName: c.name,
-            actorKind: 'hero',
-            actorColor: c.playerColor || c.tokenColor,
-            summary: `recebeu ${cleanAmt > 0 ? `+${cleanAmt}` : cleanAmt} XP (Total: ${nextXp} XP)`,
-          });
-
-          if (nextLevel > c.level) {
-            let gainedAsi = 0;
-            const unlockedAbilities: string[] = [];
-            const cls = prev.compendium.classes.find((cl) => cl.id === c.classId);
-            for (let lv = c.level + 1; lv <= nextLevel; lv++) {
-              gainedAsi += getAttributePointsGainedAtLevel(lv, prev.settings);
-              cls?.levelFeatures
-                .filter((f) => f.level === lv)
-                .forEach((f) => {
-                  if (f.abilityIds) unlockedAbilities.push(...f.abilityIds);
-                });
-            }
-            const draft: Character = {
-              ...c,
-              xp: nextXp,
-              level: nextLevel,
-              unspentAttributePoints: (c.unspentAttributePoints ?? 0) + gainedAsi,
-              knownAbilityIds: Array.from(new Set([...c.knownAbilityIds, ...unlockedAbilities])),
-            };
-            const nextStats = computeCharacterStats(draft, prev);
-            leveledUpNames.push(`${c.name} → Nv ${nextLevel}`);
-            newLogs.push({
-              id: `clog-lv-${Date.now()}-${c.id}`,
-              timestamp: nowIso,
-              category: 'levelup',
-              actorName: c.name,
-              actorKind: 'hero',
-              actorColor: c.playerColor || c.tokenColor,
-              summary: `subiu automaticamente para o Nível ${nextLevel}!${gainedAsi > 0 ? ` (+${gainedAsi} pts atributo)` : ''}`,
-            });
-            const isCharPermanentlyDead = Boolean(
-              c.deathSaves?.dead || (c.deathSaves?.failures ?? 0) >= 3
-            );
-            return {
-              ...draft,
-              hp: isCharPermanentlyDead ? 0 : nextStats.maxHp,
-              mp: isCharPermanentlyDead ? c.mp : nextStats.maxMp,
-            };
-          }
-
-          return { ...c, xp: nextXp };
-        });
-
-        return {
-          ...prev,
-          characters: nextChars,
-          combatLog: [...(prev.combatLog || []).slice(-(120 - newLogs.length)), ...newLogs],
-        };
+      let leveledUpNames: string[] = [];
+      updateCampaign(prev => {
+        const result = applyXp(prev, targetIds, cleanAmt);
+        leveledUpNames = result.leveled;
+        return result.state;
       });
 
       if (leveledUpNames.length > 0) {
@@ -4224,8 +3146,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       conditionDurationRounds?: number,
       isCrit = false,
       options?: {
+        duelImpactId?: string;
         suppressExecution?: boolean;
         skipRevivePenalty?: boolean;
+        eventId?: string;
+        healerCharacterId?: string;
         killerName?: string;
         killerColor?: string;
         killerPortraitUrl?: string;
@@ -4260,6 +3185,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       if (socketRef.current?.connected) {
         socketRef.current.emit('combat:apply-damage', {
+          duelImpactId: options?.duelImpactId,
           targetTokenId: targetTokenIdParam,
           amount,
           isHeal,
@@ -4270,6 +3196,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           isCrit,
           suppressExecution: options?.suppressExecution,
           skipRevivePenalty: options?.skipRevivePenalty,
+          eventId: options?.eventId,
+          healerCharacterId: options?.healerCharacterId,
           killerName: resolvedKillerName,
           killerColor: resolvedKillerColor,
           killerPortraitUrl: resolvedKillerPortrait,
@@ -4294,9 +3222,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (isHeal && isTargetPermanentlyDead) {
           return;
         }
+        let affinity: VitalityRecord['affinity'] = 'normal';
+        let modifier: string | undefined;
         let finalAmt = Math.abs(amount);
         if (!isHeal && damageType) {
-          finalAmt = resolveDamageWithAffinities(finalAmt, damageType, {
+          const resolved = resolveDamageWithAffinities(finalAmt, damageType, {
             immunities:
               char?.damageImmunities || mon?.damageImmunities || targetNpc?.damageImmunities,
             resistances:
@@ -4310,7 +3240,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               ...(char?.activeConditionIds || []),
             ],
             compendiumConditions: curr.compendium.conditions,
-          }).finalAmount;
+          });
+          finalAmt = resolved.finalAmount;
+          affinity = resolved.affinity;
+          modifier = resolved.modifierLabel;
         }
         let tempAbsorbed = 0;
         let dmgAfterTemp = finalAmt;
@@ -4354,6 +3287,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               const nextFail = Math.min(3, prevFail + (isCrit ? 2 : 1));
               nextDeathSaves = {
                 ...(c.deathSaves || { successes: 0, failures: 0 }),
+                successes: c.deathSaves?.stabilized ? 0 : c.deathSaves?.successes ?? 0,
                 failures: nextFail,
                 stabilized: false,
                 dead: nextFail >= 3,
@@ -4534,6 +3468,22 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             ...working,
             characters: nextChars,
             maps: nextMaps,
+            combatLog: !tok?.isHidden && (char || tok) && amount !== 0
+              ? [...(working.combatLog || []).slice(-119), {
+                  id: `damage-${Date.now()}-${Math.random().toString(36).slice(2,7)}`, timestamp: new Date().toISOString(),
+                  category: isHeal ? 'heal' as const : 'damage' as const, actorName: char?.name || tok!.name, actorKind: char ? 'hero' as const : tok!.type === 'npc' ? 'npc' as const : 'monster' as const,
+                  recovery: isHeal && char && char.hp <= 0 && nextChars.some(c=>c.id===char.id && c.hp>0) ? {characterId:char.id, healerName:working.characters.find(c=>c.id===options?.healerCharacterId)?.name} : undefined,
+                  eventId: options?.eventId, eventTargetId: tok?.id || targetTokenIdParam,
+                  concentrationState: concBrokenForChar ? 'lost' as const : undefined,
+                  actualDamage: !isHeal ? finalAmt : undefined,
+                  vitality: { characterId: char?.id, tokenId: tok?.id, amount: Math.abs(amount), revision: 0, affinity,
+                    hpBefore: char?.hp ?? tok!.hp, maxHpBefore: char ? computeCharacterStats(char, working).maxHp : tok!.maxHp,
+                    tempBefore: char?.tempHp || 0, tempApplied: -tempAbsorbed,
+                    hpApplied: (char ? nextChars.find(c => c.id === char.id)!.hp : nextMaps.flatMap(m => m.tokens).find(t => t.id === tok!.id)!.hp) - (char?.hp ?? tok!.hp) },
+                  summary: isHeal ? `recuperou +${finalAmt} PV` : `perdeu ${Math.min(char?.hp ?? tok?.hp ?? 0, dmgAfterTemp)} PV`,
+                  detail: isHeal ? undefined : describeDamage(amount, damageType, finalAmt, modifier, tempAbsorbed, Math.min(char?.hp ?? tok?.hp ?? 0, dmgAfterTemp)),
+                }]
+              : working.combatLog,
             activeBoss:
               working.activeBoss && working.activeBoss.id === targetTokenIdParam
                 ? {
@@ -4565,6 +3515,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                               label: condDef.name,
                               conditionId: applyConditionId,
                               remainingRounds: conditionDurationRounds || 3,
+                              sourceEventId: options?.eventId,
                               sourceName: 'Combate',
                             },
                           ]
@@ -4600,7 +3551,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const charTok = tok || curr.maps.flatMap((m) => m.tokens).find((t) => t.type === 'character' && t.referenceId === char.id);
           window.setTimeout(() => {
             if (
-              activeSavePromptRef.current?.kind === 'concentration' &&
+              !options?.eventId && activeSavePromptRef.current?.kind === 'concentration' &&
               activeSavePromptRef.current.targets.some((t) => t.characterId === char.id)
             ) {
               return;
@@ -4612,6 +3563,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               spellName: char.concentratingSpell!,
               dc: concDc,
               damageTaken: finalAmt,
+              eventId: options?.eventId,
             });
           }, 90);
         }
@@ -4688,30 +3640,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [updateCampaign]
   );
 
-  const recordCombatStat = useCallback(
-    (
-      actorName: string,
-      actorColor: string,
-      delta: { damage?: number; healing?: number; crits?: number }
-    ) => {
-      if (!campaignRef.current.combat.active || !actorName) return;
-      const key = actorName.trim().toLowerCase();
-      const prev = combatStatsRef.current[key] || {
-        name: actorName,
-        color: actorColor || '#e0b84c',
-        damage: 0,
-        healing: 0,
-        crits: 0,
-      };
-      combatStatsRef.current[key] = {
-        ...prev,
-        damage: prev.damage + Math.max(0, delta.damage || 0),
-        healing: prev.healing + Math.max(0, delta.healing || 0),
-        crits: prev.crits + Math.max(0, delta.crits || 0),
-      };
-    },
-    []
-  );
+  const { recordCombatStat, endCombatWithSummary, startCombatFromMap, showInitiativeCeremony } =
+    useCombatLifecycle({
+      campaignRef, socketRef, combatStatsRef, updateCampaign, pushCombatLog, sendRoll,
+      setOpportunityQueue, setActiveMvpSummary, setInitiativeCeremony,
+    });
 
   const fireProjectileVfx = useCallback(
     (params: {
@@ -4725,6 +3658,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       range?: string;
       kind?: ProjectileVfxKind;
       isCrit?: boolean;
+      outcome?: MapProjectileVfx['outcome'];
+      flightMs?: number;
     }) => {
       const curr = campaignRef.current;
       const activeMap =
@@ -4768,6 +3703,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             range: params.range,
           }),
         isCrit: params.isCrit,
+        outcome: params.outcome,
+        targetSize: params.toToken?.size,
+        flightMs: params.flightMs,
         label: params.title,
       };
       if (socketRef.current?.connected) {
@@ -4775,14 +3713,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } else {
         setProjectileVfx((prev) => [...prev, proj]);
         if (proj.isCrit) {
-          if (cinematicEnabledRef.current) {
-            setScreenShakeActive(true);
-            setScreenShakeIntensity('heavy');
-            window.setTimeout(() => {
-              setScreenShakeActive(false);
-              setScreenShakeIntensity('none');
-            }, 520);
-          }
+          setScreenShakeActive(true);
+          setScreenShakeIntensity('heavy');
+          window.setTimeout(() => {
+            setScreenShakeActive(false);
+            setScreenShakeIntensity('none');
+          }, 520);
           soundEngine.playSfxPreset('crit');
           triggerShockwave(proj.toX, proj.toY, '#facc15', 145);
         }
@@ -4891,69 +3827,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     },
     [applyDamage, fireProjectileVfx, recordCombatStat, updateCampaign]
   );
-
-  const endCombatWithSummary = useCallback(() => {
-    const curr = campaignRef.current;
-    const combat = curr.combat;
-    const rounds = Math.max(1, combat.round || 1);
-    const enemiesDefeated = combat.combatants.filter(
-      (cb) => cb.type === 'monster' && cb.hp <= 0
-    ).length;
-
-    const participants = Object.values(combatStatsRef.current).sort(
-      (a, b) => b.damage - a.damage || b.healing - a.healing
-    );
-    const totalDamageDealt = participants.reduce((acc, p) => acc + p.damage, 0);
-    const totalHealingDone = participants.reduce((acc, p) => acc + p.healing, 0);
-
-    const topDmgEntry = [...participants].sort((a, b) => b.damage - a.damage)[0];
-    const topHealEntry = [...participants].sort((a, b) => b.healing - a.healing)[0];
-    const topCritEntry = [...participants].sort((a, b) => b.crits - a.crits)[0];
-
-    const summary: CombatMvpSummary = {
-      id: `mvp-${Date.now()}`,
-      rounds,
-      totalDamageDealt,
-      totalHealingDone,
-      enemiesDefeated,
-      topDamageDealer:
-        topDmgEntry && topDmgEntry.damage > 0
-          ? { name: topDmgEntry.name, color: topDmgEntry.color, value: topDmgEntry.damage }
-          : undefined,
-      topHealer:
-        topHealEntry && topHealEntry.healing > 0
-          ? { name: topHealEntry.name, color: topHealEntry.color, value: topHealEntry.healing }
-          : undefined,
-      topCrits:
-        topCritEntry && topCritEntry.crits > 0
-          ? { name: topCritEntry.name, color: topCritEntry.color, value: topCritEntry.crits }
-          : undefined,
-      participants,
-    };
-
-    combatStatsRef.current = {};
-    setOpportunityQueue([]);
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('opportunity:prompt', null);
-    }
-
-    updateCampaign((prev) => ({
-      ...prev,
-      combat: {
-        active: false,
-        round: 1,
-        currentTurnIndex: 0,
-        combatants: [],
-      },
-    }));
-
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('combat:mvp-summary', summary);
-    } else {
-      setActiveMvpSummary(summary);
-      soundEngine.playSfxPreset('levelup');
-    }
-  }, [updateCampaign]);
 
   const sendHandout = useCallback((handout: Omit<HandoutPayload, 'id' | 'sentAt'>) => {
     const payload: HandoutPayload = {
@@ -5074,6 +3947,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       options?: {
         targetCharacterIds?: string[];
         targetScopeLabel?: string;
+        assignments?: Record<string, string>;
+        challengeId?: string;
         hideDc?: boolean;
         isGroupCheck?: boolean;
       }
@@ -5087,6 +3962,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           options?.targetCharacterIds && options.targetCharacterIds.length > 0
             ? options.targetCharacterIds
             : undefined,
+        assignments: options?.assignments,
+        challengeId: options?.challengeId,
         targetScopeLabel: options?.targetScopeLabel,
         hideDc: Boolean(options?.hideDc),
         isGroupCheck: Boolean(options?.isGroupCheck),
@@ -5096,7 +3973,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (socketRef.current?.connected) {
         socketRef.current.emit('check:request', req);
       } else {
-        setActiveSkillCheck(req);
+        setActiveSkillCheck(current => current ?? req);
       }
     },
     []
@@ -5335,18 +4212,32 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const enterTableAsPlayer = useCallback(
     async (params: { targetServerUrl: string; playerName: string; playerColor: string }) => {
       const base = params.targetServerUrl.trim().replace(/\/+$/, '');
+      let joined: CampaignState;
       try {
-        const statusRes = await fetch(`${base}/api/room-status`);
-        if (statusRes.ok) {
-          const status = (await statusRes.json()) as { open?: boolean; hasGm?: boolean };
-          if (status && status.open === false) {
-            await openAlertDialog(
-              'A sala está fechada no momento porque o Mestre não está na mesa. Aguarde o Mestre abrir a sessão para entrar.',
-              'Sala Fechada'
-            );
-            return;
-          }
+        const statusRes = await fetch(`${base}/api/room-status?version=${TABLE_VERSION}`);
+        if (!statusRes.ok) {
+          await openAlertDialog(versionMessage(undefined), 'Versão da mesa não confirmada');
+          return;
         }
+        const status = (await statusRes.json()) as { version?: string; open?: boolean; hasGm?: boolean };
+        if (!compatibleVersion(status?.version)) {
+          await openAlertDialog(versionMessage(status?.version), 'Versões diferentes');
+          return;
+        }
+        if (status && status.open === false) {
+          await openAlertDialog(
+            'A sala está fechada no momento porque o Mestre não está na mesa. Aguarde o Mestre abrir a sessão para entrar.',
+            'Sala Fechada'
+          );
+          return;
+        }
+        const snapshot = await fetch(`${base}/api/campaign?version=${TABLE_VERSION}&role=player&playerId=${encodeURIComponent(myPlayerId)}`);
+        if (snapshot.status === 426) {
+          await openAlertDialog(versionMessage((await snapshot.json()).version), 'Versões diferentes');
+          return;
+        }
+        if (!snapshot.ok) throw new Error('campaign unavailable');
+        joined = syncCampaignDerivedCharacterStats(await snapshot.json());
       } catch {
         await openAlertDialog(
           `Não foi possível alcançar o servidor "${base || 'local'}". Verifique o endereço/link da sala e se o Mestre abriu a mesa.`,
@@ -5360,21 +4251,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       localStorage.setItem('rpg_player_color', params.playerColor);
       setIsGmHostSession(false);
       setRole('player');
+      if (base === serverUrlRef.current && !socketRef.current?.connected) socketRef.current?.connect();
       setServerUrl(base);
       serverUrlRef.current = base;
-      try {
-        const res = await fetch(
-          `${base}/api/campaign?role=player&playerId=${encodeURIComponent(myPlayerId)}`
-        );
-        if (res.ok) {
-          const data = (await res.json()) as CampaignState;
-          const synced = syncCampaignDerivedCharacterStats(data);
-          campaignRef.current = synced;
-          setCampaign(synced);
-        }
-      } catch {
-        // socket will sync once connected
-      }
+      campaignRef.current = joined;
+      setCampaign(joined);
       refreshSavedHeroes().catch(() => {});
       setInLobby(false);
     },
@@ -5495,28 +4376,21 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
   showTacticalAlertRef.current = showTacticalAlert;
 
-  const triggerOpportunityPrompt = useCallback((prompt: OpportunityAttackPrompt | null) => {
-    if (prompt) {
-      setOpportunityQueue([prompt]);
-      if (socketRef.current?.connected) {
-        socketRef.current.emit('opportunity:prompt', prompt);
-      }
-      return;
-    }
-    const remaining = opportunityQueueRef.current.slice(1);
-    setOpportunityQueue(remaining);
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('opportunity:prompt', remaining[0] || null);
-    }
+  const enqueueOpportunityPrompts = useCallback((prompts: OpportunityAttackPrompt[]) => {
+    if (!prompts.length) return;
+    const socket = socketRef.current;
+    if (socket) { if (socket.connected) socket.emit('opportunity:enqueue', prompts); return; }
+    setOpportunityQueue(previous => [...previous, ...prompts.filter(p => !previous.some(old => old.id === p.id))]);
   }, []);
 
-  const enqueueOpportunityPrompts = useCallback((prompts: OpportunityAttackPrompt[]) => {
-    if (!prompts || prompts.length === 0) return;
-    setOpportunityQueue(prompts);
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('opportunity:prompt', prompts[0]);
-    }
-  }, []);
+  const triggerOpportunityPrompt = useCallback((prompt: OpportunityAttackPrompt | null) => {
+    if (prompt) { enqueueOpportunityPrompts([prompt]); return; }
+    const first = opportunityQueueRef.current[0];
+    if (!first) return;
+    const socket = socketRef.current;
+    if (socket) { if (socket.connected) socket.emit('opportunity:advance', first.id); return; }
+    setOpportunityQueue(previous => previous[0]?.id === first.id ? previous.slice(1) : previous);
+  }, [enqueueOpportunityPrompts]);
 
   const performCombatManeuver = useCallback(
     (
@@ -5560,7 +4434,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             : curr.characters.find((c) => c.id === activeCharRef.current) ||
               curr.characters[0];
 
-      const combat = curr.combat;
+      const combat = combatOnMap(curr, activeMap?.id);
       if (!combat.active) {
         showTacticalAlert('As manobras de combate ficam ativas durante o combate.');
         return;
@@ -6132,105 +5006,34 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
 
         if (maneuver === 'help') {
-          const isEnemyHelper = maneuverActorKind === 'monster';
-          const adjAlly = !isEnemyHelper
-            ? curr.characters.find((c) => {
-                if (char && c.id === char.id) return false;
-                if (c.hp <= 0) return false;
-                const allyTok = activeMap?.tokens.find(
-                  (t) => t.type === 'character' && t.referenceId === c.id
-                );
-                if (!allyTok || !myTok) return true;
-                return (
-                  getGridSpanDistance(
-                    myTok.x,
-                    myTok.y,
-                    myTok.size,
-                    allyTok.x,
-                    allyTok.y,
-                    allyTok.size,
-                    1.5
-                  ).squares <= 2
-                );
-              })
-            : undefined;
-          const adjMonsterAlly =
-            isEnemyHelper && myTok && activeMap
-              ? activeMap.tokens.find(
-                  (t) =>
-                    t.id !== myTok.id &&
-                    t.type === 'monster' &&
-                    t.hp > 0 &&
-                    getGridSpanDistance(
-                      myTok.x,
-                      myTok.y,
-                      myTok.size,
-                      t.x,
-                      t.y,
-                      t.size,
-                      1.5
-                    ).squares <= 2
-                )
-              : undefined;
-          updateCampaign((prev) => ({
+          const ally = activeMap && myTok && findHelpRecipient(curr, activeMap, myTok, roleRef.current === 'gm');
+          if (!activeMap || !ally) {
+            showTacticalAlert('Ajudar exige um aliado vivo e adjacente no mapa.');
+            return;
+          }
+          updateCampaign(prev => ({
             ...prev,
-            characters: adjAlly
-              ? prev.characters.map((c) =>
-                  c.id === adjAlly.id ? { ...c, nextAttackRollOverride: 'advantage' } : c
-                )
-              : prev.characters,
-            combat: {
-              ...prev.combat,
-              combatants: prev.combat.combatants.map((cb) =>
-                cb.id === targetCb.id ? consumeCombatantEconomy(cb, 'Padrão') : cb
-              ),
-            },
+            maps: prev.maps.map(m => m.id !== activeMap.id ? m : { ...m,
+              tokens: m.tokens.map(t => t.id === ally.id ? { ...t, helpedNextAttack: true } : t) }),
+            combat: { ...prev.combat, combatants: prev.combat.combatants.map(cb =>
+              cb.id === targetCb.id ? consumeCombatantEconomy(cb, 'Padrão') : cb) },
           }));
-          pushCombatLog({
-            category: 'system',
-            actorName: targetCb.name,
-            actorKind: maneuverActorKind,
-            actorColor: targetCb.color,
-            targetName: adjAlly?.name || adjMonsterAlly?.name,
-            targetKind: adjAlly ? 'hero' : adjMonsterAlly ? 'monster' : undefined,
-            summary: adjAlly
-              ? 'usou Ajudar (concedeu Vantagem no próximo ataque) para'
-              : adjMonsterAlly
-                ? 'usou Ajudar (distraiu alvo para conceder Vantagem) a favor de'
-                : 'usou Ajudar (próximo teste de aliado adjacente tem Vantagem)',
-          });
-          showTacticalAlert(
-            adjAlly
-              ? `${targetCb.name} ajudou ${adjAlly.name} (+Vantagem no próximo ataque)!`
-              : adjMonsterAlly
-                ? `${targetCb.name} ajudou ${adjMonsterAlly.name} (+Vantagem no próximo ataque)!`
-                : `${targetCb.name} usou Ajudar!`
-          );
+          pushCombatLog({ category: 'system', actorName: targetCb.name, actorKind: maneuverActorKind,
+            actorColor: targetCb.color, targetName: ally.name, targetKind: ally.type === 'character' ? 'hero' : ally.type === 'npc' ? 'npc' : 'monster',
+            summary: 'concedeu vantagem no próximo ataque com Ajudar para' });
+          showTacticalAlert(ally.name + ' recebeu vantagem no próximo ataque.');
           return;
         }
 
         if (maneuver === 'jump') {
-          updateCampaign((prev) => ({
-            ...prev,
-            combat: {
-              ...prev.combat,
-              combatants: prev.combat.combatants.map((cb) =>
-                cb.id === targetCb.id
-                  ? {
-                      ...consumeCombatantEconomy(cb, 'Bônus'),
-                      remainingMoveMeters: (cb.remainingMoveMeters ?? cb.speedMeters ?? 9) + 3,
-                    }
-                  : cb
-              ),
-            },
-          }));
-          pushCombatLog({
-            category: 'system',
-            actorName: targetCb.name,
-            actorKind: maneuverActorKind,
-            actorColor: targetCb.color,
-            summary: 'usou Saltar (+3m de salto sobre obstáculos)',
-          });
+          if (!activeMap || !myTok) {
+            showTacticalAlert('Coloque o combatente no mapa para saltar.');
+            return;
+          }
+          setTargetTokenId(null);
+          setPendingAttackChoice({ jumpMapId: activeMap.id, attackerTokenId: myTok.id, attackerCharacterId: char?.id,
+            attackerName: myTok.name, attackerColor: myTok.color, diceSkin: char?.diceSkin || 'gold',
+            actionTitle: 'Saltar', range: '3m', actionCost: 'Bônus' });
           return;
         }
       }
@@ -6352,7 +5155,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [myPlayerId, sendRoll, showTacticalAlert, updateCampaign]
   );
 
-  const triggerSlashVfx = useCallback((tokenId: string, kind: 'hit' | 'block' | 'heal') => {
+  const triggerSlashVfx = useCallback((tokenId: string, kind: 'hit' | 'miss' | 'block' | 'heal') => {
     if (socketRef.current?.connected) {
       socketRef.current.emit('vfx:slash', { tokenId, kind });
     } else {
@@ -6364,14 +5167,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, []);
 
-  const showInitiativeCeremony = useCallback((ceremony: InitiativeCeremonyState | null) => {
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('initiative:ceremony', ceremony);
-    } else {
-      setInitiativeCeremony(ceremony);
-    }
-  }, []);
-
   const emitDuelState = useCallback((duel: CombatDuelState | null) => {
     activeDuelRef.current = duel;
     setActiveDuel(duel);
@@ -6380,8 +5175,156 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, []);
 
+  const startDuelEffects = useCallback((duel: CombatDuelState) => {
+    const cost = duel.cost;
+    if (!cost || (!cost.trackedEntry && !duel.requiresConcentration && !cost.effectsToClear?.length)) return;
+    updateCampaign(prev => {
+      const base = duel.attackerCharacterId ? removeTrackedEffectsFromState(prev, duel.attackerCharacterId, cost.effectsToClear) : prev;
+      return {...base, characters: base.characters.map(hero => {
+        if (hero.id !== duel.attackerCharacterId) return hero;
+        const caster = duel.requiresConcentration ? {...hero, concentratingSpell: duel.actionTitle} : hero;
+        return cost.trackedEntry ? upsertTrackedEffectOnCharacter(caster, cost.trackedEntry) : caster;
+      }), combat: duel.requiresConcentration ? {...base.combat, combatants: base.combat.combatants.map(cb => cb.id === cost.combatantId ? {...cb, concentratingSpell: duel.actionTitle} : cb)} : base.combat};
+    });
+  }, [updateCampaign]);
+
+  const commitDuelCost = useCallback(async (duel: CombatDuelState) => {
+    const cost = duel.cost;
+    if (!cost) return true;
+    const map = campaignRef.current.maps.find(m => m.id === cost.mapId);
+    const caster = map?.tokens.find(t => t.id === duel.attackerTokenId);
+    if (caster?.type === 'npc' && !await spendNpcMana(caster.referenceId, duel.costMp)) return false;
+    const actionCost = duel.actionCost || 'Padrão';
+    const hasAttackRoll = Boolean(duel.rawAttackFormula);
+
+    const isReadyTriggerDuel = duel.isReadyReactionTrigger;
+
+    let duelTurnedHostile: string[] = [];
+    updateCampaign((prev) => {
+      const activeMap = prev.maps.find(m => m.id === cost.mapId);
+      const defenderToken = activeMap?.tokens.find(t => t.id === duel.defenderTokenId);
+      const attackerToken = activeMap?.tokens.find(t => t.id === duel.attackerTokenId);
+      const attackerCb = prev.combat.combatants.find(c => c.id === cost.combatantId);
+      const char = prev.characters.find(c => c.id === duel.attackerCharacterId);
+      const matchingAbilityDef = prev.compendium.abilities.find(a => a.id === cost.abilityId);
+      const afterFlip =
+        cost.offensive && defenderToken
+          ? flipAttackedNpcsToHostile(prev, [defenderToken])
+          : { nextState: prev, turnedHostileNames: [] };
+      duelTurnedHostile = afterFlip.turnedHostileNames;
+      const base = afterFlip.nextState;
+      return {
+        ...base,
+        characters: base.characters.map((c) => {
+          if (!char || c.id !== char.id) return c;
+          const res = deductCharacterResource(
+            c,
+            duel.costMp,
+            duel.costResourceId,
+            base.compendium.customResources
+          );
+          const clearGmOverride = cost.clearOverride;
+          let next: Character = {
+            ...c,
+            ...res,
+            // D&D 5e: attacking reveals hidden/invisible attacker after Vantagem is applied
+            activeConditionIds:
+              cost.offensive
+                ? c.activeConditionIds.filter((cid) => cid !== 'cond-invisivel')
+                : c.activeConditionIds,
+            inventory: deductChargedInventoryItem(
+              c,
+              duel.chargedInventoryEntryId,
+              base.compendium.items
+            ),
+            abilityUsesRemaining: decrementAbilityUse(c, matchingAbilityDef),
+            nextAttackRollOverride: clearGmOverride ? null : c.nextAttackRollOverride,
+
+          };
+
+          return next;
+        }),
+        maps:
+          cost.offensive && attackerToken && activeMap
+            ? base.maps.map((m) =>
+                m.id !== activeMap.id
+                  ? m
+                  : {
+                      ...m,
+                      tokens: m.tokens.map((t) =>
+                        t.id === attackerToken.id
+                          ? {
+                              ...t,
+                              helpedNextAttack: hasAttackRoll ? undefined : t.helpedNextAttack,
+                              // D&D 5e: attacking reveals hidden/stealthed attacker after Ambush Advantage is applied
+                              stealthTotal: null,
+                              activeConditionIds: (t.activeConditionIds || []).filter(
+                                (cid) => cid !== 'cond-invisivel'
+                              ),
+                              ...(duel.isLegendaryAction && t.isBoss
+                                ? {
+                                    legendaryActionsRemaining: Math.max(
+                                      0,
+                                      (t.legendaryActionsRemaining ?? t.legendaryActionsMax ?? 3) - 1
+                                    ),
+                                  }
+                                : {}),
+                            }
+                          : t
+                      ),
+                    }
+              )
+            : base.maps,
+        activeBoss:
+          duel.isLegendaryAction && base.activeBoss
+            ? {
+                ...base.activeBoss,
+                legendaryActionsRemaining: Math.max(
+                  0,
+                  (base.activeBoss.legendaryActionsRemaining ??
+                    base.activeBoss.legendaryActionsMax ??
+                    3) - 1
+                ),
+              }
+            : base.activeBoss,
+        combat:
+          !duel.isLegendaryAction &&
+          base.combat.active &&
+          attackerCb &&
+          (actionCost !== 'Livre' || isReadyTriggerDuel)
+            ? {
+                ...base.combat,
+                combatants: base.combat.combatants.map((cb) =>
+                  cb.id !== attackerCb.id
+                    ? cb
+                    : {
+                        ...consumeCombatantEconomy(cb, actionCost, {
+                          isWeaponAttack: Boolean(duel.isWeaponAttack),
+                          attacksPerAction: getCharacterAttacksPerAction(char),
+                          isReadyReaction: isReadyTriggerDuel,
+                        }),
+
+                      }
+                ),
+              }
+            : base.combat,
+      };
+    });
+
+    duelTurnedHostile.forEach((npcName) => {
+      pushCombatLog({
+        category: 'system',
+        actorName: npcName,
+        actorKind: 'npc',
+        actorColor: '#ef4444',
+        summary: 'tornou-se Hostil ao ser atacado!',
+      });
+    });
+    return true;
+  }, [updateCampaign, pushCombatLog, spendNpcMana]);
+
   const startCombatDuel = useCallback(
-    (choice: PendingAttackChoice, defenderToken: MapToken) => {
+    (choice: PendingAttackChoice, defenderToken: MapToken, paid?: {mapId:string; rounds?:number}) => {
       const currCampaign = campaignRef.current;
       const viewedIdForDuel = resolveViewedMapId(
         currCampaign,
@@ -6389,7 +5332,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         roleRef.current === 'player' ? choice.attackerCharacterId || activeCharRef.current : undefined
       );
       const activeMap =
-        currCampaign.maps.find((m) => m.id === viewedIdForDuel) ||
+        currCampaign.maps.find((m) => m.id === (paid?.mapId || viewedIdForDuel)) ||
         currCampaign.maps.find((m) => m.id === currCampaign.activeMapId);
       const attackerToken =
         (choice.attackerTokenId && activeMap?.tokens.find((t) => t.id === choice.attackerTokenId)) ||
@@ -6402,6 +5345,23 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const char = choice.attackerCharacterId
         ? currCampaign.characters.find((c) => c.id === choice.attackerCharacterId)
         : undefined;
+
+      if ([choice.attackFormula, choice.damageFormula, choice.saveDcFormula].some(f => f?.trim() && !validDiceFormula(f))) {
+        showTacticalAlertRef.current?.('Fórmula inválida. Use dados e modificadores inteiros, como 2d6 + FOR.');
+        return;
+      }
+      let proficiencyPenalty = 0;
+      let untrainedWeapon = false;
+      if (char && choice.weaponItemId) {
+        const access = weaponAccess(char, choice.weaponItemId, currCampaign.compendium);
+        if (access.blocked) { setPendingAttackChoice(null); showTacticalAlert(access.blocked); return; }
+        if (choice.attackFormula) {
+          untrainedWeapon = access.untrained;
+          const stats = computeCharacterStats(char, currCampaign);
+          proficiencyPenalty = access.untrained && /(?:^|[^a-z0-9_])@?prof\b/i.test(choice.attackFormula) ? stats.proficiencyBonus : 0;
+          choice = { ...choice, attackFormula: weaponAttackFormula(choice.attackFormula, stats, char, access.untrained) };
+        }
+      }
 
       // 1. Dead / 0 HP Attacker Guard & Incapacitated Condition Guard (Heroes AND Summons/Monsters!)
       if ((char && char.hp <= 0) || (attackerToken && attackerToken.hp <= 0)) {
@@ -6475,17 +5435,17 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // 4. Action Economy Validation (always cross-check ability definition so Bonus abilities NEVER spend Standard Action!)
       const matchedAbilityForDuelCost =
         char?.customAbilities?.find(
-          (ab) => normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
+          (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
         ) ||
         currCampaign.compendium.abilities.find(
-          (ab) => normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
+          (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
         );
       const rawPassedDuelCost = normalizeActionEconomyCost(choice.actionCost);
       const actionCost: ActionEconomyCost =
         rawPassedDuelCost !== 'Reação' && matchedAbilityForDuelCost?.actionType
           ? normalizeActionEconomyCost(matchedAbilityForDuelCost.actionType)
           : rawPassedDuelCost;
-      const combat = currCampaign.combat;
+      const combat = combatOnMap(currCampaign, activeMap?.id);
       const activeTurnCb = combat.active ? combat.combatants[combat.currentTurnIndex] : undefined;
       const attackerCb = combat.active
         ? combat.combatants.find(
@@ -6526,7 +5486,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           (attackerCb.extraAttacksRemaining ?? 0) > 0
       );
 
-      if (combat.active && attackerCb) {
+      if (!paid && combat.active && attackerCb) {
         if (attackerCb.hp <= 0) {
           setPendingAttackChoice(null);
           showTacticalAlert(`${attackerCb.name} está caído (0 PV) e não pode atacar!`);
@@ -6552,6 +5512,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           showTacticalAlert(`${attackerCb.name} já gastou a Ação Padrão neste turno!`);
           return;
         }
+        if (actionCost === 'Movimento' && (attackerCb.remainingMoveMeters ?? attackerCb.speedMeters ?? 0) <= 0) { showTacticalAlert('Movimento esgotado.'); return; }
         if (actionCost === 'Bônus' && attackerCb.bonusActionAvailable === false) {
           showTacticalAlert(`${attackerCb.name} já gastou a Ação Bônus neste turno!`);
           return;
@@ -6565,7 +5526,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       }
 
-      if (char) {
+      if (!paid && attackerToken?.type === 'npc') {
+        const error = npcManaError(currCampaign.npcs.find(n => n.id === attackerToken.referenceId), choice.costMp ?? 0);
+        if (error) { showTacticalAlert(error); return; }
+      }
+
+      if (!paid && char) {
         const resCheck = checkCharacterResource(
           char,
           choice.costMp,
@@ -7030,9 +5996,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       const matchingAbilityDef = currCampaign.compendium.abilities.find(
-        (ab) => normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
+        (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
       );
-      if (char) {
+      if (!paid && char) {
         const usesCheck = checkAbilityUsesRemaining(char, matchingAbilityDef);
         if (!usesCheck.ok) {
           showTacticalAlert(usesCheck.error);
@@ -7048,7 +6014,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const resolvedSfxPreset = choice.sfxPreset || matchingAbilityDef?.sfxPreset;
 
       void (async () => {
-        const conflict = await confirmAbilityConflictIfNeeded(char, {
+        const conflict = paid ? {proceed:true,effectsToClear:[]} : await confirmAbilityConflictIfNeeded(char, {
           abilityName: choice.actionTitle,
           requiresConcentration: shouldSetConcentration,
           singleTargetOnly: isSingleTargetOnly,
@@ -7059,7 +6025,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
         const stats = char ? computeCharacterStats(char, currCampaign) : undefined;
         const matchedCustomUlt = char?.customAbilities?.find(
-          (ab) => normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
+          (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
         );
         const isUltAct = Boolean(
           choice.isUltimate ||
@@ -7069,7 +6035,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             matchingAbilityDef?.isUltimate ||
             matchingAbilityDef?.isDomainExpansion
         );
-        if (isUltAct) {
+        if (!paid && isUltAct) {
           triggerUltimateCutInRef.current?.({
             actorName: choice.attackerName,
             techniqueName: choice.actionTitle,
@@ -7287,21 +6253,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               applyConditionId: choice.applyConditionId,
               range: choice.range,
             });
-            pushCombatLog({
-              category: 'spell',
-              actorName: choice.attackerName,
-              actorKind: char ? 'hero' : attackerToken?.type === 'npc' ? 'npc' : 'monster',
-              actorColor: choice.attackerColor,
-              targetName: defenderToken.name,
-              targetKind:
-                defenderToken.type === 'character'
-                  ? 'hero'
-                  : defenderToken.type === 'npc'
-                    ? 'npc'
-                    : 'monster',
-              targetColor: defenderToken.color,
-              summary: `conjurou ${choice.actionTitle} — ${defenderToken.name} precisa rolar ${saveSkill?.name || 'Salvaguarda'} (CD ${dcVal})!`,
-            });
+            
             if (!combat.active && !isSelfTarget) {
               pendingAutoCombatOnSaveRef.current = {
                 tokenId: attackerToken?.id || choice.attackerTokenId,
@@ -7337,7 +6289,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             }, 80);
           };
 
-          const commitAndGateSingleSave = (finalDurRounds?: number) => {
+          const commitAndGateSingleSave = async (finalDurRounds?: number) => {
+            if (attackerToken?.type === 'npc' && !await spendNpcMana(attackerToken.referenceId, choice.costMp)) return;
             const turnedHostile = commitSingleSaveCosts();
             turnedHostile.forEach((npcName) => {
               pushCombatLog({
@@ -7356,6 +6309,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 spellName: choice.actionTitle,
                 costMp: choice.costMp || matchingAbilityDef?.costMp || 2,
                 activeMap,
+                paidEffect:{kind:'target',mapId:activeMap.id,choice,targetId:defenderToken.id,rounds:finalDurRounds},
                 onProceedIfNotCountered: () => executeSingleSaveAfterCounterspell(finalDurRounds),
               });
               if (pausedByCs) return;
@@ -7363,6 +6317,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             executeSingleSaveAfterCounterspell(finalDurRounds);
           };
 
+          if (paid) { executeSingleSaveAfterCounterspell(paid.rounds); return; }
           if (choice.applyConditionId && choice.conditionDurationFormula) {
             const condDef = currCampaign.compendium.conditions.find(
               (c) => c.id === choice.applyConditionId
@@ -7539,7 +6494,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             }
           };
 
-          const commitTargetedCondition = (finalRounds: number) => {
+          const commitTargetedCondition = async (finalRounds: number) => {
+            if (attackerToken?.type === 'npc' && !await spendNpcMana(attackerToken.referenceId, choice.costMp)) return;
             // Spend caster cost & action immediately
             updateCampaign((prev) => ({
               ...prev,
@@ -7590,6 +6546,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 spellName: choice.actionTitle,
                 costMp: choice.costMp || matchingAbilityDef?.costMp || 2,
                 activeMap,
+                paidEffect:{kind:'target',mapId:activeMap.id,choice,targetId:defenderToken.id,rounds:finalRounds},
                 onProceedIfNotCountered: () => applyTargetedConditionEffect(finalRounds),
               });
               if (pausedByCs) return;
@@ -7597,6 +6554,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             applyTargetedConditionEffect(finalRounds);
           };
 
+          if (paid) { applyTargetedConditionEffect(paid.rounds ?? (parsedDur.isDiceFormula ? 1 : parsedDur.rounds)); return; }
           if (parsedDur.isDiceFormula) {
             const durFormula = parsedDur.formula;
             openManualRoll({
@@ -7641,10 +6599,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const healFormula = choice.damageFormula?.trim() || '1d8';
           const trackedEntry = choice.applyConditionId ? buildCasterTrackedEffect() : null;
 
+          if (!paid && attackerToken?.type === 'npc' && !await spendNpcMana(attackerToken.referenceId, choice.costMp)) return;
           // Always deduct MP / Charges / Ability Uses / Economy (even at 0 MP out of combat!)
           if (
-            char ||
-            (combat.active && attackerCb && (actionCost !== 'Livre' || shouldSetConcentration))
+            !paid && (char || (combat.active && attackerCb && (actionCost !== 'Livre' || shouldSetConcentration)))
           ) {
             updateCampaign((prev) => {
               const base = char
@@ -7708,7 +6666,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 undefined,
                 'Cura',
                 choice.applyConditionId,
-                choice.conditionDurationRounds
+                choice.conditionDurationRounds, false, {healerCharacterId:choice.attackerCharacterId}
               );
               triggerSlashVfx(defenderToken.id, 'heal');
             }, 80);
@@ -7738,6 +6696,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               individualRolls: healRoll.individualRolls,
               rolledDice: healRoll.rolledDice,
               damageTotal: healAmount,
+              applied: true,
               damageType: 'Cura',
               targetName: defenderToken.name,
               targetTokenId: defenderToken.id,
@@ -7748,7 +6707,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             });
           };
 
-          if (isSpellAction && attackerToken && activeMap) {
+          if (!paid && isSpellAction && attackerToken && activeMap) {
             const pausedByCs = checkAndTriggerCounterspellRef.current?.({
               casterToken: attackerToken,
               casterName: choice.attackerName,
@@ -7756,7 +6715,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               spellName: choice.actionTitle,
               costMp: choice.costMp || matchingAbilityDef?.costMp || 2,
               activeMap,
-              onProceedIfNotCountered: executeDirectHealEffect,
+              paidEffect:{kind:'target',mapId:activeMap.id,choice,targetId:defenderToken.id,rounds:undefined},
+                onProceedIfNotCountered: executeDirectHealEffect,
             });
             if (pausedByCs) return;
           }
@@ -7788,6 +6748,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         sqMeters: sqMetersVal,
         flankingMode: getEffectiveFlankingMode(currCampaign.settings),
         manualAdvantageMode: advantageMode,
+        untrainedWeapon,
         defenderDodging: Boolean(defenderCb?.dodging),
         isReaction: actionCost === 'Reação',
       });
@@ -7796,129 +6757,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         : tacticalMods.summaryBadges;
 
       const trackedEntry = buildCasterTrackedEffect();
-      const commitAttackDuelCostNow = () => {
-        let duelTurnedHostile: string[] = [];
-        updateCampaign((prev) => {
-          const afterFlip =
-            !isSelfTarget && !isHealingAction
-              ? flipAttackedNpcsToHostile(prev, [defenderToken])
-              : { nextState: prev, turnedHostileNames: [] };
-          duelTurnedHostile = afterFlip.turnedHostileNames;
-          const base = char
-            ? removeTrackedEffectsFromState(afterFlip.nextState, char.id, conflict.effectsToClear)
-            : afterFlip.nextState;
-          return {
-            ...base,
-            characters: base.characters.map((c) => {
-              if (!char || c.id !== char.id) return c;
-              const res = deductCharacterResource(
-                c,
-                choice.costMp,
-                choice.costResourceId,
-                base.compendium.customResources
-              );
-              const clearGmOverride = Boolean(tacticalMods.gmOverrideUsed);
-              let next: Character = {
-                ...c,
-                ...res,
-                // D&D 5e: attacking reveals hidden/invisible attacker after Vantagem is applied
-                activeConditionIds:
-                  !isHealingAction && !isSelfTarget
-                    ? c.activeConditionIds.filter((cid) => cid !== 'cond-invisivel')
-                    : c.activeConditionIds,
-                inventory: deductChargedInventoryItem(
-                  c,
-                  choice.chargedInventoryEntryId,
-                  base.compendium.items
-                ),
-                abilityUsesRemaining: decrementAbilityUse(c, matchingAbilityDef),
-                nextAttackRollOverride: clearGmOverride ? null : c.nextAttackRollOverride,
-                ...(shouldSetConcentration ? { concentratingSpell: choice.actionTitle } : {}),
-              };
-              if (trackedEntry) {
-                next = upsertTrackedEffectOnCharacter(next, trackedEntry);
-              }
-              return next;
-            }),
-            maps:
-              !isHealingAction && !isSelfTarget && attackerToken && activeMap
-                ? base.maps.map((m) =>
-                    m.id !== activeMap.id
-                      ? m
-                      : {
-                          ...m,
-                          tokens: m.tokens.map((t) =>
-                            t.id === attackerToken.id
-                              ? {
-                                  ...t,
-                                  // D&D 5e: attacking reveals hidden/stealthed attacker after Ambush Advantage is applied
-                                  stealthTotal: null,
-                                  activeConditionIds: (t.activeConditionIds || []).filter(
-                                    (cid) => cid !== 'cond-invisivel'
-                                  ),
-                                  ...(choice.isLegendaryAction && t.isBoss
-                                    ? {
-                                        legendaryActionsRemaining: Math.max(
-                                          0,
-                                          (t.legendaryActionsRemaining ?? t.legendaryActionsMax ?? 3) - 1
-                                        ),
-                                      }
-                                    : {}),
-                                }
-                              : t
-                          ),
-                        }
-                  )
-                : base.maps,
-            activeBoss:
-              choice.isLegendaryAction && base.activeBoss
-                ? {
-                    ...base.activeBoss,
-                    legendaryActionsRemaining: Math.max(
-                      0,
-                      (base.activeBoss.legendaryActionsRemaining ??
-                        base.activeBoss.legendaryActionsMax ??
-                        3) - 1
-                    ),
-                  }
-                : base.activeBoss,
-            combat:
-              !choice.isLegendaryAction &&
-              base.combat.active &&
-              attackerCb &&
-              (actionCost !== 'Livre' || shouldSetConcentration || isReadyTriggerDuel)
-                ? {
-                    ...base.combat,
-                    combatants: base.combat.combatants.map((cb) =>
-                      cb.id !== attackerCb.id
-                        ? cb
-                        : {
-                            ...consumeCombatantEconomy(cb, actionCost, {
-                              isWeaponAttack: Boolean(choice.isWeaponAttack),
-                              attacksPerAction: getCharacterAttacksPerAction(char),
-                              isReadyReaction: isReadyTriggerDuel,
-                            }),
-                            ...(shouldSetConcentration
-                              ? { concentratingSpell: choice.actionTitle }
-                              : {}),
-                          }
-                    ),
-                  }
-                : base.combat,
-          };
-        });
-
-        duelTurnedHostile.forEach((npcName) => {
-          pushCombatLog({
-            category: 'system',
-            actorName: npcName,
-            actorKind: 'npc',
-            actorColor: '#ef4444',
-            summary: 'tornou-se Hostil ao ser atacado!',
-          });
-        });
-      };
-
       const hasAttackRoll = Boolean(choice.attackFormula && choice.attackFormula.trim());
       const previewAttackDice = hasAttackRoll
         ? buildPreviewDiceForFormula(choice.attackFormula!, tacticalMods.effectiveAdvantageMode)
@@ -7927,20 +6765,20 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ? formatFormulaForDisplay(choice.attackFormula!, stats, char)
         : undefined;
 
+      const baseDamage = choice.damageFormula && resolveFormulaVariablesToRaw(choice.damageFormula, stats, char);
+      const damageExtras = !isHealingAction && stats ? [...stats.damageDiceBonuses, ...(stats.damageBonusExtra ? [String(stats.damageBonusExtra)] : [])] : [];
       const effectiveDuelDamageFormula =
-        choice.damageFormula && !isHealingAction && stats && stats.damageDiceBonuses.length > 0
-          ? `${choice.damageFormula} + ${stats.damageDiceBonuses.join(' + ')}`
-          : choice.damageFormula;
+        baseDamage && damageExtras.length > 0
+          ? `${baseDamage} + ${damageExtras.join(' + ')}`
+          : baseDamage;
 
       // D&D 5e Shield reaction for auto-hit spells (e.g. Mísseis Mágicos) when attack roll is skipped
       let autoHitCanShieldReaction = false;
-      if (!hasAttackRoll && !isHealingAction && effectiveDuelDamageFormula && defenderChar) {
-        const defShieldAb =
-          defenderChar.knownAbilityIds
-            .map((id) => currCampaign.compendium.abilities.find((a) => a.id === id))
-            .find((ab) => ab && ab.actionType === 'Reação' && /escudo/i.test(ab.name)) ||
-          defenderChar.customAbilities.find((ab) => ab.actionType === 'Reação' && /escudo/i.test(ab.name));
-        const defShieldMp = defShieldAb ? Math.max(0, defShieldAb.costMp ?? 2) : 2;
+      let blockedByActiveShield = false;
+      if (!hasAttackRoll && !isHealingAction && effectiveDuelDamageFormula && defenderChar &&
+          (matchingAbilityDef?.id === 'mag-misseis-magicos' || matchingAbilityDef?.id === 'dnd-mag-misseis-magicos') && !choice.isWeaponAttack) {
+        blockedByActiveShield = defenderChar.activeConditionIds.includes('cond-escudo-arcano');
+        const defShieldAb = findShield(defenderChar, currCampaign);
         const defIncapAuto = isTokenIncapacitated(
           defenderToken,
           defenderChar,
@@ -7949,7 +6787,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         autoHitCanShieldReaction = Boolean(
           defShieldAb &&
             !defIncapAuto &&
-            defenderChar.mp >= defShieldMp &&
             (!defenderCb || defenderCb.reactionAvailable !== false)
         );
       }
@@ -7969,6 +6806,14 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const resolvedCritMultiplier = choice.critMultiplier ?? matchedWeaponDef?.critMultiplier ?? 2;
 
       const duel: CombatDuelState = {
+        range: choice.range,
+        weaponItemId: choice.weaponItemId,
+        cost: { mapId: activeMap?.id, combatantId: attackerCb?.id, abilityId: matchingAbilityDef?.id,
+          effectsToClear: conflict.effectsToClear, trackedEntry, clearOverride: Boolean(tacticalMods.gmOverrideUsed),
+          openedTurn: combat.active ? combat.round + '/' + combat.combatants[combat.currentTurnIndex]?.id : 'idle',
+          offensive: !isSelfTarget && !isHealingAction, spell: Boolean(isSpellAction) },
+        costMp: choice.costMp, costResourceId: choice.costResourceId, chargedInventoryEntryId: choice.chargedInventoryEntryId,
+        isReadyReactionTrigger: Boolean(isReadyTriggerDuel), requiresConcentration: shouldSetConcentration,
         id: `duel-${Date.now()}`,
         attackerTokenId: attackerToken?.id || choice.attackerTokenId,
         attackerCharacterId: choice.attackerCharacterId,
@@ -7998,15 +6843,16 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         attackRolledDice: previewAttackDice,
         isCrit: false,
         isFumble: false,
-        hitSuccess: !hasAttackRoll,
+        hitSuccess: !hasAttackRoll && !blockedByActiveShield,
+        pendingShieldEffects:autoHitCanShieldReaction && !blockedByActiveShield,
         damageFormula: effectiveDuelDamageFormula,
         damageType: choice.damageType,
-        situationalModifiers: allSituationalBadges,
+        situationalModifiers: proficiencyPenalty ? [...allSituationalBadges, 'Sem proficiência: −' + proficiencyPenalty + ' no acerto'] : allSituationalBadges,
         effectiveAdvantageMode: tacticalMods.effectiveAdvantageMode,
         flankingAttackBonus: tacticalMods.flankingAttackBonus || 0,
         hasAdjacentAllyForSneak: tacticalMods.hasAdjacentAllyForSneak,
         adjacentAllyName: tacticalMods.adjacentAllyName,
-        defenderCanShieldReaction: autoHitCanShieldReaction,
+        defenderCanShieldReaction: autoHitCanShieldReaction && !blockedByActiveShield,
         autoCritOnHit: tacticalMods.autoCritOnHit,
         critRange: resolvedCritRange,
         critMultiplier: resolvedCritMultiplier,
@@ -8033,26 +6879,24 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       if (hasAttackRoll) {
         // Defer MP/Action/Uses/Charges/LegendaryAction deduction until "Rolar Ataque" is clicked (canceling in ready-attack refunds 100%!)
-        deferredDuelCommitRef.current = {
-          duelId: duel.id,
-          commit: commitAttackDuelCostNow,
-          spellMeta: spellMetaForDuel,
-        };
+
         activeDuelRef.current = duel;
         emitDuelState(duel);
       } else {
         // Auto-hit spell (e.g., Mísseis Mágicos): commit cost and gate duel behind Counterspell if eligible reactors exist
-        commitAttackDuelCostNow();
+        if (!await commitDuelCost(duel)) return;
         if (spellMetaForDuel) {
           const pausedByCs = checkAndTriggerCounterspellRef.current?.({
-            ...spellMetaForDuel,
+            ...spellMetaForDuel, paidEffect:{kind:'duel',duel},
             onProceedIfNotCountered: () => {
+              if (duel.hitSuccess && !duel.pendingShieldEffects) startDuelEffects(duel);
               activeDuelRef.current = duel;
               emitDuelState(duel);
             },
           });
           if (pausedByCs) return;
         }
+        if (duel.hitSuccess && !duel.pendingShieldEffects) startDuelEffects(duel);
         activeDuelRef.current = duel;
         emitDuelState(duel);
       }
@@ -8082,6 +6926,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const hitSuccess =
         attackRes.isCrit || (!attackRes.isFumble && attackRes.total >= duel.defenderDefense);
+
       const effectiveIsCrit = Boolean(attackRes.isCrit || (hitSuccess && duel.autoCritOnHit));
 
       // D&D 5e Defensive Reaction Checks: Escudo Arcano (+5 CA) & Esquiva Sobrenatural (½ Dano)
@@ -8096,13 +6941,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const defCb = currCampaign.combat.active
         ? currCampaign.combat.combatants.find((cb) => cb.tokenId === duel.defenderTokenId)
         : undefined;
-      const defShieldAbility = defChar
-        ? defChar.knownAbilityIds
-            .map((id) => currCampaign.compendium.abilities.find((a) => a.id === id))
-            .find((ab) => ab && ab.actionType === 'Reação' && /escudo/i.test(ab.name)) ||
-          defChar.customAbilities.find((ab) => ab.actionType === 'Reação' && /escudo/i.test(ab.name))
-        : undefined;
-      const shieldMpCost = defShieldAbility ? Math.max(0, defShieldAbility.costMp ?? 2) : 2;
+      const defShieldAbility = findShield(defChar, currCampaign);
       const defIsIncapacitated = Boolean(
         defTok && isTokenIncapacitated(defTok, defChar, currCampaign.compendium.conditions)
       );
@@ -8110,12 +6949,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const defenderCanShieldReaction = Boolean(
         hitSuccess &&
           !attackRes.isCrit &&
-          !duel.reactionShieldApplied &&
+          !duel.reactionShieldApplied && !defChar?.activeConditionIds.includes('cond-escudo-arcano') &&
           !defIsIncapacitated &&
           defChar &&
           !defChar.activeConditionIds.includes('cond-escudo-arcano') &&
           defShieldAbility &&
-          defChar.mp >= shieldMpCost &&
           defHasReaction
       );
 
@@ -8148,9 +6986,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           (isRogue5Plus || hasUncannyDodgeAbility)
       );
 
+      if (hitSuccess && !defenderCanShieldReaction) startDuelEffects(duel);
       const rollingDuel: CombatDuelState = {
         ...duel,
+        pendingShieldEffects: hitSuccess && defenderCanShieldReaction,
         deferredCostCommitted: true,
+        criticalRevealId: effectiveIsCrit ? crypto.randomUUID?.() || `crit-${Date.now()}-${Math.random()}` : undefined,
         attackFormula: attackRes.resolvedFormula,
         attackRolledDice: attackRes.rolledDice,
         defenderCanShieldReaction,
@@ -8184,6 +7025,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         d20Natural: attackRes.d20Natural,
         total: attackRes.total,
         isCrit: effectiveIsCrit,
+        criticalShownByDuel: Boolean(rollingDuel.criticalRevealId),
         isFumble: attackRes.isFumble,
         isAttackRoll: true,
         targetName: duel.defenderName,
@@ -8196,7 +7038,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             ? `ACERTOU! (${attackRes.total} vs CA ${duel.defenderDefense})`
             : `BLOQUEADO! (${attackRes.total} vs CA ${duel.defenderDefense})`
         }${modSuffix}`,
-      });
+      }, false);
 
       window.setTimeout(() => {
         if (activeDuelRef.current?.id === rollingDuel.id) {
@@ -8208,36 +7050,47 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         soundEngine.playSfxPreset(hitSuccess ? 'sword' : 'shield');
       }, 680);
     },
-    [emitDuelState, recordCombatStat, sendRoll]
+    [emitDuelState, recordCombatStat, sendRoll, startDuelEffects]
   );
 
   const rollDuelAttack = useCallback(() => {
     const duel = activeDuelRef.current;
     if (!duel || duel.phase !== 'ready-attack') return;
-
-    if (deferredDuelCommitRef.current?.duelId === duel.id) {
-      const pending = deferredDuelCommitRef.current;
-      deferredDuelCommitRef.current = null;
-      pending.commit();
-      if (pending.spellMeta) {
-        const pausedByCs = checkAndTriggerCounterspellRef.current?.({
-          ...pending.spellMeta,
-          onProceedIfNotCountered: () => {
-            if (activeDuelRef.current?.id === duel.id) {
-              executeRollDuelAttackCore({ ...duel, deferredCostCommitted: true });
-            }
-          },
-        });
-        if (pausedByCs) return;
+    const unavailable = duelUnavailable(campaignRef.current, duel);
+    if (unavailable) { showTacticalAlert(unavailable); return; }
+    if (socketRef.current && !socketRef.current.connected) { showTacticalAlert('Aguarde a reconexão.'); return; }
+    const proceed = async () => {
+      if (activeDuelRef.current?.id !== duel.id || activeDuelRef.current.phase !== 'ready-attack') return;
+      const paid = { ...duel, deferredCostCommitted: true };
+      if (!duel.deferredCostCommitted) {
+        if (!await commitDuelCost(duel)) return;
+        emitDuelState(paid);
+        const map = campaignRef.current.maps.find(m => m.id === duel.cost?.mapId);
+        const caster = map?.tokens.find(t => t.id === duel.attackerTokenId);
+        if (duel.cost?.spell && map && caster && checkAndTriggerCounterspellRef.current?.({
+          duelId: duel.id, casterToken: caster, casterName: duel.attackerName, casterColor: duel.attackerColor,
+          spellName: duel.actionTitle, costMp: duel.costMp || 0, activeMap: map,
+          onProceedIfNotCountered: () => { if (activeDuelRef.current?.id !== duel.id) return;
+            if (socketRef.current?.connected) socketRef.current.emit('duel:claim-roll', duel.id, (ok: boolean) => { if (ok) executeRollDuelAttackCore(paid); });
+            else executeRollDuelAttackCore(paid); },
+        })) return;
       }
-    }
+      executeRollDuelAttackCore(paid);
+    };
+    const socket = socketRef.current;
+    if (socket?.connected) socket.emit('duel:claim-roll', duel.id, (granted: boolean) => { if (granted) proceed(); });
+    else if (!counterspellPromptRef.current) proceed();
+  }, [commitDuelCost, executeRollDuelAttackCore, showTacticalAlert]);
 
-    executeRollDuelAttackCore({ ...duel, deferredCostCommitted: true });
-  }, [executeRollDuelAttackCore]);
+  resumePaidDuelRef.current = rollDuelAttack;
 
   const rollDuelDamage = useCallback(() => {
     const duel = activeDuelRef.current;
-    if (!duel || !duel.damageFormula) return;
+    if (!duel || duel.phase !== 'attack-result' || !duel.hitSuccess || !duel.damageFormula) return;
+    if (socketRef.current) {
+      if (socketRef.current.connected) socketRef.current.emit('duel:roll-damage', duel.id);
+      return;
+    }
 
     const char = duel.attackerCharacterId
       ? campaignRef.current.characters.find((c) => c.id === duel.attackerCharacterId)
@@ -8246,7 +7099,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const isHealing = duel.damageType?.toLowerCase() === 'cura';
 
     const dmgRes = evaluateFormula(duel.damageFormula, stats, char, {
-      extraFlatBonus: !isHealing && stats ? stats.damageBonusExtra : 0,
       isCritDamage: duel.isCrit,
       critMultiplier: duel.critMultiplier,
     });
@@ -8256,11 +7108,29 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ? Math.max(1, Math.floor(rawDmgTotal / 2))
         : rawDmgTotal;
 
+    const needsDiceDur = Boolean(duel.applyConditionId && duel.conditionDurationFormula);
+    applyDamage(
+      duel.defenderTokenId,
+      dmgTotal,
+      isHealing,
+      undefined,
+      duel.damageType,
+      needsDiceDur ? undefined : duel.applyConditionId,
+      duel.conditionDurationRounds,
+      Boolean(duel.isCrit),
+      {
+        eventId: duel.id, duelImpactId: duel.id,
+        healerCharacterId: isHealing ? duel.attackerCharacterId : undefined,
+        killerName: duel.attackerName,
+        killerColor: duel.attackerColor,
+        killerPortraitUrl: duel.attackerImageUrl,
+      }
+    );
     const nextDuel: CombatDuelState = {
       ...duel,
       damageRolledDice: dmgRes.rolledDice,
       damageTotal: dmgTotal,
-      damageApplied: false,
+      damageApplied: true,
       phase: 'rolling-damage',
     };
     emitDuelState(nextDuel);
@@ -8268,7 +7138,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     window.setTimeout(() => {
       if (activeDuelRef.current?.id === nextDuel.id) {
-        emitDuelState({ ...nextDuel, phase: 'damage-result', damageApplied: false });
+        emitDuelState({ ...nextDuel, phase: 'damage-result', damageApplied: true });
       }
       sendRoll({
         rollerName: duel.attackerName,
@@ -8289,23 +7159,26 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           duel.reactionUncannyDodgeApplied ? ` (Esquiva Sobrenatural: metade de ${rawDmgTotal})` : ''
         }.`,
         applied: true,
-      });
+      }, false);
     }, 680);
-  }, [emitDuelState, sendRoll]);
+  }, [applyDamage, emitDuelState, sendRoll]);
 
   const advanceDuelPhase = useCallback((phase: CombatDuelState['phase']) => {
-    setActiveDuel((curr) => (curr ? { ...curr, phase } : null));
+    const current = activeDuelRef.current;
+    if (!current || !((phase === 'attack-result' && current.phase === 'rolling-attack') ||
+        (phase === 'damage-result' && current.phase === 'rolling-damage'))) return;
+    activeDuelRef.current = { ...current, phase };
+    setActiveDuel(activeDuelRef.current);
   }, []);
 
   const dismissDuel = useCallback(() => {
     const duel = activeDuelRef.current;
-    if (duel && deferredDuelCommitRef.current?.duelId === duel.id) {
-      deferredDuelCommitRef.current = null;
-    }
+
     emitDuelState(null);
     setTargetTokenId(null);
     if (!duel || lastDispatchedDuelIdRef.current === duel.id) return;
     lastDispatchedDuelIdRef.current = duel.id;
+    if (duel.phase === 'ready-attack' && !duel.deferredCostCommitted) return;
 
     const currCampaign = campaignRef.current;
     const curMap =
@@ -8337,17 +7210,26 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }, delayMs);
     };
 
+    const duelFlightMs = 360;
     // Case 1: Damage / Healing rolled — close modal first, fly projectile across unobstructed map, then apply damage & combo at exact impact!
     if (
-      duel.phase === 'damage-result' &&
+      (duel.phase === 'damage-result' || duel.phase === 'rolling-damage') &&
       duel.damageTotal &&
-      duel.damageTotal > 0 &&
-      !duel.damageApplied
+      duel.damageTotal > 0
     ) {
       const dmgTotal = duel.damageTotal;
+      if (!defTok?.isHidden && !atkTok?.isHidden) {
+        pushCombatLogRef.current?.({
+          eventId: duel.id, eventTargets: [{tokenId:duel.defenderTokenId, name:duel.defenderName}],
+          category: isHealing ? 'heal' : 'attack', actorName:duel.attackerName,
+          actorKind:duel.attackerCharacterId ? 'hero' : atkTok?.type === 'npc' ? 'npc' : 'monster',
+          actorColor:duel.attackerColor, summary:duel.actionTitle,
+        });
+      }
       window.setTimeout(() => {
         if (defTok) {
           fireProjectileVfx({
+            flightMs: duelFlightMs,
             fromToken: atkTok,
             toToken: defTok,
             title: duel.actionTitle,
@@ -8368,21 +7250,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         // Apply HP damage + slash VFX + elemental combo right when the projectile hits the target!
         window.setTimeout(() => {
           const needsDiceDur = Boolean(duel.applyConditionId && duel.conditionDurationFormula);
-          applyDamage(
-            duel.defenderTokenId,
-            dmgTotal,
-            isHealing,
-            undefined,
-            duel.damageType,
-            needsDiceDur ? undefined : duel.applyConditionId,
-            duel.conditionDurationRounds,
-            Boolean(duel.isCrit),
-            {
-              killerName: duel.attackerName,
-              killerColor: duel.attackerColor,
-              killerPortraitUrl: duel.attackerImageUrl,
-            }
-          );
           if (needsDiceDur && duel.applyConditionId && duel.conditionDurationFormula) {
             const condDef = campaignRef.current.compendium.conditions.find(
               (c) => c.id === duel.applyConditionId
@@ -8464,7 +7331,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           if (!needsDiceDur) {
             scheduleAutoCombatAfterDuel(260);
           }
-        }, 360);
+        }, duelFlightMs);
       }, 90);
       return;
     }
@@ -8473,18 +7340,21 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (duel.phase === 'attack-result' && !duel.hitSuccess && defTok) {
       window.setTimeout(() => {
         fireProjectileVfx({
+          flightMs: duelFlightMs,
           fromToken: atkTok,
           toToken: defTok,
           title: duel.actionTitle,
           damageType: duel.damageType,
           applyConditionId: duel.applyConditionId,
+          kind: duel.vfxKind,
+          outcome: duel.reactionShieldApplied ? 'block' : 'miss',
           isCrit: false,
         });
         window.setTimeout(() => {
-          triggerSlashVfx(duel.defenderTokenId, 'block');
-          playSyncedAbilitySfx({ explicitSfxPreset: 'shield', title: 'Bloqueado' });
+          triggerSlashVfx(duel.defenderTokenId, duel.reactionShieldApplied ? 'block' : 'miss');
+          if (duel.reactionShieldApplied) playSyncedAbilitySfx({ explicitSfxPreset: 'shield', title: 'Bloqueado' });
           scheduleAutoCombatAfterDuel(220);
-        }, 360);
+        }, duelFlightMs);
       }, 90);
       return;
     }
@@ -8498,11 +7368,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     ) {
       window.setTimeout(() => {
         fireProjectileVfx({
+          flightMs: duelFlightMs,
           fromToken: atkTok,
           toToken: defTok,
           title: duel.actionTitle,
           damageType: duel.damageType,
           applyConditionId: duel.applyConditionId,
+          kind: duel.vfxKind,
           isCrit: duel.isCrit,
         });
         playSyncedAbilitySfx({
@@ -8578,7 +7450,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               scheduleAutoCombatAfterDuel(240);
             }
             triggerSlashVfx(duel.defenderTokenId, 'hit');
-          }, 360);
+          }, duelFlightMs);
         } else {
           scheduleAutoCombatAfterDuel(420);
         }
@@ -8628,815 +7500,48 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [setActiveCharacterId, updateCampaign]
   );
 
-  const rollDeathSave = useCallback(
-    (characterId: string) => {
-      const camp = campaignRef.current;
-      const char = camp.characters.find((c) => c.id === characterId);
-      if (!char || char.hp > 0) return;
+  const { rollDeathSave, setDeathSaveManual, assistDeathSave, gmResolveDeathSave } = useDeathSaves({
+    campaignRef,
+    roleRef,
+    socketRef,
+    setCampaign,
+    updateCampaign,
+    openManualRoll,
+    sendRoll,
+    showTacticalAlert,
+    triggerSlashVfx,
+  });
 
-      const prevDs = char.deathSaves || { successes: 0, failures: 0 };
-      if (prevDs.dead || (prevDs.failures || 0) >= 3) {
-        showTacticalAlert(`${char.name} já morreu! Apenas o Mestre pode revivê-lo.`);
-        return;
-      }
-      if (prevDs.stabilized || (prevDs.successes || 0) >= 3) {
-        showTacticalAlert(`${char.name} já está estabilizado (3 sucessos) e não corre risco imediato.`);
-        return;
-      }
-
-      // D&D 5e / BG3 Combat Turn Rule: in combat, players can ONLY roll 1 Death Save per turn, on their own turn, spending Standard Action!
-      if (camp.combat.active) {
-        const charCb = camp.combat.combatants.find(
-          (cb) => cb.type === 'character' && cb.referenceId === char.id
-        );
-        const activeTurnCb = camp.combat.combatants[camp.combat.currentTurnIndex];
-        if (roleRef.current !== 'gm') {
-          if (!charCb) {
-            showTacticalAlert(
-              `${char.name} não está na fila de iniciativa deste combate.`
-            );
-            return;
-          }
-          if (activeTurnCb && activeTurnCb.id !== charCb.id) {
-            showTacticalAlert(
-              `Aguarde seu turno na iniciativa (${activeTurnCb.name} está agindo) para rolar o Teste contra a Morte.`
-            );
-            return;
-          }
-          if (charCb.deathSaveRolledThisTurn || charCb.actionAvailable === false) {
-            showTacticalAlert(
-              `${char.name} já rolou seu Teste contra a Morte neste turno! Encerre o turno.`
-            );
-            return;
-          }
-        }
-      }
-
-      const stats = computeCharacterStats(char, camp);
-      const hasAid = Boolean(prevDs.assistedBy);
-      const deathMode: RollAdvantageMode = hasAid ? 'advantage' : 'normal';
-
-      openManualRoll({
-        title: hasAid ? `Teste contra a Morte (Ajuda: ${prevDs.assistedBy})` : 'Teste contra a Morte',
-        subtitle: camp.combat.active
-          ? 'Gasta sua Ação Padrão do turno • 10+ Sucesso • 20 Natural = 1 PV • 1 Natural = 2 falhas'
-          : '10+ Sucesso (3 sucessos = renasce com 1 PV) • 20 Natural = 1 PV imediato • 1 Natural = 2 falhas',
-        formula: '1d20',
-        displayFormula: hasAid ? '2d20 (Vantagem)' : '1d20',
-        previewDice: buildPreviewDiceForFormula('1d20', deathMode),
-        rollerName: char.name,
-        rollerColor: char.playerColor || char.tokenColor,
-        diceSkin: char.diceSkin || 'blood',
-        allowAdvantageToggle: false,
-        advantageMode: deathMode,
-        onExecute: (chosenMode) => {
-          const liveCamp = campaignRef.current;
-          const liveChar = liveCamp.characters.find((c) => c.id === char.id);
-          if (!liveChar || liveChar.hp > 0) return;
-
-          if (liveCamp.combat.active && roleRef.current !== 'gm') {
-            const liveCharCb = liveCamp.combat.combatants.find(
-              (cb) => cb.type === 'character' && cb.referenceId === liveChar.id
-            );
-            const liveActiveTurnCb = liveCamp.combat.combatants[liveCamp.combat.currentTurnIndex];
-            if (!liveCharCb) {
-              showTacticalAlert(`${liveChar.name} não está na fila de iniciativa.`);
-              return;
-            }
-            if (liveActiveTurnCb && liveActiveTurnCb.id !== liveCharCb.id) {
-              showTacticalAlert(
-                `Aguarde seu turno na iniciativa (${liveActiveTurnCb.name} está agindo) para rolar o Teste contra a Morte.`
-              );
-              return;
-            }
-            if (liveCharCb.deathSaveRolledThisTurn || liveCharCb.actionAvailable === false) {
-              showTacticalAlert(
-                `${liveChar.name} já rolou seu Teste contra a Morte neste turno! Encerre o turno.`
-              );
-              return;
-            }
-          }
-
-          const liveDs = liveChar.deathSaves || { successes: 0, failures: 0 };
-          const liveStats = computeCharacterStats(liveChar, liveCamp);
-          const res = evaluateFormula('1d20', liveStats, liveChar, {
-            advantageMode: chosenMode,
-          });
-          const nat = res.d20Natural ?? res.total;
-
-          let nextSucc = liveDs.successes || 0;
-          let nextFail = liveDs.failures || 0;
-          let nextHp = liveChar.hp;
-          let nextStabilized = false;
-          let nextDead = false;
-          let msg = '';
-
-          if (nat === 20) {
-            nextHp = 1;
-            nextSucc = 0;
-            nextFail = 0;
-            msg = '20 NATURAL! Renasceu imediatamente com 1 PV (Ação Padrão gasta — BG3)!';
-          } else if (nat === 1) {
-            nextFail = Math.min(3, nextFail + 2);
-            nextDead = nextFail >= 3;
-            msg = nextDead
-              ? '1 NATURAL! Duas falhas — O herói sucumbiu nos Portões da Morte (3/3 Falhas)!'
-              : `1 NATURAL! Duas falhas nos Portões da Morte (${nextFail}/3).`;
-          } else if (nat >= 10) {
-            nextSucc = Math.min(3, nextSucc + 1);
-            if (nextSucc >= 3) {
-              nextHp = 1;
-              nextSucc = 0;
-              nextFail = 0;
-              nextStabilized = false;
-              msg = '3º Sucesso contra a Morte! O herói venceu os Portões da Morte e renasceu com 1 PV (Ação Padrão gasta)!';
-            } else {
-              msg = `Sucesso contra a Morte (${nextSucc}/3).`;
-            }
-          } else {
-            nextFail = Math.min(3, nextFail + 1);
-            nextDead = nextFail >= 3;
-            msg = nextDead
-              ? `3ª Falha (${nat}) — O personagem MORREU!`
-              : `Falha contra a Morte (${nextFail}/3).`;
-          }
-
-          const nextDeathPayload: Character['deathSaves'] = {
-            successes: nextSucc,
-            failures: nextFail,
-            stabilized: nextStabilized,
-            dead: nextDead,
-            assistedBy: undefined,
-          };
-
-          const revivedNow = nextHp > 0;
-          const applyLocalDeathSave = (prev: CampaignState): CampaignState => {
-            const activeTurnCb = prev.combat.active
-              ? prev.combat.combatants[prev.combat.currentTurnIndex]
-              : undefined;
-            return {
-              ...prev,
-              characters: prev.characters.map((c) =>
-                c.id !== liveChar.id
-                  ? c
-                  : {
-                      ...c,
-                      hp: nextHp,
-                      activeConditionIds:
-                        nextHp > 0
-                          ? c.activeConditionIds.filter((id) => id !== 'cond-inconsciente')
-                          : c.activeConditionIds,
-                      deathSaves: nextDeathPayload,
-                    }
-              ),
-              maps:
-                nextHp > 0
-                  ? prev.maps.map((m) => ({
-                      ...m,
-                      tokens: m.tokens.map((t) =>
-                        t.type === 'character' && t.referenceId === liveChar.id
-                          ? {
-                              ...t,
-                              hp: nextHp,
-                              activeConditionIds: (t.activeConditionIds || []).filter(
-                                (id) => id !== 'cond-inconsciente'
-                              ),
-                            }
-                          : t
-                      ),
-                    }))
-                  : prev.maps,
-              combat: prev.combat.active
-                ? {
-                    ...prev.combat,
-                    combatants: prev.combat.combatants.map((cb) => {
-                      if (!(cb.type === 'character' && cb.referenceId === liveChar.id)) return cb;
-                      let nextCb: Combatant = {
-                        ...consumeCombatantEconomy({ ...cb, hp: nextHp }, 'Padrão'),
-                        actionsRemaining: 0,
-                        actionAvailable: false,
-                        deathSaveRolledThisTurn: true,
-                      };
-                      if (revivedNow) {
-                        const isActiveTurn = Boolean(activeTurnCb && activeTurnCb.id === cb.id);
-                        nextCb = applyBg3ReviveActionPenalty(nextCb, isActiveTurn);
-                      }
-                      return nextCb;
-                    }),
-                  }
-                : prev.combat,
-            };
-          };
-
-          // Single authoritative emit when connected (eliminates character:deathSave vs campaign:patch overwrite race!)
-          if (socketRef.current?.connected) {
-            setCampaign((prev) => {
-              const next = syncCampaignDerivedCharacterStats(applyLocalDeathSave(prev), prev);
-              campaignRef.current = next;
-              return next;
-            });
-            socketRef.current.emit('character:deathSave', {
-              characterId: liveChar.id,
-              hp: nextHp,
-              deathSaves: nextDeathPayload,
-              consumeAction: liveCamp.combat.active,
-              applyRevivePenalty: revivedNow,
-            });
-          } else {
-            updateCampaign(applyLocalDeathSave);
-          }
-
-          const activeMap = liveCamp.maps.find((m) => m.id === liveCamp.activeMapId);
-          const charTok = activeMap?.tokens.find(
-            (t) => t.type === 'character' && t.referenceId === liveChar.id
-          );
-          if (nextHp > 0 || nextStabilized) {
-            soundEngine.playSfxPreset('heal');
-            if (charTok) triggerSlashVfx(charTok.id, 'heal');
-          }
-
-          sendRoll({
-            rollerName: liveChar.name,
-            rollerRole: roleRef.current,
-            rollerColor: liveChar.playerColor || liveChar.tokenColor,
-            diceSkin: liveChar.diceSkin || 'blood',
-            title: hasAid ? `Teste contra a Morte (Ajuda: ${prevDs.assistedBy})` : 'Teste contra a Morte',
-            formula: hasAid ? '2d20 (Vantagem)' : '1d20',
-            individualRolls: res.individualRolls,
-            rolledDice: res.rolledDice,
-            d20Natural: nat,
-            total: nat,
-            isCrit: nat === 20,
-            isFumble: nat === 1 || nextDead,
-            isSecret: false,
-            details: msg,
-          });
-        },
-      });
-    },
-    [openManualRoll, sendRoll, showTacticalAlert, triggerSlashVfx, updateCampaign]
-  );
-
-  const setDeathSaveManual = useCallback(
-    (
-      characterId: string,
-      patch: Partial<Character['deathSaves']> & { hp?: number }
-    ) => {
-      if (roleRef.current !== 'gm') return;
-      const camp = campaignRef.current;
-      const char = camp.characters.find((c) => c.id === characterId);
-      if (!char) return;
-      const prevDs = char.deathSaves || { successes: 0, failures: 0 };
-      const nextSucc = Math.max(0, Math.min(3, patch.successes ?? prevDs.successes ?? 0));
-      const nextFail = Math.max(0, Math.min(3, patch.failures ?? prevDs.failures ?? 0));
-      const nextDead = patch.dead !== undefined ? patch.dead : nextFail >= 3;
-      const nextStabilized =
-        patch.stabilized !== undefined ? patch.stabilized : !nextDead && nextSucc >= 3;
-      const nextHp = patch.hp !== undefined ? Math.max(0, patch.hp) : char.hp;
-
-      const nextDeathPayload: Character['deathSaves'] = {
-        successes: nextHp > 0 ? 0 : nextSucc,
-        failures: nextHp > 0 ? 0 : nextFail,
-        stabilized: nextHp > 0 ? false : nextStabilized,
-        dead: nextHp > 0 ? false : nextDead,
-        assistedBy: patch.assistedBy !== undefined ? patch.assistedBy : prevDs.assistedBy,
-      };
-
-      const applyManualPatch = (prev: CampaignState): CampaignState => ({
-        ...prev,
-        characters: prev.characters.map((c) =>
-          c.id !== char.id
-            ? c
-            : {
-                ...c,
-                hp: nextHp,
-                activeConditionIds:
-                  nextHp > 0
-                    ? c.activeConditionIds.filter((id) => id !== 'cond-inconsciente')
-                    : c.activeConditionIds,
-                deathSaves: nextDeathPayload,
-              }
-        ),
-        maps: prev.maps.map((m) => ({
-          ...m,
-          tokens: m.tokens.map((t) =>
-            t.type === 'character' && t.referenceId === char.id
-              ? {
-                  ...t,
-                  hp: nextHp,
-                  activeConditionIds:
-                    nextHp > 0
-                      ? (t.activeConditionIds || []).filter((id) => id !== 'cond-inconsciente')
-                      : t.activeConditionIds || [],
-                }
-              : t
-          ),
-        })),
-        combat: {
-          ...prev.combat,
-          combatants: prev.combat.combatants.map((cb) =>
-            cb.type === 'character' && cb.referenceId === char.id ? { ...cb, hp: nextHp } : cb
-          ),
-        },
-      });
-
-      if (socketRef.current?.connected) {
-        setCampaign((prev) => {
-          const next = syncCampaignDerivedCharacterStats(applyManualPatch(prev), prev);
-          campaignRef.current = next;
-          return next;
-        });
-        socketRef.current.emit('character:deathSave', {
-          characterId: char.id,
-          hp: nextHp,
-          deathSaves: nextDeathPayload,
-        });
-      } else {
-        updateCampaign(applyManualPatch);
-      }
-    },
-    [updateCampaign]
-  );
-
-  const assistDeathSave = useCallback(
-    (helperCharacterId: string, targetCharacterId: string) => {
-      if (helperCharacterId === targetCharacterId) {
-        showTacticalAlert('Você não pode prestar socorro a si mesmo!');
-        return;
-      }
-      const camp = campaignRef.current;
-      const helper = camp.characters.find((c) => c.id === helperCharacterId);
-      const target = camp.characters.find((c) => c.id === targetCharacterId);
-      if (!helper || !target) return;
-
-      if (helper.hp <= 0) {
-        showTacticalAlert(`${helper.name} está caído (0 PV) e não pode socorrer aliados!`);
-        return;
-      }
-      if (target.hp > 0) {
-        showTacticalAlert(`${target.name} não precisa de Teste contra a Morte.`);
-        return;
-      }
-      if (target.deathSaves?.dead || (target.deathSaves?.failures || 0) >= 3) {
-        showTacticalAlert(`${target.name} já morreu! Apenas o Mestre pode revivê-lo.`);
-        return;
-      }
-
-      // Search ALL maps for helper & target (supports split-party token-map mode!)
-      let helperMap: CampaignState['maps'][number] | undefined;
-      let helperTok: MapToken | undefined;
-      let targetMap: CampaignState['maps'][number] | undefined;
-      let targetTok: MapToken | undefined;
-      for (const m of camp.maps) {
-        if (!helperTok) {
-          const foundH = m.tokens.find((t) => t.type === 'character' && t.referenceId === helper.id);
-          if (foundH) {
-            helperTok = foundH;
-            helperMap = m;
-          }
-        }
-        if (!targetTok) {
-          const foundT = m.tokens.find((t) => t.type === 'character' && t.referenceId === target.id);
-          if (foundT) {
-            targetTok = foundT;
-            targetMap = m;
-          }
-        }
-      }
-      if (
-        isTokenIncapacitated(
-          helperTok || ({ activeConditionIds: helper.activeConditionIds } as MapToken),
-          helper,
-          camp.compendium.conditions
-        )
-      ) {
-        showTacticalAlert(`${helper.name} está incapacitado e não pode prestar socorro!`);
-        return;
-      }
-
-      const sqMeters = camp.settings.gridSquareMeters || 1.5;
-
-      if (helperTok && targetTok) {
-        if (helperMap && targetMap && helperMap.id !== targetMap.id) {
-          showTacticalAlert(`${helper.name} e ${target.name} estão em mapas diferentes!`);
-          return;
-        }
-        const dist3D = getToken3DDistance(helperTok, targetTok, sqMeters);
-        if (dist3D.meters3D > sqMeters + 0.05) {
-          showTacticalAlert(
-            `Aproxime-se de ${target.name} (${dist3D.meters3D}m — máximo ${sqMeters}m) para prestar socorro!`
-          );
-          return;
-        }
-        if (
-          helperMap &&
-          evaluateLineOfSightAndCover(helperMap, helperTok, targetTok, false).blockedByWall
-        ) {
-          showTacticalAlert(`Uma parede ou porta fechada bloqueia o acesso até ${target.name}!`);
-          return;
-        }
-      }
-
-      if (camp.combat.active) {
-        const helperCb = camp.combat.combatants.find(
-          (cb) => cb.type === 'character' && cb.referenceId === helper.id
-        );
-        const activeTurn = camp.combat.combatants[camp.combat.currentTurnIndex];
-        if (roleRef.current !== 'gm') {
-          if (!helperCb) {
-            showTacticalAlert(`${helper.name} não está na fila de iniciativa deste combate.`);
-            return;
-          }
-          if (activeTurn && activeTurn.id !== helperCb.id) {
-            showTacticalAlert(
-              `Aguarde seu turno (${activeTurn.name} está agindo) para socorrer ${target.name}.`
-            );
-            return;
-          }
-        }
-        if (helperCb && helperCb.actionAvailable === false) {
-          showTacticalAlert(`${helper.name} já gastou a Ação Padrão neste turno!`);
-          return;
-        }
-      }
-
-      const helperStats = computeCharacterStats(helper, camp);
-      const medSkill = camp.compendium.skills.find(
-        (s) => s.id === 'per-medicina' || s.name.toLowerCase().includes('medicina')
-      );
-      const medBonus =
-        (medSkill ? helperStats.skills[medSkill.id]?.total : undefined) ??
-        helperStats.attributes['sab']?.mod ??
-        0;
-
-      const res = evaluateFormula(`1d20 + ${medBonus}`, helperStats, helper);
-      const isCritWake = res.d20Natural === 20;
-      const stabilizedNow = !isCritWake && !res.isFumble && res.total >= 10;
-      const revivedWithOneHp = isCritWake || stabilizedNow;
-
-      updateCampaign((prev) => ({
-        ...prev,
-        characters: prev.characters.map((c) => {
-          if (c.id !== target.id) return c;
-          if (revivedWithOneHp) {
-            return {
-              ...c,
-              hp: 1,
-              activeConditionIds: c.activeConditionIds.filter((cid) => cid !== 'cond-inconsciente'),
-              deathSaves: {
-                successes: 0,
-                failures: 0,
-                stabilized: false,
-                dead: false,
-                assistedBy: undefined,
-              },
-            };
-          }
-          return {
-            ...c,
-            deathSaves: {
-              ...(c.deathSaves || { successes: 0, failures: 0 }),
-              assistedBy: helper.name,
-            },
-          };
-        }),
-        maps: revivedWithOneHp
-          ? prev.maps.map((m) => ({
-              ...m,
-              tokens: m.tokens.map((t) =>
-                t.type === 'character' && t.referenceId === target.id
-                  ? {
-                      ...t,
-                      hp: 1,
-                      activeConditionIds: (t.activeConditionIds || []).filter(
-                        (cid) => cid !== 'cond-inconsciente'
-                      ),
-                    }
-                  : t
-              ),
-            }))
-          : prev.maps,
-        combat: {
-          ...prev.combat,
-          combatants: prev.combat.combatants.map((cb) => {
-            if (revivedWithOneHp && cb.type === 'character' && cb.referenceId === target.id) {
-              const baseRevived = { ...cb, hp: 1 };
-              if (prev.combat.active) {
-                const activeTurnCb = prev.combat.combatants[prev.combat.currentTurnIndex];
-                return applyBg3ReviveActionPenalty(
-                  baseRevived,
-                  Boolean(activeTurnCb && activeTurnCb.id === cb.id)
-                );
-              }
-              return baseRevived;
-            }
-            if (prev.combat.active && cb.type === 'character' && cb.referenceId === helper.id) {
-              return consumeCombatantEconomy(cb, 'Padrão');
-            }
-            return cb;
-          }),
-        },
-      }));
-
-      if (revivedWithOneHp) {
-        soundEngine.playSfxPreset('heal');
-        if (targetTok) triggerSlashVfx(targetTok.id, 'heal');
-      }
-
-      sendRoll({
-        rollerName: helper.name,
-        rollerRole: roleRef.current,
-        rollerColor: helper.playerColor || helper.tokenColor,
-        diceSkin: helper.diceSkin || 'emerald',
-        title: `Socorro (Medicina) → ${target.name}`,
-        formula: res.resolvedFormula,
-        individualRolls: res.individualRolls,
-        rolledDice: res.rolledDice,
-        d20Natural: res.d20Natural,
-        total: res.total,
-        isCrit: isCritWake,
-        isFumble: res.isFumble,
-        isSecret: false,
-        details: isCritWake
-          ? `20 NATURAL! ${helper.name} reanimou ${target.name} com 1 PV!`
-          : stabilizedNow
-            ? `SUCESSO (${res.total} vs CD 10)! ${helper.name} socorreu ${target.name}, que renasceu com 1 PV!`
-            : `Medicina ${res.total} vs CD 10 — ${target.name} ainda sangra, mas recebe VANTAGEM (2d20) no próximo Teste contra a Morte graças a ${helper.name}!`,
-      });
-    },
-    [sendRoll, showTacticalAlert, triggerSlashVfx, updateCampaign]
-  );
-
-  const gmResolveDeathSave = useCallback(
-    (
-      characterId: string,
-      mode: 'stabilize' | 'save-full' | 'revive-1' | 'revive-full'
-    ) => {
-      if (roleRef.current !== 'gm') return;
-      const camp = campaignRef.current;
-      const char = camp.characters.find((c) => c.id === characterId);
-      if (!char) return;
-      const stats = computeCharacterStats(char, camp);
-
-      const nextHp =
-        mode === 'stabilize' || mode === 'revive-1'
-          ? 1
-          : stats.maxHp;
-
-      const nextDeathSaves = {
-        successes: 0,
-        failures: 0,
-        stabilized: false,
-        dead: false,
-        assistedBy: undefined,
-      };
-
-      // GM Revive/Save restores full turn with NO BG3 revive penalty
-      const applyGmRevive = (prev: CampaignState): CampaignState => {
-        const activeTurnCb = prev.combat.active
-          ? prev.combat.combatants[prev.combat.currentTurnIndex]
-          : undefined;
-        return {
-          ...prev,
-          characters: prev.characters.map((c) =>
-            c.id === char.id
-              ? {
-                  ...c,
-                  hp: nextHp,
-                  activeConditionIds:
-                    nextHp > 0
-                      ? c.activeConditionIds.filter((id) => id !== 'cond-inconsciente')
-                      : c.activeConditionIds,
-                  deathSaves: nextDeathSaves,
-                }
-              : c
-          ),
-          maps: prev.maps.map((m) => ({
-            ...m,
-            tokens: m.tokens.map((t) =>
-              t.type === 'character' && t.referenceId === char.id
-                ? {
-                    ...t,
-                    hp: nextHp,
-                    maxHp: stats.maxHp,
-                    activeConditionIds:
-                      nextHp > 0
-                        ? (t.activeConditionIds || []).filter((id) => id !== 'cond-inconsciente')
-                        : t.activeConditionIds || [],
-                  }
-                : t
-            ),
-          })),
-          combat: {
-            ...prev.combat,
-            combatants: prev.combat.combatants.map((cb) => {
-              if (!(cb.type === 'character' && cb.referenceId === char.id)) return cb;
-              const isActiveTurn = Boolean(activeTurnCb && activeTurnCb.id === cb.id);
-              return {
-                ...cb,
-                hp: nextHp,
-                maxHp: stats.maxHp,
-                revivedLostActionPending: false,
-                ...(isActiveTurn && nextHp > 0
-                  ? {
-                      actionsRemaining: Math.max(1, getCombatantActionsRemaining(cb)),
-                      actionAvailable: true,
-                    }
-                  : {}),
-              };
-            }),
-          },
-        };
-      };
-
-      if (socketRef.current?.connected) {
-        setCampaign((prev) => {
-          const next = syncCampaignDerivedCharacterStats(applyGmRevive(prev), prev);
-          campaignRef.current = next;
-          return next;
-        });
-        socketRef.current.emit('character:deathSave', {
-          characterId: char.id,
-          hp: nextHp,
-          deathSaves: nextDeathSaves,
-          clearRevivePenalty: true,
-        });
-      } else {
-        updateCampaign(applyGmRevive);
-      }
-
-      const activeMap = camp.maps.find((m) => m.id === camp.activeMapId);
-      const charTok = activeMap?.tokens.find(
-        (t) => t.type === 'character' && t.referenceId === char.id
-      );
-      soundEngine.playSfxPreset('heal');
-      if (charTok) triggerSlashVfx(charTok.id, 'heal');
-
-      const detailByMode: Record<typeof mode, string> = {
-        stabilize: `O Mestre estabilizou ${char.name} nos Portões da Morte (3/3 sucessos).`,
-        'save-full': `O Mestre salvou totalmente ${char.name} do Teste contra a Morte (PV ${stats.maxHp}/${stats.maxHp}).`,
-        'revive-1': `O Mestre reviveu ${char.name} dentre os mortos com 1 PV!`,
-        'revive-full': `O Mestre ressuscitou ${char.name} com vitalidade plena (${stats.maxHp}/${stats.maxHp} PV)!`,
-      };
-
-      sendRoll({
-        rollerName: 'Mestre',
-        rollerRole: 'gm',
-        rollerColor: '#e0b84c',
-        diceSkin: 'gold',
-        title: mode.startsWith('revive') ? `Ressurreição: ${char.name}` : `Salvação: ${char.name}`,
-        formula: mode === 'stabilize' ? 'Estabilizado' : `${nextHp} PV`,
-        individualRolls: [],
-        total: nextHp,
-        isCrit: false,
-        isFumble: false,
-        isSecret: false,
-        details: detailByMode[mode],
-      });
-    },
-    [sendRoll, triggerSlashVfx, updateCampaign]
-  );
+  const emitSavePromptState = useCallback((prompt: TacticalSavePrompt | null) => {
+    const previous = activeSavePromptRef.current;
+    const change = { previousId: previous?.id, changedTargets: previous?.id === prompt?.id
+      ? prompt?.targets.filter(t => previous?.targets.find(p => p.tokenId === t.tokenId) !== t).map(t => t.tokenId)
+      : undefined };
+    const connected = socketRef.current?.connected;
+    const visible = connected && prompt && previous && previous.id !== prompt.id
+      ? previous : connected ? prompt : offlineSaveQueue.current.update(prompt, change, undefined, entry => updateCampaign(prev => ({...prev, combatLog: upsertSaveHistory(prev.combatLog || [], entry)})));
+    activeSavePromptRef.current = visible;
+    setActiveSavePrompt(visible);
+    if (connected) socketRef.current!.emit('save-prompt:update', prompt, change);
+  }, [updateCampaign]);
 
   const useBossLegendaryResistance = useCallback(
     (tokenId: string) => {
       const prompt = activeSavePromptRef.current;
-      const curr = campaignRef.current;
-      const activeMap =
-        curr.maps.find((m) => m.tokens.some((t) => t.id === tokenId)) ||
-        curr.maps.find((m) => m.id === curr.activeMapId);
-      const tok = activeMap?.tokens.find((t) => t.id === tokenId);
-      if (!tok || !tok.isBoss) return;
-      const rem = tok.legendaryResistancesRemaining ?? tok.legendaryResistancesMax ?? 0;
-      if (rem <= 0) return;
-
-      const entry = prompt?.targets.find((t) => t.tokenId === tokenId);
-      const rawDmg = prompt?.rolledRawDamage || 0;
-      const prevAppliedDmg = entry?.applied ? entry.damageToApply : 0;
-      const newDmg =
-        rawDmg > 0 ? (prompt?.halfOnSuccess ? Math.floor(rawDmg / 2) : 0) : 0;
-      const bossMon =
-        tok.type === 'monster' && tok.referenceId
-          ? curr.compendium.monsters.find((m) => m.id === tok.referenceId)
-          : undefined;
-      const bossNpc =
-        tok.type === 'npc' && tok.referenceId
-          ? curr.npcs.find((n) => n.id === tok.referenceId)
-          : undefined;
-      const bossChar =
-        tok.type === 'character' && tok.referenceId
-          ? curr.characters.find((c) => c.id === tok.referenceId)
-          : undefined;
-      const affOpts = {
-        immunities:
-          bossChar?.damageImmunities || bossMon?.damageImmunities || bossNpc?.damageImmunities,
-        resistances:
-          bossChar?.damageResistances || bossMon?.damageResistances || bossNpc?.damageResistances,
-        vulnerabilities:
-          bossChar?.damageVulnerabilities ||
-          bossMon?.damageVulnerabilities ||
-          bossNpc?.damageVulnerabilities,
-        activeConditionIds: [
-          ...(tok.activeConditionIds || []),
-          ...(bossChar?.activeConditionIds || []),
-        ],
-        compendiumConditions: curr.compendium.conditions,
-      };
-      const effectivePrev =
-        prevAppliedDmg > 0 && prompt?.damageType
-          ? resolveDamageWithAffinities(prevAppliedDmg, prompt.damageType, affOpts).finalAmount
-          : prevAppliedDmg;
-      const effectiveNew =
-        newDmg > 0 && prompt?.damageType
-          ? resolveDamageWithAffinities(newDmg, prompt.damageType, affOpts).finalAmount
-          : newDmg;
-      const computeResolvedHp = (curHp: number, maxHp: number): number => {
-        if (typeof entry?.hpBeforeSave === 'number') {
-          return Math.max(0, Math.min(maxHp, entry.hpBeforeSave - effectiveNew));
-        }
-        if (entry?.applied) {
-          const hpRefund = Math.max(0, effectivePrev - effectiveNew);
-          return Math.min(maxHp, curHp + hpRefund);
-        }
-        return Math.max(0, curHp - effectiveNew);
-      };
-      const condsToStrip = new Set<string>(
-        [prompt?.applyConditionId, prompt?.removeConditionOnPassId].filter(
-          (id): id is string => Boolean(id)
-        )
-      );
-
-      updateCampaign((prev) => ({
-        ...prev,
-        maps: prev.maps.map((m) =>
-          m.id !== activeMap?.id
-            ? m
-            : {
-                ...m,
-                tokens: m.tokens.map((t) => {
-                  if (t.id !== tokenId) return t;
-                  const nextConds =
-                    condsToStrip.size > 0
-                      ? (t.activeConditionIds || []).filter((id) => !condsToStrip.has(id))
-                      : t.activeConditionIds || [];
-                  return {
-                    ...t,
-                    hp: computeResolvedHp(t.hp, t.maxHp),
-                    activeConditionIds: nextConds,
-                    legendaryResistancesRemaining: Math.max(0, rem - 1),
-                  };
-                }),
-              }
-        ),
-        combat: {
-          ...prev.combat,
-          combatants: prev.combat.combatants.map((cb) =>
-            cb.tokenId === tokenId
-              ? {
-                  ...cb,
-                  hp: computeResolvedHp(cb.hp, cb.maxHp),
-                  effects:
-                    condsToStrip.size > 0
-                      ? cb.effects.filter((ef) => !ef.conditionId || !condsToStrip.has(ef.conditionId))
-                      : cb.effects,
-                }
-              : cb
-          ),
-        },
-        activeBoss:
-          prev.activeBoss && (prev.activeBoss.id === tokenId || prev.activeBoss.tokenId === tokenId)
-            ? {
-                ...prev.activeBoss,
-                hp: computeResolvedHp(prev.activeBoss.hp, prev.activeBoss.maxHp),
-              }
-            : prev.activeBoss,
-      }));
-
-      if (prompt && entry) {
-        const nextPrompt: TacticalSavePrompt = {
-          ...prompt,
-          targets: prompt.targets.map((t) =>
-            t.tokenId === tokenId
-              ? { ...t, status: 'passed', damageToApply: newDmg, applied: true }
-              : t
-          ),
-        };
-        activeSavePromptRef.current = nextPrompt;
-        setActiveSavePrompt(nextPrompt);
-        if (socketRef.current?.connected) {
-          socketRef.current.emit('save-prompt:update', nextPrompt);
-        }
+      if (!prompt) return;
+      if (socketRef.current?.connected) {
+        socketRef.current.emit('save-prompt:legendary', { promptId: prompt.id, tokenId }, (ok: boolean) => {
+          if (ok) playSyncedAbilitySfx({ explicitSfxPreset: 'shield', title: 'Resistência Lendária' });
+        });
+        return;
       }
-
+      const result = resolveLegendaryResistance(campaignRef.current, prompt, tokenId);
+      if (!result) return;
+      updateCampaign(() => result.state);
+      emitSavePromptState(result.prompt);
       playSyncedAbilitySfx({ explicitSfxPreset: 'shield', title: 'Resistência Lendária' });
-      pushCombatLog({
-        category: 'condition',
-        actorName: tok.name,
-        actorKind: 'monster',
-        actorColor: tok.color || '#dc2626',
-        summary: `usou ⚡ Resistência Lendária (${rem - 1} restante) e transformou a falha em SUCESSO automático!`,
-      });
     },
-    [playSyncedAbilitySfx, pushCombatLog, updateCampaign]
+    [emitSavePromptState, playSyncedAbilitySfx, updateCampaign]
   );
 
   const claimTreasureMarker = useCallback(
@@ -9496,44 +7601,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
 
-      updateCampaign((prev) => ({
-        ...prev,
-        characters: prev.characters.map((c) => {
-          if (c.id !== char.id) return c;
-          const nextInventory = [...c.inventory];
-          for (const loot of lootItems) {
-            if (loot.quantity <= 0) continue;
-            const existingIdx = nextInventory.findIndex((inv) => inv.itemId === loot.itemId);
-            if (existingIdx >= 0) {
-              nextInventory[existingIdx] = {
-                ...nextInventory[existingIdx],
-                quantity: nextInventory[existingIdx].quantity + loot.quantity,
-              };
-            } else {
-              nextInventory.push({
-                id: `inv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                itemId: loot.itemId,
-                quantity: loot.quantity,
-                equipped: false,
-              });
-            }
-          }
-          return {
-            ...c,
-            gold: (c.gold || 0) + lootGold,
-            inventory: nextInventory,
-          };
-        }),
-        maps: prev.maps.map((m) =>
-          m.id !== activeMap.id
-            ? m
-            : {
-                ...m,
-                gmMarkers: (m.gmMarkers || []).filter((gm) => gm.id !== markerId),
-              }
-        ),
-      }));
-
+      const logCollection = () => {
       soundEngine.playSfxPreset('heal');
       const itemLabels = lootItems
         .map((li) => {
@@ -9554,6 +7622,19 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         isSecret: false,
         details: `${char.name} pegou: ${itemLabels.join(', ')}.`,
       });
+      };
+      const socket = socketRef.current;
+      if (socket) {
+        if (!socket.connected) { showTacticalAlert('Aguarde a reconexão.'); return; }
+        socket.emit('treasure:collect', activeMap.id, markerId, char.id, (ok: boolean) => {
+          if (ok) logCollection();
+          else showTacticalAlert('Tesouro indisponível. Confira o mapa e a distância do herói.');
+        });
+        return;
+      }
+      const next = collectTreasure(camp, activeMap.id, markerId, char.id, roleRef.current === 'gm');
+      if (next !== camp) { updateCampaign(() => next); logCollection(); }
+
     },
     [myPlayerId, sendRoll, showTacticalAlert, updateCampaign]
   );
@@ -9589,14 +7670,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return Array.from(byId.values()).slice(-150);
     });
   }, [campaign.chatLog, campaign.id, myCharacter?.name, myPlayerId, myPlayerName, role]);
-
-  const emitSavePromptState = useCallback((prompt: TacticalSavePrompt | null) => {
-    activeSavePromptRef.current = prompt;
-    setActiveSavePrompt(prompt);
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('save-prompt:update', prompt);
-    }
-  }, []);
 
   const getTokenSaveBonus = useCallback(
     (tok: MapToken, saveSkillId: string): number => {
@@ -9651,8 +7724,23 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     []
   );
 
+  const showConcentrationResult = useCallback((characterId: string, kind: 'broken' | 'held', tokenId?: string) => {
+    const camp = campaignRef.current;
+    const hero = camp.characters.find(c => c.id === characterId);
+    if (!hero?.concentratingSpell) return;
+    for (const map of camp.maps) {
+      const caster = map.tokens.find(t => t.type === 'character' && t.referenceId === characterId && (!tokenId || t.id === tokenId));
+      if (!caster) continue;
+      const ids = new Set(hero.activeTrackedEffects?.filter(e => e.isConcentration).flatMap(e => e.targetTokenIds));
+      emitSceneEffect({ kind, id: crypto.randomUUID?.() || Math.random().toString(36), mapId: map.id,
+        origin: tokenCenter(caster), color: hero.playerColor || '#e8c266',
+        targets: map.tokens.filter(t => ids.has(t.id) && t.id !== caster.id).map(tokenCenter) });
+    }
+  }, [emitSceneEffect]);
+
   const setCharacterConcentration = useCallback(
-    (characterId: string, spellName: string | null) => {
+    (characterId: string, spellName: string | null, broken = false) => {
+      if (broken) showConcentrationResult(characterId, 'broken');
       const currChar = campaignRef.current.characters.find((c) => c.id === characterId);
       const prevSpell = currChar?.concentratingSpell || null;
       const concEffectsToClear =
@@ -9699,6 +7787,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const startTacticalSavePrompt = useCallback(
     (params: {
       kind: TacticalSavePrompt['kind'];
+      parentEventId?: string;
       title: string;
       subtitle?: string;
       saveSkillId: string;
@@ -9766,7 +7855,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             total,
             damageToApply: dmg,
             hpBeforeSave: tok.hp,
-            applied: willAutoApply,
+            ...legendarySaveSnapshot(campaignRef.current, tok, params.damageType),
+            applied: willAutoApply || (!dmg && !applyCond),
           };
         }
 
@@ -9781,6 +7871,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           status: 'pending',
           damageToApply: rawDamage,
           hpBeforeSave: tok.hp,
+            ...legendarySaveSnapshot(campaignRef.current, tok, params.damageType),
           applied: false,
         };
       });
@@ -9788,6 +7879,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const prompt: TacticalSavePrompt = {
         id: `sp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         kind: params.kind,
+        parentEventId: params.parentEventId,
         title: params.title,
         subtitle: params.subtitle,
         saveSkillId: params.saveSkillId,
@@ -9880,20 +7972,18 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             recordCombatStat(params.casterName, '#e0b84c', { damage: totalAutoDmg });
           }
         }
-        window.setTimeout(() => {
-          autoApplyTargets.forEach(({ tokenId, dmg, applyCond }) => {
-            applyDamage(
-              tokenId,
-              dmg,
-              false,
-              undefined,
-              params.damageType,
-              applyCond ? params.applyConditionId : undefined,
-              params.conditionDurationRounds
-            );
-            if (dmg > 0) triggerSlashVfx(tokenId, 'hit');
-          });
-        }, 120);
+        autoApplyTargets.forEach(({ tokenId, dmg, applyCond }) => {
+          applyDamage(
+            tokenId,
+            dmg,
+            false,
+            undefined,
+            params.damageType,
+            applyCond ? params.applyConditionId : undefined,
+            params.conditionDurationRounds, false, {eventId: prompt.id, duelImpactId: `save:${prompt.id}:${tokenId}`}
+          );
+          if (dmg > 0) triggerSlashVfx(tokenId, 'hit');
+        });
       }
     },
     [applyDamage, emitSavePromptState, getTokenSaveBonus, triggerSlashVfx, updateCampaign]
@@ -9901,6 +7991,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   startTacticalSavePromptRef.current = startTacticalSavePrompt;
 
+  const claimSaveTargets = (promptId: string, ids: string[]) => {
+    const socket = socketRef.current;
+    if (!socket) return Promise.resolve(ids);
+    if (!socket.connected) return Promise.resolve<string[]>([]);
+    return new Promise<string[]>(resolve => socket.emit('save-prompt:claim', promptId, ids, resolve));
+  };
   const rollSavePromptTarget = useCallback(
     (tokenId: string) => {
       const prompt = activeSavePromptRef.current;
@@ -9915,14 +8011,14 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ? camp.characters.find((c) => c.id === entry.characterId)
         : undefined;
       const chStats = ch ? computeCharacterStats(ch, camp) : undefined;
-      const saveDiceBonuses = chStats?.saveDiceBonuses || [];
+      const saveDiceBonuses = tacticalSaveDice(chStats, prompt.saveSkillId);
       const saveFormula = `1d20 ${bonus >= 0 ? `+ ${bonus}` : `- ${Math.abs(bonus)}`}${
         saveDiceBonuses.length > 0 ? ` + ${saveDiceBonuses.join(' + ')}` : ''
       }`;
 
       openManualRoll({
         title: `${prompt.title} — ${prompt.saveLabel}`,
-        subtitle: `Dificuldade: CD ${prompt.dc}`,
+        difficulty: prompt.dc,
         formula: saveFormula,
         displayFormula: saveFormula,
         previewDice: buildPreviewDiceForFormula(saveFormula, 'normal'),
@@ -9938,7 +8034,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 const liveEntry = livePrompt?.targets.find((t) => t.tokenId === tokenId);
                 if (!livePrompt || !liveEntry || liveEntry.status !== 'pending') return;
                 if (liveEntry.characterId) {
-                  setCharacterConcentration(liveEntry.characterId, null);
+                  setCharacterConcentration(liveEntry.characterId, null, true);
                 }
                 const nextPrompt: TacticalSavePrompt = {
                   ...livePrompt,
@@ -9959,7 +8055,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 );
               }
             : undefined,
-        onExecute: (chosenMode) => {
+        onExecute: async (chosenMode) => {
+          if (!(await claimSaveTargets(prompt.id, [tokenId])).length) return;
           const livePrompt = activeSavePromptRef.current;
           if (!livePrompt || livePrompt.id !== prompt.id) return;
           const liveEntry = livePrompt.targets.find((t) => t.tokenId === tokenId);
@@ -9981,15 +8078,19 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   { sides: 20, value: r2, discarded: r2 !== d20 || r1 === r2 },
                 ];
 
+          const extraDice: { formula: string; value: number }[] = [];
           let extraSaveDiceTotal = 0;
           for (const db of saveDiceBonuses) {
             const extraRes = evaluateFormula(db, chStats, ch);
+            extraDice.push({ formula: db, value: extraRes.total });
             extraSaveDiceTotal += extraRes.total;
             rolledDice.push(...extraRes.rolledDice);
           }
 
           const total = d20 + bonus + extraSaveDiceTotal;
           const passed = d20 === 20 || (d20 !== 1 && total >= livePrompt.dc);
+          if (passed && livePrompt.kind === 'concentration' && liveEntry.characterId)
+            showConcentrationResult(liveEntry.characterId, 'held', tokenId);
           const rawDmg = livePrompt.rolledRawDamage || 0;
           const dmgToApply =
             rawDmg > 0
@@ -10001,9 +8102,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               : 0;
           const applyCond = Boolean(!passed && livePrompt.applyConditionId);
           // If a hero failed AND still has Heroic Inspiration points, hold off auto-applying so they can choose ★ Re-rolar or Aceitar Falha!
-          const canHoldForInspiration = Boolean(
-            !passed && ch && getHeroInspirationPoints(ch) > 0
-          );
+          const canHoldForInspiration = waitsForInspiration(passed, ch);
 
           const shouldAutoApply =
             !canHoldForInspiration &&
@@ -10020,7 +8119,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               undefined,
               livePrompt.damageType,
               applyCond ? livePrompt.applyConditionId : undefined,
-              livePrompt.conditionDurationRounds
+              livePrompt.conditionDurationRounds, false, {eventId: livePrompt.id, duelImpactId: `save:${livePrompt.id}:${tokenId}`}
             );
             if (dmgToApply > 0) triggerSlashVfx(tokenId, 'hit');
           }
@@ -10064,12 +8163,14 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               t.tokenId === tokenId
                 ? {
                     ...t,
+                    ...(tok?.isBoss ? legendarySaveSnapshot(camp, tok, livePrompt.damageType) : {}),
                     status: passed ? 'passed' : 'failed',
                     d20,
                     bonus,
+                    extraDice,
                     total,
                     damageToApply: dmgToApply,
-                    applied: shouldAutoApply ? true : t.applied,
+                    applied: shouldAutoApply || (!canHoldForInspiration && !dmgToApply),
                   }
                 : t
             ),
@@ -10081,7 +8182,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             rollerRole: liveEntry.type === 'character' ? 'player' : 'gm',
             rollerColor: liveEntry.color,
             diceSkin: (ch?.diceSkin || 'gold') as DiceSkin,
-            title: `${livePrompt.title} — ${livePrompt.saveLabel} (CD ${livePrompt.dc})`,
+            title: `${livePrompt.title} — ${livePrompt.saveLabel}`,
+            saveDecision: canHoldForInspiration ? {promptId: livePrompt.id, tokenId} : undefined,
+            difficulty: livePrompt.dc,
+            checkPassed: passed,
             formula: saveFormula,
             individualRolls: [
               r2 !== undefined
@@ -10098,7 +8202,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               livePrompt.kind === 'concentration'
                 ? passed
                   ? `CONCENTRAÇÃO MANTIDA! (${total} vs CD ${livePrompt.dc})`
-                  : `CONCENTRAÇÃO QUEBRADA! (${total} vs CD ${livePrompt.dc})`
+                  : canHoldForInspiration ? 'Falha de concentração · aguardando Inspiração' : `CONCENTRAÇÃO QUEBRADA! (${total} vs CD ${livePrompt.dc})`
                 : passed
                   ? `PASSOU NA SALVAGUARDA! (${total} vs CD ${livePrompt.dc})${dmgToApply > 0 ? ` • Metade: ${dmgToApply}` : ' • Sem dano'}`
                   : `FALHOU NA SALVAGUARDA! (${total} vs CD ${livePrompt.dc})${dmgToApply > 0 ? ` • Dano: ${dmgToApply}` : ''}${applyCond ? ' • Condição aplicada!' : ''}`,
@@ -10110,7 +8214,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             !passed &&
             liveEntry.characterId
           ) {
-            setCharacterConcentration(liveEntry.characterId, null);
+            setCharacterConcentration(liveEntry.characterId, null, true);
           }
           if (passed && livePrompt.removeConditionOnPassId) {
             const condToRemove = livePrompt.removeConditionOnPassId;
@@ -10168,9 +8272,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [applyDamage, emitSavePromptState, getTokenSaveBonus, openManualRoll, sendRoll, setCharacterConcentration, triggerSlashVfx, updateCampaign]
   );
 
-  const rollAllPendingSaveTargets = useCallback(() => {
+  const rollAllPendingSaveTargets = useCallback(async () => {
+    const original = activeSavePromptRef.current;
+    if (!original) return;
+    const granted = await claimSaveTargets(original.id, original.targets.filter(t => t.status === 'pending').map(t => t.tokenId));
     const prompt = activeSavePromptRef.current;
-    if (!prompt) return;
+    if (!granted.length || !prompt || prompt.id !== original.id) return;
     const camp = campaignRef.current;
     const allTokensById = new Map(camp.maps.flatMap((m) => m.tokens).map((x) => [x.id, x]));
     const rawDmg = prompt.rolledRawDamage || 0;
@@ -10179,17 +8286,17 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const failedTrackedEntries: TacticalSaveTargetEntry[] = [];
 
     const nextTargets = prompt.targets.map((t) => {
-      if (t.status !== 'pending') return t;
+      if (t.status !== 'pending' || !granted.includes(t.tokenId)) return t;
       const tok = allTokensById.get(t.tokenId);
       const bonus = tok ? getTokenSaveBonus(tok, prompt.saveSkillId) : 0;
       const targetChar = t.characterId
         ? camp.characters.find((c) => c.id === t.characterId)
         : undefined;
       const targetCharStats = targetChar ? computeCharacterStats(targetChar, camp) : undefined;
-      let extraSaveDiceTotal = 0;
-      for (const db of targetCharStats?.saveDiceBonuses || []) {
-        extraSaveDiceTotal += evaluateFormula(db, targetCharStats, targetChar).total;
-      }
+      const extraDice = tacticalSaveDice(targetCharStats, prompt.saveSkillId).map(formula => ({
+        formula, value: evaluateFormula(formula, targetCharStats, targetChar).total,
+      }));
+      const extraSaveDiceTotal = extraDice.reduce((sum, die) => sum + die.value, 0);
       const d20 = Math.floor(Math.random() * 20) + 1;
       const total = d20 + bonus + extraSaveDiceTotal;
       const passed = d20 === 20 || (d20 !== 1 && total >= prompt.dc);
@@ -10201,18 +8308,20 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               : 0
             : rawDmg
           : 0;
-      if (prompt.kind === 'concentration' && !passed && t.characterId) {
+      const held = waitsForInspiration(passed, targetChar);
+      if (prompt.kind === 'concentration' && passed && t.characterId) showConcentrationResult(t.characterId, 'held', t.tokenId);
+      if (!held && prompt.kind === 'concentration' && !passed && t.characterId) {
         brokenConcCharIds.push(t.characterId);
       }
       if (passed && prompt.removeConditionOnPassId) {
         passedRemoveCondEntries.push(t);
       }
       const applyCond = Boolean(!passed && prompt.applyConditionId);
-      if (applyCond) {
+      if (!held && applyCond) {
         failedTrackedEntries.push(t);
       }
       const shouldAutoApply =
-        (prompt.kind === 'trap' || prompt.kind === 'aoe') && (dmgToApply > 0 || applyCond);
+        !held && (prompt.kind === 'trap' || prompt.kind === 'aoe') && (dmgToApply > 0 || applyCond);
       if (shouldAutoApply) {
         applyDamage(
           t.tokenId,
@@ -10221,18 +8330,20 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           undefined,
           prompt.damageType,
           applyCond ? prompt.applyConditionId : undefined,
-          prompt.conditionDurationRounds
+          prompt.conditionDurationRounds, false, {eventId: prompt.id, duelImpactId: `save:${prompt.id}:${t.tokenId}`}
         );
         if (dmgToApply > 0) triggerSlashVfx(t.tokenId, 'hit');
       }
       return {
         ...t,
+        ...(tok?.isBoss ? legendarySaveSnapshot(camp, tok, prompt.damageType) : {}),
         status: (passed ? 'passed' : 'failed') as 'passed' | 'failed',
+        extraDice,
         d20,
         bonus,
         total,
         damageToApply: dmgToApply,
-        applied: shouldAutoApply ? true : t.applied,
+        applied: !held && (shouldAutoApply || (!dmgToApply && !applyCond)),
       };
     });
 
@@ -10319,7 +8430,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     emitSavePromptState({ ...prompt, targets: nextTargets });
     soundEngine.playSfxPreset('dice');
-    brokenConcCharIds.forEach((cid) => setCharacterConcentration(cid, null));
+    brokenConcCharIds.forEach((cid) => setCharacterConcentration(cid, null, true));
   }, [applyDamage, emitSavePromptState, getTokenSaveBonus, setCharacterConcentration, triggerSlashVfx, updateCampaign]);
 
   const acceptFailedSaveTarget = useCallback(
@@ -10331,7 +8442,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const applyCond = Boolean(prompt.applyConditionId);
       if (prompt.kind === 'concentration' && entry.characterId) {
-        setCharacterConcentration(entry.characterId, null);
+        setCharacterConcentration(entry.characterId, null, true);
       } else if (entry.damageToApply > 0 || applyCond) {
         if (prompt.casterName && entry.damageToApply > 0) {
           recordCombatStat(prompt.casterName, '#e0b84c', { damage: entry.damageToApply });
@@ -10343,7 +8454,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           undefined,
           prompt.damageType,
           applyCond ? prompt.applyConditionId : undefined,
-          prompt.conditionDurationRounds
+          prompt.conditionDurationRounds, false, {eventId: prompt.id, duelImpactId: `save:${prompt.id}:${tokenId}`}
         );
         if (entry.damageToApply > 0) triggerSlashVfx(tokenId, 'hit');
         if (
@@ -10392,10 +8503,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!prompt) return;
     const failedTracked: TacticalSaveTargetEntry[] = [];
     const nextTargets = prompt.targets.map((t) => {
-      if (t.status === 'pending' || t.applied) return t;
+      if (t.status === 'pending' || t.applied || waitsForInspiration(t.status === 'passed',
+        campaignRef.current.characters.find(c => c.id === t.characterId))) return t;
       const applyCond = Boolean(t.status === 'failed' && prompt.applyConditionId);
       if (prompt.kind === 'concentration' && t.status === 'failed' && t.characterId) {
-        setCharacterConcentration(t.characterId, null);
+        setCharacterConcentration(t.characterId, null, true);
       } else if (t.damageToApply > 0 || applyCond) {
         applyDamage(
           t.tokenId,
@@ -10404,7 +8516,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           undefined,
           prompt.damageType,
           applyCond ? prompt.applyConditionId : undefined,
-          prompt.conditionDurationRounds
+          prompt.conditionDurationRounds, false, {eventId: prompt.id, duelImpactId: `save:${prompt.id}:${t.tokenId}`}
         );
         if (t.damageToApply > 0) triggerSlashVfx(t.tokenId, 'hit');
         if (applyCond) failedTracked.push(t);
@@ -10528,6 +8640,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       targetMarkerId?: string
     ) => {
       if (sourceMapId === targetMapId) return;
+      let transferBlocked = false;
       updateCampaign((prev) => {
         const srcMap = prev.maps.find((m) => m.id === sourceMapId);
         const dstMap = prev.maps.find((m) => m.id === targetMapId);
@@ -10551,87 +8664,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             .map((t) => t.referenceId!)
         );
 
-        const nextDstTokens = [...dstMap.tokens];
-        const relocatedTokens: MapToken[] = [];
-        movingTokens.forEach((tok, idx) => {
-          const alreadyIdx = nextDstTokens.findIndex(
-            (existing) =>
-              existing.id === tok.id ||
-              (tok.type === 'character' &&
-                tok.referenceId &&
-                existing.type === 'character' &&
-                existing.referenceId === tok.referenceId)
-          );
-          const anchorX = dstAnchor ? dstAnchor.x : Math.min(dstMap.gridWidth - 1, 2 + idx);
-          const anchorY = dstAnchor ? dstAnchor.y : Math.min(dstMap.gridHeight - 1, 2);
-          const spawnPos = findNearestFreeGridCell(
-            { ...dstMap, tokens: nextDstTokens },
-            anchorX,
-            anchorY,
-            tok.size
-          );
-          const relocated: MapToken = { ...tok, x: spawnPos.x, y: spawnPos.y };
-          relocatedTokens.push(relocated);
-          if (alreadyIdx >= 0) {
-            nextDstTokens[alreadyIdx] = relocated;
-          } else {
-            nextDstTokens.push(relocated);
-          }
-        });
-
-        let nextDstRevealed = dstMap.revealedCells;
-        if (dstMap.fogEnabled && relocatedTokens.length > 0) {
-          const sqM = Math.max(0.5, prev.settings.gridSquareMeters || 1.5);
-          const dstEffTerrain = getEffectiveTerrainCells(dstMap);
-          const dstEffWallMeta = getEffectiveWallMeta(dstMap);
-          const revealedSet = new Set(dstMap.revealedCells);
-          let revealedChanged = false;
-          for (const rt of relocatedTokens) {
-            // Only Shared Light reveals party Fog of War (Personal Darkvision stays private!)
-            if (rt.lightMode === 'personal-darkvision' || rt.lightSource === 'darkvision') {
-              continue;
-            }
-            const radM =
-              typeof rt.lightRadiusMeters === 'number' && rt.lightRadiusMeters > 0
-                ? rt.lightRadiusMeters
-                : rt.lightSource === 'torch'
-                  ? 6
-                  : rt.lightSource === 'lantern'
-                    ? 9
-                    : 0;
-            if (radM <= 0) continue;
-            const radSq = radM / sqM;
-            const cx = rt.x + (rt.size || 1) / 2;
-            const cy = rt.y + (rt.size || 1) / 2;
-            const minX = Math.max(0, Math.floor(cx - radSq - 1));
-            const maxX = Math.min(dstMap.gridWidth - 1, Math.ceil(cx + radSq + 1));
-            const minY = Math.max(0, Math.floor(cy - radSq - 1));
-            const maxY = Math.min(dstMap.gridHeight - 1, Math.ceil(cy + radSq + 1));
-            for (let gx = minX; gx <= maxX; gx++) {
-              for (let gy = minY; gy <= maxY; gy++) {
-                if (Math.hypot(gx + 0.5 - cx, gy + 0.5 - cy) <= radSq + 0.35) {
-                  if (
-                    !hasContinuousWallLineOfSight(
-                      dstEffTerrain,
-                      dstEffWallMeta,
-                      cx,
-                      cy,
-                      gx + 0.5,
-                      gy + 0.5
-                    )
-                  ) {
-                    continue;
-                  }
-                  const key = `${gx},${gy}`;
-                  if (!revealedSet.has(key)) {
-                    revealedSet.add(key);
-                    revealedChanged = true;
-                  }
-                }
-              }
-            }
-          }
-          if (revealedChanged) nextDstRevealed = Array.from(revealedSet);
+        const arrival = prepareMapArrival(dstMap, movingTokens, prev, dstAnchor);
+        if (!arrival) {
+          transferBlocked = true;
+          return prev;
         }
 
         // Individual hero crossing: keep global activeMapId untouched for GM & other players,
@@ -10642,6 +8678,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return {
           ...prev,
           activeMapId: isMovingWholeParty ? targetMapId : prev.activeMapId,
+          characters: prev.characters.map(c => movingCharRefIds.has(c.id) ? { ...c, tokenMapId: targetMapId } : c),
           settings: isMovingWholeParty
             ? { ...prev.settings, playerVisibleMapId: targetMapId }
             : movedAnyHeroIndividually
@@ -10659,15 +8696,19 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               };
             }
             if (m.id === targetMapId) {
-              return { ...m, tokens: nextDstTokens, revealedCells: nextDstRevealed };
+              return { ...m, ...arrival };
             }
             return m;
           }),
         };
       });
+      if (transferBlocked) {
+        showTacticalAlert('Não há espaço no mapa de destino para esta transferência.');
+        return;
+      }
       setActiveSecretPassage(null);
     },
-    [updateCampaign]
+    [updateCampaign, showTacticalAlert]
   );
 
   const dismissSavePrompt = useCallback(() => {
@@ -10682,6 +8723,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ) ||
             t.characterId === activeCharRef.current));
 
+      if (livePrompt.targets.some(t => t.status === 'failed' && !t.applied &&
+          waitsForInspiration(false, campaignRef.current.characters.find(c => c.id === t.characterId)))) {
+        showTacticalAlert('Aguardando a escolha de Inspiração: re-rolar ou aceitar a falha.');
+        return;
+      }
       if (livePrompt.kind === 'concentration') {
         const pendingTargets = livePrompt.targets.filter(
           (t) => t.status === 'pending' && t.characterId && isOwnedByMe(t)
@@ -10690,7 +8736,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const failedIds = new Set(pendingTargets.map((t) => t.tokenId));
           pendingTargets.forEach((t) => {
             if (t.characterId) {
-              setCharacterConcentration(t.characterId, null);
+              setCharacterConcentration(t.characterId, null, true);
               pushCombatLog({
                 category: 'condition',
                 actorName: t.name,
@@ -10727,7 +8773,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 undefined,
                 livePrompt.damageType,
                 applyCond ? livePrompt.applyConditionId : undefined,
-                livePrompt.conditionDurationRounds
+                livePrompt.conditionDurationRounds, false, {eventId: livePrompt.id, duelImpactId: `save:${livePrompt.id}:${t.tokenId}`}
               );
               if (t.damageToApply > 0) triggerSlashVfx(t.tokenId, 'hit');
             }
@@ -10750,12 +8796,14 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     }
     if (roleRef.current === 'gm') {
-      emitSavePromptState(null);
+      if (updatedPrompt) emitSavePromptState(updatedPrompt);
+      if (activeSavePromptRef.current?.id === livePrompt?.id) emitSavePromptState(null);
     } else if (
       updatedPrompt &&
       updatedPrompt.targets.every((t) => t.status !== 'pending' && t.applied)
     ) {
-      emitSavePromptState(null);
+      emitSavePromptState(updatedPrompt);
+      if (activeSavePromptRef.current?.id === livePrompt?.id) emitSavePromptState(null);
     } else {
       if (updatedPrompt) {
         emitSavePromptState(updatedPrompt);
@@ -10808,12 +8856,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }));
 
       const saveSkillId = marker.trapSaveSkillId || 'reflexos';
-      const saveLabel =
-        saveSkillId === 'fortitude'
-          ? 'Fortitude (CON)'
-          : saveSkillId === 'vontade'
-            ? 'Vontade (SAB)'
-            : 'Reflexos (DES)';
+      const skill = camp.compendium.skills.find(s => s.id === saveSkillId);
+      const saveLabel = skill ? skill.name + ' (' + skill.defaultAttributeId.toUpperCase() + ')' : saveSkillId;
 
       startTacticalSavePrompt({
         kind: 'trap',
@@ -10851,7 +8895,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         camp.maps[0];
       const tmpl = activeMap?.templates.find((t) => t.id === templateId);
       if (!activeMap || !tmpl) return;
-      const affected = getTokensInsideTemplate(activeMap, tmpl);
+      const affected = getTokensInsideTemplate(activeMap, tmpl, camp.npcs);
       if (affected.length === 0) {
         showTacticalAlert('Nenhum token vivo encontrado dentro desta área AoE.');
         return;
@@ -10875,8 +8919,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     startConcentrationPromptRef.current = (payload) => {
       const camp = campaignRef.current;
-      const activeMap = camp.maps.find((m) => m.id === camp.activeMapId) || camp.maps[0];
-      const tok = activeMap?.tokens.find((t) => t.id === payload.tokenId);
+      const tok = camp.maps.flatMap(m => m.tokens).find(t => t.id === payload.tokenId);
       const syntheticToken: MapToken = tok || {
         id: payload.tokenId,
         referenceId: payload.characterId,
@@ -10894,6 +8937,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
       startTacticalSavePrompt({
         kind: 'concentration',
+        parentEventId: payload.eventId,
         title: `Concentração: ${payload.spellName}`,
         subtitle: `${payload.name} sofreu ${payload.damageTaken} de dano — teste de Constituição para manter a magia!`,
         saveSkillId: 'fortitude',
@@ -10903,86 +8947,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
     };
   }, [startTacticalSavePrompt]);
-
-  const setLocallyDraggedTokenIds = useCallback((ids: string[]) => {
-    locallyDraggedTokensRef.current = new Set(ids);
-  }, []);
-
-  const flushPendingTokenMoves = useCallback(() => {
-    if (tokenMoveFlushTimerRef.current !== null) {
-      window.clearTimeout(tokenMoveFlushTimerRef.current);
-      tokenMoveFlushTimerRef.current = null;
-    }
-    const pending = pendingTokenMovesRef.current;
-    if (!pending || pending.moves.size === 0) {
-      pendingTokenMovesRef.current = null;
-      return;
-    }
-    const movesArr = Array.from(pending.moves.entries()).map(([id, pos]) => ({
-      id,
-      x: pos.x,
-      y: pos.y,
-    }));
-    const mapId = pending.mapId;
-    pendingTokenMovesRef.current = null;
-    lastTokenMoveEmitRef.current = Date.now();
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('token:move', { mapId, moves: movesArr });
-    }
-  }, []);
-
-  const moveTokensLive = useCallback(
-    (mapId: string, moves: Array<{ id: string; x: number; y: number }>, flushNow = false) => {
-      if (!mapId || moves.length === 0) return;
-
-      const moveById = new Map<string, { x: number; y: number }>();
-      for (const mv of moves) {
-        moveById.set(mv.id, { x: mv.x, y: mv.y });
-      }
-
-      // Immediate local UI update without emitting a 215KB campaign:patch
-      setCampaign((prev) => {
-        let anyChanged = false;
-        const nextMaps = prev.maps.map((m) => {
-          if (m.id !== mapId) return m;
-          let mapChanged = false;
-          const nextTokens = m.tokens.map((t) => {
-            const mv = moveById.get(t.id);
-            if (!mv || (t.x === mv.x && t.y === mv.y)) return t;
-            mapChanged = true;
-            anyChanged = true;
-            return { ...t, x: mv.x, y: mv.y };
-          });
-          return mapChanged ? { ...m, tokens: nextTokens } : m;
-        });
-        if (!anyChanged) return prev;
-        const nextState = { ...prev, maps: nextMaps };
-        campaignRef.current = nextState;
-        return nextState;
-      });
-
-      // Merge into throttled ~45ms delta queue (or flush immediately on drop)
-      if (!pendingTokenMovesRef.current || pendingTokenMovesRef.current.mapId !== mapId) {
-        if (pendingTokenMovesRef.current) {
-          flushPendingTokenMoves();
-        }
-        pendingTokenMovesRef.current = { mapId, moves: new Map() };
-      }
-      for (const mv of moves) {
-        pendingTokenMovesRef.current.moves.set(mv.id, { x: mv.x, y: mv.y });
-      }
-
-      const elapsed = Date.now() - lastTokenMoveEmitRef.current;
-      if (flushNow || elapsed >= 45) {
-        flushPendingTokenMoves();
-      } else if (tokenMoveFlushTimerRef.current === null) {
-        tokenMoveFlushTimerRef.current = window.setTimeout(() => {
-          flushPendingTokenMoves();
-        }, Math.max(10, 45 - elapsed));
-      }
-    },
-    [flushPendingTokenMoves]
-  );
 
   const sendChatMessage = useCallback(
     (
@@ -11135,213 +9099,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setUnreadChatCount(0);
   }, []);
 
-  const startCombatFromMap = useCallback(
-    (options?: {
-      forceReroll?: boolean;
-      openingAttacker?: {
-        tokenId?: string;
-        characterId?: string;
-        actionCost?: ActionEconomyCost;
-        isWeaponAttack?: boolean;
-      };
-      reason?: string;
-    }) => {
-      const curr = campaignRef.current;
-      if (curr.combat.active && !options?.forceReroll) return;
-      combatStatsRef.current = {};
-      const openingAttacker = options?.openingAttacker;
-      const activeMap =
-        (openingAttacker?.tokenId &&
-          curr.maps.find((m) => m.tokens.some((t) => t.id === openingAttacker.tokenId))) ||
-        (openingAttacker?.characterId &&
-          curr.maps.find((m) =>
-            m.tokens.some(
-              (t) => t.type === 'character' && t.referenceId === openingAttacker.characterId
-            )
-          )) ||
-        curr.maps.find((m) => m.id === curr.activeMapId);
-      const tokens = activeMap?.tokens || [];
-      if (tokens.length === 0) return;
-      const ceremonyEntries: InitiativeCeremonyState['entries'] = [];
-
-      const combatants = tokens.map((tok) => {
-        let initBonus = 1;
-        let speedMeters = 9;
-        let portraitUrl = tok.imageUrl;
-        let frameStyle = tok.frameStyle;
-        let tokColor = tok.color;
-
-        if (tok.type === 'character' && tok.referenceId) {
-          const ch = curr.characters.find((c) => c.id === tok.referenceId);
-          if (ch) {
-            const stats = computeCharacterStats(ch, curr);
-            initBonus = stats.initiative;
-            speedMeters = stats.speed || 9;
-            portraitUrl = ch.portraitUrl || portraitUrl;
-            frameStyle = ch.tokenFrameStyle || frameStyle;
-            tokColor = ch.playerColor || ch.tokenColor;
-          }
-        } else if (tok.type === 'monster' && tok.referenceId) {
-          const mon = curr.compendium.monsters.find((m) => m.id === tok.referenceId);
-          if (mon) {
-            initBonus = mon.initiativeBonus;
-            speedMeters = mon.speed || 9;
-          }
-        } else if (tok.type === 'npc' && tok.referenceId) {
-          const npc = curr.npcs.find((n) => n.id === tok.referenceId);
-          if (npc) {
-            initBonus =
-              npc.initiativeBonus ?? Math.floor(((npc.attributes?.['des'] ?? 10) - 10) / 2);
-            speedMeters = npc.speed || 9;
-            portraitUrl = npc.imageUrl || portraitUrl;
-          }
-        }
-        const d20 = Math.floor(Math.random() * 20) + 1;
-        const total = d20 + initBonus;
-
-        if (!tok.isHidden) {
-          ceremonyEntries.push({
-            id: `cer-${tok.id}`,
-            name: tok.name,
-            type: tok.type === 'character' ? 'character' : 'monster',
-            color: tokColor,
-            imageUrl: portraitUrl,
-            frameStyle,
-            d20Roll: d20,
-            bonus: initBonus,
-            total,
-          });
-        }
-
-        const condIdsForInit =
-          tok.type === 'character' && tok.referenceId
-            ? curr.characters.find((c) => c.id === tok.referenceId)?.activeConditionIds || []
-            : tok.activeConditionIds || [];
-        const extraEcon = getConditionExtraEconomy(condIdsForInit, curr);
-        const maxActs = 1 + extraEcon.extraActions;
-        const maxBon = 1 + extraEcon.extraBonusActions;
-
-        const baseCombatant: Combatant = {
-          id: `comb-${tok.id}`,
-          tokenId: tok.id,
-          referenceId: tok.referenceId,
-          controlledByCharacterId: tok.controlledByCharacterId,
-          type: (tok.type === 'character' ? 'character' : 'monster') as 'character' | 'monster',
-          name: tok.name,
-          initiative: total,
-          d20Roll: d20,
-          initBonus,
-          hp: tok.hp,
-          maxHp: tok.maxHp,
-          defense: tok.defense,
-          speedMeters,
-          remainingMoveMeters: speedMeters,
-          actionsRemaining: maxActs,
-          actionAvailable: maxActs > 0,
-          bonusActionsRemaining: maxBon,
-          bonusActionAvailable: maxBon > 0,
-          reactionAvailable: true,
-          disengaged: false,
-          dodging: false,
-          isHidden: tok.isHidden,
-          color: tokColor,
-          effects: [],
-        };
-
-        // BG3 Opening Strike Rule: mark the attacker's opening action cost as already spent in Round 1
-        const isOpeningAttacker = Boolean(
-          openingAttacker &&
-            ((openingAttacker.tokenId && tok.id === openingAttacker.tokenId) ||
-              (openingAttacker.characterId &&
-                tok.type === 'character' &&
-                tok.referenceId === openingAttacker.characterId))
-        );
-        if (isOpeningAttacker && openingAttacker?.actionCost && openingAttacker.actionCost !== 'Livre') {
-          const chForOpening =
-            tok.type === 'character' && tok.referenceId
-              ? curr.characters.find((c) => c.id === tok.referenceId)
-              : undefined;
-          const attacksPerAction = chForOpening
-            ? getCharacterAttacksPerAction(chForOpening)
-            : 1;
-          return {
-            ...consumeCombatantEconomy(baseCombatant, openingAttacker.actionCost, {
-              isWeaponAttack: Boolean(openingAttacker.isWeaponAttack),
-              attacksPerAction,
-            }),
-            pendingOpeningCost: openingAttacker.actionCost,
-            pendingOpeningIsWeaponAttack: Boolean(openingAttacker.isWeaponAttack),
-          };
-        }
-        return baseCombatant;
-      });
-
-      combatants.sort(compareInitiativeOrder);
-      // If the opening attacker happens to be 1st in initiative (index 0), their Round 1 turn starts right now
-      // so clear `pendingOpeningCost` (the action is already spent on index 0); otherwise keep `pendingOpeningCost`
-      // so InitiativeBar.changeTurn preserves the spent opening action when their actual Round 1 turn arrives!
-      if (combatants[0]?.pendingOpeningCost) {
-        combatants[0] = {
-          ...combatants[0],
-          pendingOpeningCost: null,
-          pendingOpeningIsWeaponAttack: false,
-        };
-      }
-      ceremonyEntries.sort((a, b) =>
-        compareInitiativeOrder(
-          { initiative: a.total, d20Roll: a.d20Roll, initBonus: a.bonus },
-          { initiative: b.total, d20Roll: b.d20Roll, initBonus: b.bonus }
-        )
-      );
-
-      updateCampaign((prev) => ({
-        ...prev,
-        combat: {
-          active: true,
-          round: 1,
-          currentTurnIndex: 0,
-          combatants,
-        },
-      }));
-
-      if (ceremonyEntries.length > 0) {
-        showInitiativeCeremony({
-          id: `init-${Date.now()}`,
-          entries: ceremonyEntries,
-        });
-      }
-
-      if (options?.reason) {
-        pushCombatLog({
-          category: 'system',
-          actorName: 'Combate',
-          actorKind: 'system',
-          actorColor: '#e0b84c',
-          summary: `Combate iniciado automaticamente (${options.reason})!`,
-        });
-      }
-
-      sendRoll({
-        rollerName: options?.reason ? 'Combate' : 'Mestre',
-        rollerRole: 'gm',
-        rollerColor: '#e0b84c',
-        diceSkin: 'gold',
-        title: options?.reason
-          ? `Combate Iniciado! (${options.reason})`
-          : 'Combate Iniciado! (Ordem de Iniciativa)',
-        formula: '1d20 + INI',
-        individualRolls: [],
-        total: combatants[0]?.initiative || 0,
-        isSecret: false,
-        details: combatants
-          .filter((c) => !c.isHidden)
-          .map((c, idx) => `${idx + 1}º ${c.name} (${c.initiative})`)
-          .join(' → '),
-      });
-    },
-    [pushCombatLog, sendRoll, showInitiativeCeremony, updateCampaign]
-  );
-
   useEffect(() => {
     startCombatFromMapRef.current = startCombatFromMap;
   }, [startCombatFromMap]);
@@ -11356,8 +9113,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       originX: number,
       originY: number,
       angleDeg: number,
-      options?: { skipCostAndEconomy?: boolean }
+      options?: { skipCostAndEconomy?: boolean; paidMapId?:string }
     ) => {
+      if ([choice.damageFormula, choice.saveDcFormula].some(f => f?.trim() && !validDiceFormula(f))) {
+        showTacticalAlert('Fórmula inválida. Use dados e modificadores inteiros, como 2d6 + FOR.');
+        return;
+      }
       const skipCost = Boolean(options?.skipCostAndEconomy);
       const curr = campaignRef.current;
       const viewedIdForAoe = resolveViewedMapId(
@@ -11366,7 +9127,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         roleRef.current === 'player' ? choice.attackerCharacterId || activeCharRef.current : undefined
       );
       const activeMap =
-        curr.maps.find((m) => m.id === viewedIdForAoe) ||
+        curr.maps.find((m) => m.id === (options?.paidMapId || viewedIdForAoe)) ||
         curr.maps.find((m) => m.id === curr.activeMapId) ||
         curr.maps[0];
       if (!activeMap || !choice.aoeShape) return;
@@ -11415,17 +9176,17 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         : computeSyntheticEntityStats(casterMonsterDef || casterNpcDef, curr);
       const matchingAbilityForAoeCost =
         char?.customAbilities?.find(
-          (ab) => normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
+          (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
         ) ||
         curr.compendium.abilities.find(
-          (ab) => normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
+          (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
         );
       const rawAoeCost = normalizeActionEconomyCost(choice.actionCost);
       const actionCost: ActionEconomyCost =
         rawAoeCost !== 'Reação' && matchingAbilityForAoeCost?.actionType
           ? normalizeActionEconomyCost(matchingAbilityForAoeCost.actionType)
           : rawAoeCost;
-      const combat = curr.combat;
+      const combat = combatOnMap(curr, activeMap?.id);
       const attackerCb = combat.active
         ? combat.combatants.find(
             (cb) =>
@@ -11487,6 +9248,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           showTacticalAlert(`${attackerCb.name} já gastou a Ação Padrão neste turno!`);
           return;
         }
+        if (actionCost === 'Movimento' && (attackerCb.remainingMoveMeters ?? attackerCb.speedMeters ?? 0) <= 0) { showTacticalAlert('Movimento esgotado.'); return; }
         if (actionCost === 'Bônus' && attackerCb.bonusActionAvailable === false) {
           showTacticalAlert(`${attackerCb.name} já gastou a Ação Bônus neste turno!`);
           return;
@@ -11554,7 +9316,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setPendingAttackChoice(null);
 
       const matchingAbilityDef = curr.compendium.abilities.find(
-        (ab) => normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
+        (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
       );
       if (!skipCost && char) {
         const usesCheck = checkAbilityUsesRemaining(char, matchingAbilityDef);
@@ -11578,6 +9340,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             });
         if (!conflict.proceed) return;
 
+        if (!skipCost && aoeCasterTokLookup?.type === 'npc' && !await spendNpcMana(aoeCasterTokLookup.referenceId, choice.costMp)) return;
         // 1. Place geometric template + optional Elemental Surface on map + spend MP & action economy + concentration + break invisibility on offensive AoE
         const surfaceToPaint = choice.createsSurface;
         const isHealPre = choice.damageType?.toLowerCase() === 'cura';
@@ -11736,6 +9499,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   {
                     id: tmplId,
                     shape: choice.aoeShape!,
+                    ...(choice.aoeShape === 'line' && { widthSquares: 1 }),
+                    castSource: { damageType: choice.damageType, attackerTokenId: choice.attackerTokenId, attackerCharacterId: choice.attackerCharacterId, aoeTargetFilter: choice.aoeTargetFilter },
                     x: originX - 0.5,
                     y: originY - 0.5,
                     radiusSquares:
@@ -11766,51 +9531,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
 
           const liveMap = campaignRef.current.maps.find((m) => m.id === activeMap.id) || activeMap;
-          const targetFilter = choice.aoeTargetFilter || 'all';
-          const casterTokForFaction = liveMap.tokens.find((t) => t.id === choice.attackerTokenId);
-          const casterIsHeroSide =
-            Boolean(choice.attackerCharacterId) ||
-            (casterTokForFaction ? isHeroFactionToken(casterTokForFaction) : true);
-          const hitTokens = liveMap.tokens.filter((t) => {
-            if (t.isHidden || t.hp <= 0) return false;
-            if (!isTokenInsideAoE(t, choice.aoeShape!, originX, originY, radiusSquares, angleDeg)) {
-              return false;
-            }
-            const tCx = t.x + (t.size || 1) / 2;
-            const tCy = t.y + (t.size || 1) / 2;
-            if (
-              !hasContinuousWallLineOfSight(
-                aoeEffTerrain,
-                aoeEffWallMeta,
-                originX,
-                originY,
-                tCx,
-                tCy
-              )
-            ) {
-              return false;
-            }
-            const isCaster =
-              (choice.attackerTokenId && t.id === choice.attackerTokenId) ||
-              (choice.attackerCharacterId &&
-                t.type === 'character' &&
-                t.referenceId === choice.attackerCharacterId);
-            if (targetFilter === 'exclude-caster' && isCaster) return false;
-            if (targetFilter === 'exclude-allies') {
-              if (isCaster) return false;
-              if (casterTokForFaction) {
-                if (areTokensAllied(casterTokForFaction, t, curr.npcs)) return false;
-              } else {
-                const tokenIsHeroSide =
-                  isHeroFactionToken(t) ||
-                  (t.type === 'npc' &&
-                    curr.npcs.find((n) => n.id === t.referenceId)?.disposition !== 'Hostil');
-                if (casterIsHeroSide === tokenIsHeroSide) return false;
-              }
-            }
-            return true;
-          });
+          const hitTokens = getCastAreaTargets(liveMap, curr.npcs, choice, originX, originY, radiusSquares, angleDeg, aoeEffTerrain, aoeEffWallMeta, 1, curr.characters);
 
+          emitSceneEffect({ kind: 'area', id: tmplId, mapId: liveMap.id, origin: { x: originX, y: originY },
+            color: baseHex, shape: choice.aoeShape!, radius: radiusSquares, angle: angleDeg,
+            frost: (choice.vfxKind || matchingAbilityDef?.vfxKind || detectProjectileKind({ title: choice.actionTitle, damageType: choice.damageType })) === 'frost',
+            targets: hitTokens.map(tokenCenter) });
           const isHeal = choice.damageType?.toLowerCase() === 'cura';
           const hasDamage = Boolean(choice.damageFormula && choice.damageType);
           const aoeCondDef = choice.applyConditionId
@@ -11846,40 +9572,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             });
           }
 
-          const aoeCells: Array<{ x: number; y: number }> = [];
-          if (!isHeal && choice.damageType && liveMap.elementalSurfaces) {
-            for (let gx = 0; gx < liveMap.gridWidth; gx++) {
-              for (let gy = 0; gy < liveMap.gridHeight; gy++) {
-                const cKey = `${gx},${gy}`;
-                if (
-                  aoeEffTerrain[cKey] === 'wall' &&
-                  !isThinEdgeWall(aoeEffWallMeta[cKey]?.shape || 'full')
-                ) {
-                  continue;
-                }
-                if (
-                  isTokenInsideAoE(
-                    { x: gx, y: gy, size: 1 },
-                    choice.aoeShape!,
-                    originX,
-                    originY,
-                    radiusSquares,
-                    angleDeg
-                  ) &&
-                  hasContinuousWallLineOfSight(
-                    aoeEffTerrain,
-                    aoeEffWallMeta,
-                    originX,
-                    originY,
-                    gx + 0.5,
-                    gy + 0.5
-                  )
-                ) {
-                  aoeCells.push({ x: gx, y: gy });
-                }
-              }
-            }
-          }
+          const aoeCells = !isHeal && choice.damageType && liveMap.elementalSurfaces
+            ? getSpellAreaCells(liveMap, choice.aoeShape!, originX, originY, radiusSquares, angleDeg, aoeEffTerrain, aoeEffWallMeta)
+            : [];
 
           fireProjectileVfx({
             fromToken: aoeCasterTok,
@@ -11911,13 +9606,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 range: choice.range,
                 applyConditionId: choice.applyConditionId,
               });
-              pushCombatLog({
-                category: 'spell',
-                actorName: choice.attackerName,
-                actorKind: char ? 'hero' : 'monster',
-                actorColor: choice.attackerColor,
-                summary: `conjurou ${choice.actionTitle} (${sizeMeters}m) — ${hitTokens.length} alvo(s) precisam rolar ${saveSkill?.name || 'Salvaguarda'} (CD ${dcVal})!`,
-              });
+              
               if (aoeCells.length > 0) {
                 window.setTimeout(() => {
                   triggerElementalComboAtCells(
@@ -11996,7 +9685,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               }, 340);
             }
 
+            const eventId = `area-${Date.now()}-${Math.random().toString(36).slice(2)}`;
             pushCombatLog({
+              eventId, eventTargets: hitTokens.map(t => ({tokenId:t.id, name:t.name})),
               category: 'spell',
               actorName: choice.attackerName,
               actorKind: char ? 'hero' : 'monster',
@@ -12061,7 +9752,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                       undefined,
                       choice.damageType,
                       choice.applyConditionId,
-                      finalDurationRounds
+                      finalDurationRounds, false, {eventId, healerCharacterId:isHeal ? choice.attackerCharacterId : undefined}
                     );
                     triggerSlashVfx(tok.id, isHeal ? 'heal' : 'hit');
                   } else if (choice.applyConditionId) {
@@ -12141,7 +9832,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           matchingAbilityDef?.category === 'Magia' || (choice.costMp && choice.costMp > 0)
         );
         const matchedCustomAoeUlt = char?.customAbilities?.find(
-          (ab) => normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
+          (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
         );
         if (
           !skipCost &&
@@ -12215,6 +9906,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             spellName: choice.actionTitle,
             costMp: choice.costMp || matchingAbilityDef?.costMp || 3,
             activeMap,
+            paidEffect:{kind:'area',mapId:activeMap.id,choice,x:originX,y:originY,angle:angleDeg},
             onProceedIfNotCountered: executeAoeSpellBody,
           });
           if (pausedByCs) return;
@@ -12226,8 +9918,25 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [applyDamage, pushCombatLog, sendRoll, showTacticalAlert, startTacticalSavePrompt, triggerSlashVfx, updateCampaign]
   );
 
+  const executeCombatJump = useCallback((choice: PendingAttackChoice, x: number, y: number) => {
+    if (!choice.jumpMapId || !choice.attackerTokenId) return false;
+    const { jumpMapId, attackerTokenId } = choice;
+    const result = resolveJump(campaignRef.current, jumpMapId, attackerTokenId, x, y, roleRef.current === 'gm');
+    if (!result.state) {
+      showTacticalAlert(result.error || 'Destino inválido.');
+      return false;
+    }
+    updateCampaign(() => result.state);
+    moveTokensLive(jumpMapId, [{ id: attackerTokenId, x, y }], true);
+    setPendingAttackChoice(null);
+    pushCombatLog({ category: 'system', actorName: choice.attackerName, actorColor: choice.attackerColor,
+      actorKind: result.actorKind,
+      summary: 'saltou ' + result.distance + ' m' });
+    return true;
+  }, [moveTokensLive, pushCombatLog, showTacticalAlert, updateCampaign]);
+
   const executeTeleportAbility = useCallback(
-    (choice: PendingAttackChoice, targetX: number, targetY: number) => {
+    async (choice: PendingAttackChoice, targetX: number, targetY: number, paidMapId?:string) => {
       const curr = campaignRef.current;
       const viewedIdForTp = resolveViewedMapId(
         curr,
@@ -12235,7 +9944,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         roleRef.current === 'player' ? choice.attackerCharacterId || activeCharRef.current : undefined
       );
       const activeMap =
-        curr.maps.find((m) => m.id === viewedIdForTp) ||
+        curr.maps.find((m) => m.id === (paidMapId || viewedIdForTp)) ||
         curr.maps.find((m) => m.id === curr.activeMapId) ||
         curr.maps[0];
       if (!activeMap || !choice.isTeleport) return;
@@ -12258,7 +9967,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       const actionCost = choice.actionCost || 'Bônus';
-      const combat = curr.combat;
+      const combat = combatOnMap(curr, activeMap?.id);
       const attackerCb = combat.active
         ? combat.combatants.find(
             (cb) =>
@@ -12276,7 +9985,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               attackerCb.reactionAvailable !== false &&
               combat.combatants[combat.currentTurnIndex]?.id !== attackerCb.id))
       );
-      if (combat.active && attackerCb) {
+      if (!paidMapId && combat.active && attackerCb) {
         const activeTurnCb = combat.combatants[combat.currentTurnIndex];
         if (
           roleRef.current === 'player' &&
@@ -12293,6 +10002,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           showTacticalAlert(`${attackerCb.name} já gastou a Ação Padrão neste turno!`);
           return;
         }
+        if (actionCost === 'Movimento' && (attackerCb.remainingMoveMeters ?? attackerCb.speedMeters ?? 0) <= 0) { showTacticalAlert('Movimento esgotado.'); return; }
         if (actionCost === 'Bônus' && attackerCb.bonusActionAvailable === false) {
           showTacticalAlert(`${attackerCb.name} já gastou a Ação Bônus neste turno!`);
           return;
@@ -12307,9 +10017,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       const matchingAbilityDef = curr.compendium.abilities.find(
-        (ab) => normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
+        (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
       );
-      if (char) {
+      if (!paidMapId && char) {
         const usesCheck = checkAbilityUsesRemaining(char, matchingAbilityDef);
         if (!usesCheck.ok) {
           showTacticalAlert(usesCheck.error);
@@ -12347,18 +10057,19 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       setPendingAttackChoice(null);
 
+      if (!paidMapId && casterTok.type === 'npc' && !await spendNpcMana(casterTok.referenceId, choice.costMp)) return;
       // D&D 5e Counterspell check on teleport spells (e.g. Passo Nebuloso, Porta Dimensional)
       const matchedCustomTpUlt = char?.customAbilities?.find(
-        (ab) => normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
+        (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
       );
-      if (
+      if (!paidMapId && (
         choice.isUltimate ||
         choice.isDomainExpansion ||
         matchedCustomTpUlt?.isUltimate ||
         matchedCustomTpUlt?.isDomainExpansion ||
         matchingAbilityDef?.isUltimate ||
         matchingAbilityDef?.isDomainExpansion
-      ) {
+      )) {
         triggerUltimateCutInRef.current?.({
           actorName: choice.attackerName,
           techniqueName: choice.actionTitle,
@@ -12431,7 +10142,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       );
 
       // Spend caster Action/MP/Uses/Charges immediately (D&D 5e: countered teleport still consumes caster's action & slot!)
-      updateCampaign((prev) => ({
+      if (!paidMapId) updateCampaign((prev) => ({
         ...prev,
         characters: prev.characters.map((c) => {
           if (!char || c.id !== char.id) return c;
@@ -12574,7 +10285,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       };
 
-      if (matchingAbilityDef?.category === 'Magia' || (choice.costMp && choice.costMp > 0)) {
+      if (!paidMapId && (matchingAbilityDef?.category === 'Magia' || (choice.costMp && choice.costMp > 0))) {
         const pausedByCs = checkAndTriggerCounterspellRef.current?.({
           casterToken: casterTok,
           casterName: choice.attackerName,
@@ -12582,6 +10293,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           spellName: choice.actionTitle,
           costMp: choice.costMp || matchingAbilityDef?.costMp || 2,
           activeMap,
+          paidEffect:{kind:'teleport',mapId:activeMap.id,choice,x:targetX,y:targetY},
           onProceedIfNotCountered: executeTeleportMove,
         });
         if (pausedByCs) return;
@@ -12760,7 +10472,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const prompt = activeSavePromptRef.current;
       if (!prompt) return;
       const entry = prompt.targets.find((t) => t.tokenId === tokenId);
-      if (!entry || entry.status !== 'failed' || !entry.characterId) return;
+      if (!entry || entry.status !== 'failed' || entry.applied || !entry.characterId) return;
       const ch = campaignRef.current.characters.find((c) => c.id === entry.characterId);
       if (!ch || getHeroInspirationPoints(ch) <= 0) return;
       spendHeroInspiration(ch.id, 'reroll');
@@ -12772,10 +10484,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             : t
         ),
       };
-      activeSavePromptRef.current = resetPrompt;
       emitSavePromptState(resetPrompt);
       window.setTimeout(() => {
-        rollSavePromptTarget(tokenId);
+        if (activeSavePromptRef.current?.id === prompt.id) rollSavePromptTarget(tokenId);
       }, 60);
     },
     [emitSavePromptState, rollSavePromptTarget, spendHeroInspiration]
@@ -12806,26 +10517,17 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return;
     }
 
-    const shieldAbility = defChar
-      ? defChar.knownAbilityIds
-          .map((id) => curr.compendium.abilities.find((a) => a.id === id))
-          .find((ab) => ab && ab.actionType === 'Reação' && /escudo/i.test(ab.name)) ||
-        defChar.customAbilities.find((ab) => ab.actionType === 'Reação' && /escudo/i.test(ab.name))
-      : undefined;
-    const shieldMpCost = shieldAbility ? Math.max(0, shieldAbility.costMp ?? 2) : 2;
-    if (defChar && defChar.mp < shieldMpCost) {
-      showTacticalAlert(
-        `${curr.settings.resourceName} insuficiente para Escudo Arcano (precisa de ${shieldMpCost}, possui ${defChar.mp}).`
-      );
-      return;
-    }
-
-    const nextDefense = duel.defenderDefense + 5;
+    const shieldAbility = findShield(defChar, curr);
+    if (!shieldAbility) return;
+    const shield = curr.compendium.conditions.find(c => c.id === 'cond-escudo-arcano');
+    const bonus = shield ? shield.modifiers.filter(m => m.target === 'defense').reduce((sum,m) => sum + m.value,0) : 5;
+    const nextDefense = duel.defenderDefense + bonus;
     // D&D 5e: Shield blocks Magic Missile / auto-hit spells (attackTotal === undefined) automatically!
     const stillHits =
       duel.attackTotal === undefined
         ? false
         : duel.isCrit || duel.attackTotal >= nextDefense;
+    if (stillHits && duel.pendingShieldEffects) startDuelEffects(duel);
     const hasShieldCond = curr.compendium.conditions.some((c) => c.id === 'cond-escudo-arcano');
 
     updateCampaign((prev) => ({
@@ -12834,7 +10536,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         defChar && c.id === defChar.id
           ? {
               ...c,
-              mp: Math.max(0, c.mp - shieldMpCost),
+              ...deductCharacterResource(c, shieldAbility.costMp, shieldAbility.costResourceId, prev.compendium.customResources),
+              abilityUsesRemaining: decrementAbilityUse(c, shieldAbility),
               // D&D 5e: Shield (+5 CA) persists until the start of the caster's next turn
               activeConditionIds:
                 hasShieldCond && !c.activeConditionIds.includes('cond-escudo-arcano')
@@ -12875,7 +10578,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                           ...cb.effects.filter((ef) => ef.conditionId !== 'cond-escudo-arcano'),
                           {
                             id: `eff-shield-${Date.now()}`,
-                            label: 'Escudo Arcano (+5 CA)',
+                            label: 'Escudo Arcano (' + formatSigned(bonus) + ' CA)',
                             conditionId: 'cond-escudo-arcano',
                             remainingRounds: 1,
                             sourceName: duel.defenderName,
@@ -12896,14 +10599,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       actorKind: 'hero',
       actorColor: duel.defenderColor,
       summary: stillHits
-        ? `usou Reação: Escudo Arcano (+5 CA até o próximo turno → ${nextDefense}), mas o golpe (${duel.attackTotal}) ainda acertou!`
+        ? `usou Reação: Escudo Arcano (${formatSigned(bonus)} CA até o próximo turno → ${nextDefense}), mas o golpe (${duel.attackTotal}) ainda acertou!`
         : duel.attackTotal === undefined
-          ? `usou Reação: Escudo Arcano (+5 CA até o próximo turno → ${nextDefense}) e BLOQUEOU o golpe automático!`
-          : `usou Reação: Escudo Arcano (+5 CA até o próximo turno → ${nextDefense}) e BLOQUEOU o golpe (${duel.attackTotal})!`,
+          ? `usou Reação: Escudo Arcano (${formatSigned(bonus)} CA até o próximo turno → ${nextDefense}) e BLOQUEOU o golpe automático!`
+          : `usou Reação: Escudo Arcano (${formatSigned(bonus)} CA até o próximo turno → ${nextDefense}) e BLOQUEOU o golpe (${duel.attackTotal})!`,
     });
 
     emitDuelState({
       ...duel,
+      pendingShieldEffects:false,
       defenderDefense: nextDefense,
       hitSuccess: stillHits,
       reactionShieldApplied: true,
@@ -12912,7 +10616,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       defenderReactionDismissed: true,
       situationalModifiers: [
         ...(duel.situationalModifiers || []),
-        'Escudo Arcano (+5 CA)',
+        'Escudo Arcano (' + formatSigned(bonus) + ' CA)',
       ],
     });
   }, [emitDuelState, pushCombatLog, showTacticalAlert, updateCampaign]);
@@ -12966,8 +10670,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       summary: 'usou Reação: Esquiva Sobrenatural (dano do ataque reduzido à metade!)',
     });
 
+    if (duel.pendingShieldEffects) startDuelEffects(duel);
     emitDuelState({
       ...duel,
+      pendingShieldEffects:false,
       reactionUncannyDodgeApplied: true,
       defenderCanUncannyDodge: false,
       defenderCanShieldReaction: false,
@@ -12982,506 +10688,68 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const dismissDuelReaction = useCallback(() => {
     const duel = activeDuelRef.current;
     if (!duel) return;
+    if (duel.pendingShieldEffects) startDuelEffects(duel);
     emitDuelState({
       ...duel,
+      pendingShieldEffects:false,
       defenderReactionDismissed: true,
     });
   }, [emitDuelState]);
 
-  const emitFallDamagePrompt = useCallback((prompt: FallDamagePrompt | null) => {
-    fallDamagePromptRef.current = prompt;
-    setFallDamagePrompt(prompt);
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('fall:prompt', prompt);
-    }
-  }, []);
+  const { setTokenElevation, triggerFallDamageCheck, rollFallDamageNow, useFeatherFallReaction, dismissFallDamagePrompt } = useFallDamage({
+    campaign,
+    role,
+    isConnected,
+    campaignRef,
+    roleRef,
+    socketRef,
+    updateCampaign,
+    openManualRoll,
+    sendRoll,
+    pushCombatLog,
+    showTacticalAlert,
+    triggerSlashVfx,
+    applyDamage,
+    fallDamagePromptRef,
+    setFallDamagePrompt,
+    prevFlyingTokensRef,
+  });
 
-  const emitCounterspellPrompt = useCallback((prompt: CounterspellPrompt | null) => {
-    counterspellPromptRef.current = prompt;
-    setCounterspellPrompt(prompt);
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('counterspell:prompt', prompt);
-    }
-  }, []);
+  const clearInterruptedCombatPrompts = useCallback((duelId?: string) => {
+    if (duelId && activeDuelRef.current?.id === duelId) emitDuelState(null);
+  }, [emitDuelState]);
 
-  const setTokenElevation = useCallback(
-    (mapId: string, tokenId: string, nextElevationMeters: number) => {
-      const clamped = Math.max(0, Math.min(120, Math.round(nextElevationMeters * 10) / 10));
-      updateCampaign((prev) => ({
-        ...prev,
-        maps: prev.maps.map((m) =>
-          m.id !== mapId
-            ? m
-            : {
-                ...m,
-                tokens: m.tokens.map((t) =>
-                  t.id === tokenId ? { ...t, elevationMeters: clamped } : t
-                ),
-              }
-        ),
-      }));
-    },
-    [updateCampaign]
-  );
-
-  const triggerFallDamageCheck = useCallback(
-    (tokenId: string, mapId?: string, reason?: string) => {
-      const curr = campaignRef.current;
-      const targetMap =
-        curr.maps.find((m) => m.id === (mapId || curr.activeMapId)) || curr.maps[0];
-      const tok = targetMap?.tokens.find((t) => t.id === tokenId);
-      if (!targetMap || !tok) return;
-      const heightMeters = Math.max(0, tok.elevationMeters || 0);
-      if (heightMeters <= 0) return;
-
-      // Drop token to ground immediately
-      updateCampaign((prev) => ({
-        ...prev,
-        maps: prev.maps.map((m) =>
-          m.id !== targetMap.id
-            ? m
-            : {
-                ...m,
-                tokens: m.tokens.map((t) =>
-                  t.id === tok.id ? { ...t, elevationMeters: 0 } : t
-                ),
-              }
-        ),
-      }));
-
-      // D&D 5e: 1d6 bludgeoning per 3m (10 ft), max 20d6
-      const diceCount = Math.min(20, Math.floor(heightMeters / 3));
-      if (diceCount <= 0) {
-        pushCombatLog({
-          category: 'system',
-          actorName: tok.name,
-          actorKind: tok.type === 'character' ? 'hero' : tok.type === 'npc' ? 'npc' : 'monster',
-          actorColor: tok.color,
-          summary: `pousou de ${heightMeters}m sem sofrer dano de queda.`,
-        });
-        return;
-      }
-
-      // Check if falling hero OR any conscious ally within 18m has Queda Suave (Feather Fall) + Reaction + MP
-      const sqM = curr.settings.gridSquareMeters || 1.5;
-      let canFeatherFall = false;
-      let featherFallMpCost = 1;
-      for (const candidateTok of targetMap.tokens) {
-        if (candidateTok.type !== 'character' || !candidateTok.referenceId) continue;
-        if (candidateTok.id !== tok.id && !areTokensAllied(candidateTok, tok, curr.npcs)) continue;
-        const dist = getToken3DDistance(candidateTok, tok, sqM).meters3D;
-        if (dist > 18.05) continue;
-        const candChar = curr.characters.find((c) => c.id === candidateTok.referenceId);
-        if (!candChar || candChar.hp <= 0) continue;
-        if (isTokenIncapacitated(candidateTok, candChar, curr.compendium.conditions)) continue;
-        const candCb = curr.combat.active
-          ? curr.combat.combatants.find((cb) => cb.tokenId === candidateTok.id)
-          : undefined;
-        if (candCb && candCb.reactionAvailable === false) continue;
-        const ffAb =
-          candChar.knownAbilityIds
-            .map((id) => curr.compendium.abilities.find((a) => a.id === id))
-            .find((ab) => ab && /queda suave|feather fall/i.test(ab.name)) ||
-          candChar.customAbilities.find((ab) => /queda suave|feather fall/i.test(ab.name));
-        if (ffAb && candChar.mp >= (ffAb.costMp ?? 1)) {
-          canFeatherFall = true;
-          featherFallMpCost = Math.max(0, ffAb.costMp ?? 1);
-          break;
-        }
-      }
-
-      emitFallDamagePrompt({
-        id: `fall-${Date.now()}`,
-        mapId: targetMap.id,
-        tokenId: tok.id,
-        characterId: tok.type === 'character' ? tok.referenceId : undefined,
-        name: tok.name,
-        color: tok.color,
-        heightMeters,
-        diceCount,
-        canFeatherFall,
-        featherFallMpCost,
-        reason,
-      });
-    },
-    [emitFallDamagePrompt, pushCombatLog, updateCampaign]
-  );
-
-  const rollFallDamageNow = useCallback(() => {
-    const prompt = fallDamagePromptRef.current;
-    if (!prompt) return;
-    const formula = `${prompt.diceCount}d6`;
-    const char = prompt.characterId
-      ? campaignRef.current.characters.find((c) => c.id === prompt.characterId)
-      : undefined;
-    openManualRoll({
-      title: `Dano de Queda (${prompt.heightMeters}m) — ${prompt.name}`,
-      subtitle: `${formula} de Contusão + condição Caído (D&D 5e)`,
-      formula,
-      displayFormula: formula,
-      previewDice: buildPreviewDiceForFormula(formula, 'normal'),
-      rollerName: prompt.name,
-      rollerColor: prompt.color,
-      diceSkin: (char?.diceSkin || 'crimson') as DiceSkin,
-      allowAdvantageToggle: false,
-      advantageMode: 'normal',
-      onExecute: () => {
-        const res = evaluateFormula(formula);
-        const dmg = Math.max(1, res.total);
-        const proneCondId = campaignRef.current.compendium.conditions.some(
-          (c) => c.id === 'cond-caido'
-        )
-          ? 'cond-caido'
-          : undefined;
-        applyDamage(prompt.tokenId, dmg, false, undefined, 'Contusão', proneCondId);
-        triggerSlashVfx(prompt.tokenId, 'hit');
-        soundEngine.playSfxPreset('impact');
-        sendRoll({
-          rollerName: prompt.name,
-          rollerRole: roleRef.current,
-          rollerColor: prompt.color,
-          diceSkin: (char?.diceSkin || 'crimson') as DiceSkin,
-          title: `Dano de Queda (${prompt.heightMeters}m)`,
-          formula: res.resolvedFormula,
-          individualRolls: res.individualRolls,
-          rolledDice: res.rolledDice,
-          total: dmg,
-          damageTotal: dmg,
-          damageType: 'Contusão',
-          targetName: prompt.name,
-          targetTokenId: prompt.tokenId,
-          isSecret: false,
-          details: `Queda de ${prompt.heightMeters}m: ${dmg} de Contusão e aterrissou Caído.`,
-        });
-        emitFallDamagePrompt(null);
-      },
-    });
-  }, [applyDamage, emitFallDamagePrompt, openManualRoll, sendRoll, triggerSlashVfx]);
-
-  const useFeatherFallReaction = useCallback(() => {
-    const prompt = fallDamagePromptRef.current;
-    if (!prompt) return;
-    const curr = campaignRef.current;
-    const targetMap = curr.maps.find((m) => m.id === prompt.mapId) || curr.maps[0];
-    const fallingTok = targetMap?.tokens.find((t) => t.id === prompt.tokenId);
-    const sqM = curr.settings.gridSquareMeters || 1.5;
-
-    let casterChar: Character | undefined;
-    let casterTokId: string | undefined;
-    let mpCost = prompt.featherFallMpCost ?? 1;
-
-    if (targetMap && fallingTok) {
-      const elevatedFallingTok: MapToken = {
-        ...fallingTok,
-        elevationMeters: prompt.heightMeters,
-      };
-      for (const cand of targetMap.tokens) {
-        if (cand.type !== 'character' || !cand.referenceId) continue;
-        if (cand.id !== fallingTok.id && !areTokensAllied(cand, fallingTok, curr.npcs)) continue;
-        if (getToken3DDistance(cand, elevatedFallingTok, sqM).meters3D > 18.05) continue;
-        const ch = curr.characters.find((c) => c.id === cand.referenceId);
-        if (!ch || ch.hp <= 0) continue;
-        if (isTokenIncapacitated(cand, ch, curr.compendium.conditions)) continue;
-        const candCb = curr.combat.active
-          ? curr.combat.combatants.find((cb) => cb.tokenId === cand.id)
-          : undefined;
-        if (candCb && candCb.reactionAvailable === false) continue;
-        const ffAb =
-          ch.knownAbilityIds
-            .map((id) => curr.compendium.abilities.find((a) => a.id === id))
-            .find((ab) => ab && /queda suave|feather fall/i.test(ab.name)) ||
-          ch.customAbilities.find((ab) => /queda suave|feather fall/i.test(ab.name));
-        if (ffAb && ch.mp >= (ffAb.costMp ?? 1)) {
-          casterChar = ch;
-          casterTokId = cand.id;
-          mpCost = Math.max(0, ffAb.costMp ?? 1);
-          break;
-        }
+  const { finishOriginalCast, checkAndTriggerCounterspell, triggerCounterspellReaction, dismissCounterspellPrompt } = useCounterspell({
+    campaignRef,
+    roleRef,
+    socketRef,
+    updateCampaign,
+    openManualRoll,
+    sendRoll,
+    pushCombatLog,
+    counterspellPromptRef,
+    pendingCounterspellActionRef,
+    setCounterspellPrompt,
+    clearInterruptedCombatPrompts,
+  });
+  resumeSpellRef.current = (id,effect) => {
+    if (finishOriginalCast(id)) return;
+    if (effect.kind === 'duel') {
+      const d = effect.duel;
+      if (d.hitSuccess && !d.defenderCanShieldReaction) startDuelEffects(d);
+      emitDuelState({...d,pendingShieldEffects:d.defenderCanShieldReaction});
+    } else {
+      const map = campaignRef.current.maps.find(m => m.id === effect.mapId);
+      if (!map) return;
+      if (effect.kind === 'area') castAoEAbility(effect.choice,effect.x,effect.y,effect.angle,{skipCostAndEconomy:true,paidMapId:map.id});
+      if (effect.kind === 'teleport') executeTeleportAbility(effect.choice,effect.x,effect.y,map.id);
+      if (effect.kind === 'target') {
+        const target = map.tokens.find(t => t.id === effect.targetId);
+        if (target) startCombatDuel(effect.choice,target,{mapId:map.id,rounds:effect.rounds});
       }
     }
-
-    if (!casterChar) {
-      showTacticalAlert('Nenhum aliado consciente com Reação e PM disponíveis para Queda Suave.');
-      return;
-    }
-
-    updateCampaign((prev) => ({
-      ...prev,
-      characters: prev.characters.map((c) =>
-        c.id === casterChar!.id ? { ...c, mp: Math.max(0, c.mp - mpCost) } : c
-      ),
-      combat: prev.combat.active
-        ? {
-            ...prev.combat,
-            combatants: prev.combat.combatants.map((cb) =>
-              cb.tokenId === casterTokId ||
-              (casterChar && cb.type === 'character' && cb.referenceId === casterChar.id)
-                ? { ...cb, reactionAvailable: false }
-                : cb
-            ),
-          }
-        : prev.combat,
-    }));
-
-    soundEngine.playSfxPreset('magic');
-    pushCombatLog({
-      category: 'spell',
-      actorName: casterChar?.name || prompt.name,
-      actorKind: 'hero',
-      actorColor: casterChar?.playerColor || prompt.color,
-      summary: `usou Reação: Queda Suave! ${prompt.name} pousou suavemente de ${prompt.heightMeters}m sem dano.`,
-    });
-    emitFallDamagePrompt(null);
-  }, [emitFallDamagePrompt, pushCombatLog, updateCampaign]);
-
-  const dismissFallDamagePrompt = useCallback(() => {
-    emitFallDamagePrompt(null);
-  }, [emitFallDamagePrompt]);
-
-  // Automatic Fall Damage watcher when an elevated token loses Voando or drops to 0 PV
-  useEffect(() => {
-    const canHostCheck = role === 'gm' || !isConnected;
-    const prevMap = prevFlyingTokensRef.current;
-    const nextSnapshot = new Map<
-      string,
-      { mapId: string; flying: boolean; elevation: number; hp: number }
-    >();
-
-    for (const m of campaign.maps) {
-      for (const tok of m.tokens) {
-        const linkedChar =
-          tok.type === 'character' && tok.referenceId
-            ? campaign.characters.find((c) => c.id === tok.referenceId)
-            : undefined;
-        const condIds = linkedChar ? linkedChar.activeConditionIds : tok.activeConditionIds || [];
-        const isFlying = condIds.some((cid) => {
-          if (cid === 'cond-voando') return true;
-          const def = campaign.compendium.conditions.find((c) => c.id === cid);
-          return Boolean(def && /voando|voo|levit/i.test(def.name));
-        });
-        const elevation = tok.elevationMeters || 0;
-        const hp = linkedChar ? linkedChar.hp : tok.hp;
-
-        const prevEntry = prevMap.get(tok.id);
-        if (canHostCheck && prevEntry && elevation > 0 && !fallDamagePromptRef.current) {
-          const lostFlight = prevEntry.flying && !isFlying;
-          const droppedToZero = prevEntry.hp > 0 && hp <= 0;
-          if (lostFlight || droppedToZero) {
-            const reason = droppedToZero ? 'Caiu a 0 PV no ar!' : 'Perdeu a condição Voando no ar!';
-            window.setTimeout(() => {
-              triggerFallDamageCheck(tok.id, m.id, reason);
-            }, 60);
-          }
-        }
-        nextSnapshot.set(tok.id, { mapId: m.id, flying: isFlying, elevation, hp });
-      }
-    }
-    prevFlyingTokensRef.current = nextSnapshot;
-  }, [campaign.characters, campaign.compendium.conditions, campaign.maps, isConnected, role, triggerFallDamageCheck]);
-
-  const checkAndTriggerCounterspell = useCallback(
-    (params: {
-      casterToken: MapToken;
-      casterName: string;
-      casterColor: string;
-      spellName: string;
-      costMp: number;
-      activeMap: CampaignState['maps'][number];
-      onProceedIfNotCountered?: () => void;
-    }): boolean => {
-      const { casterToken, casterName, casterColor, spellName, costMp, activeMap, onProceedIfNotCountered } = params;
-      if (/contram[aá]gica|counterspell/i.test(spellName)) return false;
-      const curr = campaignRef.current;
-      const sqM = curr.settings.gridSquareMeters || 1.5;
-      const reactors: CounterspellPrompt['reactors'] = [];
-
-      for (const tok of activeMap.tokens) {
-        if (tok.id === casterToken.id || tok.hp <= 0 || tok.isHidden) continue;
-        if (!isTokenHostileTo(tok, casterToken, curr.npcs)) continue;
-        if (getToken3DDistance(tok, casterToken, sqM).meters3D > 18.05) continue;
-        if (evaluateLineOfSightAndCover(activeMap, tok, casterToken, false).blockedByWall) continue;
-        if (tok.type !== 'character' || !tok.referenceId) continue;
-        const ch = curr.characters.find((c) => c.id === tok.referenceId);
-        if (!ch || ch.hp <= 0) continue;
-        if (isTokenIncapacitated(tok, ch, curr.compendium.conditions)) continue;
-        const cb = curr.combat.active
-          ? curr.combat.combatants.find((c) => c.tokenId === tok.id)
-          : undefined;
-        if (cb && cb.reactionAvailable === false) continue;
-
-        const csAb =
-          ch.knownAbilityIds
-            .map((id) => curr.compendium.abilities.find((a) => a.id === id))
-            .find((ab) => ab && /contram[aá]gica|counterspell/i.test(ab.name)) ||
-          ch.customAbilities.find((ab) => /contram[aá]gica|counterspell/i.test(ab.name));
-        const csMpCost = csAb ? Math.max(0, csAb.costMp ?? 3) : 3;
-        if (!csAb || ch.mp < csMpCost) continue;
-
-        const st = computeCharacterStats(ch, curr);
-        const spellMod = Math.max(
-          st.attributes['int']?.mod ?? 0,
-          st.attributes['sab']?.mod ?? 0,
-          st.attributes['car']?.mod ?? 0
-        );
-        reactors.push({
-          tokenId: tok.id,
-          characterId: ch.id,
-          name: ch.name,
-          color: ch.playerColor || ch.tokenColor,
-          mpCost: csMpCost,
-          spellcastingMod: spellMod,
-        });
-      }
-
-      if (reactors.length === 0) return false;
-      pendingCounterspellActionRef.current = onProceedIfNotCountered || null;
-      const estimatedLevel =
-        costMp <= 2 ? 1 : costMp <= 3 ? 2 : costMp <= 4 ? 3 : Math.min(9, Math.ceil(costMp / 2) + 1);
-      emitCounterspellPrompt({
-        id: `cs-${Date.now()}`,
-        casterName,
-        casterTokenId: casterToken.id,
-        casterColor,
-        spellName,
-        spellLevel: estimatedLevel,
-        reactors,
-        resolved: null,
-      });
-      return true;
-    },
-    [emitCounterspellPrompt]
-  );
+  };
   checkAndTriggerCounterspellRef.current = checkAndTriggerCounterspell;
-
-  const triggerCounterspellReaction = useCallback(
-    (reactorTokenId: string) => {
-      const prompt = counterspellPromptRef.current;
-      if (!prompt || prompt.resolved) return;
-      const reactor = prompt.reactors.find((r) => r.tokenId === reactorTokenId);
-      if (!reactor) return;
-      const curr = campaignRef.current;
-      const ch = reactor.characterId
-        ? curr.characters.find((c) => c.id === reactor.characterId)
-        : undefined;
-
-      const spendCounterspellResources = () => {
-        updateCampaign((prev) => ({
-          ...prev,
-          characters: prev.characters.map((c) =>
-            ch && c.id === ch.id ? { ...c, mp: Math.max(0, c.mp - reactor.mpCost) } : c
-          ),
-          combat: prev.combat.active
-            ? {
-                ...prev.combat,
-                combatants: prev.combat.combatants.map((cb) =>
-                  cb.tokenId === reactor.tokenId ||
-                  (ch && cb.type === 'character' && cb.referenceId === ch.id)
-                    ? { ...cb, reactionAvailable: false }
-                    : cb
-                ),
-              }
-            : prev.combat,
-        }));
-      };
-
-      // D&D 5e: Spells of 3rd level or lower are countered automatically! 4th+ requires ability check DC 10 + spellLevel
-      if (prompt.spellLevel <= 3) {
-        spendCounterspellResources();
-        pendingCounterspellActionRef.current = null;
-        soundEngine.playSfxPreset('shield');
-        if (activeDuelRef.current) {
-          emitDuelState(null);
-        }
-        if (activeSavePromptRef.current) {
-          emitSavePromptState(null);
-        }
-        const summary = `${reactor.name} usou Contramágica e ANULOU "${prompt.spellName}" (Nível ${prompt.spellLevel}) automaticamente!`;
-        pushCombatLog({
-          category: 'spell',
-          actorName: reactor.name,
-          actorKind: 'hero',
-          actorColor: reactor.color,
-          summary,
-        });
-        emitCounterspellPrompt({
-          ...prompt,
-          resolved: { countered: true, reactorName: reactor.name, summary },
-        });
-        return;
-      }
-
-      const dc = 10 + prompt.spellLevel;
-      const formula = `1d20 ${reactor.spellcastingMod >= 0 ? `+ ${reactor.spellcastingMod}` : `- ${Math.abs(reactor.spellcastingMod)}`}`;
-      openManualRoll({
-        title: `Contramágica vs ${prompt.spellName}`,
-        subtitle: `Magia de Nível ${prompt.spellLevel} • Teste de Conjuração contra CD ${dc}`,
-        formula,
-        displayFormula: formula,
-        previewDice: buildPreviewDiceForFormula(formula, 'normal'),
-        rollerName: reactor.name,
-        rollerColor: reactor.color,
-        diceSkin: (ch?.diceSkin || 'arcane') as DiceSkin,
-        allowAdvantageToggle: true,
-        advantageMode: 'normal',
-        onExecute: (chosenMode) => {
-          spendCounterspellResources();
-          const res = evaluateFormula(formula, undefined, ch, { advantageMode: chosenMode });
-          const countered = res.isCrit || (!res.isFumble && res.total >= dc);
-          const pendingProceed = pendingCounterspellActionRef.current;
-          pendingCounterspellActionRef.current = null;
-          if (countered) {
-            if (activeDuelRef.current) emitDuelState(null);
-            if (activeSavePromptRef.current) emitSavePromptState(null);
-          }
-          soundEngine.playSfxPreset(countered ? 'shield' : 'magic');
-          const summary = countered
-            ? `${reactor.name} rolou ${res.total} (CD ${dc}) e ANULOU "${prompt.spellName}"!`
-            : `${reactor.name} rolou ${res.total} (CD ${dc}) e NÃO conseguiu anular "${prompt.spellName}".`;
-          sendRoll({
-            rollerName: reactor.name,
-            rollerRole: roleRef.current,
-            rollerColor: reactor.color,
-            diceSkin: (ch?.diceSkin || 'arcane') as DiceSkin,
-            title: `Contramágica vs ${prompt.spellName}`,
-            formula: res.resolvedFormula,
-            individualRolls: res.individualRolls,
-            rolledDice: res.rolledDice,
-            d20Natural: res.d20Natural,
-            total: res.total,
-            isCrit: res.isCrit,
-            isFumble: res.isFumble,
-            isSecret: false,
-            details: summary,
-          });
-          pushCombatLog({
-            category: 'spell',
-            actorName: reactor.name,
-            actorKind: 'hero',
-            actorColor: reactor.color,
-            summary,
-          });
-          emitCounterspellPrompt({
-            ...prompt,
-            resolved: { countered, reactorName: reactor.name, summary },
-          });
-          if (!countered && pendingProceed) {
-            window.setTimeout(() => pendingProceed(), 120);
-          }
-        },
-      });
-    },
-    [emitCounterspellPrompt, emitDuelState, emitSavePromptState, openManualRoll, pushCombatLog, sendRoll, updateCampaign]
-  );
-
-  const dismissCounterspellPrompt = useCallback(() => {
-    const currPrompt = counterspellPromptRef.current;
-    const pendingProceed = !currPrompt?.resolved ? pendingCounterspellActionRef.current : null;
-    pendingCounterspellActionRef.current = null;
-    emitCounterspellPrompt(null);
-    if (pendingProceed) {
-      window.setTimeout(() => pendingProceed(), 60);
-    }
-  }, [emitCounterspellPrompt]);
 
   const dismissCutIn = useCallback(() => {
     if (cutInTimerRef.current) {
@@ -13507,54 +10775,66 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setActiveExecution(null);
   }, []);
 
-  const triggerBlackFlash = useCallback(
-    (params: {
-      attackerName: string;
-      attackerColor?: string;
-      targetName?: string;
-      targetTokenId?: string;
-      damageTotal?: number;
-    }) => {
-      const curr = campaignRef.current;
-      const targetMapId =
-        resolveViewedMapId(curr, roleRef.current, activeCharRef.current || undefined) ||
-        curr.activeMapId;
-      const evt: BlackFlashCinematicEvent = {
-        id: `bf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        attackerName: params.attackerName,
-        attackerColor: params.attackerColor,
-        targetName: params.targetName,
-        targetTokenId: params.targetTokenId,
-        mapId: targetMapId,
-        damageTotal: params.damageTotal,
-        createdAt: Date.now(),
-      };
-      if (socketRef.current?.connected) {
-        socketRef.current.emit('cinematic:blackflash', evt);
-      } else {
-        if (!cinematicEnabledRef.current || inLobbyRef.current) return;
-        if (blackFlashTimerRef.current) window.clearTimeout(blackFlashTimerRef.current);
-        setActiveBlackFlash(evt);
-        soundEngine.playBlackFlashSfx();
-        triggerScreenShake('heavy');
-        const m = curr.maps.find((mp) => mp.id === targetMapId);
-        const tok = evt.targetTokenId
-          ? m?.tokens.find((t) => t.id === evt.targetTokenId)
-          : undefined;
-        if (tok) {
-          const cx = tok.x + (tok.size || 1) / 2;
-          const cy = tok.y + (tok.size || 1) / 2;
-          triggerShockwave(cx, cy, '#dc2626', 180, targetMapId);
-          window.setTimeout(() => triggerShockwave(cx, cy, '#050507', 120, targetMapId), 90);
-        }
-        blackFlashTimerRef.current = window.setTimeout(() => {
-          setActiveBlackFlash((cur) => (cur?.id === evt.id ? null : cur));
-        }, 780);
+  const playBlackFlashLocal = useCallback(
+    (evt: BlackFlashCinematicEvent) => {
+      if (!evt || !evt.id) return;
+      if (seenBlackFlashIdsRef.current.has(evt.id)) return;
+      seenBlackFlashIdsRef.current.add(evt.id);
+      if (seenBlackFlashIdsRef.current.size > 48) {
+        const oldest = seenBlackFlashIdsRef.current.values().next().value;
+        if (oldest) seenBlackFlashIdsRef.current.delete(oldest);
       }
+      if (inLobbyRef.current) return;
+      if (blackFlashTimerRef.current) {
+        window.clearTimeout(blackFlashTimerRef.current);
+        blackFlashTimerRef.current = null;
+      }
+      setActiveBlackFlash(evt);
+      try {
+        soundEngine.playBlackFlashSfx();
+      } catch {
+        // Never allow Web Audio restrictions to block the visual Black Flash animation!
+      }
+      triggerScreenShake('heavy');
+      const curCamp = campaignRef.current;
+      const m =
+        curCamp.maps.find((mp) => mp.id === evt.mapId) ||
+        curCamp.maps.find((mp) => mp.id === curCamp.activeMapId);
+      const tok = evt.targetTokenId
+        ? m?.tokens.find((t) => t.id === evt.targetTokenId)
+        : undefined;
+      if (tok) {
+        const cx = tok.x + (tok.size || 1) / 2;
+        const cy = tok.y + (tok.size || 1) / 2;
+        triggerShockwave(cx, cy, '#dc2626', 180, m?.id);
+        window.setTimeout(() => triggerShockwave(cx, cy, '#050507', 120, m?.id), 90);
+      }
+      blackFlashTimerRef.current = window.setTimeout(() => {
+        setActiveBlackFlash((cur) => (cur?.id === evt.id ? null : cur));
+        blackFlashTimerRef.current = null;
+      }, 1260);
     },
     [triggerScreenShake, triggerShockwave]
   );
-  triggerBlackFlashRef.current = triggerBlackFlash;
+  playBlackFlashLocalRef.current = playBlackFlashLocal;
+
+  // Reveal on the same committed result the duel panel displays, including remote and safety reveals.
+  useEffect(() => {
+    if (inLobby || activeCutIn || activeDuel?.phase !== 'attack-result' ||
+        !activeDuel.isCrit || !activeDuel.criticalRevealId) return;
+    playBlackFlashLocal({
+      id: activeDuel.criticalRevealId,
+      attackerName: activeDuel.attackerName,
+      attackerColor: activeDuel.attackerColor,
+      targetName: activeDuel.defenderName,
+      targetTokenId: activeDuel.defenderTokenId,
+      mapId: campaignRef.current.activeMapId,
+      badgeLabel: activeDuel.d20Natural === 20 ? '20 NATURAL'
+        : activeDuel.autoCritOnHit ? 'CRÍTICO AUTOMÁTICO' : 'ACERTO CRÍTICO',
+      createdAt: Date.now(),
+    });
+  }, [activeDuel, activeCutIn, inLobby, playBlackFlashLocal]);
+
 
   const clearMapBattleScars = useCallback(
     (mapId?: string) => {
@@ -13885,45 +11165,28 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
 
-      const charTok = curr.maps
-        .flatMap((m) => m.tokens)
-        .find((t) => t.type === 'character' && t.referenceId === char.id);
-      if (char.hp <= 0 || (charTok && charTok.hp <= 0)) {
-        showTacticalAlert(`${char.name} está caído (0 PV) e não pode usar consumíveis!`);
-        return;
-      }
-      if (
-        isTokenIncapacitated(
-          charTok || ({ activeConditionIds: char.activeConditionIds } as MapToken),
-          char,
-          curr.compendium.conditions
-        )
-      ) {
-        showTacticalAlert(`${char.name} está incapacitado e não pode usar consumíveis!`);
-        return;
-      }
-
-      const combat = curr.combat;
-      const charCb = combat.active
-        ? combat.combatants.find((cb) => cb.type === 'character' && cb.referenceId === char.id)
-        : undefined;
-      const activeTurnCb = combat.active ? combat.combatants[combat.currentTurnIndex] : undefined;
-      if (combat.active) {
-        if (roleRef.current !== 'gm') {
-          if (!charCb) {
-            showTacticalAlert(`${char.name} não está na fila de iniciativa deste combate.`);
-            return;
-          }
-          if (activeTurnCb && activeTurnCb.id !== charCb.id) {
-            showTacticalAlert(`Aguarde seu turno (${activeTurnCb.name} está agindo) para usar ${itemDef.name}.`);
-            return;
-          }
-        }
-        if (charCb && charCb.bonusActionAvailable === false) {
-          showTacticalAlert(`${char.name} já gastou a Ação Bônus neste turno (consumíveis custam Ação Bônus)!`);
-          return;
-        }
-      }
+      const mapId = resolveViewedMapId(curr, roleRef.current, char.id);
+      const charTok = curr.maps.find(m => m.id === mapId)?.tokens.find(t => t.type === 'character' && t.referenceId === char.id);
+      const combat = combatOnMap(curr, mapId);
+      const charCb = combat.active ? combat.combatants.find(cb => cb.referenceId === char.id && cb.type === 'character') : undefined;
+      const turnKey = (state: CampaignState) => {
+        const encounter = combatOnMap(state,mapId);
+        return encounter.active ? encounter.round + '/' + encounter.combatants[encounter.currentTurnIndex]?.id : 'idle';
+      };
+      const validate = (state: CampaignState) => {
+        const hero = state.characters.find(h => h.id === characterId);
+        const token = state.maps.find(m => m.id === mapId)?.tokens.find(t => t.id === charTok?.id);
+        const encounter = combatOnMap(state,mapId);
+        const actor = encounter.combatants.find(cb => cb.id === charCb?.id);
+        if (!hero || !hero.inventory.some(i => i.id === inventoryEntryId && i.itemId === itemId && i.quantity > 0)) return 'Consumível indisponível.';
+        if (resolveViewedMapId(state,roleRef.current,hero.id) !== mapId || turnKey(state) !== turnKey(curr) || (charTok && !token)) return 'O mapa ou turno mudou. Selecione o consumível novamente.';
+        if (hero.hp <= 0 || (token && token.hp <= 0) || isTokenIncapacitated(token || {hp:hero.hp,activeConditionIds:hero.activeConditionIds} as MapToken,hero,state.compendium.conditions)) return hero.name + ' está incapacitado.';
+        if (encounter.active && roleRef.current !== 'gm' && (!actor || encounter.combatants[encounter.currentTurnIndex]?.id !== actor.id)) return 'Aguarde seu turno para usar o consumível.';
+        if (encounter.active && actor?.bonusActionAvailable === false) return 'A Ação Bônus já foi gasta.';
+        return '';
+      };
+      const unavailable = validate(curr);
+      if (unavailable) { showTacticalAlert(unavailable); return; }
 
       const stats = computeCharacterStats(char, curr);
       const rawFormula = (itemDef.damageFormula || '').trim();
@@ -13935,10 +11198,14 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         !/vida|\bpv\b|\bhp\b/i.test(itemDef.name);
       const isHpPotion =
         !isMpPotion &&
-        (/cura/i.test(itemDef.damageType || '') || /po[çc][ãa]o|cura|vida|elixir/i.test(combinedText));
+        (itemDef.damageType?.trim() ? /^cura$/i.test(itemDef.damageType.trim()) : /cura|recupera.{0,24}(vida|PV)|restaura.{0,24}(vida|PV)/i.test(combinedText));
 
+      const damagingPotion = !isHpPotion && !isMpPotion && Boolean(itemDef.damageType?.trim()) &&
+        /po[çc][ãa]o|elixir/i.test(itemDef.name + ' ' + itemDef.type);
       const commitConsumableUse = (rolledTotal?: number, rollRes?: ReturnType<typeof evaluateFormula>) => {
         // Re-check live inventory inside updater to prevent double-spend
+        const reason = validate(campaignRef.current);
+        if (reason) { showTacticalAlert(reason); return; }
         let consumedOk = false;
         updateCampaign((prev) => {
           const liveChar = prev.characters.find((c) => c.id === char.id);
@@ -13984,6 +11251,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             if (charTok) triggerSlashVfx(charTok.id, 'heal');
           }, 60);
           soundEngine.playSfxPreset('heal');
+        } else if (damagingPotion && rolledTotal) {
+          applyDamage(charTok?.id || char.id, rolledTotal, false, undefined, itemDef.damageType);
         } else if (isMpPotion) {
           soundEngine.playSfxPreset('magic');
           if (charTok) triggerSlashVfx(charTok.id, 'heal');
@@ -14018,7 +11287,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           rolledDice: rollRes ? rollRes.rolledDice : [],
           total: rolledTotal || 0,
           damageTotal: rolledTotal,
-          damageType: isMpPotion ? resShort : isHpPotion ? 'Cura' : undefined,
+          damageType: isMpPotion ? resShort : isHpPotion ? 'Cura' : itemDef.damageType,
+          applied: Boolean(rolledTotal && (isHpPotion || damagingPotion)),
           isSecret: false,
           details: summaryText + (itemDef.description ? ` • ${itemDef.description}` : ''),
         });
@@ -14060,9 +11330,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const hasGmPrivilege = role === 'gm' || isGmHostSession;
 
   return (
-    <CampaignContext.Provider
+    <CampaignBindingsProvider
       value={{
-        campaign,
+        campaign: viewedCampaign,
         savedCampaigns,
         refreshSavedCampaigns,
         savedHeroes,
@@ -14079,6 +11349,25 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         isConnected,
         connectedClients,
         connectedPlayers,
+        runGmCommand: async (command: GmTableCommand) => {
+          try {
+            if (roleRef.current !== 'gm') throw new Error('Apenas o mestre pode fazer isso.');
+            const socket = socketRef.current;
+            if (socket?.connected) {
+              const error = await socket.timeout(5000).emitWithAck('gm:table-command', { ...command, campaignId: campaignRef.current.id });
+              if (error) throw new Error(String(error));
+            } else if (command.kind === 'challenge' && !serverUrlRef.current) {
+              applyChallengeCommand(campaignRef.current, command);
+              updateCampaign(prev => applyChallengeCommand(prev, command));
+            } else if (command.kind === 'quest-complete' && !serverUrlRef.current) {
+              updateCampaign(prev => completeQuest(prev, command.questId));
+            } else if (command.kind === 'correct' && !serverUrlRef.current) {
+              updateCampaign(prev => correctVitality(prev, command.entryId, command.revision, command.amount));
+            } else throw new Error('A sala está desconectada.');
+          } catch (error) {
+            await openAlertDialog(error instanceof Error ? error.message : 'Verifique a conexão e o histórico.', 'Comando da mesa');
+          }
+        },
         serverUrl,
         setServerUrl,
         networkAddresses,
@@ -14149,6 +11438,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         dismissMapBanner,
         pendingAttackChoice,
         setPendingAttackChoice,
+        spendNpcMana,
         tacticalAlert,
         showTacticalAlert,
         opportunityPrompt,
@@ -14228,6 +11518,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         dismissSecretPassage,
         moveTokensToMap,
         useBossLegendaryResistance,
+        claimChest: (claim: LootClaim) => {
+          const socket = socketRef.current;
+          if (socket?.connected) socket.emit('loot:claim', claim, (ok: boolean) => {
+            if (ok) soundEngine.playSfxPreset('coin');
+            else showTacticalAlert('Este espólio já foi recolhido ou está indisponível.');
+          });
+          else if (roleRef.current === 'gm' && !serverUrlRef.current) updateCampaign(s => claimLoot(s, claim, myCharacter?.id));
+          else showTacticalAlert('Reconecte à mesa para recolher o espólio.');
+        },
         claimTreasureMarker,
         sendRoll,
         quickRollFormula,
@@ -14235,6 +11534,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         pushCombatLog,
         awardXp,
         castAoEAbility,
+        executeCombatJump,
         executeTeleportAbility,
         applyDamage,
         activeRestBanner,
@@ -14243,8 +11543,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         projectileVfx,
         screenShakeActive,
         screenShakeIntensity,
-        cinematicEnabled,
-        setCinematicEnabled,
+
+
         autoCameraFocus,
         setAutoCameraFocus,
         shockwaves,
@@ -14269,12 +11569,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }}
     >
       {children}
-    </CampaignContext.Provider>
+    </CampaignBindingsProvider>
   );
 };
-
-export function useCampaign() {
-  const ctx = useContext(CampaignContext);
-  if (!ctx) throw new Error('useCampaign must be used inside CampaignProvider');
-  return ctx;
-}

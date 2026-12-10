@@ -1,3 +1,7 @@
+import { creatureAbility, npcSkillManaCost } from './npcMana';
+import { adjustedDamage, type HitAffinity, type SingleAffinity } from './damageAffinity';
+import { grantClassAbilities } from './classProgression';
+import { reconcileConcentration, removeTrackedEffectsFromState } from './trackedEffects';
 import {
   AbilityDef,
   ActionEconomyCost,
@@ -256,7 +260,7 @@ export function getConditionExtraEconomy(
   for (const cid of activeConditionIds) {
     const cond = campaign.compendium.conditions.find((c) => c.id === cid);
     if (!cond) continue;
-    if (cond.extraActions && cond.extraActions > 0) extraActions += cond.extraActions;
+    extraActions += cond.extraActions ?? (cond.id === 'cond-atordoado' ? -1 : 0);
     if (cond.extraBonusActions && cond.extraBonusActions > 0) {
       extraBonusActions += cond.extraBonusActions;
     }
@@ -606,6 +610,7 @@ export function normalizeActionEconomyCost(actionType?: string): ActionEconomyCo
   const t = actionType.trim();
   if (/b[oô]nus/i.test(t)) return 'Bônus';
   if (/rea[cç][aã]o/i.test(t)) return 'Reação';
+  if (/movimento/i.test(t)) return 'Movimento';
   if (/livre/i.test(t)) return 'Livre';
   return 'Padrão';
 }
@@ -675,6 +680,7 @@ export function consumeCombatantEconomy(
   if (opts?.isReadyReaction) {
     return { ...cb, reactionAvailable: false, readyAction: null };
   }
+  if (cost === 'Movimento') return { ...cb, remainingMoveMeters: 0 };
   if (!cost || cost === 'Livre') return cb;
   if (cost === 'Padrão') {
     if (opts?.isWeaponAttack && (cb.extraAttacksRemaining ?? 0) > 0) {
@@ -810,62 +816,20 @@ export function isTokenInsideAoE(
   originX: number,
   originY: number,
   radiusSquares: number,
-  angleDeg = 0
+  angleDeg = 0,
+  lineWidth = 1
 ): boolean {
   const sz = Math.max(1, tok.size || 1);
-  // Inset token AABB slightly (0.12 squares) so grazing an outer border pixel doesn't false-trigger
-  const minX = tok.x + 0.12;
-  const maxX = tok.x + sz - 0.12;
-  const minY = tok.y + 0.12;
-  const maxY = tok.y + sz - 0.12;
-
-  if (shape === 'sphere') {
-    // Exact Circle vs AABB intersection matching drawn circle (radius = radiusSquares)
-    const closestX = Math.max(minX, Math.min(originX, maxX));
-    const closestY = Math.max(minY, Math.min(originY, maxY));
-    return Math.hypot(closestX - originX, closestY - originY) <= radiusSquares;
-  }
-
-  if (shape === 'cube') {
-    // Exact AABB vs AABB intersection matching drawn square (side = radiusSquares)
-    const half = radiusSquares / 2;
-    return (
-      minX <= originX + half &&
-      maxX >= originX - half &&
-      minY <= originY + half &&
-      maxY >= originY - half
-    );
-  }
-
-  // For Line and Cone, test each occupied 1x1 sub-cell center of the token against exact SVG geometry
-  const rad = (angleDeg * Math.PI) / 180;
-  const ux = Math.cos(rad);
-  const uy = Math.sin(rad);
-
-  for (let ox = 0; ox < sz; ox++) {
-    for (let oy = 0; oy < sz; oy++) {
-      const px = tok.x + ox + 0.5;
-      const py = tok.y + oy + 0.5;
-      const dx = px - originX;
-      const dy = py - originY;
-      const along = dx * ux + dy * uy;
-      const perp = Math.abs(-dx * uy + dy * ux);
-
-      if (shape === 'line') {
-        // Matches SVG rect: x=0..radiusSquares, half-height = 0.5 squares
-        if (along >= -0.05 && along <= radiusSquares + 0.05 && perp <= 0.55) {
-          return true;
-        }
-      } else {
-        // Matches SVG cone: apex (0,0), radius=radiusSquares, slope=0.52
-        const dist = Math.hypot(dx, dy);
-        if (along >= 0 && dist <= radiusSquares + 0.05 && perp <= along * 0.52 + 0.12) {
-          return true;
-        }
-      }
-    }
-  }
-  return false;
+  const dx = tok.x + sz / 2 - originX;
+  const dy = tok.y + sz / 2 - originY;
+  if (shape === 'sphere') return Math.hypot(dx, dy) <= radiusSquares;
+  if (shape === 'cube') return Math.max(Math.abs(dx), Math.abs(dy)) <= radiusSquares / 2;
+  const angle = angleDeg * Math.PI / 180;
+  const along = dx * Math.cos(angle) + dy * Math.sin(angle);
+  const across = Math.abs(dy * Math.cos(angle) - dx * Math.sin(angle));
+  if (along < -1e-9) return false;
+  return shape === 'line' ? along <= radiusSquares + 1e-9 && across <= lineWidth / 2 + 1e-9
+    : Math.hypot(dx, dy) <= radiusSquares + 1e-9 && across <= along * 0.52 + 1e-9;
 }
 
 export function parseAttackRangeMeters(range?: string, actionName?: string): number {
@@ -1308,11 +1272,28 @@ export function syncCampaignDerivedCharacterStats(
 ): CampaignState {
   if (!camp || !Array.isArray(camp.characters) || !camp.compendium) return camp;
   const statsByCharId = new Map<string, ComputedCharacterStats>();
-  for (const ch of camp.characters) {
+  const reusableChargedItems = new Set((camp.compendium.items || []).filter(i => (i.maxCharges || 0) > 0 && i.rechargeType !== 'consumable').map(i => i.id));
+  const progressedCharacters = camp.characters.map(hero => {
+    const progressed = grantClassAbilities(hero, camp.compendium);
+    const stacked = (entry: Character['inventory'][number]) => entry.quantity > 1 && reusableChargedItems.has(entry.itemId);
+    if (!progressed.inventory.some(stacked)) return progressed;
+    const ids = new Set(progressed.inventory.map(i => i.id));
+    const copyId = (base: string, index: number) => {
+      let id = base + '-copy-' + index;
+      while (ids.has(id)) id += '-copy';
+      ids.add(id);
+      return id;
+    };
+    const inventory = progressed.inventory.flatMap(entry => !stacked(entry) ? [entry] :
+      Array.from({length: entry.quantity}, (_, i) => i === 0 ? {...entry, quantity: 1} :
+        {...entry, id: copyId(entry.id, i), quantity: 1, equipped: false, equippedSlot: undefined, chargesRemaining: undefined}));
+    return {...progressed, inventory};
+  });
+  for (const ch of progressedCharacters) {
     statsByCharId.set(ch.id, computeCharacterStats(ch, camp));
   }
 
-  const nextCharacters = camp.characters.map((ch) => {
+  const nextCharacters = progressedCharacters.map((ch) => {
     const nextStats = statsByCharId.get(ch.id);
     if (!nextStats) return ch;
     let nextHp = ch.hp;
@@ -1344,7 +1325,20 @@ export function syncCampaignDerivedCharacterStats(
     return ch;
   });
 
-  const baseMaps = (camp.maps || []).map((m) => ({
+  const landingMaps = (camp.maps || []).map(m => {
+    const previous = prevCamp?.maps.find(map => map.id === m.id);
+    if (!previous || previous.tokens === m.tokens) return m;
+    const airborne = new Set(previous.tokens.filter(t => (t.elevationMeters || 0) > 0).map(t => t.id));
+    if (!airborne.size) return m;
+    let tokens = m.tokens;
+    for (const t of m.tokens) {
+      if (t.elevationMeters || !airborne.has(t.id)) continue;
+      const free = findNearestFreeGridCell({ ...m, tokens }, t.x, t.y, t.size || 1, t.id);
+      if (free && (free.x !== t.x || free.y !== t.y)) tokens = tokens.map(other => other.id === t.id ? { ...t, ...free } : other);
+    }
+    return tokens === m.tokens ? m : { ...m, tokens };
+  });
+  const baseMaps = landingMaps.map((m) => ({
     ...m,
     tokens: (m.tokens || []).map((tok) => {
       if (tok.type !== 'character' || !tok.referenceId) return tok;
@@ -1381,15 +1375,8 @@ export function syncCampaignDerivedCharacterStats(
           grappler &&
           grappler.hp > 0 &&
           !isTokenIncapacitated(grappler, grapplerChar, camp.compendium.conditions) &&
-          getGridSpanDistance(
-            tok.x,
-            tok.y,
-            tok.size || 1,
-            grappler.x,
-            grappler.y,
-            grappler.size || 1,
-            sqM
-          ).squares <= 1
+          getToken3DDistance(tok, grappler, sqM).squares3D <= 1 &&
+          !evaluateLineOfSightAndCover(m, tok, grappler, false).blockedByWall
       );
       if (grapplerStillHolding) return tok;
       mapChanged = true;
@@ -1438,6 +1425,11 @@ export function syncCampaignDerivedCharacterStats(
               : undefined;
           const matchedTok = cb.tokenId ? allNextTokensById.get(cb.tokenId) : undefined;
 
+          const oldTok = cb.tokenId ? allPrevTokensById.get(cb.tokenId) : undefined;
+          if (matchedTok && oldTok && oldTok.isHidden !== matchedTok.isHidden) nextCb = { ...cb, isHidden: matchedTok.isHidden };
+          const turnRefreshed = prevCamp?.activeMapId === camp.activeMapId && camp.combat.active && prevCamp.combat.active &&
+            camp.combat.combatants[camp.combat.currentTurnIndex]?.id === cb.id &&
+            (prevCamp.combat.round !== camp.combat.round || prevCamp.combat.combatants[prevCamp.combat.currentTurnIndex]?.id !== cb.id);
           if (matchedChar && cb.referenceId) {
             const st = statsByCharId.get(cb.referenceId);
             if (st) {
@@ -1476,7 +1468,7 @@ export function syncCampaignDerivedCharacterStats(
 
           // Sync mid-turn Extra Actions / Extra Bonus Actions when conditions are gained or removed
           // Never clamp away unrelated temporary grants (e.g. Fighter Action Surge or GM +1 Action)!
-          if (prevCamp && prevCamp.combat?.active) {
+          if (prevCamp && prevCamp.activeMapId === camp.activeMapId && prevCamp.combat?.active && !turnRefreshed) {
             const curCondIds =
               cb.type === 'character' && cb.referenceId
                 ? finalCharacters.find((c) => c.id === cb.referenceId)?.activeConditionIds || []
@@ -1511,12 +1503,12 @@ export function syncCampaignDerivedCharacterStats(
       }
     : camp.combat;
 
-  return {
+  return reconcileConcentration({
     ...camp,
     characters: finalCharacters,
     maps: nextMaps,
     combat: nextCombat,
-  };
+  }, prevCamp);
 }
 
 export type RollAdvantageMode = 'normal' | 'advantage' | 'disadvantage';
@@ -1530,6 +1522,11 @@ export interface RollExecutionResult {
   isFumble: boolean;
   resolvedFormula: string;
   details: string;
+}
+
+export function validDiceFormula(formula: string) {
+  const raw = formula.toLowerCase().replace(FORMULA_VAR_REGEX, (_, prefix: string) => prefix + '1').replace(/\s/g, '').replace(/\+-|-\+/g, '-').replace(/--|\+\+/g, '+');
+  return /^[+-]?(?:\d*d[1-9]\d*|\d+)(?:[+-](?:\d*d[1-9]\d*|\d+))*$/.test(raw);
 }
 
 export function evaluateFormula(
@@ -1596,6 +1593,7 @@ export function evaluateFormula(
   let isCrit = false;
   let isFumble = false;
 
+  const primaryD20 = tokens.findIndex(term => /^[+]?1?d20$/i.test(term));
   tokens.forEach((token, idx) => {
     const sign = token.startsWith('-') ? -1 : 1;
     const clean = token.replace(/^[+-]/, '');
@@ -1613,7 +1611,7 @@ export function evaluateFormula(
 
       const critThreshold = Math.max(15, Math.min(20, Math.floor(options?.critRange || 20)));
 
-      if (idx === 0 && sides === 20 && count === 1 && options?.advantageMode && options.advantageMode !== 'normal') {
+      if (idx === primaryD20 && sides === 20 && count === 1 && options?.advantageMode && options.advantageMode !== 'normal') {
         const r1 = Math.floor(Math.random() * 20) + 1;
         const r2 = Math.floor(Math.random() * 20) + 1;
         const isAdv = options.advantageMode === 'advantage';
@@ -1647,7 +1645,7 @@ export function evaluateFormula(
           rolledDice.push({ sides, value: val });
         }
         const sum = rolls.reduce((a, b) => a + b, 0);
-        if (idx === 0 && sides === 20 && count === 1) {
+        if (idx === primaryD20 && sides === 20 && count === 1) {
           d20Natural = rolls[0];
           if (rolls[0] >= critThreshold) isCrit = true;
           if (rolls[0] === 1) isFumble = true;
@@ -1658,7 +1656,7 @@ export function evaluateFormula(
         detailParts.push(`${signStr}[${rolls.join('+')}]`);
       }
     } else {
-      const num = parseInt(clean, 10);
+      const num = /^\d+$/.test(clean) ? Number(clean) : NaN;
       if (!isNaN(num)) {
         total += sign * num;
         if (num !== 0) {
@@ -1707,6 +1705,7 @@ export function normalizeHeroCharacter(
     vaultId,
     lastSyncedAt: raw.lastSyncedAt || new Date().toISOString(),
     ownerPlayerId: raw.ownerPlayerId,
+    assignmentRevision: raw.assignmentRevision,
     playerName: raw.playerName || 'Aventureiro',
     playerColor: raw.playerColor || raw.tokenColor || '#38bdf8',
     tokenFrameStyle: raw.tokenFrameStyle || 'gold',
@@ -1720,6 +1719,7 @@ export function normalizeHeroCharacter(
     xp: typeof raw.xp === 'number' ? raw.xp : undefined,
     hasInspiration: raw.hasInspiration,
     inspirationPoints: typeof raw.inspirationPoints === 'number' ? raw.inspirationPoints : undefined,
+    prepaidAttributePoints: Math.max(0, Math.floor(raw.prepaidAttributePoints || 0)),
     unspentAttributePoints:
       typeof raw.unspentAttributePoints === 'number' ? raw.unspentAttributePoints : undefined,
     paperdollArchetype: raw.paperdollArchetype,
@@ -1732,6 +1732,9 @@ export function normalizeHeroCharacter(
       : undefined,
     attributes: attrs,
     trainedSkillIds: Array.isArray(raw.trainedSkillIds) ? raw.trainedSkillIds : [],
+    favoriteActionKeys: Array.isArray(raw.favoriteActionKeys)
+      ? [...new Set(raw.favoriteActionKeys.filter((key: unknown): key is string => typeof key === 'string'))].slice(0, 9) as string[]
+      : undefined,
     favoriteSkillIds: Array.isArray(raw.favoriteSkillIds) ? raw.favoriteSkillIds : undefined,
     hp: typeof raw.hp === 'number' ? raw.hp : 12,
     maxHpOverride: raw.maxHpOverride,
@@ -1741,6 +1744,8 @@ export function normalizeHeroCharacter(
     defenseOverride: raw.defenseOverride,
     speedOverride: raw.speedOverride,
     customResourceValues: raw.customResourceValues,
+    actionSurgeUsed: raw.actionSurgeUsed,
+    classAbilityGrants: Array.isArray(raw.classAbilityGrants) ? raw.classAbilityGrants : undefined,
     knownAbilityIds: Array.isArray(raw.knownAbilityIds) ? raw.knownAbilityIds : [],
     customAttacks: Array.isArray(raw.customAttacks) ? raw.customAttacks : [],
     customAbilities: Array.isArray(raw.customAbilities) ? raw.customAbilities : [],
@@ -1841,9 +1846,11 @@ export function doesTokenCollideAt(
   if (doesFootprintHitWall(terrainCells, x, y, s, wallMeta)) {
     return true;
   }
+  const elevation = tokens.find(t => t.id === ignoreTokenId)?.elevationMeters ?? 0;
   for (const other of tokens) {
     if (ignoreTokenId && other.id === ignoreTokenId) continue;
     if (!includeHidden && other.isHidden) continue;
+    if ((other.elevationMeters ?? 0) !== elevation) continue;
     if (doSquaresOverlap(x, y, s, other.x, other.y, other.size || 1)) {
       return true;
     }
@@ -1865,8 +1872,9 @@ export function findNearestFreeGridCell(
   size = 1,
   ignoreTokenId?: string,
   includeHidden = true
-): { x: number; y: number } {
+): { x: number; y: number } | null {
   const s = Math.max(1, size);
+  if (s > map.gridWidth || s > map.gridHeight) return null;
   const maxX = Math.max(0, map.gridWidth - s);
   const maxY = Math.max(0, map.gridHeight - s);
   const startX = Math.max(0, Math.min(maxX, Math.round(desiredX)));
@@ -1920,7 +1928,7 @@ export function findNearestFreeGridCell(
     }
   }
 
-  return { x: startX, y: startY };
+  return null;
 }
 
 /**
@@ -2275,69 +2283,18 @@ export function calculateMovementCostMeters(
  * Tests full footprint of multi-tile tokens (2x2+), aligns cone to 60° visual preview,
  * and respects wall Line-of-Sight when map terrain/walls are provided.
  */
-export function getTokensInsideTemplate(
-  map: Pick<TacticalMap, 'tokens'> & {
-    terrainCells?: Record<string, TerrainCellKind>;
-    wallMeta?: Record<string, WallCellMeta>;
-    gmMarkers?: TacticalMap['gmMarkers'];
-  },
-  template: AoETemplate
-): MapToken[] {
-  const tx = template.x + 0.5;
-  const ty = template.y + 0.5;
-  const rad = Math.max(0.5, template.radiusSquares);
-  const angleRad = ((template.angleDeg || 0) * Math.PI) / 180;
-  const dirX = Math.cos(angleRad);
-  const dirY = Math.sin(angleRad);
-  const effTerrain = map.terrainCells || map.gmMarkers ? getEffectiveTerrainCells(map) : undefined;
-  const effWallMeta = map.wallMeta || map.gmMarkers ? getEffectiveWallMeta(map) : undefined;
+export function templateLineWidth(template: AoETemplate): number {
+  if (Number.isFinite(template.widthSquares)) return Math.max(.5, template.widthSquares!);
+  return template.id.startsWith('aoe-cast-') ? 1 : 1.5;
+}
 
-  const isCellInsideShape = (cx: number, cy: number): boolean => {
-    const dx = cx - tx;
-    const dy = cy - ty;
-    const dist = Math.hypot(dx, dy);
+type AreaTargetMap = Pick<TacticalMap, 'tokens' | 'terrainCells' | 'wallMeta' | 'gmMarkers'>;
 
-    if (template.shape === 'sphere') {
-      return dist <= rad + 0.45;
-    }
-    if (template.shape === 'cube') {
-      return Math.abs(dx) <= rad + 0.45 && Math.abs(dy) <= rad + 0.45;
-    }
-    if (template.shape === 'cone') {
-      if (dist > rad + 0.45) return false;
-      if (dist < 0.35) return true;
-      const dot = (dx * dirX + dy * dirY) / dist;
-      return dot >= Math.cos((30 * Math.PI) / 180);
-    }
-    if (template.shape === 'line') {
-      const length = rad * 2;
-      const proj = dx * dirX + dy * dirY;
-      if (proj < -0.25 || proj > length + 0.45) return false;
-      const perp = Math.abs(dx * -dirY + dy * dirX);
-      return perp <= 0.75 + 0.45;
-    }
-    return false;
-  };
-
-  return map.tokens.filter((tok) => {
-    if (tok.hp <= 0) return false;
-    const sz = Math.max(1, tok.size || 1);
-    for (let dx = 0; dx < sz; dx++) {
-      for (let dy = 0; dy < sz; dy++) {
-        const cx = tok.x + dx + 0.5;
-        const cy = tok.y + dy + 0.5;
-        if (!isCellInsideShape(cx, cy)) continue;
-        if (
-          effTerrain &&
-          !hasContinuousWallLineOfSight(effTerrain, effWallMeta, tx, ty, cx, cy)
-        ) {
-          continue;
-        }
-        return true;
-      }
-    }
-    return false;
-  });
+export function getTokensInsideTemplate(map: AreaTargetMap, template: AoETemplate, npcs: CampaignState['npcs'] = []) {
+  const radius = Math.max(0.5, template.radiusSquares);
+  const extent = template.shape === 'cube' || template.shape === 'line' ? radius * 2 : radius;
+  return getCastAreaTargets(map, npcs, { ...template.castSource, aoeShape: template.shape },
+    template.x + 0.5, template.y + 0.5, extent, template.angleDeg, undefined, undefined, templateLineWidth(template));
 }
 
 export function computeConcentrationDc(damageTaken: number): number {
@@ -2580,7 +2537,8 @@ export function hasAdjacentHostileEnemy(
   attackerToken: MapToken | undefined,
   sqMeters = 1.5,
   characters?: Character[],
-  npcs?: Array<{ id: string; disposition?: string }>
+  npcs?: Array<{ id: string; disposition?: string }>,
+  conditions?: ConditionDef[]
 ): MapToken | null {
   if (!map || !attackerToken) return null;
   for (const other of map.tokens) {
@@ -2590,7 +2548,7 @@ export function hasAdjacentHostileEnemy(
       other.type === 'character' && other.referenceId
         ? characters?.find((c) => c.id === other.referenceId)
         : undefined;
-    if (isTokenIncapacitated(other, otherChar)) continue;
+    if (isTokenIncapacitated(other, otherChar, conditions)) continue;
     const dist3D = getToken3DDistance(attackerToken, other, sqMeters);
     if (dist3D.squares3D <= 1) {
       if (evaluateLineOfSightAndCover(map, attackerToken, other, false).blockedByWall) continue;
@@ -2695,7 +2653,8 @@ export function findAdjacentConsciousAlly(
   defenderToken: MapToken | undefined,
   sqMeters = 1.5,
   characters?: Character[],
-  npcs?: Array<{ id: string; disposition?: string }>
+  npcs?: Array<{ id: string; disposition?: string }>,
+  conditions?: ConditionDef[]
 ): MapToken | null {
   if (!map || !attackerToken || !defenderToken || attackerToken.id === defenderToken.id) {
     return null;
@@ -2709,7 +2668,7 @@ export function findAdjacentConsciousAlly(
       ally.type === 'character' && ally.referenceId
         ? characters?.find((c) => c.id === ally.referenceId)
         : undefined;
-    if (isTokenIncapacitated(ally, allyChar)) continue;
+    if (isTokenIncapacitated(ally, allyChar, conditions)) continue;
 
     const d3 = getToken3DDistance(ally, defenderToken, sqMeters);
     if (d3.squares3D > 1) continue;
@@ -2734,7 +2693,8 @@ export function isTargetFlankedBy(
   defenderToken: MapToken | undefined,
   sqMeters = 1.5,
   characters?: Character[],
-  npcs?: Array<{ id: string; disposition?: string }>
+  npcs?: Array<{ id: string; disposition?: string }>,
+  conditions?: ConditionDef[]
 ): MapToken | null {
   if (!map || !attackerToken || !defenderToken || attackerToken.id === defenderToken.id) {
     return null;
@@ -2760,7 +2720,7 @@ export function isTargetFlankedBy(
       ally.type === 'character' && ally.referenceId
         ? characters?.find((c) => c.id === ally.referenceId)
         : undefined;
-    if (isTokenIncapacitated(ally, allyChar)) continue;
+    if (isTokenIncapacitated(ally, allyChar, conditions)) continue;
 
     const allyDist = getToken3DDistance(ally, defenderToken, sqMeters);
     if (allyDist.squares3D > 1) continue;
@@ -2822,6 +2782,7 @@ export function evaluateTacticalAttackModifiers(params: {
   enableFlanking?: boolean;
   flankingMode?: 'off' | 'advantage' | 'plus2';
   manualAdvantageMode?: RollAdvantageMode;
+  untrainedWeapon?: boolean;
   defenderDodging?: boolean;
   isReaction?: boolean;
 }): TacticalAttackModResult {
@@ -2849,6 +2810,7 @@ export function evaluateTacticalAttackModifiers(params: {
 
   const advantages: string[] = [];
   const disadvantages: string[] = [];
+  if (params.untrainedWeapon) disadvantages.push('Arma sem proficiência');
   let autoCritOnHit = false;
   let gmOverrideUsed: 'advantage' | 'disadvantage' | undefined;
   let isRangedInMelee = false;
@@ -2862,6 +2824,7 @@ export function evaluateTacticalAttackModifiers(params: {
   if (manualAdvantageMode === 'advantage') advantages.push('Vantagem (Manual)');
   if (manualAdvantageMode === 'disadvantage') disadvantages.push('Desvantagem (Manual)');
 
+  if (attackerToken?.helpedNextAttack) advantages.push('Vantagem (Ajudar)');
   if (attackerChar?.nextAttackRollOverride === 'advantage') {
     advantages.push('Vantagem (Mestre)');
     gmOverrideUsed = 'advantage';
@@ -2871,7 +2834,7 @@ export function evaluateTacticalAttackModifiers(params: {
   }
 
   // D&D 5e: Dodge only applies if the defender is not incapacitated
-  if (defenderDodging && !(defenderToken && isTokenIncapacitated(defenderToken, defenderChar))) {
+  if (defenderDodging && !(defenderToken && isTokenIncapacitated(defenderToken, defenderChar, campaign?.compendium.conditions))) {
     disadvantages.push('Alvo Esquivando');
   }
 
@@ -2899,7 +2862,7 @@ export function evaluateTacticalAttackModifiers(params: {
 
   // 1. Official D&D 5e Ranged Attack in Close Combat (any conscious hostile enemy within 1.5m)
   if (isRangedAttack && map && attackerToken) {
-    const adjacentEnemy = hasAdjacentHostileEnemy(map, attackerToken, sqMeters, characters, npcs);
+    const adjacentEnemy = hasAdjacentHostileEnemy(map, attackerToken, sqMeters, characters, npcs, campaign?.compendium.conditions);
     if (adjacentEnemy && getToken3DDistance(attackerToken, adjacentEnemy, sqMeters).squares3D <= 1) {
       isRangedInMelee = true;
       disadvantages.push(`Inimigo Colado (${adjacentEnemy.name} a 1,5m)`);
@@ -2914,7 +2877,7 @@ export function evaluateTacticalAttackModifiers(params: {
     attackerToken &&
     defenderToken
   ) {
-    const flankAlly = isTargetFlankedBy(map, attackerToken, defenderToken, sqMeters, characters, npcs);
+    const flankAlly = isTargetFlankedBy(map, attackerToken, defenderToken, sqMeters, characters, npcs, campaign?.compendium.conditions);
     if (flankAlly) {
       isFlanking = true;
       flankingAllyName = flankAlly.name;
@@ -2928,7 +2891,7 @@ export function evaluateTacticalAttackModifiers(params: {
 
   // 2b. Adjacent Conscious Ally indicator (D&D 5e Sneak Attack / Pack Tactics)
   if (map && attackerToken && defenderToken) {
-    const adjAlly = findAdjacentConsciousAlly(map, attackerToken, defenderToken, sqMeters, characters, npcs);
+    const adjAlly = findAdjacentConsciousAlly(map, attackerToken, defenderToken, sqMeters, characters, npcs, campaign?.compendium.conditions);
     if (adjAlly) {
       hasAdjacentAllyForSneak = true;
       adjacentAllyName = adjAlly.name;
@@ -2973,12 +2936,8 @@ export function evaluateTacticalAttackModifiers(params: {
       : defenderToken?.activeConditionIds || []
   );
   const isAdjacentToDefender = dist3D ? dist3D.squares3D <= 1 : !isRangedAttack;
-  if (defConds.has('cond-caido')) {
-    if (isAdjacentToDefender) {
-      advantages.push('Alvo Caído (≤ 1,5m)');
-    } else {
-      disadvantages.push('Alvo Caído (à Distância)');
-    }
+  if (defConds.has('cond-caido') && isAdjacentToDefender) {
+    advantages.push('Alvo Caído (adjacente)');
   }
   if (defConds.has('cond-cego')) advantages.push('Alvo Cego');
   if (defConds.has('cond-atordoado')) advantages.push('Alvo Atordoado');
@@ -3042,7 +3001,7 @@ export function evaluateTacticalAttackModifiers(params: {
 
 export interface DamageAffinityResult {
   finalAmount: number;
-  affinity: 'normal' | 'immune' | 'resistant' | 'vulnerable';
+  affinity: HitAffinity;
   modifierLabel?: string;
 }
 
@@ -3065,31 +3024,10 @@ export function resolveDamageWithAffinities(
     return { finalAmount: base, affinity: 'normal' };
   }
 
-  // Support compound types like "Perfuração / Fogo" by checking any segment
-  const incomingTypes = damageType
-    .split(/[\/,&+]/)
-    .map((s) => normalizeDamageKey(s))
-    .filter(Boolean);
-
-  if (incomingTypes.length === 0) {
-    return { finalAmount: base, affinity: 'normal' };
-  }
-
   const immSet = new Set((affinities.immunities || []).map(normalizeDamageKey));
   const resSet = new Set((affinities.resistances || []).map(normalizeDamageKey));
   const vulSet = new Set((affinities.vulnerabilities || []).map(normalizeDamageKey));
 
-  // Barbarian Rage ("cond-furia") automatically grants resistance to physical weapon damage
-  if (affinities.activeConditionIds?.includes('cond-furia')) {
-    resSet.add('corte');
-    resSet.add('perfuracao');
-    resSet.add('concussao');
-  }
-  // Built-in Wet ("cond-molhado") grants vulnerability to Lightning & Frost
-  if (affinities.activeConditionIds?.includes('cond-molhado')) {
-    vulSet.add('eletrico');
-    vulSet.add('gelo');
-  }
   // Merge custom GM-defined resistances, vulnerabilities, and immunities from any active condition
   if (affinities.activeConditionIds?.length && affinities.compendiumConditions?.length) {
     for (const cid of affinities.activeConditionIds) {
@@ -3101,42 +3039,30 @@ export function resolveDamageWithAffinities(
     }
   }
 
-  // Only immune if all incoming damage types are immune (or single type matches)
-  const allImmune = incomingTypes.every((t) => immSet.has(t));
-  if (allImmune) {
-    return {
-      finalAmount: 0,
-      affinity: 'immune',
-      modifierLabel: `Imune a ${damageType}`,
-    };
+  function affinityFor(type: string): SingleAffinity {
+    const key = normalizeDamageKey(type);
+    if (immSet.has(key)) return 'immune';
+    if (resSet.has(key) === vulSet.has(key)) return 'normal';
+    return resSet.has(key) ? 'resistant' : 'vulnerable';
   }
 
-  const hasResistance = incomingTypes.some((t) => resSet.has(t));
-  const hasVulnerability = incomingTypes.some((t) => vulSet.has(t));
-
-  if (hasResistance && hasVulnerability) {
-    return {
-      finalAmount: base,
-      affinity: 'normal',
-      modifierLabel: `Resistência + Vulnerabilidade (${damageType})`,
-    };
-  }
-  if (hasResistance) {
-    return {
-      finalAmount: Math.floor(base / 2),
-      affinity: 'resistant',
-      modifierLabel: `Resistente a ${damageType} (½)`,
-    };
-  }
-  if (hasVulnerability) {
-    return {
-      finalAmount: base * 2,
-      affinity: 'vulnerable',
-      modifierLabel: `Vulnerável a ${damageType} (2x!)`,
-    };
-  }
-
-  return { finalAmount: base, affinity: 'normal' };
+  // Alternatives use the most effective type. Additive types share the rolled total.
+  const parts = damageType.split(/[\/,&+]/).map(part => part.trim()).filter(Boolean);
+  const portions = parts.map(part => {
+    const match = /^(\d+)\s+(.+)$/.exec(part);
+    const name = match?.[2] || part;
+    const alternatives = name.split(/\s+ou\s+/i);
+    const choices = alternatives.map(type => ({ type, affinity: affinityFor(type) }));
+    const best = choices.reduce((a, b) => adjustedDamage(2, a.affinity) >= adjustedDamage(2, b.affinity) ? a : b);
+    return { weight: Math.max(1, Number(match?.[1]) || 1), ...best };
+  });
+  if (!portions.length) return { finalAmount: base, affinity: 'normal' };
+  const affinity: HitAffinity = portions.length === 1 ? portions[0].affinity :
+    { portions: portions.map(({ weight, affinity }) => ({ weight, affinity })) };
+  const labels = { normal: 'normal', immune: 'imune', resistant: 'resistente (½)', vulnerable: 'vulnerável (2×)' };
+  const modifierLabel = portions.some(p => p.affinity !== 'normal') || portions.length > 1
+    ? portions.map(p => p.type + ' · ' + labels[p.affinity]).join(' + ') : undefined;
+  return { finalAmount: adjustedDamage(base, affinity), affinity, modifierLabel };
 }
 
 /**
@@ -3220,6 +3146,7 @@ export interface TeleportValidationResult {
  * - If requiresSight: unobstructed Line of Sight (no walls or closed doors) and outside unrevealed Fog of War for players
  */
 export function validateTeleportDestination(params: {
+  jumping?: boolean;
   map: TacticalMap;
   casterToken: MapToken;
   casterChar?: Character;
@@ -3255,7 +3182,7 @@ export function validateTeleportDestination(params: {
   if (isTokenIncapacitated(casterToken, casterChar, compendiumConditions)) {
     return {
       valid: false,
-      reason: 'Incapacitado — não pode teletransportar',
+      reason: params.jumping ? 'Incapacitado — não pode saltar' : 'Incapacitado — não pode teletransportar',
       distanceMeters,
       distanceSquares: dxSq,
     };
@@ -3265,6 +3192,9 @@ export function validateTeleportDestination(params: {
     ...(casterToken.activeConditionIds || []),
     ...(casterChar?.activeConditionIds || []),
   ]);
+  if (params.jumping && (casterToken.grappledByTokenId || casterConds.has('cond-agarrado') || casterConds.has('cond-imobilizado'))) {
+    return { valid: false, reason: 'Movimento impedido', distanceMeters, distanceSquares: dxSq };
+  }
   if (requiresSight && casterConds.has('cond-cego')) {
     return {
       valid: false,
@@ -3308,6 +3238,18 @@ export function validateTeleportDestination(params: {
 
   const effTerrain = getEffectiveTerrainCells(map);
   const effWallMeta = getEffectiveWallMeta(map);
+  if (params.jumping) {
+    const path = traceGridLine(casterToken.x, casterToken.y, targetX, targetY);
+    for (let i = 1; i < path.length; i++) {
+      for (let dx = 0; dx < size; dx++) {
+        for (let dy = 0; dy < size; dy++) {
+          if (doesStepCrossWall(effTerrain, effWallMeta, path[i-1].x + dx, path[i-1].y + dy, path[i].x + dx, path[i].y + dy)) {
+            return { valid: false, reason: 'Salto bloqueado por parede ou porta', distanceMeters, distanceSquares: dxSq };
+          }
+        }
+      }
+    }
+  }
   const revealedSet = new Set(map.revealedCells || []);
   for (let gx = targetX; gx < targetX + size; gx++) {
     for (let gy = targetY; gy < targetY + size; gy++) {
@@ -3336,7 +3278,7 @@ export function validateTeleportDestination(params: {
   // Occupied space check (skip self; for players skip GM-hidden ambush tokens so they don't leak)
   for (const other of map.tokens) {
     if (other.id === casterToken.id) continue;
-    if (!isGm && other.isHidden) continue;
+    if (!params.jumping && !isGm && other.isHidden) continue;
     if (other.hp <= 0) continue;
     const oSize = Math.max(1, Math.round(other.size || 1));
     const overlaps =
@@ -3345,7 +3287,7 @@ export function validateTeleportDestination(params: {
       targetY < other.y + oSize &&
       targetY + size > other.y;
     if (overlaps) {
-      const otherLabel = !isGm && other.hideNameFromPlayers ? 'uma criatura' : other.name;
+      const otherLabel = !isGm && (other.hideNameFromPlayers || other.isHidden) ? 'uma criatura' : other.name;
       return {
         valid: false,
         reason: `Espaço ocupado por ${otherLabel}`,
@@ -3397,9 +3339,9 @@ export function resolveViewedMapId(
       : campaign.activeMapId || firstId;
 
   if (mode === 'token-map' && myCharacterId) {
-    const tokenMap = campaign.maps?.find((m) =>
-      (m.tokens || []).some((t) => t.type === 'character' && t.referenceId === myCharacterId)
-    );
+    const hasHero = (m: TacticalMap) => m.tokens.some(t => t.type === 'character' && t.referenceId === myCharacterId);
+    const destination = campaign.characters.find(c => c.id === myCharacterId)?.tokenMapId;
+    const tokenMap = campaign.maps.find(m => m.id === destination && hasHero(m)) || campaign.maps.find(hasHero);
     if (tokenMap) return tokenMap.id;
     return savedPlayerMapId;
   }
@@ -3588,47 +3530,7 @@ export function applyCharacterRestToState(
   const isFull = mode === 'full';
 
   // Strip tracked concentration/single-target effects from targets on Long Rest
-  let working = camp;
-  if (isLong && (char.activeTrackedEffects || []).length > 0) {
-    const tracked = char.activeTrackedEffects || [];
-    const condByChar = new Map<string, Set<string>>();
-    const condByTok = new Map<string, Set<string>>();
-    tracked.forEach((ef) => {
-      if (!ef.conditionId) return;
-      (ef.targetCharacterIds || []).forEach((cid) => {
-        if (!condByChar.has(cid)) condByChar.set(cid, new Set());
-        condByChar.get(cid)!.add(ef.conditionId!);
-      });
-      (ef.targetTokenIds || []).forEach((tid) => {
-        if (!condByTok.has(tid)) condByTok.set(tid, new Set());
-        condByTok.get(tid)!.add(ef.conditionId!);
-      });
-    });
-    if (condByChar.size > 0 || condByTok.size > 0) {
-      working = {
-        ...working,
-        characters: working.characters.map((c) => {
-          const rem = condByChar.get(c.id);
-          if (!rem) return c;
-          return { ...c, activeConditionIds: c.activeConditionIds.filter((id) => !rem.has(id)) };
-        }),
-        maps: working.maps.map((m) => ({
-          ...m,
-          tokens: m.tokens.map((t) => {
-            const remT = condByTok.get(t.id);
-            const remC = t.type === 'character' && t.referenceId ? condByChar.get(t.referenceId) : undefined;
-            if (!remT && !remC) return t;
-            return {
-              ...t,
-              activeConditionIds: (t.activeConditionIds || []).filter(
-                (id) => !remT?.has(id) && !remC?.has(id)
-              ),
-            };
-          }),
-        })),
-      };
-    }
-  }
+  const working = isLong ? removeTrackedEffectsFromState(camp, char.id, char.activeTrackedEffects || []) : camp;
 
   const liveChar = working.characters.find((c) => c.id === characterId) || char;
   const nextConds = isLong
@@ -3825,7 +3727,7 @@ export function computeSyntheticEntityStats(
     defenseBreakdown: [],
     initiative: entity.initiativeBonus ?? (attributes.des?.mod ?? 0),
     initiativeBreakdown: [],
-    speed: entity.speed || 9,
+    speed: entity.speed ?? 9,
     speedBreakdown: [],
     passivePerception: 10 + sabMod,
     attackBonusExtra: 0,
@@ -3900,12 +3802,7 @@ export function buildPendingAttackFromMonsterAttack(params: {
 }): PendingAttackChoice {
   const { token, attack, campaign, diceSkin, frameFallback, titlePrefix, actionCostOverride, isLegendaryAction } =
     params;
-  const normName = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
-  const linkedAb =
-    (attack.sourceAbilityId
-      ? campaign.compendium.abilities.find((a) => a.id === attack.sourceAbilityId)
-      : undefined) ||
-    campaign.compendium.abilities.find((a) => normName(a.name) === normName(attack.name));
+  const linkedAb = creatureAbility(attack, campaign.compendium.abilities);
 
   const resolvedAoeShape = attack.aoeShape || linkedAb?.aoeShape;
   const resolvedAoeSizeMeters =
@@ -3962,6 +3859,7 @@ export function buildPendingAttackFromMonsterAttack(params: {
     attackerImageUrl: token.imageUrl,
     attackerFrame: token.frameStyle || frameFallback || 'crimson',
     diceSkin: diceSkin || 'blood',
+    costMp: token.type === 'npc' ? npcSkillManaCost(linkedAb) : undefined,
     actionTitle: titlePrefix ? `${titlePrefix}${attack.name}` : attack.name,
     attackFormula: skipAttackRoll ? undefined : `1d20 + ${attack.attackBonus}`,
     damageFormula: isCondOnly ? undefined : resolvedDamageFormula || undefined,
@@ -4022,3 +3920,80 @@ export function formatMonsterAttackSummary(
   }
   return `+${atk.attackBonus} • ${atk.damageFormula || '—'}`;
 }
+
+
+export function getSpellAreaCells(map: TacticalMap, shape: NonNullable<PendingAttackChoice['aoeShape']>,
+  originX: number, originY: number, radius: number, angle: number,
+  terrain = getEffectiveTerrainCells(map), walls = getEffectiveWallMeta(map)) {
+  const cells: Array<{x: number; y: number}> = [];
+  const extent = Math.ceil(radius + 1);
+  for (let x = Math.max(0, Math.floor(originX) - extent); x < Math.min(map.gridWidth, Math.ceil(originX) + extent); x++) {
+    for (let y = Math.max(0, Math.floor(originY) - extent); y < Math.min(map.gridHeight, Math.ceil(originY) + extent); y++) {
+      const key = x + ',' + y;
+      if (terrain[key] === 'wall' && !isThinEdgeWall(walls[key]?.shape || 'full')) continue;
+      if (isTokenInsideAoE({x, y}, shape, originX, originY, radius, angle) &&
+          hasContinuousWallLineOfSight(terrain, walls, originX, originY, x + .5, y + .5)) cells.push({x, y});
+    }
+  }
+  return cells;
+}
+
+export function getCastAreaTargets(map: AreaTargetMap, npcs: CampaignState['npcs'], choice: Pick<PendingAttackChoice, 'aoeShape' | 'aoeTargetFilter' | 'attackerTokenId' | 'attackerCharacterId' | 'damageType'>,
+  originX: number, originY: number, radiusSquares: number, angleDeg: number,
+  aoeEffTerrain = getEffectiveTerrainCells(map), aoeEffWallMeta = getEffectiveWallMeta(map), lineWidth = 1, characters?: CampaignState['characters']) {
+  if (!choice.aoeShape) return [];
+  const targetFilter = choice.aoeTargetFilter || 'all';
+  const casterTokForFaction = map.tokens.find((t) => t.id === choice.attackerTokenId);
+  const casterIsHeroSide =
+    Boolean(choice.attackerCharacterId) ||
+    (casterTokForFaction ? isHeroFactionToken(casterTokForFaction) : true);
+  return map.tokens.filter((t) => {
+    if (t.isHidden || (t.hp <= 0 && !(t.type === 'character' && choice.damageType?.toLowerCase() === 'cura' && !characters?.find(h => h.id === t.referenceId)?.deathSaves?.dead))) return false;
+    if (!isTokenInsideAoE(t, choice.aoeShape!, originX, originY, radiusSquares, angleDeg, lineWidth)) {
+      return false;
+    }
+    const tCx = t.x + (t.size || 1) / 2;
+    const tCy = t.y + (t.size || 1) / 2;
+    if (
+      !hasContinuousWallLineOfSight(
+        aoeEffTerrain,
+        aoeEffWallMeta,
+        originX,
+        originY,
+        tCx,
+        tCy
+      )
+    ) {
+      return false;
+    }
+    const isCaster =
+      (choice.attackerTokenId && t.id === choice.attackerTokenId) ||
+      (choice.attackerCharacterId &&
+        t.type === 'character' &&
+        t.referenceId === choice.attackerCharacterId);
+    if (targetFilter === 'exclude-caster' && isCaster) return false;
+    if (targetFilter === 'exclude-allies') {
+      if (isCaster) return false;
+      if (casterTokForFaction) {
+        if (areTokensAllied(casterTokForFaction, t, npcs)) return false;
+      } else {
+        const tokenIsHeroSide =
+          isHeroFactionToken(t) ||
+          (t.type === 'npc' &&
+            npcs.find((n) => n.id === t.referenceId)?.disposition !== 'Hostil');
+        if (casterIsHeroSide === tokenIsHeroSide) return false;
+      }
+    }
+    return true;
+  });
+}
+
+export function describeDamage(raw: number, type: string | undefined, adjusted: number, modifier: string | undefined,
+  absorbed: number, lost: number): string {
+  const steps = [`${Math.abs(raw)} de ${type || 'dano'}`];
+  if (modifier) steps.push(`${adjusted} após ${modifier.toLowerCase()}`);
+  if (absorbed) steps.push(`${absorbed} absorvidos por PV temporários`);
+  steps.push(`${lost} PV perdidos`);
+  return steps.join(' → ');
+}
+

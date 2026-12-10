@@ -1,4 +1,13 @@
-import React, { useRef, useState } from 'react';
+import { grantsCounterspell } from '../shared/counterspell';
+import { WeaponTrainingWarning } from './WeaponTrainingWarning';
+import { inventoryCategories, inventoryCategory, isMagical, weaponAccess, weaponAttackFormula, type InventoryCategory } from '../shared/weaponRules';
+import { MATERIALS } from '../shared/materials';
+import { HeroMedal } from './HudHeraldry';
+import { DockButton, useTableDock } from './TableDock';
+import { useReadingScroll, useTableBookmark } from './useTableBookmark';
+import { AbilityIcon, AbilityIconPicker } from './AbilityIcon';
+import { levelAttributeBalance, availableAttributePoints } from '../shared/partyRewards';
+import { grantClassAbilities, techniquesLearnedOnLevelUp } from '../shared/classProgression';
 import {
   ArrowDownCircle,
   ArrowUpCircle,
@@ -6,10 +15,11 @@ import {
   BookOpen,
   Check,
   Coffee,
-  Crown,
   Dices,
   Download,
+  Droplet,
   Flame,
+  GripVertical,
   Heart,
   Info,
   Moon,
@@ -19,14 +29,17 @@ import {
   Shield,
   Skull,
   Sparkles,
-  Star,
+  Archive,
   Swords,
   Trash2,
   Upload,
   UserPlus,
   X,
 } from 'lucide-react';
-import { triggerHeroJsonDownload, useCampaign } from '../context/CampaignContext';
+import React, { useRef, useState } from 'react';
+import { useCampaignFields } from '../context/campaign/useCampaign';
+import { openAlertDialog, openConfirmDialog, openTextPrompt } from '../services/dialogs';
+import { triggerHeroJsonDownload } from '../services/heroVaultStorage';
 import {
   applyCharacterRestToState,
   ATTACK_RANGE_OPTIONS,
@@ -39,8 +52,8 @@ import {
   getAttributePointsGainedAtLevel,
   getCampaignDamageTypes,
   getCharacterAttacksPerAction,
-  getConditionGrantedAbilities,
   getCharacterCustomResourceState,
+  getConditionGrantedAbilities,
   getHeroInspirationPoints,
   getInventoryChargedAbilities,
   getNextLevelXp,
@@ -55,15 +68,19 @@ import {
   CharacterCustomAbility,
   CharacterForm,
   DiceSkin,
+  EquipSlot,
   DomainThemePreset,
   TokenFrameStyle,
 } from '../shared/types';
+import { soundEngine } from '../utils/soundEngine';
+import { SheetRulebook } from './sheet/SheetRulebook';
+import { searchText } from '../utils/searchText';
+import { SheetRolls } from './sheet/SheetRolls';
+import { SheetConditions } from './sheet/SheetConditions';
 import { EquipmentPaperdoll } from './EquipmentPaperdoll';
 import { FileUploadButton } from './FileUploadButton';
 import { OrnateFrame, SculptedHealthBar } from './OrnateFrame';
-import { openAlertDialog, openConfirmDialog, openTextPrompt } from './PromptDialog';
 import { TokenPortrait } from './TokenPortrait';
-import { soundEngine } from '../utils/soundEngine';
 
 interface CharacterSheetModalProps {
   onClose: () => void;
@@ -102,7 +119,15 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
     pushCombatLog,
     switchCharacterForm,
     triggerUltimateCutIn,
-  } = useCampaign();
+  } = useCampaignFields(
+    'campaign', 'role', 'myCharacter', 'activeCharacterId', 'setActiveCharacterId',
+    'setMyPlayerColor', 'updateCampaign', 'deleteCharacter', 'rollDeathSave', 'setDeathSaveManual',
+    'assistDeathSave', 'gmResolveDeathSave', 'quickRollFormula', 'rollCharacterAction', 'awardXp',
+    'adjustHeroInspiration', 'spendHeroInspiration', 'useChargedItemAbility', 'useConsumable',
+    'sendRoll', 'playCharacterTheme', 'sendPlayerRequest', 'saveCharacterToVault',
+    'importSavedHeroIntoCampaign', 'savedHeroes', 'lastSavedHeroFeedback', 'resolveAssetUrl',
+    'setCharacterConcentration', 'pushCombatLog', 'switchCharacterForm', 'triggerUltimateCutIn'
+  );
 
   const heroFileInputRef = useRef<HTMLInputElement | null>(null);
   const [readingLetterItem, setReadingLetterItem] = useState<{
@@ -112,7 +137,9 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
   } | null>(null);
   const [transferInvId, setTransferInvId] = useState<string | null>(null);
 
-  const [tab, setTab] = useState<'combat' | 'abilities' | 'inventory' | 'bio'>('combat');
+  const dock = useTableDock();
+  const [tab, setTab] = useTableBookmark<'combat' | 'abilities' | 'inventory' | 'bio' | 'manage' | 'rules'>(JSON.stringify([campaign.id, role, role === 'player' ? myCharacter?.id : activeCharacterId || campaign.characters[0]?.id, 'sheet']), 'combat');
+  const [actionSearch, setActionSearch] = useState('');
   const [addAbilityId, setAddAbilityId] = useState(
     campaign.compendium.abilities[0]?.id || ''
   );
@@ -123,6 +150,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editingAbilityId, setEditingAbilityId] = useState<string | null>(null);
   const [editingCutInAbilityId, setEditingCutInAbilityId] = useState<string | null>(null);
+  const [packCategory, setPackCategory] = useState<InventoryCategory | ''>('');
+  const [magicOnly, setMagicOnly] = useState(false);
   const [editingAttackId, setEditingAttackId] = useState<string | null>(null);
   // Alternate Forms / Transformations creator state
   const [newFormName, setNewFormName] = useState('');
@@ -183,6 +212,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
       : campaign.characters.find((c) => c.id === activeCharacterId) ||
         campaign.characters[0];
 
+  const readingScroll = useReadingScroll(JSON.stringify([campaign.id, role, character?.id, tab]));
   if (!character) {
     return (
       <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
@@ -272,17 +302,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
     });
   };
 
-  const getAvailableAttributePoints = (c: Character): number => {
-    if (typeof c.unspentAttributePoints === 'number') {
-      return Math.max(0, c.unspentAttributePoints);
-    }
-    const budget = campaign.settings.attributePointBudget ?? 15;
-    const spent = campaign.compendium.attributes.reduce(
-      (sum, a) => sum + ((c.attributes[a.id] ?? 10) - 10),
-      0
-    );
-    return Math.max(0, budget - spent);
-  };
+  const getAvailableAttributePoints = (hero: Character) => availableAttributePoints(hero, campaign);
 
   const availableAttrPoints = getAvailableAttributePoints(character);
 
@@ -290,31 +310,24 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
     const nextLevel = Math.min(20, character.level + 1);
     const unlockedFeatures =
       charClass?.levelFeatures.filter((f) => f.level === nextLevel) || [];
-    const newAbilities = unlockedFeatures.flatMap((f) => f.abilityIds || []);
     const gainedAsi = getAttributePointsGainedAtLevel(nextLevel, campaign.settings);
 
     const nextCharDraft: Character = {
       ...character,
       level: nextLevel,
-      unspentAttributePoints: getAvailableAttributePoints(character) + gainedAsi,
-      knownAbilityIds: Array.from(new Set([...character.knownAbilityIds, ...newAbilities])),
+      ...levelAttributeBalance(character, campaign, gainedAsi),
     };
-    const nextStats = computeCharacterStats(nextCharDraft, campaign);
+    const advanced = grantClassAbilities(nextCharDraft, campaign.compendium);
+    const learned = techniquesLearnedOnLevelUp(character, advanced, campaign.compendium);
+    const nextStats = computeCharacterStats(advanced, campaign);
 
-    const isDeadOrDowned =
-      character.hp <= 0 ||
-      Boolean(character.deathSaves?.dead || (character.deathSaves?.failures ?? 0) >= 3);
-    updateChar(() => ({
-      ...nextCharDraft,
-      hp: isDeadOrDowned ? character.hp : nextStats.maxHp,
-      mp: nextStats.maxMp,
-    }));
+    updateChar(() => advanced);
 
     const featureNames = unlockedFeatures.map((f) => f.featureName).join(', ');
     openAlertDialog(
       `${character.name} subiu para o Nível ${nextLevel}!\nPV Máx: ${nextStats.maxHp} | ${campaign.settings.resourceShort} Máx: ${nextStats.maxMp}${
-        gainedAsi > 0 ? `\n✨ +${gainedAsi} Pontos de Atributo disponíveis para distribuir na Ficha!` : ''
-      }${featureNames ? `\nNovos Recursos: ${featureNames}` : ''}`,
+        advanced.unspentAttributePoints! > getAvailableAttributePoints(character) ? `\n✨ +${advanced.unspentAttributePoints! - getAvailableAttributePoints(character)} Pontos de Atributo disponíveis para distribuir na Ficha!` : ''
+      }${featureNames ? `\nNovos Recursos: ${featureNames}` : ''}${learned.map(t => `\n\n${t.name}\n${t.description}`).join('')}`,
       'Level Up!'
     );
   };
@@ -326,7 +339,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
     const nextCharDraft: Character = {
       ...character,
       level: prevLevel,
-      unspentAttributePoints: Math.max(0, getAvailableAttributePoints(character) - lostAsi),
+      xp: Math.min(character.xp ?? 0, prevLevel === 1 ? 0 : getNextLevelXp(prevLevel - 1, campaign.settings.xpThresholds) ?? 0),
+      ...levelAttributeBalance(character, campaign, -lostAsi),
     };
     const nextStats = computeCharacterStats(nextCharDraft, campaign);
 
@@ -365,7 +379,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
       isCrit: false,
       isFumble: false,
       isSecret: false,
-      details: `Recuperou +${healed} PV (${res.details}) e recarregou recursos de Descanso Curto.`,
+      details: `Recuperou +${Math.min(healed, stats.maxHp - character.hp)} PV (${res.details}) e recarregou recursos de Descanso Curto.`,
     });
   };
 
@@ -383,7 +397,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
     rollDeathSave(character.id);
   };
 
-  const toggleEquipInventoryEntry = (invId: string) => {
+  const changeInventoryEquipment = (invId: string, destination?: EquipSlot) => {
     updateChar((c) => {
       const targetInv = c.inventory.find((x) => x.id === invId);
       if (!targetInv) return c;
@@ -391,6 +405,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
       if (!targetItem) return c;
       const targetSlot = targetInv.equippedSlot || resolveItemEquipSlot(targetItem);
       if (!targetSlot) return c;
+      if (destination && (destination !== targetSlot || targetInv.equipped ||
+        targetItem.type === 'Consumível' || targetItem.type === 'Carta' || (role !== 'gm' && c.hp <= 0))) return c;
 
       const willEquip = !targetInv.equipped;
       return {
@@ -471,9 +487,25 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
     }))
     .filter((x) => x.item && x.item.attackFormula);
 
+  const packEntries = character.inventory.flatMap(inv => {
+    const item = campaign.compendium.items.find(def => def.id === inv.itemId);
+    if (!item || (packCategory && inventoryCategory(item) !== packCategory) || (magicOnly && !isMagical(item))) return [];
+    return [{ inv, item }];
+  });
+
+  const query = searchText(actionSearch);
+  const matchesAction = (name: string) => searchText(name).includes(query);
+  const itemAbilities = tab === 'abilities' ? getInventoryChargedAbilities(character, campaign) : [];
+  const conditionAbilities = tab === 'abilities' ? getConditionGrantedAbilities(character.activeConditionIds, campaign) : [];
+  const matchingCount = tab === 'abilities' && query ? [
+    ...(character.customAttacks || []), ...equippedWeapons.map(w => w.item!), ...(character.customAbilities || []),
+    ...campaign.compendium.abilities.filter(a => character.knownAbilityIds.includes(a.id)),
+    ...itemAbilities.map(entry => entry.ability), ...conditionAbilities.map(entry => entry.ability),
+  ].filter(entry => matchesAction(entry.name)).length : 0;
+
   return (
     <div
-      data-modal-overlay="true"
+      data-table-dock={dock.pinned || undefined} onKeyDown={event => { if (dock.pinned && event.key !== 'Escape') event.stopPropagation(); }} data-modal-overlay={dock.pinned ? undefined : "true"} role="dialog" aria-modal={!dock.pinned} aria-label={`Ficha de ${character.name}`}
       className="fixed inset-0 z-50 bg-[#040508]/80 backdrop-blur-[3px] flex items-center justify-center p-3 md:p-5"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -483,391 +515,55 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
         <OrnateFrame
           accentColor={charColor}
           cornerSize={16}
-          className="rpg-panel rpg-grain rounded-lg w-full h-full flex flex-col overflow-hidden animate-modal-unfurl"
+          className="hero-folio grimoire-volume rpg-panel rpg-grain rounded-lg w-full h-full flex flex-col overflow-hidden animate-modal-unfurl"
         >
-        {/* Modal Header (Close X permanently pinned top-right!) */}
-        <div
-          className="px-4 sm:px-5 py-3 border-b relative shrink-0 space-y-2.5 bg-[#0d0f16]"
-          style={{ borderColor: 'var(--border-subtle)' }}
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3 flex-wrap min-w-0">
-              <TokenPortrait
-                name={character.name}
-                imageUrl={character.portraitUrl}
-                playerColor={charColor}
-                frameStyle={character.tokenFrameStyle || 'gold'}
-                sizePx={50}
-                isDead={character.hp <= 0}
-              />
-
-              <div className="min-w-0">
-                {role === 'gm' ? (
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <select
-                      value={character.id}
-                      onChange={(e) => setActiveCharacterId(e.target.value)}
-                      className="rpg-input font-display font-bold text-base py-1"
-                    >
-                      {campaign.characters.map((ch) => (
-                        <option key={ch.id} value={ch.id}>
-                          {ch.name} — Nível {ch.level}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      onClick={handleCreateCharacter}
-                      className="rpg-card px-2.5 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer hover:opacity-85"
-                    >
-                      <UserPlus className="w-3.5 h-3.5" /> Novo
-                    </button>
-                    <button
-                      onClick={async () => {
-                        if (
-                          await openConfirmDialog(
-                            `Excluir permanentemente o personagem "${character.name}" da campanha?`,
-                            'Excluir Personagem'
-                          )
-                        ) {
-                          deleteCharacter(character.id);
-                        }
-                      }}
-                      className="px-2.5 py-1.5 rounded bg-red-950/80 border border-red-500/40 text-red-200 hover:bg-red-900 text-xs flex items-center gap-1 cursor-pointer"
-                      title="Excluir este personagem da campanha"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" /> Excluir
-                    </button>
-                  </div>
-                ) : (
-                  <h2 className="font-display font-extrabold text-lg leading-tight" style={{ color: charColor }}>
-                    {character.name} — Nível {character.level}
-                  </h2>
-                )}
-
-                <div className="text-xs mt-0.5 flex items-center gap-2" style={{ color: 'var(--text-secondary)' }}>
-                  <span>{race?.name || 'Sem Raça'} • {charClass?.name || 'Sem Classe'} • Jogador: {character.playerName}</span>
-                  {character.themeMusicUrl && role === 'gm' && (
-                    <button
-                      onClick={() => playCharacterTheme(character)}
-                      className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[11px] flex items-center gap-1 cursor-pointer hover:bg-amber-500/35"
-                    >
-                      <Music className="w-3 h-3" /> Tocar Tema
-                    </button>
-                  )}
-                </div>
-              </div>
+        <header className="hero-masthead">
+          <div className="hero-identity">
+            <HeroMedal hero={character} maxHp={stats.maxHp} log={campaign.combatLog} name={character.name} imageUrl={character.portraitUrl} iconHint={charClass?.name}
+              playerColor={charColor} frameStyle={character.tokenFrameStyle || 'gold'} sizePx={66} isDead={character.hp <= 0} />
+            <div className="hero-nameplate">
+              <span className="hero-level">Nível {character.level} · {charClass?.name || 'Sem classe'}</span>
+              {role === 'gm' ? <select value={character.id} aria-label="Trocar personagem" title="Trocar personagem"
+                onChange={e => setActiveCharacterId(e.target.value)}>
+                {campaign.characters.map(ch => <option key={ch.id} value={ch.id}>{ch.name}</option>)}
+              </select> : <h2>{character.name}</h2>}
+              <p>{race?.name || 'Sem raça'} · {character.playerName}</p>
+              <dl className="hero-resources" aria-label="Estado do herói">
+                <div><dt><Heart aria-hidden="true" />Vida</dt><dd>{character.hp}<small>/{stats.maxHp}</small></dd></div>
+                <div><dt><Droplet aria-hidden="true" />Mana</dt><dd>{character.mp}<small>/{stats.maxMp}</small></dd></div>
+                <div><dt><Shield aria-hidden="true" />Defesa</dt><dd>{stats.defense}</dd></div>
+              </dl>
             </div>
-
-            <button
-              onClick={onClose}
-              className="rpg-card p-1.5 rounded-md hover:border-amber-400 cursor-pointer shrink-0"
-              title="Fechar ficha"
-            >
-              <X className="w-4 h-4" />
-            </button>
           </div>
-
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {(() => {
-              const inspPts = getHeroInspirationPoints(character);
-              return (
-                <div
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-display font-bold border ${
-                    inspPts > 0
-                      ? 'bg-[#241d11] border-[#d4ad5c]/70 text-[#e8c683]'
-                      : 'rpg-card text-[#8c8374]'
-                  }`}
-                  title="Pontos de Inspiração Heroica (0 a 3) — Use para ganhar Vantagem ou re-rolar um d20 ruim!"
-                >
-                  {role === 'gm' && (
-                    <button
-                      type="button"
-                      disabled={inspPts <= 0}
-                      onClick={() => adjustHeroInspiration(character.id, -1)}
-                      className="px-1 rounded hover:bg-black/30 disabled:opacity-30 cursor-pointer"
-                      title="Remover 1 Ponto de Inspiração"
-                    >
-                      −
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={inspPts <= 0}
-                    onClick={() => {
-                      if (inspPts > 0) spendHeroInspiration(character.id, 'advantage');
-                    }}
-                    className="cursor-pointer disabled:cursor-default"
-                    title={
-                      inspPts > 0
-                        ? 'Clique para gastar 1 Ponto de Inspiração e ativar Vantagem na próxima rolagem'
-                        : 'Sem pontos de Inspiração disponíveis'
-                    }
-                  >
-                    {'★'.repeat(inspPts)}
-                    {'☆'.repeat(3 - inspPts)} {inspPts}/3
-                  </button>
-                  {role === 'gm' && (
-                    <button
-                      type="button"
-                      disabled={inspPts >= 3}
-                      onClick={() => adjustHeroInspiration(character.id, 1)}
-                      className="px-1 rounded hover:bg-black/30 disabled:opacity-30 cursor-pointer"
-                      title="Conceder +1 Ponto de Inspiração (máx. 3)"
-                    >
-                      +
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
+          <div className="flex items-center gap-1"><DockButton dock={dock} /><button type="button" onClick={onClose} className="sheet-close" aria-label="Fechar ficha" title="Fechar ficha (Esc)"><X size={17} /></button></div>
+        </header>
+        {/* Navigation Tabs */}
+        <div aria-label="Seções da ficha" role="group" className="sheet-index px-4 pt-2 border-b flex items-center gap-2 shrink-0 overflow-x-auto" style={{ borderColor: 'var(--border-subtle)' }}>
+          {[
+            { id: 'combat', label: 'Visão geral', icon: <Shield className="w-4 h-4" /> },
+            { id: 'abilities', label: 'Ataques e habilidades', icon: <Swords className="w-4 h-4" /> },
+            { id: 'inventory', label: 'Inventário', icon: <Backpack className="w-4 h-4" /> },
+            { id: 'bio', label: 'Retrato e história', icon: <BookOpen className="w-4 h-4" /> },
+            { id: 'rules', label: 'Regras', icon: <BookOpen className="w-4 h-4" /> },
+            { id: 'manage', label: 'Gestão da ficha', icon: <Archive className="w-4 h-4" /> },
+          ].map((t) => (
             <button
-              type="button"
-              onClick={() => saveCharacterToVault(character)}
-              className={`px-2.5 py-1.5 rounded text-xs font-display font-bold flex items-center gap-1 cursor-pointer transition border ${
-                lastSavedHeroFeedback?.id === (character.vaultId || character.id)
-                  ? 'bg-emerald-950/85 border-emerald-400/70 text-emerald-200'
-                  : 'rpg-btn-primary border-transparent'
+              key={t.id}
+              aria-pressed={tab === t.id}
+              onClick={() => setTab(t.id as typeof tab)}
+              className={`px-3 py-2 text-xs font-semibold flex items-center gap-1.5 border-b-2 transition cursor-pointer ${
+                tab === t.id ? 'border-amber-400' : 'border-transparent opacity-70 hover:opacity-100'
               }`}
-              title="Salvar e sincronizar este personagem no Cofre (Desktop + Online)"
+              style={tab === t.id ? { color: 'var(--accent-primary)' } : undefined}
             >
-              {lastSavedHeroFeedback?.id === (character.vaultId || character.id) ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-300" />
-                  <span>Salvo ✓</span>
-                </>
-              ) : (
-                <>
-                  <Save className="w-3.5 h-3.5" />
-                  <span>
-                    {character.vaultId ||
-                    savedHeroes.some((h) => h.id === (character.vaultId || character.id))
-                      ? 'Sincronizar Herói'
-                      : 'Salvar Herói'}
-                  </span>
-                </>
-              )}
+              {t.icon}
+              <span>{t.label}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => triggerHeroJsonDownload(character)}
-              className="rpg-card px-2 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer hover:border-amber-400/60"
-              title="Baixar ficha do personagem (.hero.json)"
-            >
-              <Download className="w-3.5 h-3.5 text-amber-300" />
-              <span className="hidden lg:inline">.json</span>
-            </button>
-            {role === 'gm' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => heroFileInputRef.current?.click()}
-                  className="rpg-card px-2 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer hover:border-amber-400/60"
-                  title="Importar ficha de personagem (.json) para a mesa"
-                >
-                  <Upload className="w-3.5 h-3.5 text-sky-300" />
-                </button>
-                <input
-                  ref={heroFileInputRef}
-                  type="file"
-                  accept="application/json,.json"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    const reader = new FileReader();
-                    reader.onload = () => {
-                      try {
-                        const parsed = JSON.parse(String(reader.result));
-                        const imported = parseHeroPayloadFromJson(parsed, campaign);
-                        if (!imported) {
-                          openAlertDialog('Arquivo de herói inválido.');
-                          return;
-                        }
-                        importSavedHeroIntoCampaign(imported);
-                      } catch {
-                        openAlertDialog('Erro ao ler arquivo JSON do personagem.');
-                      }
-                    };
-                    reader.readAsText(file);
-                    e.target.value = '';
-                  }}
-                  className="hidden"
-                />
-              </>
-            )}
-            {/* Prominent Level & XP Progress Pill — visible to BOTH Player and GM */}
-            {(() => {
-              const curXp = character.xp ?? 0;
-              const nextXp = getNextLevelXp(character.level, campaign.settings.xpThresholds);
-              const prevLevelXp =
-                character.level > 1
-                  ? getNextLevelXp(character.level - 1, campaign.settings.xpThresholds) ?? 0
-                  : 0;
-              const xpPct =
-                nextXp && nextXp > prevLevelXp
-                  ? Math.max(0, Math.min(100, ((curXp - prevLevelXp) / (nextXp - prevLevelXp)) * 100))
-                  : 100;
-              return (
-                <div
-                  className="inline-flex flex-col justify-center px-2.5 py-1 rounded bg-[#141722] border border-[#b89146]/45 min-w-[142px]"
-                  title={`Nível ${character.level} • Experiência: ${curXp}${nextXp ? ` / ${nextXp} XP para o Nível ${character.level + 1}` : ' XP (Nível Máximo)'}`}
-                >
-                  <div className="flex items-center justify-between gap-2 text-[10px] font-display font-bold leading-none">
-                    <span className="text-[#f0cf7b]">Nível {character.level}</span>
-                    <span className="font-mono-dice text-[#cfc5b4]">
-                      {curXp} / {nextXp ?? 'MAX'} XP
-                    </span>
-                  </div>
-                  <div className="h-1 w-full rounded-full bg-black/70 overflow-hidden mt-1">
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{
-                        width: `${xpPct}%`,
-                        background: 'linear-gradient(90deg, #b88928 0%, #f5d47a 100%)',
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })()}
-            {/* D&D 5e Attacks per Action (Extra Attack) pill — auto from class/level, GM-editable */}
-            {(() => {
-              const attacksPerAct = getCharacterAttacksPerAction(character);
-              const isCustom = typeof character.extraAttacksOverride === 'number';
-              return (
-                <div
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#141722] border border-[#b89146]/40 text-[10px] font-display font-bold"
-                  title={
-                    role === 'gm'
-                      ? `Ataques por Ação Padrão (Ataque Extra D&D 5e). Atual: ${attacksPerAct}${isCustom ? ' (customizado)' : ' (automático pela classe/nível)'}. Use -/+ para ajustar.`
-                      : `Ataques por Ação Padrão (Ataque Extra D&D 5e): ${attacksPerAct}`
-                  }
-                >
-                  <Swords className="w-3 h-3 text-[#e8c683]" />
-                  <span className="text-[#cfc5b4]">Atq/Ação:</span>
-                  {role === 'gm' && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateChar((c) => ({
-                          ...c,
-                          extraAttacksOverride: Math.max(1, attacksPerAct - 1),
-                        }))
-                      }
-                      disabled={attacksPerAct <= 1}
-                      className="px-1 rounded bg-black/40 hover:bg-black/70 text-[#e8c683] disabled:opacity-30 cursor-pointer"
-                    >
-                      −
-                    </button>
-                  )}
-                  <span className="font-mono-dice text-[#f0cf7b] px-0.5">{attacksPerAct}</span>
-                  {role === 'gm' && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateChar((c) => ({
-                          ...c,
-                          extraAttacksOverride: Math.min(5, attacksPerAct + 1),
-                        }))
-                      }
-                      disabled={attacksPerAct >= 5}
-                      className="px-1 rounded bg-black/40 hover:bg-black/70 text-[#e8c683] disabled:opacity-30 cursor-pointer"
-                    >
-                      +
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
-            {role === 'gm' ? (
-              <>
-                <button
-                  onClick={async () => {
-                    const raw = await openTextPrompt(`Dar XP para ${character.name} (Atual: ${character.xp ?? 0} XP):`, '150');
-                    const val = Number(raw);
-                    if (raw && Number.isFinite(val) && val !== 0) {
-                      awardXp([character.id], val);
-                    }
-                  }}
-                  className="rpg-card px-2.5 py-1.5 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer text-amber-300 hover:border-amber-400/70"
-                  title="Conceder XP (sobe de nível automaticamente ao atingir o limite)"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  +XP ({character.xp ?? 0}/{getNextLevelXp(character.level, campaign.settings.xpThresholds) ?? 'MAX'})
-                </button>
-                <button
-                  onClick={handleLevelUp}
-                  disabled={character.level >= 20}
-                  className="rpg-card px-2.5 py-1.5 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer text-amber-400 hover:opacity-85 disabled:opacity-35 disabled:cursor-not-allowed"
-                  title="Subir 1 nível"
-                >
-                  <ArrowUpCircle className="w-4 h-4" />
-                  Level Up
-                </button>
-                <button
-                  onClick={handleLevelDown}
-                  disabled={character.level <= 1}
-                  className="rpg-card px-2.5 py-1.5 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer text-rose-300 hover:opacity-85 disabled:opacity-35 disabled:cursor-not-allowed"
-                  title="Reduzir 1 nível"
-                >
-                  <ArrowDownCircle className="w-4 h-4" />
-                  Level Down
-                </button>
-                <button
-                  disabled={character.hp <= 0}
-                  onClick={handleShortRest}
-                  className="rpg-card px-2.5 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer hover:opacity-85 disabled:opacity-35 disabled:cursor-not-allowed"
-                  title={character.hp <= 0 ? 'Personagens caídos (0 PV) não podem fazer descanso' : 'Descanso Curto'}
-                >
-                  <Coffee className="w-3.5 h-3.5" />
-                  Desc. Curto
-                </button>
-                <button
-                  disabled={character.hp <= 0}
-                  onClick={handleLongRest}
-                  className="rpg-card px-2.5 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer text-sky-400 hover:opacity-85 disabled:opacity-35 disabled:cursor-not-allowed"
-                  title={character.hp <= 0 ? 'Personagens caídos (0 PV) não podem fazer descanso' : 'Descanso Longo'}
-                >
-                  <Moon className="w-3.5 h-3.5" />
-                  Desc. Longo
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  disabled={character.hp <= 0}
-                  onClick={() => {
-                    sendPlayerRequest('short-rest', 'Descanso Curto');
-                  }}
-                  className="rpg-card px-2.5 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer hover:opacity-85 disabled:opacity-35 disabled:cursor-not-allowed"
-                  title={
-                    character.hp <= 0
-                      ? 'Personagens caídos (0 PV) não podem pedir descanso'
-                      : 'Enviar solicitação de Descanso Curto ao Mestre'
-                  }
-                >
-                  <Coffee className="w-3.5 h-3.5 text-amber-400" />
-                  Pedir Desc. Curto
-                </button>
-                <button
-                  disabled={character.hp <= 0}
-                  onClick={() => {
-                    sendPlayerRequest('long-rest', 'Descanso Longo');
-                  }}
-                  className="rpg-card px-2.5 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer text-sky-300 hover:opacity-85 disabled:opacity-35 disabled:cursor-not-allowed"
-                  title={
-                    character.hp <= 0
-                      ? 'Personagens caídos (0 PV) não podem pedir descanso'
-                      : 'Enviar solicitação de Descanso Longo ao Mestre'
-                  }
-                >
-                  <Moon className="w-3.5 h-3.5" />
-                  Pedir Desc. Longo
-                </button>
-              </>
-            )}
-          </div>
+          ))}
         </div>
 
+        {/* Body */}
+        <div {...readingScroll} className="sheet-content flex-1 overflow-y-auto p-4 min-h-0" key={tab + character.id}>
         {/* DEATH'S DOOR DRAMATIC MODE (#5) */}
         {character.hp <= 0 && (() => {
           const ds = character.deathSaves || { successes: 0, failures: 0 };
@@ -1059,12 +755,239 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
           );
         })()}
 
-        {/* Active Conditions & Concentration Strip */}
-        <div
-          className="px-4 py-2 border-b flex items-center gap-1.5 overflow-x-auto shrink-0"
-          style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'rgba(0,0,0,0.14)' }}
-        >
-          <div className="flex items-center gap-1 shrink-0">
+
+          {tab === 'rules' && <SheetRulebook stats={stats} settings={campaign.settings} />}
+          {tab === 'manage' && <div className="sheet-management">
+            <section className="sheet-leaf"><h3>Cofre e arquivos</h3><div className="sheet-controls">
+            <button
+              type="button"
+              onClick={() => saveCharacterToVault(character)}
+              className={`px-2.5 py-1.5 rounded text-xs font-display font-bold flex items-center gap-1 cursor-pointer transition border ${
+                lastSavedHeroFeedback?.id === (character.vaultId || character.id)
+                  ? 'bg-emerald-950/85 border-emerald-400/70 text-emerald-200'
+                  : 'rpg-btn-primary border-transparent'
+              }`}
+              title="Salvar e sincronizar este personagem no Cofre (Desktop + Online)"
+            >
+              {lastSavedHeroFeedback?.id === (character.vaultId || character.id) ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-300" />
+                  <span>Salvo ✓</span>
+                </>
+              ) : (
+                <>
+                  <Save className="w-3.5 h-3.5" />
+                  <span>
+                    {character.vaultId ||
+                    savedHeroes.some((h) => h.id === (character.vaultId || character.id))
+                      ? 'Sincronizar Herói'
+                      : 'Salvar Herói'}
+                  </span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => triggerHeroJsonDownload(character)}
+              className="rpg-card px-2 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer hover:border-amber-400/60"
+              title="Baixar ficha do personagem (.hero.json)"
+            >
+              <Download className="w-3.5 h-3.5 text-amber-300" />
+              <span>Exportar ficha</span>
+            </button>
+            {role === 'gm' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => heroFileInputRef.current?.click()}
+                  className="rpg-card px-2 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer hover:border-amber-400/60"
+                  title="Importar ficha de personagem (.json) para a mesa"
+                >
+                  <Upload className="w-3.5 h-3.5 text-sky-300" /> Importar ficha
+                </button>
+                <input
+                  ref={heroFileInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      try {
+                        const parsed = JSON.parse(String(reader.result));
+                        const imported = parseHeroPayloadFromJson(parsed, campaign);
+                        if (!imported) {
+                          openAlertDialog('Arquivo de herói inválido.');
+                          return;
+                        }
+                        importSavedHeroIntoCampaign(imported);
+                      } catch {
+                        openAlertDialog('Erro ao ler arquivo JSON do personagem.');
+                      }
+                    };
+                    reader.readAsText(file);
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+              </>
+            )}
+            </div></section>
+            {role === 'gm' && <section className="sheet-leaf"><h3>Personagens da campanha</h3><div className="sheet-controls">
+                    <button
+                      onClick={handleCreateCharacter}
+                      className="rpg-card px-2.5 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer hover:opacity-85"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" /> Novo
+                    </button>
+                    <button
+                      onClick={async () => {
+                        if (
+                          await openConfirmDialog(
+                            `Excluir permanentemente o personagem "${character.name}" da campanha?`,
+                            'Excluir Personagem'
+                          )
+                        ) {
+                          deleteCharacter(character.id);
+                        }
+                      }}
+                      className="px-2.5 py-1.5 rounded bg-red-950/80 border border-red-500/40 text-red-200 hover:bg-red-900 text-xs flex items-center gap-1 cursor-pointer"
+                      title="Excluir este personagem da campanha"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Excluir
+                    </button>
+            </div></section>}
+          </div>}
+
+          {tab === 'combat' && (
+            <div className="hero-overview">
+            <section className="sheet-xp"><div className="sheet-xp-body">
+            {/* Prominent Level & XP Progress Pill — visible to BOTH Player and GM */}
+            {(() => {
+              const curXp = character.xp ?? 0;
+              const nextXp = getNextLevelXp(character.level, campaign.settings.xpThresholds);
+              const prevLevelXp =
+                character.level > 1
+                  ? getNextLevelXp(character.level - 1, campaign.settings.xpThresholds) ?? 0
+                  : 0;
+              const xpPct =
+                nextXp && nextXp > prevLevelXp
+                  ? Math.max(0, Math.min(100, ((curXp - prevLevelXp) / (nextXp - prevLevelXp)) * 100))
+                  : 100;
+              return (
+                <div
+                  className="sheet-xp-meter"
+                  title={`Nível ${character.level} • Experiência: ${curXp}${nextXp ? ` / ${nextXp} XP para o Nível ${character.level + 1}` : ' XP (Nível Máximo)'}`}
+                >
+                  <div className="sheet-xp-heading">
+                    <strong><Sparkles /> Experiência</strong>
+                    <span className="font-mono-dice text-[#cfc5b4]">
+                      {curXp.toLocaleString('pt-BR')} {nextXp != null ? `/ ${nextXp.toLocaleString('pt-BR')} XP` : 'XP · Nível máximo'}
+                    </span>
+                  </div>
+                  <div className="sheet-xp-track" role="progressbar" aria-label="Experiência neste nível" aria-valuenow={Math.round(xpPct)} aria-valuemin={0} aria-valuemax={100}>
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${xpPct}%`,
+                        background: 'linear-gradient(90deg, #b88928 0%, #f5d47a 100%)',
+                      }}
+                    />
+                  </div>
+                  <small>{nextXp != null ? `${Math.max(0, nextXp - curXp).toLocaleString('pt-BR')} XP para o nível ${character.level + 1}` : 'Último nível alcançado'}</small>
+                </div>
+              );
+            })()}
+            {/* D&D 5e Attacks per Action (Extra Attack) pill — auto from class/level, GM-editable */}
+            {(() => {
+              const attacksPerAct = getCharacterAttacksPerAction(character);
+              const isCustom = typeof character.extraAttacksOverride === 'number';
+              return (
+                <div
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#141722] border border-[#b89146]/40 text-[10px] font-display font-bold"
+                  title={
+                    role === 'gm'
+                      ? `Ataques por Ação Padrão (Ataque Extra D&D 5e). Atual: ${attacksPerAct}${isCustom ? ' (customizado)' : ' (automático pela classe/nível)'}. Use -/+ para ajustar.`
+                      : `Ataques por Ação Padrão (Ataque Extra D&D 5e): ${attacksPerAct}`
+                  }
+                >
+                  <Swords className="w-3 h-3 text-[#e8c683]" />
+                  <span className="text-[#cfc5b4]">Ataques por ação</span>
+                  {role === 'gm' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateChar((c) => ({
+                          ...c,
+                          extraAttacksOverride: Math.max(1, attacksPerAct - 1),
+                        }))
+                      }
+                      disabled={attacksPerAct <= 1}
+                      className="px-1 rounded bg-black/40 hover:bg-black/70 text-[#e8c683] disabled:opacity-30 cursor-pointer"
+                    >
+                      −
+                    </button>
+                  )}
+                  <span className="font-mono-dice text-[#f0cf7b] px-0.5">{attacksPerAct}</span>
+                  {role === 'gm' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateChar((c) => ({
+                          ...c,
+                          extraAttacksOverride: Math.min(5, attacksPerAct + 1),
+                        }))
+                      }
+                      disabled={attacksPerAct >= 5}
+                      className="px-1 rounded bg-black/40 hover:bg-black/70 text-[#e8c683] disabled:opacity-30 cursor-pointer"
+                    >
+                      +
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+            {role === 'gm' && (
+              <>
+                <button
+                  onClick={async () => {
+                    const raw = await openTextPrompt(`Dar XP para ${character.name} (Atual: ${character.xp ?? 0} XP):`, '150');
+                    const val = Number(raw);
+                    if (raw && Number.isFinite(val) && val !== 0) {
+                      awardXp([character.id], val);
+                    }
+                  }}
+                  className="rpg-card px-2.5 py-1.5 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer text-amber-300 hover:border-amber-400/70"
+                  title="Conceder XP (sobe de nível automaticamente ao atingir o limite)"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Conceder XP
+                </button>
+                <button
+                  onClick={handleLevelUp}
+                  disabled={character.level >= 20}
+                  className="rpg-card px-2.5 py-1.5 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer text-amber-400 hover:opacity-85 disabled:opacity-35 disabled:cursor-not-allowed"
+                  title="Subir 1 nível"
+                >
+                  <ArrowUpCircle className="w-4 h-4" />
+                  Subir nível
+                </button>
+                <button
+                  onClick={handleLevelDown}
+                  disabled={character.level <= 1}
+                  className="rpg-card px-2.5 py-1.5 rounded text-xs font-semibold flex items-center gap-1 cursor-pointer text-rose-300 hover:opacity-85 disabled:opacity-35 disabled:cursor-not-allowed"
+                  title="Reduzir 1 nível"
+                >
+                  <ArrowDownCircle className="w-4 h-4" />
+                  Reduzir nível
+                </button>
+              </>
+            )}
+            </div></section>
+
+              <div className="sheet-turn-tools">
+                          <div className="flex items-center gap-1 shrink-0">
             <Sparkles className="w-3 h-3 text-sky-400 shrink-0" />
             {role === 'gm' ? (
               <select
@@ -1110,88 +1033,121 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
             )}
           </div>
 
-          <span className="h-3.5 w-px bg-white/15 mx-0.5 shrink-0" />
-
-          <span className="text-[11px] font-semibold uppercase tracking-wider mr-1 shrink-0" style={{ color: 'var(--text-muted)' }}>
-            Condições:
-          </span>
-          {role === 'gm' ? (
-            campaign.compendium.conditions.map((cond) => {
-              const active = character.activeConditionIds.includes(cond.id);
+            {(() => {
+              const inspPts = getHeroInspirationPoints(character);
               return (
-                <button
-                  key={cond.id}
-                  onClick={() => toggleCondition(cond.id)}
-                  title={cond.description}
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-medium flex items-center gap-1 shrink-0 border transition cursor-pointer ${
-                    active ? 'shadow-sm scale-[1.03]' : 'opacity-55 hover:opacity-90'
+                <div
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-display font-bold border ${
+                    inspPts > 0
+                      ? 'bg-[#241d11] border-[#d4ad5c]/70 text-[#e8c683]'
+                      : 'rpg-card text-[#8c8374]'
                   }`}
-                  style={{
-                    borderColor: active ? cond.color : 'var(--border-subtle)',
-                    backgroundColor: active ? `${cond.color}25` : 'transparent',
-                  }}
+                  title="Pontos de Inspiração Heroica (0 a 3) — Use para ganhar Vantagem ou re-rolar um d20 ruim!"
                 >
-                  <span>{cond.icon}</span>
-                  <span>{cond.name}</span>
+                  {role === 'gm' && (
+                    <button
+                      type="button"
+                      disabled={inspPts <= 0}
+                      onClick={() => adjustHeroInspiration(character.id, -1)}
+                      className="px-1 rounded hover:bg-black/30 disabled:opacity-30 cursor-pointer"
+                      title="Remover 1 Ponto de Inspiração"
+                    >
+                      −
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={inspPts <= 0}
+                    onClick={() => {
+                      if (inspPts > 0) spendHeroInspiration(character.id, 'advantage');
+                    }}
+                    className="cursor-pointer disabled:cursor-default"
+                    title={
+                      inspPts > 0
+                        ? 'Clique para gastar 1 Ponto de Inspiração e ativar Vantagem na próxima rolagem'
+                        : 'Sem pontos de Inspiração disponíveis'
+                    }
+                  >
+                    Inspiração {'★'.repeat(inspPts)}
+                    {'☆'.repeat(3 - inspPts)} {inspPts}/3
+                  </button>
+                  {role === 'gm' && (
+                    <button
+                      type="button"
+                      disabled={inspPts >= 3}
+                      onClick={() => adjustHeroInspiration(character.id, 1)}
+                      className="px-1 rounded hover:bg-black/30 disabled:opacity-30 cursor-pointer"
+                      title="Conceder +1 Ponto de Inspiração (máx. 3)"
+                    >
+                      +
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+
+                {role === 'gm' ? (<>
+                <button
+                  disabled={character.hp <= 0}
+                  onClick={handleShortRest}
+                  className="rpg-card px-2.5 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer hover:opacity-85 disabled:opacity-35 disabled:cursor-not-allowed"
+                  title={character.hp <= 0 ? 'Personagens caídos (0 PV) não podem fazer descanso' : 'Descanso Curto'}
+                >
+                  <Coffee className="w-3.5 h-3.5" />
+                  Descanso curto
                 </button>
-              );
-            })
-          ) : (() => {
-            const activeConds = campaign.compendium.conditions.filter((cond) =>
-              character.activeConditionIds.includes(cond.id)
-            );
-            if (activeConds.length === 0) {
-              return (
-                <span className="text-[11px] opacity-60 italic">
-                  Nenhuma condição ativa (controlado pelo Mestre e habilidades)
-                </span>
-              );
-            }
-            return activeConds.map((cond) => (
-              <span
-                key={cond.id}
-                title={`${cond.description} (Aplicada pelo Mestre ou habilidade)`}
-                className="px-2 py-0.5 rounded-full text-[11px] font-medium flex items-center gap-1 shrink-0 border shadow-sm"
-                style={{
-                  borderColor: cond.color,
-                  backgroundColor: `${cond.color}25`,
-                }}
-              >
-                <span>{cond.icon}</span>
-                <span>{cond.name}</span>
-              </span>
-            ));
-          })()}
-        </div>
+                <button
+                  disabled={character.hp <= 0}
+                  onClick={handleLongRest}
+                  className="rpg-card px-2.5 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer text-sky-400 hover:opacity-85 disabled:opacity-35 disabled:cursor-not-allowed"
+                  title={character.hp <= 0 ? 'Personagens caídos (0 PV) não podem fazer descanso' : 'Descanso Longo'}
+                >
+                  <Moon className="w-3.5 h-3.5" />
+                  Descanso longo
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  disabled={character.hp <= 0}
+                  onClick={() => {
+                    sendPlayerRequest('short-rest', 'Descanso Curto');
+                  }}
+                  className="rpg-card px-2.5 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer hover:opacity-85 disabled:opacity-35 disabled:cursor-not-allowed"
+                  title={
+                    character.hp <= 0
+                      ? 'Personagens caídos (0 PV) não podem pedir descanso'
+                      : 'Enviar solicitação de Descanso Curto ao Mestre'
+                  }
+                >
+                  <Coffee className="w-3.5 h-3.5 text-amber-400" />
+                  Pedir descanso curto
+                </button>
+                <button
+                  disabled={character.hp <= 0}
+                  onClick={() => {
+                    sendPlayerRequest('long-rest', 'Descanso Longo');
+                  }}
+                  className="rpg-card px-2.5 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer text-sky-300 hover:opacity-85 disabled:opacity-35 disabled:cursor-not-allowed"
+                  title={
+                    character.hp <= 0
+                      ? 'Personagens caídos (0 PV) não podem pedir descanso'
+                      : 'Enviar solicitação de Descanso Longo ao Mestre'
+                  }
+                >
+                  <Moon className="w-3.5 h-3.5" />
+                  Pedir descanso longo
+                </button>
+              </>
+            )}
 
-        {/* Navigation Tabs */}
-        <div className="px-4 pt-2 border-b flex items-center gap-2 shrink-0" style={{ borderColor: 'var(--border-subtle)' }}>
-          {[
-            { id: 'combat', label: 'Atributos, Vitals & Perícias', icon: <Shield className="w-4 h-4" /> },
-            { id: 'abilities', label: 'Cartas de Ataque & Habilidades', icon: <Swords className="w-4 h-4" /> },
-            { id: 'inventory', label: 'Mochila & Equipamentos', icon: <Backpack className="w-4 h-4" /> },
-            { id: 'bio', label: 'Foto, Cor, Música & História', icon: <BookOpen className="w-4 h-4" /> },
-          ].map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id as typeof tab)}
-              className={`px-3 py-2 text-xs font-semibold flex items-center gap-1.5 border-b-2 transition cursor-pointer ${
-                tab === t.id ? 'border-amber-400' : 'border-transparent opacity-70 hover:opacity-100'
-              }`}
-              style={tab === t.id ? { color: 'var(--accent-primary)' } : undefined}
-            >
-              {t.icon}
-              <span>{t.label}</span>
-            </button>
-          ))}
-        </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 min-h-0">
-          {tab === 'combat' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                {character.themeMusicUrl && role === 'gm' && <button type="button" className="rpg-card sheet-theme" onClick={() => playCharacterTheme(character)}><Music size={14}/>Tocar tema</button>}
+              </div>
+              <SheetConditions definitions={campaign.compendium.conditions} activeIds={character.activeConditionIds}
+                editable={role === 'gm'} onToggle={toggleCondition}/>
+              <div className="overview-columns">
               {/* Left Column */}
-              <div className="lg:col-span-5 space-y-4">
+              <div className="sheet-vitals space-y-4">
                 <div className="grid grid-cols-2 gap-2.5">
                   {/* Ghost-Drain Sculpted HP Card */}
                   <div className="rpg-card rounded-lg p-3 space-y-2">
@@ -1220,7 +1176,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                                 }))
                               }
                               className="rpg-input w-14 text-center font-bold text-base py-0.5"
-                              title="PV Atual"
+                              aria-label="Pontos de vida atuais" title="PV atual"
                             />
                             <span className="text-sm font-semibold opacity-70">/</span>
                             <input
@@ -1253,7 +1209,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                             )}
                           </div>
                           <div className="flex items-center gap-1">
-                            <span className="text-[10px] text-sky-300/85">Temp:</span>
+                            <span className="text-[10px] text-sky-300/85">PV temp.</span>
                             <input
                               type="number"
                               min={0}
@@ -1485,7 +1441,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                 )}
 
                 {/* Defense, Initiative, Speed, Passive Perception */}
-                <div className="grid grid-cols-4 gap-2 text-center">
+                <div className="defense-strip grid grid-cols-4 gap-2 text-center">
                   <div className="rpg-card rounded-xl p-2.5 cursor-help" title={stats.defenseBreakdown.join('\n')}>
                     <div className="text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>
                       Defesa (CA)
@@ -1531,7 +1487,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                     className="rpg-card rounded-xl p-2.5 cursor-pointer hover:opacity-85"
                   >
                     <div className="text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>
-                      Iniciativa 🎲
+                      Iniciativa
                     </div>
                     <div className="font-display font-extrabold text-xl">
                       {formatSigned(stats.initiative)}
@@ -1584,22 +1540,21 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                   </div>
                 </div>
 
-                {/* Octagonal Bronze & Obsidian Attribute Medallions */}
-                <div className="rpg-card rounded-lg p-3">
+                <section className="attribute-register">
                   <h3 className="font-display font-bold text-sm mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <span>Atributos (Clique para testar)</span>
+                    <span>Atributos</span>
                     <div className="flex items-center gap-2">
                       {(availableAttrPoints > 0 || role === 'gm') && (
                         <span
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-display font-bold border ${
                             availableAttrPoints > 0
-                              ? 'bg-amber-500/20 border-amber-400/70 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.28)]'
+                              ? 'bg-amber-500/10 border-amber-400/40 text-amber-200'
                               : 'bg-black/40 border-white/15 text-slate-300'
                           }`}
                           title="Pontos de atributo salvos disponíveis para distribuir"
                         >
                           <Sparkles className="w-3 h-3 text-amber-300" />
-                          <span>Pontos disponíveis: {availableAttrPoints}</span>
+                          <span>Pontos livres: {availableAttrPoints}</span>
                           {role === 'gm' && (
                             <span className="inline-flex items-center gap-0.5 ml-1">
                               <button
@@ -1637,44 +1592,24 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                       </span>
                     </div>
                   </h3>
-                  <div className="grid grid-cols-3 gap-2.5">
+                  <div className="attribute-list">
                     {campaign.compendium.attributes.map((attr) => {
                       const comp = stats.attributes[attr.id];
                       return (
                         <div
                           key={attr.id}
-                          className="relative rpg-socket rounded-md p-2.5 text-center flex flex-col items-center justify-between group hover:border-amber-400/75 transition"
+                          className="attribute-row"
                           title={comp.breakdown.join(' | ')}
                         >
-                          {/* Engraved Octagonal Brass Trim SVG */}
-                          <svg
-                            viewBox="0 0 100 100"
-                            className="absolute inset-1 w-[calc(100%-8px)] h-[calc(100%-8px)] pointer-events-none opacity-35 group-hover:opacity-75 transition"
-                            style={{ color: 'var(--border-ornate)' }}
-                          >
-                            <polygon
-                              points="28,3 72,3 97,28 97,72 72,97 28,97 3,72 3,28"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                            />
-                          </svg>
-
                           <button
                             onClick={() =>
                               quickRollFormula(`Teste de ${attr.name}`, `1d20 + ${comp.mod}`, character.name)
                             }
-                            className="relative z-10 w-full cursor-pointer hover:brightness-115 py-0.5"
+                            className="attribute-roll" aria-label={`Rolar teste de ${attr.name}`}
                           >
-                            <div
-                              className="text-[10px] font-display font-bold uppercase tracking-widest"
-                              style={{ color: 'var(--accent-primary)' }}
-                            >
-                              {attr.shortName}
-                            </div>
-                            <div className="font-chronicle font-black text-2xl sm:text-3xl leading-tight my-1 chronicle-gold-text">
-                              {formatSigned(comp.mod)}
-                            </div>
+                            <Dices size={17} aria-hidden="true" />
+                            <span><strong>{attr.name}</strong><small>{attr.shortName}</small></span>
+                            <b>{formatSigned(comp.mod)}</b>
                           </button>
 
                           {role === 'gm' ? (
@@ -1696,13 +1631,14 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                                     },
                                   }))
                                 }
+                                aria-label={`Valor base de ${attr.name}`}
                                 className="rpg-input w-12 text-center text-xs py-0 px-1"
                               />
                             </div>
                           ) : (
                             <div className="relative z-10 flex items-center justify-center gap-1 mt-0.5">
                               <div
-                                className="text-[10px] font-display font-bold px-2 py-0.5 rounded-xs bg-black/55 border border-amber-500/30 inline-block"
+                                className="attribute-score"
                                 style={{ color: 'var(--text-secondary)' }}
                               >
                                 Valor {comp.value}
@@ -1739,261 +1675,22 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                       );
                     })}
                   </div>
-                </div>
+                </section>
               </div>
 
-              {/* Right Column: Saving Throws (Salvaguardas) & Skills (Perícias) — clearly separated! */}
-              <div className="lg:col-span-7 space-y-3">
-                {(() => {
-                  const attrOrder = ['for', 'des', 'con', 'int', 'sab', 'car'];
-                  const savingThrows = [...campaign.compendium.skills]
-                    .filter((s) => s.isSavingThrow)
-                    .sort(
-                      (a, b) =>
-                        (attrOrder.indexOf(a.defaultAttributeId) === -1
-                          ? 99
-                          : attrOrder.indexOf(a.defaultAttributeId)) -
-                        (attrOrder.indexOf(b.defaultAttributeId) === -1
-                          ? 99
-                          : attrOrder.indexOf(b.defaultAttributeId))
-                    );
-                  const regularSkills = campaign.compendium.skills.filter((s) => !s.isSavingThrow);
-                  const regularSkillIdSet = new Set(regularSkills.map((s) => s.id));
-                  const favIds = (character.favoriteSkillIds || []).filter((id) =>
-                    regularSkillIdSet.has(id)
-                  );
-
-                  return (
-                    <>
-                      {/* Dedicated Saving Throws (Salvaguardas) Card */}
-                      {savingThrows.length > 0 && (
-                        <div className="rpg-card rounded-xl p-3 border border-sky-500/30 bg-sky-950/10">
-                          <div className="flex items-center justify-between gap-2 mb-2">
-                            <h3 className="font-display font-bold text-sm text-sky-200 flex items-center gap-1.5">
-                              <Shield className="w-4 h-4 text-sky-400" />
-                              <span>Testes de Resistência (Salvaguardas)</span>
-                            </h3>
-                            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                              {role === 'gm'
-                                ? 'Proficiência independente de perícias • Clique para rolar'
-                                : 'Clique para rolar 1d20 + bônus'}
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
-                            {savingThrows.map((sk) => {
-                              const computed = stats.skills[sk.id];
-                              if (!computed) return null;
-                              return (
-                                <div
-                                  key={sk.id}
-                                  className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border transition ${
-                                    computed.trained
-                                      ? 'bg-sky-500/12 border-sky-400/45'
-                                      : 'hover:bg-black/15'
-                                  }`}
-                                  style={
-                                    !computed.trained
-                                      ? { borderColor: 'var(--border-subtle)' }
-                                      : undefined
-                                  }
-                                  title={computed.breakdown.join(' | ')}
-                                >
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    {role === 'gm' ? (
-                                      <input
-                                        type="checkbox"
-                                        checked={computed.trained}
-                                        onChange={() => toggleSkillTrained(sk.id)}
-                                        className="accent-sky-400 cursor-pointer"
-                                      />
-                                    ) : (
-                                      <span
-                                        className={`w-2 h-2 rounded-full shrink-0 ${
-                                          computed.trained
-                                            ? 'bg-sky-400 shadow-[0_0_6px_#38bdf8]'
-                                            : 'bg-white/15'
-                                        }`}
-                                        title={
-                                          computed.trained
-                                            ? 'Salvaguarda Proficiente'
-                                            : 'Sem proficiência'
-                                        }
-                                      />
-                                    )}
-                                    <button
-                                      onClick={() =>
-                                        quickRollFormula(
-                                          `Salvaguarda: ${computed.attrShort} • ${sk.name}`,
-                                          `1d20 + ${computed.total}${computed.diceBonuses.length > 0 ? ` + ${computed.diceBonuses.join(' + ')}` : ''}`,
-                                          character.name
-                                        )
-                                      }
-                                      className="text-left text-xs font-medium truncate cursor-pointer hover:underline"
-                                    >
-                                      <span className="font-mono-dice text-[10px] font-bold text-sky-300 mr-1">
-                                        {computed.attrShort}
-                                      </span>
-                                      <span>{sk.name}</span>
-                                    </button>
-                                  </div>
-                                  <button
-                                    onClick={() =>
-                                      quickRollFormula(
-                                        `Salvaguarda: ${computed.attrShort} • ${sk.name}`,
-                                        `1d20 + ${computed.total}${computed.diceBonuses.length > 0 ? ` + ${computed.diceBonuses.join(' + ')}` : ''}`,
-                                        character.name
-                                      )
-                                    }
-                                    className="font-mono-dice text-xs font-bold px-2 py-0.5 rounded bg-black/30 cursor-pointer flex items-center gap-1 shrink-0"
-                                    style={{
-                                      color: computed.trained ? '#7dd3fc' : 'var(--text-primary)',
-                                    }}
-                                  >
-                                    <span>
-                                      {formatSigned(computed.total)}
-                                      {computed.diceBonuses.length > 0
-                                        ? ` +${computed.diceBonuses.join('+')}`
-                                        : ''}
-                                    </span>
-                                    <Dices className="w-3 h-3 opacity-60" />
-                                  </button>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Dedicated Regular Skills (Perícias) Card */}
-                      <div className="rpg-card rounded-xl p-3">
-                        <div className="flex items-center justify-between mb-2">
-                          <h3 className="font-display font-bold text-sm">Perícias</h3>
-                          <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                            {role === 'gm'
-                              ? `Treinadas • Estrela fixa no HUD (${favIds.length}/6) • Clique para rolar`
-                              : `Clique na estrela para fixar no HUD (${favIds.length}/6) • Clique para rolar`}
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                          {regularSkills.map((sk) => {
-                            const computed = stats.skills[sk.id];
-                            if (!computed) return null;
-                            const isFavorite = favIds.includes(sk.id);
-                            const favLimitReached = !isFavorite && favIds.length >= 6;
-                            return (
-                              <div
-                                key={sk.id}
-                                className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border transition ${
-                                  computed.trained
-                                    ? 'bg-amber-500/8 border-amber-500/35'
-                                    : 'hover:bg-black/15'
-                                }`}
-                                style={
-                                  !computed.trained
-                                    ? { borderColor: 'var(--border-subtle)' }
-                                    : undefined
-                                }
-                                title={computed.breakdown.join(' | ')}
-                              >
-                                <div className="flex items-center gap-2 min-w-0">
-                                  {role === 'gm' ? (
-                                    <input
-                                      type="checkbox"
-                                      checked={computed.trained}
-                                      onChange={() => toggleSkillTrained(sk.id)}
-                                      className="accent-amber-500 cursor-pointer"
-                                    />
-                                  ) : (
-                                    <span
-                                      className={`w-2 h-2 rounded-full shrink-0 ${
-                                        computed.trained
-                                          ? 'bg-amber-400 shadow-[0_0_6px_#fbbf24]'
-                                          : 'bg-white/15'
-                                      }`}
-                                      title={computed.trained ? 'Perícia Treinada' : 'Não treinada'}
-                                    />
-                                  )}
-                                  <button
-                                    onClick={() =>
-                                      quickRollFormula(
-                                        `Perícia: ${sk.name}`,
-                                        `1d20 + ${computed.total}${computed.diceBonuses.length > 0 ? ` + ${computed.diceBonuses.join(' + ')}` : ''}`,
-                                        character.name
-                                      )
-                                    }
-                                    className="text-left text-xs font-medium truncate cursor-pointer hover:underline"
-                                  >
-                                    {sk.name}{' '}
-                                    <span
-                                      className="text-[10px]"
-                                      style={{ color: 'var(--text-muted)' }}
-                                    >
-                                      ({computed.attrShort})
-                                    </span>
-                                  </button>
-                                </div>
-
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <button
-                                    type="button"
-                                    disabled={favLimitReached}
-                                    onClick={() => toggleSkillFavorite(sk.id)}
-                                    className={`p-1 rounded transition cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed ${
-                                      isFavorite
-                                        ? 'text-amber-300 hover:text-amber-200'
-                                        : 'text-white/30 hover:text-amber-300/80'
-                                    }`}
-                                    title={
-                                      isFavorite
-                                        ? 'Remover das Perícias Favoritas do HUD'
-                                        : favLimitReached
-                                          ? 'Limite de 6 perícias favoritas no HUD atingido'
-                                          : 'Fixar nas Perícias Favoritas do HUD (1 clique)'
-                                    }
-                                  >
-                                    <Star
-                                      className={`w-3.5 h-3.5 ${isFavorite ? 'fill-amber-400' : ''}`}
-                                    />
-                                  </button>
-
-                                  <button
-                                    onClick={() =>
-                                      quickRollFormula(
-                                        `Perícia: ${sk.name}`,
-                                        `1d20 + ${computed.total}${computed.diceBonuses.length > 0 ? ` + ${computed.diceBonuses.join(' + ')}` : ''}`,
-                                        character.name
-                                      )
-                                    }
-                                    className="font-mono-dice text-xs font-bold px-2 py-0.5 rounded bg-black/25 cursor-pointer flex items-center gap-1"
-                                    style={{
-                                      color: computed.trained
-                                        ? 'var(--accent-primary)'
-                                        : 'var(--text-primary)',
-                                    }}
-                                  >
-                                    <span>
-                                      {formatSigned(computed.total)}
-                                      {computed.diceBonuses.length > 0
-                                        ? ` +${computed.diceBonuses.join('+')}`
-                                        : ''}
-                                    </span>
-                                    <Dices className="w-3 h-3 opacity-60" />
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </>
-                  );
-                })()}
+              <SheetRolls skills={campaign.compendium.skills} computed={stats.skills} favorites={character.favoriteSkillIds || []}
+                canTrain={role === 'gm'} onTrain={toggleSkillTrained} onFavorite={toggleSkillFavorite}
+                onRoll={(label, formula) => quickRollFormula(label, formula, character.name)} />
               </div>
             </div>
           )}
 
           {tab === 'abilities' && (
             <div className="space-y-5">
+              <div className="action-search">
+                <input type="search" aria-label="Buscar ataque ou habilidade" placeholder="Buscar ataque, magia ou habilidade" className="rpg-input" value={actionSearch} onChange={e => setActionSearch(e.target.value)} />
+                {query && <><span role="status">{matchingCount === 0 ? 'Nenhuma ação encontrada' : matchingCount + (matchingCount === 1 ? ' resultado' : ' resultados')}</span><button type="button" className="rpg-btn-secondary px-2" onClick={() => setActionSearch('')}>Limpar</button></>}
+              </div>
               {/* EQUIPPED WEAPONS & LEGACY ATTACK CARDS */}
               {((character.customAttacks || []).length > 0 || equippedWeapons.length > 0) && (
               <div>
@@ -2011,6 +1708,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {(character.customAttacks || []).map((atk, atkIdx, atkArr) => {
+                    if (!matchesAction(atk.name)) return null;
+                    const access = weaponAccess(character, atk.weaponItemId, campaign.compendium);
                     const hotkeyPreview = atkIdx + 1;
                     const moveCustomAttack = (dir: -1 | 1) => {
                       const nextIdx = atkIdx + dir;
@@ -2114,10 +1813,14 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                           </div>
                         </div>
                         <div className="mt-2 text-xs font-mono-dice space-y-0.5" style={{ color: 'var(--text-secondary)' }}>
-                          <div>Acerto: <strong>{formatFormulaForDisplay(atk.attackBonusFormula, stats, character)}</strong></div>
+                          <div>Acerto: <strong>{atk.weaponItemId ? weaponAttackFormula(atk.attackBonusFormula, stats, character, access.untrained) : formatFormulaForDisplay(atk.attackBonusFormula, stats, character)}</strong></div>
                           <div>Dano: <strong className="text-red-300">{formatFormulaForDisplay(atk.damageFormula, stats, character)}</strong> ({atk.damageType})</div>
                           <div>Alcance: {atk.range}</div>
                         </div>
+                        {(role === 'gm' || myCharacter?.id === character.id) && <label className="block mt-2 text-xs">Arma vinculada<select className="rpg-input w-full" value={atk.weaponItemId ?? ''} onChange={e=>updateChar(c=>({...c,customAttacks:c.customAttacks.map(a=>a.id===atk.id?{...a,weaponItemId:e.target.value || undefined}:a)}))}>
+                            <option value="">Sem vínculo</option>{campaign.compendium.items.filter(i=>inventoryCategory(i)==='Arma' && (i.id===atk.weaponItemId || character.inventory.some(inv=>inv.itemId===i.id))).map(i=><option key={i.id} value={i.id}>{i.name}</option>)}
+                            {atk.weaponItemId && !campaign.compendium.items.some(i=>i.id===atk.weaponItemId) && <option value={atk.weaponItemId}>Arma indisponível</option>}
+                          </select></label>}
                         {atk.notes && (
                           <p className="text-[11px] mt-1.5" style={{ color: 'var(--text-muted)' }}>
                             {atk.notes}
@@ -2210,10 +1913,12 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                       </div>
 
                       <button
+                        disabled={Boolean(access.blocked)}
                         onClick={() => {
                           rollCharacterAction({
                             characterId: character.id,
                             title: atk.name,
+                            weaponItemId: atk.weaponItemId,
                             attackFormula: atk.attackBonusFormula,
                             damageFormula: atk.damageFormula,
                             damageType: atk.damageType,
@@ -2226,13 +1931,16 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                         className="rpg-btn-crimson w-full py-2 rounded-lg text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Swords className="w-3.5 h-3.5" />
-                        Selecionar Alvo &amp; Atacar
+                        {access.blocked || 'Selecionar alvo e atacar'}
+                        {access.untrained && <WeaponTrainingWarning />}
                       </button>
                     </div>
                     );
                   })}
 
-                  {equippedWeapons.map(({ inv, item }) => (
+                  {equippedWeapons.filter(w => matchesAction(w.item!.name)).map(({ inv, item }) => {
+                    const { untrained } = weaponAccess(character, item!.id, campaign.compendium);
+                    return (
                     <div
                       key={inv.id}
                       className="rpg-card rpg-magic-card rarity-comum rounded-xl p-3.5 flex flex-col justify-between gap-2.5"
@@ -2243,7 +1951,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                         </div>
                         <h4 className="font-display font-bold text-base">{item!.name}</h4>
                         <div className="mt-2 text-xs font-mono-dice space-y-0.5" style={{ color: 'var(--text-secondary)' }}>
-                          <div>Acerto: {formatFormulaForDisplay(item!.attackFormula || '', stats, character)}</div>
+                          <div>Acerto: {weaponAttackFormula(item!.attackFormula || '', stats, character, untrained)}</div>
                           <div>Dano: {formatFormulaForDisplay(item!.damageFormula || '', stats, character)} ({item!.damageType})</div>
                           <div>Alcance: {item!.range || 'Corpo a Corpo (1,5m)'}</div>
                         </div>
@@ -2253,6 +1961,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                           rollCharacterAction({
                             characterId: character.id,
                             title: item!.name,
+                            weaponItemId: item!.id,
                             attackFormula: item!.attackFormula,
                             damageFormula: item!.damageFormula,
                             damageType: item!.damageType,
@@ -2267,9 +1976,11 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                         className="rpg-btn-crimson w-full py-2 rounded-lg text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Swords className="w-3.5 h-3.5" /> Atacar
+                        {untrained && <WeaponTrainingWarning />}
                       </button>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
               )}
@@ -2312,7 +2023,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {getInventoryChargedAbilities(character, campaign).map(
+                  {itemAbilities.filter(entry => matchesAction(entry.ability.name)).map(
                     ({
                       inventoryEntryId,
                       itemDef,
@@ -2331,8 +2042,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                       >
                         <div className="space-y-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-display font-bold text-sm text-purple-100">
-                              ⚡ {ab.name}
+                            <span className="inline-flex items-center gap-2 font-display font-bold text-sm text-purple-100">
+                              <AbilityIcon ability={ab} resolveAssetUrl={resolveAssetUrl} fallbackImage={itemDef.imageUrl} /> {ab.name}
                             </span>
                             <span className="text-[10px] font-mono-dice px-1.5 py-0.5 rounded bg-purple-950/90 border border-purple-400/50 text-purple-200">
                               {maxCharges > 0 ? `${chargesRemaining}/${maxCharges} cargas` : 'Ilimitado'}
@@ -2361,7 +2072,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                       </div>
                     )
                   )}
-                  {getConditionGrantedAbilities(character.activeConditionIds, campaign).map(
+                  {conditionAbilities.filter(entry => matchesAction(entry.ability.name)).map(
                     ({ ability: ab, condition: cond }) => (
                       <div
                         key={`sheet-cond-${cond.id}-${ab.id}`}
@@ -2376,7 +2087,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                             <span>{cond.icon}</span>
                             <span>Liberada por: {cond.name}</span>
                           </div>
-                          <h4 className="font-display font-bold text-base mt-0.5">{ab.name}</h4>
+                          <h4 className="flex items-center gap-2 font-display font-bold text-base mt-0.5"><AbilityIcon ability={ab} resolveAssetUrl={resolveAssetUrl} /> {ab.name}</h4>
                           <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
                             {ab.description}
                           </p>
@@ -2423,6 +2134,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                   )}
 
                   {(character.customAbilities || []).map((ab, abIdx, abArr) => {
+                    if (!matchesAction(ab.name)) return null;
                     const moveCustomAbility = (dir: -1 | 1) => {
                       const nextIdx = abIdx + dir;
                       if (nextIdx < 0 || nextIdx >= abArr.length) return;
@@ -2453,7 +2165,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                             <div className="text-[10px] uppercase tracking-widest opacity-70">
                               {ab.actionType} • {ab.rarity}
                             </div>
-                            <h4 className="font-display font-bold text-base">{ab.name}</h4>
+                            <h4 className="flex items-center gap-2 font-display font-bold text-base"><AbilityIcon ability={ab} resolveAssetUrl={resolveAssetUrl} /> {ab.name}</h4>
                           </div>
                           <div className="flex items-center gap-1">
                             {abArr.length > 1 && (
@@ -2483,24 +2195,30 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                                 {ab.costMp} {campaign.settings.resourceShort}
                               </span>
                             )}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setEditingCutInAbilityId((curr) => (curr === ab.id ? null : ab.id))
-                              }
-                              className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer transition ${
-                                ab.isUltimate || ab.isDomainExpansion
-                                  ? 'bg-sky-950/85 border-sky-400/65 text-sky-200 font-bold'
-                                  : 'rpg-card text-[#c7bda9] hover:text-sky-200'
-                              }`}
-                              title="Configurar Cut-In de Técnica Suprema / Expansão de Domínio nesta habilidade"
-                            >
-                              {ab.isDomainExpansion
-                                ? 'Domínio'
-                                : ab.isUltimate
-                                  ? 'Cut-In ★'
-                                  : 'Cut-In'}
-                            </button>
+                            {role === 'gm' ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingCutInAbilityId((curr) => (curr === ab.id ? null : ab.id))
+                                }
+                                className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer transition ${
+                                  ab.isUltimate || ab.isDomainExpansion
+                                    ? 'bg-sky-950/85 border-sky-400/65 text-sky-200 font-bold'
+                                    : 'rpg-card text-[#c7bda9] hover:text-sky-200'
+                                }`}
+                                title="Configurar Cut-In de Técnica Suprema / Expansão de Domínio nesta habilidade (somente Mestre)"
+                              >
+                                {ab.isDomainExpansion
+                                  ? 'Domínio'
+                                  : ab.isUltimate
+                                    ? 'Cut-In ★'
+                                    : 'Cut-In'}
+                              </button>
+                            ) : (ab.isUltimate || ab.isDomainExpansion) ? (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] border bg-sky-950/85 border-sky-400/65 text-sky-200 font-bold">
+                                {ab.isDomainExpansion ? 'Domínio' : 'Suprema'}
+                              </span>
+                            ) : null}
                             {role === 'gm' && (
                               <>
                                 <button
@@ -2550,6 +2268,9 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                         )}
                         {role === 'gm' && editingAbilityId === ab.id && (
                           <div className="mt-2.5 pt-2 border-t border-white/10 space-y-1.5 text-[11px]">
+                            <AbilityIconPicker ability={ab} onChange={iconId => updateChar(c => ({
+                              ...c, customAbilities: c.customAbilities.map(x => x.id === ab.id ? { ...x, iconId } : x),
+                            }))} />
                             <input
                               maxLength={32}
                               value={ab.name}
@@ -2557,7 +2278,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                                 updateChar((c) => ({
                                   ...c,
                                   customAbilities: c.customAbilities.map((x) =>
-                                    x.id === ab.id ? { ...x, name: e.target.value } : x
+                                    x.id === ab.id ? { ...x, counterspellReaction: grantsCounterspell(x), name: e.target.value } : x
                                   ),
                                 }))
                               }
@@ -2606,6 +2327,11 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                                 title="Custo de PM"
                               />
                             </div>
+                            {ab.actionType === 'Reação' && <label className="flex gap-2 items-center">
+                              <input type="checkbox" checked={!!ab.arcaneShieldReaction} onChange={e => updateChar(c => ({
+                                ...c, customAbilities: c.customAbilities.map(x => x.id === ab.id ? {...x, arcaneShieldReaction:e.target.checked} : x)
+                              }))}/> Concede a reação de Escudo Arcano (+5 Defesa)
+                            </label>}
                             <input
                               value={ab.damageFormula || ''}
                               onChange={(e) =>
@@ -2719,8 +2445,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                           </div>
                         )}
 
-                        {/* Cut-In / Domain Expansion Config Panel (usable by BOTH Player & GM!) */}
-                        {editingCutInAbilityId === ab.id && (
+                        {/* Cut-In / Domain Expansion Config Panel (GM ONLY) */}
+                        {role === 'gm' && editingCutInAbilityId === ab.id && (
                           <div className="mt-2 p-2.5 rounded-lg bg-[#0d1424]/90 border border-sky-400/45 space-y-2 text-[11px]">
                             <div className="flex flex-wrap items-center gap-3">
                               <label className="flex items-center gap-1.5 cursor-pointer text-sky-200 font-semibold">
@@ -2892,7 +2618,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
 
                   {character.knownAbilityIds.map((aid, knownIdx, knownArr) => {
                     const ab = campaign.compendium.abilities.find((a) => a.id === aid);
-                    if (!ab) return null;
+                    if (!ab || !matchesAction(ab.name)) return null;
                     const moveKnownAbility = (dir: -1 | 1) => {
                       const nextIdx = knownIdx + dir;
                       if (nextIdx < 0 || nextIdx >= knownArr.length) return;
@@ -2926,7 +2652,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                                   </span>
                                 )}
                               </div>
-                              <h4 className="font-display font-bold text-base">{ab.name}</h4>
+                              <h4 className="flex items-center gap-2 font-display font-bold text-base"><AbilityIcon ability={ab} resolveAssetUrl={resolveAssetUrl} /> {ab.name}</h4>
                             </div>
                             <div className="flex items-center gap-1">
                               {knownArr.length > 1 && (
@@ -3039,6 +2765,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                   {role === 'gm' ? (
                     <input
                       type="number"
+                      aria-label="Ouro do personagem"
                       value={character.gold}
                       onChange={(e) => updateChar((c) => ({ ...c, gold: Number(e.target.value) }))}
                       className="rpg-input w-24 text-xs font-bold"
@@ -3054,15 +2781,16 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                 </div>
 
                 {role === 'gm' && (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
                     <select
+                      aria-label="Item para entregar"
                       value={addItemId}
                       onChange={(e) => setAddItemId(e.target.value)}
-                      className="rpg-input text-xs py-1"
+                      className="rpg-input min-w-0 max-w-full text-xs py-1"
                     >
                       {campaign.compendium.items.map((it) => (
                         <option key={it.id} value={it.id}>
-                          {it.name} ({it.type})
+                          {it.name} ({inventoryCategory(it)})
                         </option>
                       ))}
                     </select>
@@ -3096,30 +2824,40 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                 )}
               </div>
 
-              {/* AAA DARK-FANTASY ILLUSTRATED ANATOMICAL RELIQUARY PAPERDOLL (Class-Bound, 7 Slots) */}
               <EquipmentPaperdoll
                 character={character}
                 campaign={campaign}
                 stats={stats}
                 charClassName={charClass?.name}
                 classPaperdollArchetype={charClass?.paperdollArchetype}
-                charColor={charColor}
                 resolveAssetUrl={resolveAssetUrl}
-                onToggleEquip={toggleEquipInventoryEntry}
-              />
+                onToggleEquip={changeInventoryEquipment}
+                onEquipInSlot={changeInventoryEquipment}
+                canDragEquipment={role === 'gm' || character.hp > 0}
+              >
+              {startItemDrag => (
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                {character.inventory.map((inv) => {
-                  const item = campaign.compendium.items.find((i) => i.id === inv.itemId);
-                  if (!item) return null;
+              <div className="armory-pack-list">
+                <div className="armory-pack-filters flex items-center gap-3 flex-wrap"><label>Categoria <select className="rpg-input" value={packCategory} onChange={e=>setPackCategory(e.target.value as InventoryCategory | '')}>
+                  <option value="">Todas</option>{Object.entries(inventoryCategories).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+                </select></label><label className="inline-flex items-center gap-1"><input type="checkbox" checked={magicOnly} onChange={e=>setMagicOnly(e.target.checked)}/>Mágicos</label></div>
+                {packEntries.length === 0 && <p className="p-2 text-sm">{character.inventory.length ? 'Nenhum item corresponde aos filtros.' : 'Mochila vazia.'}</p>}
+                {packEntries.map(({inv, item}) => {
                   const itemSlot = inv.equippedSlot || resolveItemEquipSlot(item);
+                  const category = inventoryCategory(item);
+                  const untrained = category === 'Arma' && weaponAccess(character, item.id, campaign.compendium).untrained;
+                  const draggable = Boolean(itemSlot) && item.type !== 'Consumível' && item.type !== 'Carta' && (role === 'gm' || character.hp > 0);
                   return (
                     <div key={inv.id} className="rpg-card rounded-xl p-3 space-y-2.5">
                       <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex items-start gap-2.5">
+                      <div className="pack-item min-w-0 flex-1 flex items-start gap-2.5" draggable={draggable}
+                        onDragStart={event => startItemDrag(event, inv)}
+                        title={draggable ? 'Arrastar para ' + EQUIP_SLOT_LABELS[itemSlot!] : undefined}>
+                        {draggable && <GripVertical aria-hidden="true" size={15} className="pack-grip" />}
                         {item.imageUrl && (
                           <img
                             src={resolveAssetUrl(item.imageUrl)}
+                            draggable={false}
                             alt={item.name}
                             className="w-11 h-11 rounded-md object-cover border border-amber-400/45 shrink-0"
                           />
@@ -3128,8 +2866,11 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-bold text-sm truncate">{item.name}</span>
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/25">
-                            {item.type}
+                            {category}{isMagical(item) ? ' · Mágico' : ''}
                           </span>
+                          {untrained && (
+                            <WeaponTrainingWarning full />
+                          )}
                           {itemSlot && (
                             <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-950/50 border border-amber-500/30 text-amber-200">
                               {EQUIP_SLOT_LABELS[itemSlot]}
@@ -3179,6 +2920,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                               <input
                                 type="number"
                                 min={1}
+                                aria-label={'Quantidade de ' + item.name}
                                 value={inv.quantity}
                                 onChange={(e) =>
                                   updateChar((c) => ({
@@ -3197,6 +2939,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                                     inventory: c.inventory.filter((x) => x.id !== inv.id),
                                   }))
                                 }
+                                aria-label={'Remover ' + item.name + ' da mochila'} title="Remover da mochila"
                                 className="p-1 text-red-400 hover:opacity-80 cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -3238,12 +2981,12 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                         ) : (
                           <button
                             disabled={role !== 'gm' && character.hp <= 0}
-                            onClick={() => toggleEquipInventoryEntry(inv.id)}
+                            onClick={() => changeInventoryEquipment(inv.id)}
                             className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                               inv.equipped ? 'rpg-btn-primary' : 'rpg-card border'
                             }`}
                           >
-                            {inv.equipped ? '✓ Vestido' : 'Equipar'}
+                            {inv.equipped ? 'Desequipar' : 'Equipar'}
                           </button>
                         )}
                         {campaign.characters.length > 1 && (role === 'gm' || character.hp > 0) && (
@@ -3255,7 +2998,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                             className="rpg-card px-2 py-1 rounded text-[11px] hover:border-amber-400 cursor-pointer"
                             title="Entregar este item para outro jogador"
                           >
-                            🎁 Dar
+                            Transferir
                           </button>
                         )}
                       </div>
@@ -3516,6 +3259,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                   );
                 })}
               </div>
+              )}
+              </EquipmentPaperdoll>
             </div>
           )}
 
@@ -3645,6 +3390,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                     >
                       <option value="gold">Ouro Imperial</option>
                       <option value="runic">Prata Rúnica</option>
+                      {MATERIALS.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                       <option value="crimson">Rubi Carmesim</option>
                       <option value="arcane">Safira Arcana</option>
                       <option value="emerald">Esmeralda Feérica</option>
@@ -3665,6 +3411,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                       <option value="emerald">Esmeralda</option>
                       <option value="amethyst">Ametista</option>
                       <option value="blood">Sangue Rubro</option>
+                    {MATERIALS.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                     </select>
                   </div>
                 </div>
@@ -3841,6 +3588,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                         <option value="crimson">Moldura: Carmesim</option>
                         <option value="emerald">Moldura: Esmeralda</option>
                         <option value="runic">Moldura: Rúnica</option>
+                      {MATERIALS.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                       </select>
                       {role === 'gm' && (
                         <>

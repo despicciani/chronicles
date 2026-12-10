@@ -1,6 +1,7 @@
+import { MATERIALS } from '../shared/materials';
 import React, { useEffect, useState } from 'react';
+import { useCampaignFields } from '../context/campaign/useCampaign';
 import { TokenFrameStyle } from '../shared/types';
-import { useCampaign } from '../context/CampaignContext';
 
 interface TokenPortraitProps {
   name: string;
@@ -12,12 +13,18 @@ interface TokenPortraitProps {
   iconHint?: string;
 }
 
-const FRAME_GRADIENTS: Record<TokenFrameStyle, string> = {
+const FRAME_GRADIENTS: Record<Exclude<TokenFrameStyle, typeof MATERIALS[number]["id"]>, string> = {
   gold: 'conic-gradient(from 135deg, #fde68a 0deg, #b47b1c 75deg, #4b2d07 145deg, #e7b94c 220deg, #78480f 295deg, #fde68a 360deg)',
   runic: 'conic-gradient(from 135deg, #e2e8f0 0deg, #64748b 80deg, #1e293b 155deg, #94a3b8 235deg, #334155 305deg, #e2e8f0 360deg)',
   emerald: 'conic-gradient(from 135deg, #a7f3d0 0deg, #059669 80deg, #064e3b 155deg, #34d399 235deg, #065f46 305deg, #a7f3d0 360deg)',
   crimson: 'conic-gradient(from 135deg, #fecaca 0deg, #dc2626 75deg, #450a0a 150deg, #ef4444 230deg, #7f1d1d 300deg, #fecaca 360deg)',
   arcane: 'conic-gradient(from 135deg, #bae6fd 0deg, #2563eb 80deg, #172554 155deg, #60a5fa 235deg, #1e3a8a 305deg, #bae6fd 360deg)',
+};
+
+const frameFinishes: Record<string, string> = {
+  ...FRAME_GRADIENTS,
+  ...Object.fromEntries(MATERIALS.map(m => [m.id, 
+    `conic-gradient(from 135deg, ${m.edge}, ${m.mid} 80deg, ${m.dark} 155deg, ${m.light} 235deg, ${m.mid} 305deg, ${m.edge})`])),
 };
 
 function renderFantasyCrestSvg(keyText: string) {
@@ -234,7 +241,7 @@ export const TokenPortrait: React.FC<TokenPortraitProps> = ({
   isDead = false,
   iconHint,
 }) => {
-  const { resolveAssetUrl } = useCampaign();
+  const { resolveAssetUrl } = useCampaignFields('resolveAssetUrl');
   const resolved = resolveAssetUrl(imageUrl);
   const [imgFailed, setImgFailed] = useState(false);
   useEffect(() => {
@@ -252,7 +259,7 @@ export const TokenPortrait: React.FC<TokenPortraitProps> = ({
         width: sizePx,
         height: sizePx,
         padding: rimPad,
-        background: FRAME_GRADIENTS[frameStyle] || FRAME_GRADIENTS.gold,
+        background: frameFinishes[frameStyle] || FRAME_GRADIENTS.gold,
         boxShadow: `0 6px 16px rgba(0,0,0,0.85), 0 0 0 1.5px ${playerColor}cc, inset 0 1px 2px rgba(255,255,255,0.45)`,
       }}
     >

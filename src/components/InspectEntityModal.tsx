@@ -1,21 +1,13 @@
+import { Activity, BookOpen, Heart, Ruler, Shield, ShieldCheck, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
-import { Eye, Heart, Shield, Skull, Sparkles, X } from 'lucide-react';
-import { useCampaign } from '../context/CampaignContext';
+import { useCampaignFields } from '../context/campaign/useCampaign';
 import { computeCharacterStats, getMonsterWoundStatus } from '../shared/rulesEngine';
 import { MapToken } from '../shared/types';
 import { OrnateFrame } from './OrnateFrame';
 import { TokenPortrait } from './TokenPortrait';
 
-export function openInspectEntity(tokenId: string) {
-  window.dispatchEvent(new CustomEvent('chronicle:inspect-entity', { detail: { tokenId } }));
-}
-
-export function openInspectNpc(npcId: string) {
-  window.dispatchEvent(new CustomEvent('chronicle:inspect-entity', { detail: { npcId } }));
-}
-
 export const InspectEntityModal: React.FC = () => {
-  const { campaign, role, myCharacter } = useCampaign();
+  const { campaign, role, myCharacter } = useCampaignFields('campaign', 'role', 'myCharacter');
   const [inspectTarget, setInspectTarget] = useState<{ tokenId?: string; npcId?: string } | null>(
     null
   );
@@ -183,21 +175,21 @@ export const InspectEntityModal: React.FC = () => {
     <div
       data-modal-overlay="true"
       data-sub-overlay="true"
-      data-inspect-modal="true"
+      data-inspect-modal="true" role="dialog" aria-modal="true" aria-label={displayName}
       className="fixed inset-0 z-[88] bg-[#040508]/78 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={() => setInspectTarget(null)}
     >
       <div
-        className="w-full max-w-md animate-modal-unfurl"
+        className="inspection-window w-full animate-modal-unfurl"
         onClick={(e) => e.stopPropagation()}
       >
         <OrnateFrame
           accentColor={mon?.isBoss ? '#dc2626' : isEnemyMonster ? '#ef4444' : '#d4aa48'}
-          className="rpg-glass-panel rounded-xl overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.92)]"
+          className="inspection-book grimoire-volume rpg-glass-panel rounded-xl overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.92)]"
         >
           {/* Header */}
           <div
-            className="px-4 py-3 border-b flex items-center justify-between gap-3 bg-black/35"
+            className="entity-masthead px-4 py-3 border-b flex items-center justify-between gap-3 bg-black/35"
             style={{ borderColor: 'var(--border-subtle)' }}
           >
             <div className="flex items-center gap-3 min-w-0">
@@ -206,32 +198,32 @@ export const InspectEntityModal: React.FC = () => {
                 imageUrl={tok.imageUrl}
                 playerColor={tok.color}
                 frameStyle={tok.frameStyle || (mon?.isBoss ? 'crimson' : 'gold')}
-                sizePx={56}
+                sizePx={64}
                 isDead={tok.hp <= 0}
                 iconHint={mon?.type || char?.classId}
               />
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-widest font-display text-amber-300/80">
-                  <Eye className="w-3 h-3" /> Inspecionar Criatura
+                  {subtitle}
                 </div>
                 <h2 className="font-chronicle font-black text-xl truncate chronicle-gold-text">
                   {displayName}
                 </h2>
-                <div className="text-[11px] opacity-80 truncate">{subtitle}</div>
               </div>
             </div>
             <button
               type="button"
               onClick={() => setInspectTarget(null)}
+              aria-label="Fechar inspeção"
               className="rpg-card p-1.5 rounded cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="p-4 space-y-3 text-xs max-h-[68vh] overflow-y-auto">
+          <div className="inspection-spread">
             {/* Vital Stats Row */}
-            <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="inspection-stats">
               <div className="rpg-socket rounded-lg p-2">
                 <div className="text-[10px] opacity-70 flex items-center justify-center gap-1">
                   <Heart className="w-3 h-3 text-red-400" /> Vitalidade
@@ -247,10 +239,13 @@ export const InspectEntityModal: React.FC = () => {
                 >
                   {hideHpExplicit ? '??' : showExactStats ? `${tok.hp} / ${tok.maxHp}` : wound.label}
                 </div>
+                {!hideHpExplicit && showExactStats && tok.maxHp > 0 && (
+                  <div aria-hidden="true" className="inspection-hp"><i style={{width: `${Math.max(0, Math.min(100, tok.hp / tok.maxHp * 100))}%`}} /></div>
+                )}
               </div>
               <div className="rpg-socket rounded-lg p-2">
                 <div className="text-[10px] opacity-70 flex items-center justify-center gap-1">
-                  <Shield className="w-3 h-3 text-amber-400" /> C.A.
+                  <Shield className="w-3 h-3 text-amber-400" /> Defesa (CA)
                 </div>
                 <div className="font-display font-bold text-sm text-amber-200 mt-0.5">
                   {hideAc ? '??' : charStats ? charStats.defense : tok.defense}
@@ -258,7 +253,7 @@ export const InspectEntityModal: React.FC = () => {
               </div>
               <div className="rpg-socket rounded-lg p-2">
                 <div className="text-[10px] opacity-70 flex items-center justify-center gap-1">
-                  <Skull className="w-3 h-3 text-slate-300" /> Porte
+                  <Ruler className="w-3 h-3 text-slate-300" /> Porte
                 </div>
                 <div className="font-display font-bold text-sm text-slate-200 mt-0.5">
                   {mon?.size || (tok.size > 1 ? 'Grande' : 'Médio')}
@@ -267,35 +262,31 @@ export const InspectEntityModal: React.FC = () => {
             </div>
 
             {/* Active Conditions */}
-            <div className="rpg-card rounded-lg p-3 space-y-1.5">
-              <div className="text-[10px] uppercase tracking-wider font-display font-bold text-amber-300">
-                Condições Ativas ({activeConds.length})
-              </div>
+            <section className="inspection-section">
+              <h3><Activity size={15}/> Condições ativas <small>{activeConds.length}</small></h3>
               {activeConds.length === 0 ? (
                 <div className="text-[11px] italic opacity-60">Nenhuma condição ativa no momento.</div>
               ) : (
                 <div className="space-y-1">
                   {activeConds.map((c) => (
-                    <div key={c.id} className="rpg-socket rounded px-2.5 py-1.5">
+                    <div key={c.id} className="inspection-condition">
                       <div className="font-display font-bold text-amber-100">
                         {c.icon} {c.name}
                       </div>
-                      <div className="text-[10px] opacity-75">{c.description}</div>
+                      <p>{c.description}</p>
                     </div>
                   ))}
                 </div>
               )}
-            </div>
+            </section>
 
             {/* Resistances / Immunities / Vulnerabilities */}
-            <div className="rpg-card rounded-lg p-3 space-y-1.5">
-              <div className="text-[10px] uppercase tracking-wider font-display font-bold text-amber-300">
-                Resistências &amp; Afinidades Elementais
-              </div>
+            <section className="inspection-section">
+              <h3><ShieldCheck size={15}/> Afinidades de dano</h3>
               {hideThisName ? (
                 <span className="italic opacity-60">Afinidades desconhecidas.</span>
               ) : (
-                <div className="flex flex-wrap gap-1.5 text-[10px]">
+                <div className="inspection-affinities">
                   {resistances.map((r) => (
                     <span key={`r-${r}`} className="px-2 py-0.5 rounded bg-sky-950/80 border border-sky-400/50 text-sky-200">
                       ½ Resistente: {r}
@@ -316,16 +307,14 @@ export const InspectEntityModal: React.FC = () => {
                   )}
                 </div>
               )}
-            </div>
+            </section>
 
             {/* Public Description / Lore */}
             {publicDesc && (
-              <div className="rpg-card rounded-lg p-3 space-y-1">
-                <div className="text-[10px] uppercase tracking-wider font-display font-bold text-amber-300 flex items-center gap-1">
-                  <Sparkles className="w-3 h-3" /> Aparência &amp; Conhecimento
-                </div>
+              <section className="inspection-section inspection-lore">
+                <h3><BookOpen size={15}/> Aparência e conhecimento</h3>
                 <p className="font-lore text-sm leading-relaxed opacity-90">{publicDesc}</p>
-              </div>
+              </section>
             )}
           </div>
         </OrnateFrame>

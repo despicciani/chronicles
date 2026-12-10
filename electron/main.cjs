@@ -98,8 +98,8 @@ async function startBackendServer() {
   if (existing && existing.ok) {
     const existingDist = existing.distDir ? path.resolve(String(existing.distDir)) : '';
     const sameBuild =
-      !app.isPackaged ||
-      (existingDist && existingDist.toLowerCase() === expectedDistDir.toLowerCase());
+      existing.version === app.getVersion() &&
+      (!app.isPackaged || (existingDist && existingDist.toLowerCase() === expectedDistDir.toLowerCase()));
     if (sameBuild) {
       return;
     }

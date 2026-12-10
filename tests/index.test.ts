@@ -1,0 +1,17 @@
+import './architecture.test';
+import './campaign.test';
+import './combatLifecycle.test';
+import './combatSession.test';
+import './keyedStore.test';
+import './lighting.test';
+import './mapSound.test';
+import './mapManagement.test';
+import './movementTrail.test';
+import './weaponRules.test';
+import './services.test';
+import './skillChallenge.test';
+import './vitalityCorrection.test';
+import './classProgression.test';
+import './sessionRules.test';
+import './combatManeuvers.test';
+import './version.test';

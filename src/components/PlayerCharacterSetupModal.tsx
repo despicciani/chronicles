@@ -1,7 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { MATERIALS } from '../shared/materials';
 import {
-  BookOpen,
   Download,
+  Droplet,
+  Heart,
+  Search,
   Minus,
   Plus,
   ShieldCheck,
@@ -12,7 +14,10 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { triggerHeroJsonDownload, useCampaign } from '../context/CampaignContext';
+import React, { useEffect, useRef, useState } from 'react';
+import { useCampaignFields } from '../context/campaign/useCampaign';
+import { openConfirmDialog } from '../services/dialogs';
+import { triggerHeroJsonDownload } from '../services/heroVaultStorage';
 import {
   findNearestFreeGridCell,
   formatSigned,
@@ -23,7 +28,6 @@ import {
 import { Character, DiceSkin, TokenFrameStyle } from '../shared/types';
 import { FileUploadButton } from './FileUploadButton';
 import { OrnateDivider, OrnateFrame } from './OrnateFrame';
-import { openConfirmDialog } from './PromptDialog';
 import { TokenPortrait } from './TokenPortrait';
 
 export const PlayerCharacterSetupModal: React.FC = () => {
@@ -49,7 +53,13 @@ export const PlayerCharacterSetupModal: React.FC = () => {
     heroJoinFeedback,
     clearHeroJoinFeedback,
     cancelHeroJoinRequest,
-  } = useCampaign();
+  } = useCampaignFields(
+    'campaign', 'setInLobby', 'hasGmPrivilege', 'setRole', 'myPlayerId', 'myPlayerName',
+    'myPlayerColor', 'setMyPlayerColor', 'updateCampaign', 'setActiveCharacterId', 'savedHeroes',
+    'refreshSavedHeroes', 'saveCharacterToVault', 'deleteSavedHero', 'importSavedHeroIntoCampaign',
+    'claimCampaignCharacter', 'connectedPlayers', 'pendingHeroJoinRequest', 'heroJoinFeedback',
+    'clearHeroJoinFeedback', 'cancelHeroJoinRequest'
+  );
 
   // Unified playable heroes list: combines current campaign heroes + GM's Hero Vault (deduplicated)
   const unifiedHeroes = React.useMemo(() => {
@@ -94,6 +104,12 @@ export const PlayerCharacterSetupModal: React.FC = () => {
   );
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
   const [importError, setImportError] = useState('');
+  const [heroQuery, setHeroQuery] = useState('');
+  const fold = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR');
+  const query = fold(heroQuery.trim());
+  const matchingHeroes = unifiedHeroes.filter(({ hero, originLabel }) =>
+    !query || fold([hero.name, originLabel, campaign.compendium.classes.find(c => c.id === hero.classId)?.name,
+      campaign.compendium.races.find(r => r.id === hero.raceId)?.name].join(' ')).includes(query));
 
   useEffect(() => {
     refreshSavedHeroes().catch(() => {});
@@ -213,6 +229,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
           4 + (prev.characters.length % 4),
           1
         );
+        if (!spawnPos) return m;
         return {
           ...m,
           tokens: [
@@ -268,10 +285,11 @@ export const PlayerCharacterSetupModal: React.FC = () => {
   return (
     <div
       data-modal-overlay="true"
+      role="dialog" aria-modal="true" aria-labelledby="hero-selection-title"
       className="fixed inset-0 z-[65] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
     >
-      <OrnateFrame className="rpg-glass-panel rounded-lg max-w-4xl w-full p-6 my-auto animate-modal-unfurl relative">
-        <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5">
+      <OrnateFrame className="hero-selection rpg-glass-panel rounded-lg max-w-4xl w-full p-6 my-auto animate-modal-unfurl relative">
+        <div className="selection-controls flex items-center justify-end gap-1.5">
           {hasGmPrivilege && (
             <button
               type="button"
@@ -294,13 +312,13 @@ export const PlayerCharacterSetupModal: React.FC = () => {
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="text-center space-y-1">
+        <div className="selection-heading space-y-1">
           <div className="inline-flex items-center gap-1.5 text-amber-300 font-display font-bold uppercase tracking-widest text-[11px]">
             <Sparkles className="w-3.5 h-3.5" />
             <span>Entre em {campaign.name}</span>
           </div>
-          <h2 className="font-chronicle font-black text-3xl chronicle-gold-text">
-            Escolha ou Forje seu Herói
+          <h2 id="hero-selection-title" className="font-chronicle font-black text-3xl chronicle-gold-text">
+            Escolha seu herói
           </h2>
           <p className="font-lore text-base" style={{ color: 'var(--text-secondary)' }}>
             Todos os heróis criados ou carregados ficam salvos e sincronizados no seu Cofre (Desktop + Online).
@@ -309,7 +327,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
 
         {/* Pending GM Approval Waiting Banner (when player requested to join as an existing/saved hero) */}
         {pendingHeroJoinRequest && (
-          <div className="my-4 p-4 rounded-lg bg-amber-950/55 border border-amber-400/70 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+          <div role="status" className="selection-pending my-4 p-4 rounded-lg bg-amber-950/55 border border-amber-400/70 flex flex-wrap items-center justify-between gap-3 shadow-lg">
             <div className="flex items-center gap-3 min-w-0">
               <TokenPortrait
                 name={pendingHeroJoinRequest.characterName}
@@ -354,10 +372,11 @@ export const PlayerCharacterSetupModal: React.FC = () => {
         )}
 
         {/* Mode Switch Tabs (Unified Playable Heroes + Create New) */}
-        <div className="grid grid-cols-2 gap-2 my-4 text-xs">
+        <div className="selection-tabs grid grid-cols-2 gap-2 my-4 text-xs">
           <button
             type="button"
             onClick={() => setSetupMode('vault')}
+            aria-pressed={setupMode === 'vault'}
             className={`px-3 py-2 rounded-md font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
               setupMode === 'vault' ? 'rpg-btn-primary' : 'rpg-card hover:border-amber-400/60'
             }`}
@@ -369,6 +388,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
           <button
             type="button"
             onClick={() => setSetupMode('create')}
+            aria-pressed={setupMode === 'create'}
             className={`px-3 py-2 rounded-md font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
               setupMode === 'create' ? 'rpg-btn-primary' : 'rpg-card hover:border-amber-400/60'
             }`}
@@ -379,7 +399,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
         </div>
 
         {setupMode === 'vault' && (
-          <div className="space-y-4 text-xs">
+          <div className="selection-page space-y-4 text-xs">
             <div className="rpg-card rounded-lg p-3.5 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="font-display font-bold text-sm text-amber-200 flex items-center gap-1.5">
@@ -432,8 +452,15 @@ export const PlayerCharacterSetupModal: React.FC = () => {
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[54vh] overflow-y-auto pr-1">
-                {unifiedHeroes.map((item) => {
+              <section>
+                <label className="selection-search">
+                  <Search size={16} aria-hidden="true"/>
+                  <input type="search" aria-label="Buscar herói" placeholder="Nome, classe ou raça" value={heroQuery} onChange={e => setHeroQuery(e.target.value)}/>
+                  <output aria-live="polite">{matchingHeroes.length} / {unifiedHeroes.length}</output>
+                </label>
+                {!matchingHeroes.length && <p className="py-3">Nenhum herói corresponde à busca.</p>}
+              <div className="selection-roster grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[54vh] overflow-y-auto pr-1">
+                {matchingHeroes.map((item) => {
                   const h = item.hero;
                   const clsName =
                     campaign.compendium.classes.find((c) => c.id === h.classId)?.name || 'Aventureiro';
@@ -446,6 +473,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
                   return (
                     <div
                       key={`${item.source}-${h.id}`}
+                      data-occupied={isOccupied}
                       className={`rpg-card rounded-lg p-3 flex items-center justify-between gap-3 border transition ${
                         isOccupied
                           ? 'opacity-65 border-red-500/30'
@@ -532,12 +560,19 @@ export const PlayerCharacterSetupModal: React.FC = () => {
                   );
                 })}
               </div>
+              </section>
             )}
           </div>
         )}
 
         {setupMode === 'create' && (
-          <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+          <form onSubmit={handleSubmit} className="selection-page space-y-4 text-xs">
+            <div className="forge-preview">
+              <TokenPortrait name={charName.trim() || 'Herói'} imageUrl={portraitUrl} frameStyle={frameStyle} playerColor={myPlayerColor} sizePx={42}/>
+              <div><strong>{charName.trim() || 'Novo herói'}</strong><small>{[selectedRace?.name, selectedClass?.name].filter(Boolean).join(' · ')}</small></div>
+              <span title="Pontos de vida iniciais"><Heart size={15}/> {startHp} PV</span>
+              <span title="Pontos de mana iniciais"><Droplet size={15}/> {startMp} PM</span>
+            </div>
             <OrnateDivider />
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
@@ -583,6 +618,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
                 >
                   <option value="gold">Ouro Imperial</option>
                   <option value="runic">Prata Rúnica</option>
+                  {MATERIALS.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                   <option value="crimson">Rubi Carmesim</option>
                   <option value="arcane">Safira Arcana</option>
                   <option value="emerald">Esmeralda Feérica</option>
@@ -602,6 +638,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
                   <option value="emerald">Esmeralda</option>
                   <option value="amethyst">Ametista</option>
                   <option value="blood">Sangue Rubro</option>
+                {MATERIALS.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </select>
               </div>
             </div>

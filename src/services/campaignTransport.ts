@@ -1,0 +1,37 @@
+import { describeSheetChanges } from '../shared/sheetPatch';
+import type { Socket } from 'socket.io-client';
+import type { CampaignState } from '../shared/types';
+
+/** A disconnected session must wait for its authoritative snapshot before publishing again. */
+export function publishCampaignSnapshot(
+  state: CampaignState,
+  socket: Pick<Socket, 'connected' | 'emit'> | null,
+  serverUrl: string,
+  request: typeof fetch = fetch,
+  previous?: CampaignState
+): void {
+  if (socket?.connected) {
+    if (previous) socket.emit('campaign:patch', state, {
+      editedNpcManaIds: state.npcs.filter(n => {
+        const old = previous.npcs.find(p => p.id === n.id);
+        return !old || old.mp !== n.mp || old.maxMp !== n.maxMp;
+      }).map(n => n.id),
+      compendiumChanged: previous.compendium !== state.compendium,
+      previousCompendium: previous.compendium !== state.compendium ? previous.compendium : undefined,
+      questChanged: previous.questLog !== state.questLog,
+      previousQuests: previous.questLog !== state.questLog ? previous.questLog || [] : undefined,
+      sheets: describeSheetChanges(previous.characters, state.characters),
+      mapId: previous.activeMapId,
+      tokenIds: previous.maps.find(m => m.id === previous.activeMapId)?.tokens.map(t => t.id) ?? [],
+      combatantIds: previous.combat.combatants.map(c => c.id),
+    });
+    else socket.emit('campaign:patch', state);
+    return;
+  }
+  if (socket) return;
+  request(`${serverUrl || ''}/api/campaign/update`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(state),
+  }).catch(() => {});
+}

@@ -1,31 +1,36 @@
-import React, { useEffect, useState } from 'react';
+import { ClueArtifact } from './components/ClueArtifact';
+import { PlayerLevelUpNotice } from './components/PlayerLevelUpNotice';
 import { Eye, X } from 'lucide-react';
-import { CampaignProvider, useCampaign } from './context/CampaignContext';
-import { ActiveModalType, TopHeader } from './components/TopHeader';
-import { InitiativeBar } from './components/InitiativeBar';
-import { StageCanvas } from './components/StageCanvas';
-import { RightSidebar } from './components/RightSidebar';
+import React, { useEffect, useState } from 'react';
 import { CharacterSheetModal } from './components/CharacterSheetModal';
-import { InspectEntityModal } from './components/InspectEntityModal';
-import { LootChestModal } from './components/LootChestModal';
-import { CompendiumModal } from './components/CompendiumModal';
-import { GMShieldModal } from './components/GMShieldModal';
-import { DiaryModal } from './components/DiaryModal';
-import { QuestLogModal } from './components/QuestLogModal';
-import { SoundboardModal } from './components/SoundboardModal';
-import { LobbyScreen } from './components/LobbyScreen';
-import { PlayerCharacterSetupModal } from './components/PlayerCharacterSetupModal';
-import { PolyhedralDiceOverlay } from './components/PolyhedralDiceOverlay';
 import { CinematicOverlays } from './components/CinematicOverlays';
 import { CombatDuelOverlay } from './components/CombatDuelOverlay';
-import { InitiativeCeremonyOverlay } from './components/InitiativeCeremonyOverlay';
-import { PlayerActionHUD } from './components/PlayerActionHUD';
+import { CompendiumModal } from './components/CompendiumModal';
+import { DiaryModal } from './components/DiaryModal';
 import { EntitySheetHost } from './components/EntitySheetModal';
+import { GMShieldModal } from './components/GMShieldModal';
+import { InitiativeBar } from './components/InitiativeBar';
+import { InitiativeCeremonyOverlay } from './components/InitiativeCeremonyOverlay';
+import { InspectEntityModal } from './components/InspectEntityModal';
+import { LobbyScreen } from './components/LobbyScreen';
+import { LootChestModal } from './components/LootChestModal';
 import { OrnateFrame } from './components/OrnateFrame';
+import { LocalNotesArchive } from './components/LocalNotesArchive';
+import { PlayerActionHUD } from './components/PlayerActionHUD';
+import { PlayerCharacterSetupModal } from './components/PlayerCharacterSetupModal';
+import { PolyhedralDiceOverlay } from './components/PolyhedralDiceOverlay';
 import { PromptDialogHost } from './components/PromptDialog';
+import { QuestLogModal } from './components/QuestLogModal';
+import { RightSidebar } from './components/RightSidebar';
+import { SoundboardModal } from './components/SoundboardModal';
+import { StageCanvas } from './components/StageCanvas';
+import { GrimoireNavigation } from './components/GrimoireNavigation';
+import { ActiveModalType, TopHeader } from './components/TopHeader';
+import { useCampaignFields } from './context/campaign/useCampaign';
+import { CampaignProvider } from './context/CampaignContext';
 
 const HandoutOverlay: React.FC = () => {
-  const { activeHandout, dismissHandout, resolveAssetUrl } = useCampaign();
+  const { activeHandout, dismissHandout, resolveAssetUrl } = useCampaignFields('activeHandout', 'dismissHandout', 'resolveAssetUrl');
 
   useEffect(() => {
     if (!activeHandout) return;
@@ -56,7 +61,7 @@ const HandoutOverlay: React.FC = () => {
         cornerSize={16}
         className="rpg-panel rpg-grain rounded-lg max-w-xl w-full overflow-hidden animate-modal-unfurl"
       >
-        <div onClick={(e) => e.stopPropagation()}>
+        <div role="dialog" aria-modal="true" aria-label={activeHandout.title || 'Pista'} onClick={(e) => e.stopPropagation()}>
           <div
             className="px-5 py-3.5 border-b flex items-start justify-between gap-3 bg-[#0d0f16]"
             style={{ borderColor: 'var(--border-subtle)' }}
@@ -71,9 +76,7 @@ const HandoutOverlay: React.FC = () => {
                   </span>
                 </span>
               )}
-              <h3 className="font-display font-bold text-lg chronicle-gold-text">
-                {activeHandout.title}
-              </h3>
+              {!isSecret && <span className="font-display text-sm">Pista da mesa</span>}
             </div>
             <button
               type="button"
@@ -85,26 +88,9 @@ const HandoutOverlay: React.FC = () => {
             </button>
           </div>
 
-          <div className="p-5 space-y-4 bg-[#090b10]">
-            {activeHandout.imageUrl && (
-              <div
-                className="rounded overflow-hidden border bg-black/50"
-                style={{ borderColor: 'var(--border-hairline)' }}
-              >
-                <img
-                  src={resolveAssetUrl(activeHandout.imageUrl)}
-                  alt={activeHandout.title}
-                  className="w-full max-h-[54vh] object-contain"
-                />
-              </div>
-            )}
-
-            {activeHandout.text && (
-              <div className="rpg-well rounded p-4 font-lore text-base leading-relaxed whitespace-pre-wrap text-[#ece4d5]">
-                {activeHandout.text}
-              </div>
-            )}
-
+          <div className="p-4 space-y-4 bg-[#090b10] max-h-[78vh] overflow-auto">
+            <ClueArtifact key={JSON.stringify([activeHandout.title, activeHandout.imageUrl, activeHandout.text])}
+              {...activeHandout} imageUrl={activeHandout.imageUrl ? resolveAssetUrl(activeHandout.imageUrl) : undefined}/>
             <div className="flex justify-end">
               <button
                 type="button"
@@ -123,9 +109,15 @@ const HandoutOverlay: React.FC = () => {
 
 const TabletopWorkspace: React.FC = () => {
   const [activeModal, setActiveModal] = useState<ActiveModalType>(null);
+  const [testRecipients, setTestRecipients] = useState<string[]>();
   const [chronicleOpen, setChronicleOpen] = useState(false);
   const { loading, inLobby, role, hasGmPrivilege, myCharacter, pendingManualRoll, activeHandout } =
-    useCampaign();
+    useCampaignFields(
+      'loading', 'inLobby', 'role', 'hasGmPrivilege', 'myCharacter', 'pendingManualRoll',
+      'activeHandout'
+    );
+
+  useEffect(() => { if (activeModal !== 'gm-shield') setTestRecipients(undefined); }, [activeModal]);
 
   // Global desktop RPG shortcuts: C = Sheet, Tab = Chronicle Drawer, Esc = Close Modal
   useEffect(() => {
@@ -156,7 +148,7 @@ const TabletopWorkspace: React.FC = () => {
       if (document.querySelector('[data-prompt-dialog="true"]')) return;
 
       if (e.key === 'Tab' && !activeModal) {
-        if (document.querySelector('[data-modal-overlay="true"]')) return;
+        if (document.querySelector('[data-modal-overlay="true"], [data-settings-menu]')) return;
         e.preventDefault();
         setChronicleOpen((v) => !v);
         return;
@@ -192,10 +184,10 @@ const TabletopWorkspace: React.FC = () => {
   const needsCharacterOnboarding = role === 'player' && !hasGmPrivilege && !myCharacter;
 
   return (
-    <div className="h-screen w-screen overflow-hidden relative bg-[#07080c]">
+    <div className="table-interior h-screen w-screen overflow-hidden relative bg-[#07080c]">
       {/* Full-bleed tactical map fills 100% of the viewport */}
       <main className="fixed inset-0 flex overflow-hidden">
-        <StageCanvas />
+        <StageCanvas onOpenSheet={() => setActiveModal('sheet')} onRequestTest={ids => { setTestRecipients(ids); setActiveModal('gm-shield'); }} />
       </main>
 
       {/* Slim anchored 44px top chrome */}
@@ -213,6 +205,7 @@ const TabletopWorkspace: React.FC = () => {
 
       {/* Bottom Anchored Action Hotbar (Player) / Tactical Command Dock (GM) */}
       <PlayerActionHUD
+        onOpenNotesArchive={() => setActiveModal('notes-archive')}
         onOpenSheet={() => setActiveModal('sheet')}
         diceDrawerOpen={chronicleOpen}
         onToggleDiceDrawer={() => setChronicleOpen((v) => !v)}
@@ -221,9 +214,11 @@ const TabletopWorkspace: React.FC = () => {
       <LootChestModal />
       <InspectEntityModal />
 
+      {activeModal === 'notes-archive' && <LocalNotesArchive onClose={() => setActiveModal(null)} />}
       {activeModal === 'sheet' && (
         <CharacterSheetModal onClose={() => setActiveModal(null)} />
       )}
+      <GrimoireNavigation.Provider value={{ active: activeModal, isGM: role === 'gm', open: setActiveModal }}>
       {activeModal === 'compendium' && (
         <CompendiumModal mode="rules" onClose={() => setActiveModal(null)} />
       )}
@@ -234,7 +229,7 @@ const TabletopWorkspace: React.FC = () => {
         <DiaryModal mode="npcs" onClose={() => setActiveModal(null)} />
       )}
       {activeModal === 'gm-shield' && (
-        <GMShieldModal onClose={() => setActiveModal(null)} />
+        <GMShieldModal key={testRecipients?.join(',')} initialRecipients={testRecipients} onClose={() => setActiveModal(null)} />
       )}
       {activeModal === 'diary' && (
         <DiaryModal mode="diary" onClose={() => setActiveModal(null)} />
@@ -245,12 +240,14 @@ const TabletopWorkspace: React.FC = () => {
       {activeModal === 'soundboard' && (
         <SoundboardModal onClose={() => setActiveModal(null)} />
       )}
+      </GrimoireNavigation.Provider>
 
       {needsCharacterOnboarding ? (
         <PlayerCharacterSetupModal />
       ) : (
         <>
           <CinematicOverlays />
+          <PlayerLevelUpNotice />
           <InitiativeCeremonyOverlay />
           <CombatDuelOverlay />
           <PolyhedralDiceOverlay />

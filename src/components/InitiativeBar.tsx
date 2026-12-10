@@ -1,7 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { initiativeProfile } from '../shared/combatInitiative';
+import { BossArms, RoundCloth, roundNumeral } from './HudHeraldry';
+import { expireTokenConditions } from '../shared/flight';
 import {
   Check,
+  Swords,
+  Shield,
+  Zap,
+  Flag,
   ChevronLeft,
   ChevronRight,
   Dices,
@@ -16,7 +21,9 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { useCampaign } from '../context/CampaignContext';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useCampaignFields } from '../context/campaign/useCampaign';
 import {
   compareInitiativeOrder,
   computeCharacterStats,
@@ -54,7 +61,12 @@ export const InitiativeBar: React.FC = () => {
     triggerOpportunityPrompt,
     startCombatFromMap,
     endCombatWithSummary,
-  } = useCampaign();
+  } = useCampaignFields(
+    'campaign', 'role', 'myCharacter', 'viewedMapId', 'targetTokenId', 'setTargetTokenId',
+    'setActiveCharacterId', 'updateCampaign', 'sendRoll', 'applyDamage', 'pushCombatLog',
+    'triggerSlashVfx', 'startTacticalSavePrompt', 'playCharacterTheme', 'triggerOpportunityPrompt',
+    'startCombatFromMap', 'endCombatWithSummary'
+  );
   const { combat, maps, activeMapId, characters, compendium } = campaign;
   const activeMap = maps.find((m) => m.id === viewedMapId) || maps.find((m) => m.id === activeMapId);
   const [compactMode, setCompactMode] = useState<boolean>(
@@ -115,6 +127,7 @@ export const InitiativeBar: React.FC = () => {
 
     let expiredDomainName: string | null = null;
     const expiredLabels: string[] = [];
+    let navigationOnly = false;
     let resolvedNextRound = combat.round;
     let resolvedPrevCombatant: Combatant | undefined;
     let resolvedActiveCombatant: Combatant | undefined;
@@ -133,6 +146,15 @@ export const InitiativeBar: React.FC = () => {
         nextRound = Math.max(1, nextRound - 1);
       }
 
+      if (direction < 0 && prev.combat.currentTurnIndex === 0 && prev.combat.round === 1) { navigationOnly = true; return prev; }
+      const revisited = prev.combat.revisitedTurns || [];
+      const currentKey = prev.combat.round + '/' + prev.combat.combatants[prev.combat.currentTurnIndex].id;
+      const nextKey = nextRound + '/' + prev.combat.combatants[nextIdx].id;
+      if (direction < 0 || revisited.includes(nextKey)) {
+        navigationOnly = true;
+        return {...prev, combat: {...prev.combat, round: nextRound, currentTurnIndex: nextIdx,
+          revisitedTurns: direction < 0 ? [...new Set([...revisited,currentKey])] : revisited.filter(key => key !== nextKey)}};
+      }
       resolvedNextRound = nextRound;
       resolvedPrevCombatant = prev.combat.combatants[prev.combat.currentTurnIndex];
       resolvedActiveCombatant = prev.combat.combatants[nextIdx];
@@ -160,7 +182,6 @@ export const InitiativeBar: React.FC = () => {
               }
               return true;
             });
-          const speed = baseCb.speedMeters ?? 9;
           const removedSet = new Set(
             expiredCondIdsToRemove
               .filter(
@@ -179,8 +200,9 @@ export const InitiativeBar: React.FC = () => {
               ? charForCb?.activeConditionIds || []
               : allPrevTokens.find((t) => t.id === baseCb.tokenId)?.activeConditionIds || []
           ).filter((cid) => !removedSet.has(cid));
+          const speed = charForCb ? computeCharacterStats({ ...charForCb, activeConditionIds: curCondIds }, prev).speed : baseCb.speedMeters ?? 9;
           const extraEcon = getConditionExtraEconomy(curCondIds, prev);
-          const maxActs = 1 + extraEcon.extraActions;
+          const maxActs = Math.max(0, 1 + extraEcon.extraActions);
           const maxBon = 1 + extraEcon.extraBonusActions;
 
           let refreshed: Combatant = {
@@ -236,7 +258,7 @@ export const InitiativeBar: React.FC = () => {
       resolvedExpiredCondIds = expiredCondIdsToRemove;
 
       let nextActiveDomain = prev.activeDomain;
-      if (roundAdvanced && prev.activeDomain && typeof prev.activeDomain.remainingRounds === 'number') {
+      if (roundAdvanced && prev.activeDomain && prev.activeDomain.mapId === prev.activeMapId && typeof prev.activeDomain.remainingRounds === 'number') {
         const nextRem = prev.activeDomain.remainingRounds - 1;
         if (nextRem <= 0) {
           expiredDomainName = prev.activeDomain.name;
@@ -247,6 +269,8 @@ export const InitiativeBar: React.FC = () => {
       }
 
       // D&D 5e: Boss recharges Legendary Actions at the start of its own turn!
+      const actingBoss = direction === 1 ? prev.maps.find(m => m.id === prev.activeMapId)?.tokens
+        .find(t => t.isBoss && t.id === resolvedActiveCombatant?.tokenId) : undefined;
       let nextActiveBoss = prev.activeBoss;
       if (
         direction === 1 &&
@@ -254,7 +278,7 @@ export const InitiativeBar: React.FC = () => {
         resolvedActiveCombatant &&
         (nextActiveBoss.legendaryActionsMax || 0) > 0 &&
         ((nextActiveBoss.tokenId && nextActiveBoss.tokenId === resolvedActiveCombatant.tokenId) ||
-          (nextActiveBoss.monsterId &&
+          (!nextActiveBoss.tokenId && nextActiveBoss.monsterId &&
             resolvedActiveCombatant.type === 'monster' &&
             nextActiveBoss.monsterId === resolvedActiveCombatant.referenceId))
       ) {
@@ -279,10 +303,12 @@ export const InitiativeBar: React.FC = () => {
           };
         }),
         maps:
-          expiredCondIdsToRemove.length > 0
+          expiredCondIdsToRemove.length > 0 || actingBoss
             ? prev.maps.map((m) => ({
                 ...m,
-                tokens: m.tokens.map((tok) => {
+                tokens: m.tokens.map((original) => {
+                  const tok = original === actingBoss && actingBoss.legendaryActionsMax !== undefined
+                    ? { ...original, legendaryActionsRemaining: actingBoss.legendaryActionsMax } : original;
                   const toRemove = expiredCondIdsToRemove
                     .filter(
                       (item) =>
@@ -291,12 +317,8 @@ export const InitiativeBar: React.FC = () => {
                     )
                     .map((item) => item.condId);
                   if (!toRemove.length) return tok;
-                  return {
-                    ...tok,
-                    activeConditionIds: (tok.activeConditionIds || []).filter(
-                      (cid) => !toRemove.includes(cid)
-                    ),
-                  };
+                  const linked = tok.type === 'character' && prev.characters.find(ch => ch.id === tok.referenceId);
+                  return expireTokenConditions(tok, toRemove, prev.compendium.conditions, linked ? linked.activeConditionIds : tok.activeConditionIds);
                 }),
               }))
             : prev.maps,
@@ -309,6 +331,7 @@ export const InitiativeBar: React.FC = () => {
       };
     });
 
+    if (navigationOnly) return;
     if (expiredDomainName) {
       pushCombatLog({
         category: 'system',
@@ -590,7 +613,7 @@ export const InitiativeBar: React.FC = () => {
                   ? prev.characters.find((ch) => ch.id === c.referenceId)?.activeConditionIds || []
                   : allPrevTokens.find((t) => t.id === c.tokenId)?.activeConditionIds || [];
               const extraEcon = getConditionExtraEconomy(curCondIds, prev);
-              const maxActs = 1 + extraEcon.extraActions;
+              const maxActs = Math.max(0, 1 + extraEcon.extraActions);
               const maxBon = 1 + extraEcon.extraBonusActions;
               return {
                 ...c,
@@ -627,39 +650,11 @@ export const InitiativeBar: React.FC = () => {
         );
         if (alreadyIn) continue;
 
-        let initBonus = 1;
-        let speedMeters = 9;
-        let tokColor = tok.color;
-        let condIds = tok.activeConditionIds || [];
-
-        if (tok.type === 'character' && tok.referenceId) {
-          const ch = prev.characters.find((c) => c.id === tok.referenceId);
-          if (ch) {
-            const st = computeCharacterStats(ch, prev);
-            initBonus = st.initiative;
-            speedMeters = st.speed || 9;
-            tokColor = ch.playerColor || ch.tokenColor;
-            condIds = ch.activeConditionIds || [];
-          }
-        } else if (tok.type === 'monster' && tok.referenceId) {
-          const mon = prev.compendium.monsters.find((m) => m.id === tok.referenceId);
-          if (mon) {
-            initBonus = mon.initiativeBonus;
-            speedMeters = mon.speed || 9;
-          }
-        } else if (tok.type === 'npc' && tok.referenceId) {
-          const npc = prev.npcs.find((n) => n.id === tok.referenceId);
-          if (npc) {
-            initBonus =
-              npc.initiativeBonus ?? Math.floor(((npc.attributes?.['des'] ?? 10) - 10) / 2);
-            speedMeters = npc.speed || 9;
-          }
-        }
-
+        const { initBonus, speedMeters, tokColor, condIds } = initiativeProfile(tok, prev);
         const d20 = Math.floor(Math.random() * 20) + 1;
         const total = d20 + initBonus;
         const extraEcon = getConditionExtraEconomy(condIds, prev);
-        const maxActs = 1 + extraEcon.extraActions;
+        const maxActs = Math.max(0, 1 + extraEcon.extraActions);
         const maxBon = 1 + extraEcon.extraBonusActions;
 
         const newCb = {
@@ -747,7 +742,7 @@ export const InitiativeBar: React.FC = () => {
                 ? prev.characters.find((ch) => ch.id === c.referenceId)?.activeConditionIds || []
                 : allPrevTokens.find((t) => t.id === c.tokenId)?.activeConditionIds || [];
             const extraEcon = getConditionExtraEconomy(curCondIds, prev);
-            const maxActs = 1 + extraEcon.extraActions;
+            const maxActs = Math.max(0, 1 + extraEcon.extraActions);
             const maxBon = 1 + extraEcon.extraBonusActions;
             return {
               ...c,
@@ -828,11 +823,6 @@ export const InitiativeBar: React.FC = () => {
     });
   };
 
-  if (!combat.active) {
-    // Iniciar Combate now lives cleanly inline inside the StageCanvas toolbar (zero overlap!)
-    return null;
-  }
-
   const allMapTokens = maps.flatMap((m) => m.tokens);
   const visibleCombatants = combat.combatants.filter((c) => {
     if (role === 'gm' || !c.isHidden) return true;
@@ -841,7 +831,42 @@ export const InitiativeBar: React.FC = () => {
     return Boolean(tok?.visibleToCharacterIds?.includes(myCharacter.id));
   });
   const currentActive = combat.combatants[combat.currentTurnIndex];
+  const nextInOrder = combat.combatants.length > 1 ? combat.combatants[(combat.currentTurnIndex + 1) % combat.combatants.length] : undefined;
+  const pastIds = new Set(combat.combatants.slice(0, combat.currentTurnIndex).map(cb => cb.id));
   const currentActiveId = currentActive?.id;
+  const queueRef = useRef<HTMLDivElement>(null);
+  const visibleOrder = JSON.stringify(visibleCombatants.map(cb => cb.id));
+  useLayoutEffect(() => {
+    const queue = queueRef.current;
+    const card = queue?.querySelector<HTMLElement>('[aria-current="step"]');
+    if (!queue || !card) return;
+    const reveal = () => {
+      const box = queue.getBoundingClientRect();
+      const item = card.getBoundingClientRect();
+      const rail = queue.parentElement;
+      if (rail) rail.style.setProperty('--boss-trace-width', Math.max(0, Math.min(box.right,item.left+item.width/2)-rail.getBoundingClientRect().left)+'px');
+      const delta = item.left < box.left ? item.left - box.left
+        : item.right > box.right ? Math.min(item.left - box.left, item.right - box.right) : 0;
+      if (Math.abs(delta) > 1) {
+        queue.scrollBy({ left: delta, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+      }
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(queue);
+    return () => observer.disconnect();
+  }, [combat.active, currentActiveId, visibleOrder, compactMode]);
+
+  if (!combat.active) return null;
+  const displayName = (cb: Combatant) => {
+    const token = allMapTokens.find((t) => t.id === cb.tokenId);
+    return role !== 'gm' && isTokenNameHiddenFromPlayers(token, campaign)
+      ? '???'
+      : maskHiddenNameForRole(cb.name, role, campaign, cb.tokenId);
+  };
+  const visibleTurn = visibleCombatants.find((cb) => cb.id === currentActiveId);
+  const boss = visibleTurn && activeMap?.tokens.find(t=>t.id===visibleTurn.tokenId && t.isBoss);
+  const turnName = visibleTurn ? displayName(visibleTurn) : currentActive ? 'Combatente oculto' : 'Sem combatentes';
   const isMyTurn =
     role === 'player' &&
     myCharacter &&
@@ -850,7 +875,9 @@ export const InitiativeBar: React.FC = () => {
 
   return (
     <div
-      className={`fixed top-[52px] left-1/2 -translate-x-1/2 z-25 max-w-[calc(100vw-240px)] rpg-glass-panel rpg-grain rounded-lg px-2.5 flex items-center gap-2 overflow-x-auto animate-ui-enter ${
+      aria-label="Ordem de iniciativa"
+      role="region"
+      className={`initiative-rail fixed top-[52px] left-1/2 -translate-x-1/2 z-25 max-w-[calc(100vw-240px)] rpg-glass-panel rpg-grain rounded-lg px-2.5 flex items-center gap-2 overflow-x-auto animate-ui-enter ${
         compactMode ? 'py-1' : 'py-1.5'
       }`}
     >
@@ -859,20 +886,12 @@ export const InitiativeBar: React.FC = () => {
         className="flex items-center gap-1.5 shrink-0 pr-2 border-r"
         style={{ borderColor: 'var(--border-hairline)' }}
       >
-        <div
-          className={`text-center rounded rpg-socket ${
-            compactMode ? 'px-2 py-0.5 flex items-center gap-1.5' : 'px-2 py-0.5 min-w-[44px]'
-          }`}
-        >
-          <div className="text-[9px] font-display uppercase tracking-[0.14em] text-[#8c8374]">
-            {compactMode ? 'R' : 'Rodada'}
-          </div>
-          <div
-            className={`font-mono-dice font-bold leading-none text-[#d4ad5c] ${
-              compactMode ? 'text-xs' : 'text-sm mt-0.5'
-            }`}
-          >
-            {combat.round}
+        <div className="initiative-standard" data-own-turn={isMyTurn} role="status" aria-atomic="true">
+          <Flag aria-hidden="true" />
+          <div>
+            <small>Rodada {roundNumeral(combat.round)} · {isMyTurn ? 'Seu turno' : 'Turno atual'}</small>
+            <strong title={turnName}>{turnName}</strong>
+            {nextInOrder && <span className="initiative-follow">A seguir · {visibleCombatants.includes(nextInOrder) ? displayName(nextInOrder) : 'Combatente oculto'}</span>}
           </div>
         </div>
 
@@ -898,6 +917,7 @@ export const InitiativeBar: React.FC = () => {
             type="button"
             onClick={() => changeTurn(1)}
             className="rpg-btn-primary h-7 px-2.5 rounded text-[11px] flex items-center gap-1 cursor-pointer"
+            aria-keyshortcuts="Space"
             title="Encerrar seu turno (Espaço)"
           >
             <Check className="w-3.5 h-3.5" />
@@ -954,8 +974,10 @@ export const InitiativeBar: React.FC = () => {
         )}
       </div>
 
+      <RoundCloth key={viewedMapId} round={combat.round}/>
+      {boss && <i className="boss-turn-trace" aria-hidden="true" key={currentActiveId+'-'+combat.round} style={{backgroundColor:boss.color}}/>}
       {/* Combatant Banners (Ordered from Highest Initiative to Lowest) */}
-      <div className="flex items-center gap-1.5 overflow-x-auto">
+      <div ref={queueRef} className="initiative-queue min-w-0 flex items-center gap-1.5 overflow-x-auto">
         {visibleCombatants.map((cb, idx) => {
           const isTurn = cb.id === currentActiveId;
           const isSelectedOnMap = Boolean(cb.tokenId && targetTokenId === cb.tokenId);
@@ -963,43 +985,7 @@ export const InitiativeBar: React.FC = () => {
           const mapTok = cb.tokenId
             ? allMapTokens.find((t) => t.id === cb.tokenId)
             : undefined;
-          const displayCbName =
-            role !== 'gm' && isTokenNameHiddenFromPlayers(mapTok, campaign)
-              ? '???'
-              : maskHiddenNameForRole(cb.name, role, campaign, cb.tokenId);
-
-          if (compactMode) {
-            return (
-              <button
-                key={cb.id}
-                type="button"
-                onClick={() => {
-                  if (cb.tokenId) {
-                    setTargetTokenId(isSelectedOnMap ? null : cb.tokenId);
-                  }
-                  if (role === 'gm' && cb.type === 'character' && cb.referenceId) {
-                    setActiveCharacterId(cb.referenceId);
-                  }
-                }}
-                title={`${displayCbName} • Init ${cb.initiative}${role === 'gm' || cb.type === 'character' ? ` • PV ${cb.hp}/${cb.maxHp}` : ''}`}
-                className={`relative h-7 px-2.5 rounded text-[11px] font-display font-semibold flex items-center gap-1.5 shrink-0 transition cursor-pointer border ${
-                  isTurn
-                    ? 'bg-[#251e12] border-[#d4ad5c]/80 text-[#f7e6bd]'
-                    : isSelectedOnMap
-                      ? 'bg-[#142030] border-[#4a90d9]/75 text-[#d4e8fa]'
-                      : 'rpg-card text-[#c8bfb0] opacity-85 hover:opacity-100'
-                } ${cb.hp <= 0 ? 'line-through opacity-45' : ''} ${cb.isHidden ? 'border-dashed opacity-60' : ''}`}
-              >
-                {isTurn && <span className="absolute top-0 inset-x-1.5 h-[2px] bg-[#d4ad5c]" />}
-                <span className="text-[10px] font-mono-dice text-[#8c8374]">{idx + 1}</span>
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: cb.hp <= 0 ? '#b32428' : cb.color }}
-                />
-                <span className="max-w-[120px] truncate">{displayCbName}</span>
-              </button>
-            );
-          }
+          const displayCbName = displayName(cb);
 
           const linkedChar =
             cb.type === 'character' && cb.referenceId
@@ -1015,17 +1001,57 @@ export const InitiativeBar: React.FC = () => {
             mapTok?.frameStyle ||
             (cb.type === 'character' ? 'gold' : 'crimson');
 
+          const phase = isTurn ? 'current' : cb.id === nextInOrder?.id ? 'next' : pastIds.has(cb.id) ? 'past' : 'waiting';
+          const legend = isTurn ? 'Em turno' : phase === 'next' ? 'A seguir' : phase === 'past' ? 'Já agiu' : '';
+          const selectCombatant = () => {
+            if (cb.tokenId) setTargetTokenId(isSelectedOnMap ? null : cb.tokenId);
+            if (role === 'gm' && cb.type === 'character' && cb.referenceId) setActiveCharacterId(cb.referenceId);
+          };
+
+          if (phase === 'past' && cb.tokenId && !isSelectedOnMap) {
+            return <button type="button" key={cb.id} className="initiative-medal" data-turn-phase="past"
+              title={displayCbName + ' · Já agiu · Selecionar'} aria-label={displayCbName + ' · Já agiu'} onClick={selectCombatant}>
+              <TokenPortrait name={displayCbName} imageUrl={portraitImg} frameStyle={frameStyle} playerColor={cb.color}
+                sizePx={compactMode ? 22 : 30} isDead={cb.hp <= 0} iconHint={linkedMon?.type || linkedChar?.classId}/>
+              <small aria-hidden="true">✓</small>
+            </button>;
+          }
+
+          if (compactMode) {
+            return (
+              <button
+                key={cb.id}
+                data-turn-phase={phase} data-boss-turn={!!(isTurn && mapTok?.isBoss)}
+              aria-current={isTurn ? 'step' : undefined}
+                type="button"
+                onClick={selectCombatant}
+                title={`${displayCbName} • Init ${cb.initiative}${role === 'gm' || cb.type === 'character' ? ` • PV ${cb.hp}/${cb.maxHp}` : ''}`}
+                className={`relative h-7 px-2.5 rounded text-[11px] font-display font-semibold flex items-center gap-1.5 shrink-0 transition cursor-pointer border ${
+                  isTurn
+                    ? 'bg-[#251e12] border-[#d4ad5c]/80 text-[#f7e6bd]'
+                    : isSelectedOnMap
+                      ? 'bg-[#142030] border-[#4a90d9]/75 text-[#d4e8fa]'
+                      : 'rpg-card text-[#c8bfb0] opacity-85 hover:opacity-100'
+                } ${cb.hp <= 0 ? 'line-through opacity-45' : ''} ${cb.isHidden ? 'border-dashed opacity-60' : ''}`}
+              >
+                {isTurn && <span className="absolute top-0 inset-x-1.5 h-[2px] bg-[#d4ad5c]" />}
+                <span className="text-[10px] font-mono-dice text-[#8c8374]">{idx + 1}</span>
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: cb.hp <= 0 ? '#b32428' : cb.color }}
+                />
+                {mapTok?.isBoss && <BossArms phase={mapTok.bossPhase || 1} color={cb.color}/>}
+                {legend && <small className="turn-phase-label">{legend}</small>}<span className="max-w-[120px] truncate">{displayCbName}</span>
+              </button>
+            );
+          }
+
           return (
             <div
               key={cb.id}
-              onClick={() => {
-                if (cb.tokenId) {
-                  setTargetTokenId(isSelectedOnMap ? null : cb.tokenId);
-                }
-                if (role === 'gm' && cb.type === 'character' && cb.referenceId) {
-                  setActiveCharacterId(cb.referenceId);
-                }
-              }}
+              data-turn-phase={phase} data-boss-turn={!!(isTurn && mapTok?.isBoss)}
+              aria-current={isTurn ? 'step' : undefined}
+              onClick={selectCombatant}
               title="Clique para selecionar e destacar este combatente no mapa"
               className={`rounded px-2 py-1.5 min-w-[168px] shrink-0 transition relative cursor-pointer border ${
                 isSelectedOnMap
@@ -1035,8 +1061,9 @@ export const InitiativeBar: React.FC = () => {
                     : 'rpg-card'
               } ${cb.isHidden ? 'opacity-60 border-dashed' : ''}`}
             >
+              {legend && <small className="turn-phase-label">{legend}</small>}
               {isTurn && (
-                <div className="absolute top-0 inset-x-0 h-[2px] bg-[#d4ad5c] rounded-t" />
+                <div className="turn-card-crown" aria-hidden="true" />
               )}
               <div className="flex items-center justify-between gap-1.5">
                 <div className="flex items-center gap-1.5 min-w-0">
@@ -1049,12 +1076,13 @@ export const InitiativeBar: React.FC = () => {
                   >
                     {idx + 1}
                   </span>
+                  {mapTok?.isBoss && <BossArms phase={mapTok.bossPhase || 1} color={cb.color}/>}
                   <TokenPortrait
                     name={displayCbName}
                     imageUrl={portraitImg}
                     playerColor={linkedChar?.playerColor || cb.color}
                     frameStyle={frameStyle}
-                    sizePx={24}
+                    sizePx={isTurn ? 36 : phase === 'next' ? 30 : 24}
                     isDead={cb.hp <= 0}
                     iconHint={linkedMon?.type || linkedChar?.classId}
                   />
@@ -1157,20 +1185,21 @@ export const InitiativeBar: React.FC = () => {
                           e.stopPropagation();
                           adjustCombatantEconomy(cb.id, 'action', -1);
                         }}
-                        className={`px-1 py-0.2 rounded-[2px] border ${
+                        className={`initiative-resource px-1 py-0.2 rounded-[2px] border ${
                           isGm ? 'cursor-pointer hover:brightness-125' : 'cursor-default'
                         } ${
                           actsLeft > 0
                             ? 'bg-[#261f12] border-[#b89146]/55 text-[#e8c683]'
                             : 'bg-[#090b10] border-white/10 text-[#6c6457] line-through'
                         }`}
+                        aria-label={`Ações padrão restantes: ${actsLeft}`}
                         title={
                           isGm
                             ? `Ação Padrão (${actsLeft}) — Clique: +1 Ação | Botão direito: -1`
                             : `Ação Padrão (${actsLeft} restante)`
                         }
                       >
-                        A{actsLeft > 1 ? `×${actsLeft}` : ''}
+                        <Swords aria-hidden="true" /> {actsLeft}
                       </button>
                       <button
                         type="button"
@@ -1186,20 +1215,21 @@ export const InitiativeBar: React.FC = () => {
                           e.stopPropagation();
                           adjustCombatantEconomy(cb.id, 'bonus', -1);
                         }}
-                        className={`px-1 py-0.2 rounded-[2px] border ${
+                        className={`initiative-resource px-1 py-0.2 rounded-[2px] border ${
                           isGm ? 'cursor-pointer hover:brightness-125' : 'cursor-default'
                         } ${
                           bonLeft > 0
                             ? 'bg-[#122230] border-[#3b72a8]/55 text-[#9bc5eb]'
                             : 'bg-[#090b10] border-white/10 text-[#6c6457] line-through'
                         }`}
+                        aria-label={`Ações bônus restantes: ${bonLeft}`}
                         title={
                           isGm
                             ? `Ação Bônus (${bonLeft}) — Clique: +1 Bônus | Botão direito: -1`
                             : `Ação Bônus (${bonLeft} restante)`
                         }
                       >
-                        B{bonLeft > 1 ? `×${bonLeft}` : ''}
+                        <Zap aria-hidden="true" /> {bonLeft}
                       </button>
                       <button
                         type="button"
@@ -1209,20 +1239,21 @@ export const InitiativeBar: React.FC = () => {
                           e.stopPropagation();
                           adjustCombatantEconomy(cb.id, 'reaction', -1);
                         }}
-                        className={`px-1 py-0.2 rounded-[2px] border ${
+                        className={`initiative-resource px-1 py-0.2 rounded-[2px] border ${
                           isGm ? 'cursor-pointer hover:brightness-125' : 'cursor-default'
                         } ${
                           cb.reactionAvailable !== false
                             ? 'bg-[#1f162d] border-[#9561ce]/50 text-[#cfb3f2]'
                             : 'bg-[#090b10] border-white/10 text-[#6c6457] line-through'
                         }`}
+                        aria-label={`Reações restantes: ${cb.reactionAvailable !== false ? 1 : 0}`}
                         title={
                           isGm
                             ? 'Reação — Clique para devolver ou gastar Reação'
                             : 'Reação'
                         }
                       >
-                        R
+                        <Shield aria-hidden="true" /> {cb.reactionAvailable !== false ? 1 : 0}
                       </button>
                       {(cb.extraAttacksRemaining ?? 0) > 0 && (
                         <span

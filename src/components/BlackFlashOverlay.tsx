@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Zap } from 'lucide-react';
 import { BlackFlashCinematicEvent } from '../shared/types';
 
@@ -8,9 +9,9 @@ interface BlackFlashOverlayProps {
 }
 
 /**
- * Ultra-fast (~740ms), visceral Jujutsu Kaisen-style BLACK FLASH (Kokusen) critical hit overlay.
- * Renders 60fps jagged pitch-black core / crimson-red rim lightning arcs + 120ms B&W Impact Frame.
- * Pointer-events-none after impact so combat rhythm never stalls!
+ * Punchy (~1.24s), visceral Jujutsu Kaisen-style BLACK FLASH (Kokusen) critical hit overlay.
+ * Renders via document.body Portal at zIndex 99999 so no modal or duel overlay can ever cover it.
+ * Pointer-events-none on backdrop so combat rhythm never stalls!
  */
 export const BlackFlashOverlay: React.FC<BlackFlashOverlayProps> = ({ event, onDismiss }) => {
   const [phase, setPhase] = useState<'impact' | 'flash' | 'exit'>('impact');
@@ -20,8 +21,8 @@ export const BlackFlashOverlay: React.FC<BlackFlashOverlayProps> = ({ event, onD
 
   useEffect(() => {
     setPhase('impact');
-    const tFlash = window.setTimeout(() => setPhase('flash'), 125);
-    const tExit = window.setTimeout(() => setPhase('exit'), 640);
+    const tFlash = window.setTimeout(() => setPhase('flash'), 150);
+    const tExit = window.setTimeout(() => setPhase('exit'), 1020);
     return () => {
       window.clearTimeout(tFlash);
       window.clearTimeout(tExit);
@@ -215,12 +216,13 @@ export const BlackFlashOverlay: React.FC<BlackFlashOverlayProps> = ({ event, onD
   const isImpact = phase === 'impact';
   const isExit = phase === 'exit';
 
-  return (
+  const content = (
     <div
-      className={`fixed inset-0 z-[96] pointer-events-none overflow-hidden select-none flex items-center justify-center transition-opacity duration-150 ${
+      className={`fixed inset-0 pointer-events-none overflow-hidden select-none flex items-center justify-center transition-opacity duration-200 ${
         isExit ? 'opacity-0' : 'opacity-100'
       }`}
       style={{
+        zIndex: 99999,
         background: isImpact
           ? 'radial-gradient(circle at 50% 50%, #ffffff 0%, #fee2e2 35%, #090306 100%)'
           : 'radial-gradient(circle at 50% 50%, rgba(220,38,38,0.22) 0%, rgba(5,2,4,0.68) 65%, rgba(0,0,0,0.88) 100%)',
@@ -245,7 +247,7 @@ export const BlackFlashOverlay: React.FC<BlackFlashOverlayProps> = ({ event, onD
           className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded bg-black/90 border border-red-500/90 text-[10px] sm:text-xs font-display font-black tracking-[0.32em] uppercase text-red-400 shadow-[0_0_24px_rgba(220,38,38,0.85)]"
         >
           <Zap className="w-3.5 h-3.5 text-red-400 fill-red-500" />
-          <span>CRÍTICO NATURAL • 20</span>
+          <span>{event.badgeLabel || '20 NATURAL'}</span>
         </div>
         <h2
           className="font-chronicle font-black text-4xl sm:text-6xl lg:text-7xl tracking-[0.14em] uppercase mt-1"
@@ -257,7 +259,7 @@ export const BlackFlashOverlay: React.FC<BlackFlashOverlayProps> = ({ event, onD
               : '0 0 26px #dc2626, 0 0 55px #991b1b, 0 8px 18px rgba(0,0,0,0.98)',
           }}
         >
-          BLACK FLASH!
+          CRÍTICO!
         </h2>
         <div
           className="mt-1 font-display font-bold text-xs sm:text-base tracking-[0.22em] uppercase"
@@ -272,4 +274,6 @@ export const BlackFlashOverlay: React.FC<BlackFlashOverlayProps> = ({ event, onD
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 };

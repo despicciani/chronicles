@@ -1,17 +1,20 @@
+import { RollMounts } from './RollMounts';
+import { MATERIALS } from '../shared/materials';
+import { ArrowDown, ArrowUp, Check, Dices, Minus, X } from 'lucide-react';
 import React, { useEffect, useId, useState } from 'react';
-import { CheckCircle2, Dices, Flame, ShieldAlert, Sparkles, X } from 'lucide-react';
-import { useCampaign } from '../context/CampaignContext';
+import { useCampaignFields } from '../context/campaign/useCampaign';
 import {
+  getHeroInspirationPoints,
   buildPreviewDiceForFormula,
   maskHiddenNameForRole,
   maskHiddenNamesInText,
   RollAdvantageMode,
 } from '../shared/rulesEngine';
 import { DiceSkin, RolledDieVisual } from '../shared/types';
-import { OrnateDivider, OrnateFrame } from './OrnateFrame';
+import './roll-chamber.css';
 
 const SKIN_STYLES: Record<
-  DiceSkin,
+  Exclude<DiceSkin, typeof MATERIALS[number]["id"]>,
   { fill: string; stroke: string; text: string; glow: string }
 > = {
   gold: {
@@ -52,6 +55,10 @@ const SKIN_STYLES: Record<
   },
 };
 
+const diceFinishes: Partial<Record<DiceSkin, {stroke:string; text:string; glow:string}>> = Object.assign({}, SKIN_STYLES, Object.fromEntries(
+  MATERIALS.map(m => [m.id, { stroke: m.edge, text: '#fff8e8', glow: m.mid }])
+));
+
 export const PolyhedronShape: React.FC<{
   die: RolledDieVisual;
   displayValue: number | string;
@@ -62,10 +69,10 @@ export const PolyhedronShape: React.FC<{
   onClick?: () => void;
 }> = ({ die, displayValue, skin, rolling, isCritDie, isFumbleDie, onClick }) => {
   const uid = useId().replace(/:/g, '');
-  const basePalette = SKIN_STYLES[skin] || SKIN_STYLES.gold;
+  const basePalette = diceFinishes[skin] || SKIN_STYLES.gold;
   const palette = {
     ...basePalette,
-    fill: `url(#${uid}-grad-${SKIN_STYLES[skin] ? skin : 'gold'})`,
+    fill: `url(#${uid}-grad-${diceFinishes[skin] ? skin : 'gold'})`,
   };
   const strokeColor = isCritDie
     ? '#facc15'
@@ -91,30 +98,13 @@ export const PolyhedronShape: React.FC<{
           </g>
         );
       case 6:
-        // Beveled runic cube (d6)
         return (
-          <g>
-            <rect
-              x="14"
-              y="14"
-              width="72"
-              height="72"
-              rx="14"
-              fill={palette.fill}
-              stroke={strokeColor}
-              strokeWidth="3.5"
-            />
-            <rect
-              x="22"
-              y="22"
-              width="56"
-              height="56"
-              rx="8"
-              fill="none"
-              stroke={strokeColor}
-              strokeOpacity="0.35"
-              strokeWidth="1.5"
-            />
+          <g strokeLinejoin="round">
+            <path d="M22 12H78L88 22V78L78 88H22L12 78V22Z" fill={palette.fill} stroke={strokeColor} strokeWidth="2.4"/>
+            <path d="M22 12H78L73 19H27L19 27V73L12 78V22Z" fill="#fff" opacity=".13"/>
+            <path d="M88 22V78L78 88H22L27 81H73L81 73V27Z" fill="#140c10" opacity=".38"/>
+            <path d="M26 19H74L81 26V74L74 81H26L19 74V26Z" fill="none" stroke={strokeColor} strokeWidth=".9" opacity=".65"/>
+            {[0,90,180,270].map(angle=><path key={angle} transform={'rotate('+angle+' 50 50)'} d="M25 32V25H32L27 27Z" fill={strokeColor} opacity=".8"/>)}
           </g>
         );
       case 8:
@@ -192,6 +182,11 @@ export const PolyhedronShape: React.FC<{
               strokeWidth="3.5"
               strokeLinejoin="round"
             />
+            <path d="M9 27 50 22 24 65Z" fill="#fff" opacity=".15"/><path d="m91 27-15 38 15 8z" fill="#000" opacity=".32"/>
+            <g className="roll-face-etch" fill={strokeColor} textAnchor="middle" fontFamily="Georgia,serif" fontSize="8" opacity=".72">
+              <text x="23" y="44" transform="rotate(-56 23 44)">8</text><text x="77" y="44" transform="rotate(56 77 44)">14</text>
+              <text x="50" y="78" transform="rotate(180 50 76)">2</text>
+            </g>
             {/* Top specular facets & lower shadow facet for carved 3D gem depth */}
             <polygon points="50,5 91,27 50,22 9,27" fill="rgba(255,255,255,0.18)" />
             <polygon points="9,73 24,65 76,65 91,73 50,95" fill="rgba(0,0,0,0.28)" />
@@ -275,11 +270,15 @@ export const PolyhedronShape: React.FC<{
               <stop offset="55%" stopColor="#7f1d1d" />
               <stop offset="100%" stopColor="#1f0707" />
             </linearGradient>
+            {MATERIALS.filter(m => m.id === skin).map(m =>
+              <linearGradient key={m.id} id={uid+'-grad-'+m.id} x2="100%" y2="100%">
+                <stop stopColor={m.light}/><stop offset="55%" stopColor={m.mid}/><stop offset="100%" stopColor={m.dark}/>
+              </linearGradient>)}
           </defs>
           {renderShape()}
         </svg>
         <span
-          className={`absolute font-display font-extrabold text-2xl drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] ${
+          className={`die-face-value absolute font-display font-extrabold text-2xl drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] ${
             die.sides === 4 ? 'mt-4' : ''
           } ${isDiscarded ? 'line-through' : ''}`}
           style={{ color: isCritDie ? '#fef08a' : isFumbleDie ? '#fca5a5' : palette.text }}
@@ -312,11 +311,26 @@ export const PolyhedralDiceOverlay: React.FC = () => {
     dismissRollOverlay,
     pendingManualRoll,
     cancelManualRoll,
-    executeManualRoll,
-  } = useCampaign();
+    executeManualRoll, activeSavePrompt, myCharacter, rerollSaveWithInspiration, acceptFailedSaveTarget,
+  } = useCampaignFields(
+    'campaign', 'role', 'activeCutIn', 'latestRollForOverlay', 'dismissRollOverlay',
+    'pendingManualRoll', 'cancelManualRoll', 'executeManualRoll', 'activeSavePrompt', 'myCharacter',
+    'rerollSaveWithInspiration', 'acceptFailedSaveTarget'
+  );
   const [rolling, setRolling] = useState(true);
   const [tickValues, setTickValues] = useState<number[]>([]);
+  const [dcInput, setDcInput] = useState({id: '', value: ''});
+  const input = dcInput.id === pendingManualRoll?.id ? dcInput.value : '';
+  const optionalDc = pendingManualRoll?.allowOptionalDc && input !== '' ? Number(input) : undefined;
   const [chosenManualMode, setChosenManualMode] = useState<RollAdvantageMode>('normal');
+
+  const decision = latestRollForOverlay?.saveDecision;
+  const decisionTarget = decision && activeSavePrompt?.id === decision.promptId
+    ? activeSavePrompt.targets.find(t => t.tokenId === decision.tokenId) : undefined;
+  const decisionHero = decisionTarget?.characterId ? campaign.characters.find(c => c.id === decisionTarget.characterId) : undefined;
+  const points = decisionHero ? getHeroInspirationPoints(decisionHero) : 0;
+  const holdResult = !pendingManualRoll && decisionTarget?.status === 'failed' && !decisionTarget.applied &&
+    points > 0 && (role === 'gm' || myCharacter?.id === decisionTarget.characterId);
 
   useEffect(() => {
     if (pendingManualRoll) {
@@ -335,12 +349,12 @@ export const PolyhedralDiceOverlay: React.FC = () => {
           return;
         }
         e.preventDefault();
-        executeManualRoll(chosenManualMode);
+        executeManualRoll(chosenManualMode, optionalDc);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [pendingManualRoll, activeCutIn, chosenManualMode, cancelManualRoll, executeManualRoll]);
+  }, [pendingManualRoll, activeCutIn, chosenManualMode, optionalDc, cancelManualRoll, executeManualRoll]);
 
   useEffect(() => {
     if (!latestRollForOverlay || activeCutIn) return;
@@ -357,7 +371,7 @@ export const PolyhedralDiceOverlay: React.FC = () => {
       setRolling(false);
     }, 620);
 
-    const autoClose = window.setTimeout(() => {
+    const autoClose = holdResult ? undefined : window.setTimeout(() => {
       dismissRollOverlay();
     }, 3900);
 
@@ -366,253 +380,103 @@ export const PolyhedralDiceOverlay: React.FC = () => {
       window.clearTimeout(stopTimer);
       window.clearTimeout(autoClose);
     };
-  }, [latestRollForOverlay, activeCutIn, dismissRollOverlay]);
+  }, [latestRollForOverlay, activeCutIn, dismissRollOverlay, holdResult]);
 
   // Wait for any active Ultimate Cut-In cinema to finish before unfurling dice trays
   if (activeCutIn) return null;
 
-  // MANUAL CLICK-TO-ROLL TRAY (Local to roller until they click to roll!)
-  if (pendingManualRoll) {
-    const previewDice = pendingManualRoll.allowAdvantageToggle
+  const log = pendingManualRoll ? null : latestRollForOverlay;
+  if (!pendingManualRoll && !log?.rolledDice?.length) return null;
+  const roll = pendingManualRoll || log!;
+  const dice = pendingManualRoll
+    ? pendingManualRoll.allowAdvantageToggle
       ? buildPreviewDiceForFormula(pendingManualRoll.formula, chosenManualMode)
-      : pendingManualRoll.previewDice;
-    const auraColor = pendingManualRoll.rollerColor || '#e0b84c';
-    const skin = pendingManualRoll.diceSkin || 'gold';
-
-    return (
-      <div
-        data-modal-overlay="true"
-        data-sub-overlay="true"
-        onClick={cancelManualRoll}
-        className="fixed inset-0 z-[74] pointer-events-auto flex items-center justify-center bg-[#040508]/72 backdrop-blur-[3px] p-4"
-      >
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="max-w-xl w-full"
-        >
-          <OrnateFrame
-            accentColor={auraColor}
-            className="rpg-glass-panel rounded-lg px-7 py-6 w-full flex flex-col items-center gap-4 relative animate-modal-unfurl shadow-[0_24px_70px_rgba(0,0,0,0.95)]"
-          >
-            <button
-              onClick={cancelManualRoll}
-              className="absolute top-3 right-3 rpg-card p-1.5 rounded-md hover:border-amber-400 cursor-pointer"
-              title="Cancelar rolagem (Esc)"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="text-center w-full pr-6">
-              <div
-                className="flex items-center justify-center gap-2 text-[11px] font-display uppercase tracking-[0.22em] font-bold"
-                style={{ color: auraColor }}
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>{maskHiddenNameForRole(pendingManualRoll.rollerName, role, campaign)}</span>
-                <Sparkles className="w-3.5 h-3.5" />
-              </div>
-              <h3 className="font-chronicle font-bold text-xl mt-1 chronicle-gold-text">
-                {maskHiddenNamesInText(pendingManualRoll.title, role, campaign)}
-              </h3>
-              <div className="text-xs font-mono-dice text-amber-200/85 mt-1">
-                {pendingManualRoll.displayFormula || pendingManualRoll.formula}
-              </div>
-              {pendingManualRoll.subtitle && (
-                <p className="text-[11px] font-lore italic mt-1" style={{ color: 'var(--text-secondary)' }}>
-                  {maskHiddenNamesInText(pendingManualRoll.subtitle, role, campaign)}
-                </p>
-              )}
-              <OrnateDivider className="mt-2.5 max-w-sm mx-auto" />
-            </div>
-
-            {/* Optional d20 Advantage / Disadvantage Selector before rolling */}
-            {pendingManualRoll.allowAdvantageToggle && (
-              <div
-                className="flex rounded-md overflow-hidden border text-[11px]"
-                style={{ borderColor: 'var(--border-subtle)' }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setChosenManualMode('normal')}
-                  className={`px-3 py-1 font-display font-bold cursor-pointer ${
-                    chosenManualMode === 'normal' ? 'rpg-btn-primary' : 'rpg-card'
-                  }`}
-                >
-                  Normal
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChosenManualMode('advantage')}
-                  className={`px-3 py-1 font-display font-bold cursor-pointer ${
-                    chosenManualMode === 'advantage'
-                      ? 'bg-emerald-600 text-white'
-                      : 'rpg-card'
-                  }`}
-                >
-                  Vantagem (2d20)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChosenManualMode('disadvantage')}
-                  className={`px-3 py-1 font-display font-bold cursor-pointer ${
-                    chosenManualMode === 'disadvantage'
-                      ? 'bg-red-600 text-white'
-                      : 'rpg-card'
-                  }`}
-                >
-                  Desvantagem (2d20)
-                </button>
-              </div>
-            )}
-
-            {/* Clickable Ready Polyhedra */}
-            <div className="flex flex-wrap items-center justify-center gap-5 py-2">
-              {previewDice.map((die, idx) => (
-                <PolyhedronShape
-                  key={`${die.sides}-${idx}`}
-                  die={die}
-                  displayValue="?"
-                  skin={skin}
-                  rolling={false}
-                  onClick={() => executeManualRoll(chosenManualMode)}
-                />
-              ))}
-            </div>
-
-            <div className="flex flex-col items-center gap-2 w-full">
-              <button
-                type="button"
-                onClick={() => executeManualRoll(chosenManualMode)}
-                className="rpg-btn-primary px-8 py-2.5 rounded-md text-sm font-display font-bold flex items-center gap-2 cursor-pointer shadow-[0_10px_28px_rgba(224,184,76,0.28)]"
-              >
-                <Dices className="w-4 h-4" />
-                <span>Rolar Dado!</span>
-              </button>
-              <span className="text-[10px] font-lore italic" style={{ color: 'var(--text-muted)' }}>
-                Clique no dado acima ou pressione Enter para girar
-              </span>
-            </div>
-          </OrnateFrame>
-        </div>
-      </div>
-    );
-  }
-
-  if (!latestRollForOverlay || !latestRollForOverlay.rolledDice?.length) return null;
-
-  const dice = latestRollForOverlay.rolledDice;
-  const skin: DiceSkin = latestRollForOverlay.diceSkin || 'gold';
-  const auraColor = latestRollForOverlay.rollerColor || '#e0b84c';
-
+      : pendingManualRoll.previewDice
+    : log!.rolledDice!;
+  const defenseId = pendingManualRoll?.defenseTargetId || (log?.hitStatus ? log.targetTokenId : undefined);
+  const defender = defenseId && campaign.maps.flatMap(map => map.tokens).find(token => token.id === defenseId);
+  const defense = log?.hitStatus ? log.targetDefense : defender ? defender.defense : undefined;
+  const sheet = defender && (defender.type === 'npc'
+    ? campaign.npcs.find(npc => npc.id === defender.referenceId)
+    : campaign.compendium.monsters.find(monster => monster.id === defender.referenceId));
+  const publicDefense = defender && (defender.type === 'character' ||
+    !(defender.hideAcFromPlayers ?? (sheet && sheet.hideAcFromPlayers) ?? !campaign.settings.showEnemyAcToPlayers));
+  const threshold = roll.difficulty ?? (defense === undefined ? undefined : role === 'gm' || publicDefense ? defense : '??');
+  const passed = log?.checkPassed ?? (log?.hitStatus ? log.hitStatus === 'hit' : undefined);
+  const ready = Boolean(pendingManualRoll);
+  const settled = Boolean(log && !rolling);
+  const close = holdResult ? undefined : ready ? cancelManualRoll : dismissRollOverlay;
+  const launch = () => executeManualRoll(chosenManualMode, optionalDc);
+  const formula = pendingManualRoll?.displayFormula || roll.formula;
+  const title = maskHiddenNamesInText(roll.title, role, campaign);
+  const areaTitle = /^(.*) \(Área ([\d.,]+)m • (\d+) alvo\(s\)\)$/.exec(title);
+  const columns = Math.min(5, Math.ceil(dice.length / Math.ceil(dice.length / 5)));
+  // Only substitute the face into a simple additive roll whose recorded total agrees.
+  const kept = settled ? dice.filter(die => !die.discarded) : [];
+  const addition = /^1?d(\d+)\s*([+-])\s*(\d+)$/i.exec(roll.formula.trim());
+  const modifier = addition ? Number(addition[3]) * (addition[2] === '-' ? -1 : 1) : 0;
+  const showSum = addition && kept.length === 1 && kept[0].sides === Number(addition[1])
+    && kept[0].value + modifier === log?.total;
   return (
-    <div
-      onClick={dismissRollOverlay}
-      className="fixed inset-0 z-[70] pointer-events-auto flex items-center justify-center bg-black/55 backdrop-blur-[3px] p-4"
-    >
-      <OrnateFrame
-        accentColor={auraColor}
-        className={`rpg-glass-panel rounded-lg px-8 py-6 max-w-2xl w-full flex flex-col items-center gap-4 relative animate-modal-unfurl ${
-          !rolling && latestRollForOverlay.isCrit ? 'animate-crit-shake animate-critical-nova' : ''
-        }`}
-      >
-        {/* Header */}
-        <div className="text-center w-full">
-          <div className="flex items-center justify-center gap-2 text-[11px] font-display uppercase tracking-[0.22em] font-bold" style={{ color: auraColor }}>
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{maskHiddenNameForRole(latestRollForOverlay.rollerName, role, campaign)}</span>
-            <Sparkles className="w-3.5 h-3.5" />
+    <div className="roll-veil" data-decision={holdResult} data-ready={ready} data-modal-overlay="true" data-sub-overlay={ready || undefined} onClick={close}>
+      <section className="roll-chamber" role="dialog" aria-modal="true" aria-label={maskHiddenNamesInText(roll.title, role, campaign)}
+        onClick={ready ? e => e.stopPropagation() : undefined}>
+        <RollMounts/>
+          <header><span className="roll-owner"><i style={{background:roll.rollerColor || '#bf985e'}}/>{maskHiddenNameForRole(roll.rollerName,role,campaign)}</span>
+            <h2>{areaTitle ? areaTitle[1] : title}</h2>
+            {areaTitle && <p className="roll-area-caption">Área de {areaTitle[2]} m · {areaTitle[3]} {areaTitle[3] === '1' ? 'alvo' : 'alvos'}</p>}
+            {pendingManualRoll?.subtitle && <p>{maskHiddenNamesInText(pendingManualRoll.subtitle,role,campaign)}</p>}
+            {pendingManualRoll?.allowOptionalDc && <label className="roll-threshold"><span>CD opcional</span>
+              <input aria-label="Dificuldade opcional" inputMode="numeric" placeholder="Livre" className="rpg-input w-16 text-center" value={input}
+                onChange={e => { if (/^\d{0,3}$/.test(e.target.value)) setDcInput({id:pendingManualRoll.id, value:e.target.value}); }}/></label>}
+            {threshold !== undefined && <div className="roll-threshold" aria-label={`${roll.difficulty !== undefined ? "Dificuldade" : "Defesa"} ${threshold}`}><span>{roll.difficulty !== undefined ? "CD" : "CA"}</span><strong>{threshold}</strong></div>}
+          </header>
+        <div className="roll-chart roll-felt" data-many={dice.length > 2} style={{'--pool-columns': columns || 1} as React.CSSProperties}>
+          <div className="roll-pool">
+            {dice.map((die,i) => <PolyhedronShape key={i} die={die} skin={roll.diceSkin || 'gold'}
+              rolling={Boolean(log && rolling)} displayValue={ready ? `d${die.sides}` : rolling ? tickValues[i] || die.value : die.value}
+              isCritDie={settled && !die.discarded && die.sides===20 && die.value===20}
+              isFumbleDie={settled && !die.discarded && die.sides===20 && die.value===1}
+              onClick={ready ? launch : undefined}/>)}
           </div>
-          <h3 className="font-chronicle font-bold text-xl mt-1 chronicle-gold-text">
-            {maskHiddenNamesInText(latestRollForOverlay.title, role, campaign)}
-          </h3>
-          <OrnateDivider className="mt-2.5 max-w-sm mx-auto" />
         </div>
-
-        {/* Polyhedral Dice Row */}
-        <div className="flex flex-wrap items-center justify-center gap-5 py-2">
-          {dice.slice(0, 10).map((die, idx) => {
-            const val = rolling ? tickValues[idx] || die.value : die.value;
-            const isCritDie = !rolling && die.sides === 20 && die.value === 20;
-            const isFumbleDie = !rolling && die.sides === 20 && die.value === 1;
-            return (
-              <PolyhedronShape
-                key={idx}
-                die={die}
-                displayValue={val}
-                skin={skin}
-                rolling={rolling}
-                isCritDie={isCritDie}
-                isFumbleDie={isFumbleDie}
-              />
-            );
-          })}
+        <div className="roll-record">
+          <div className="roll-equation"><span aria-hidden="true"/><code>{showSum ? <>{kept[0].value} <em>{modifier < 0 ? "−" : "+"}</em> {Math.abs(modifier)}</> : formula}</code><span aria-hidden="true"/></div>
+          {pendingManualRoll?.allowAdvantageToggle && <fieldset className="roll-modes"><legend>Modo de lançamento</legend>
+            {rollModes.map(({value,label,Icon})=><button key={value} type="button" aria-pressed={chosenManualMode===value}
+              onClick={()=>setChosenManualMode(value)}><Icon size={15}/>{label}{chosenManualMode===value && <Check size={14}/>}</button>)}
+          </fieldset>}
+          {ready ? <button className="roll-launch" type="button" onClick={launch}><Dices size={19}/> Rolar <kbd>Enter</kbd></button>
+            : <div className="roll-verdict" aria-live="polite">
+              {settled && passed !== undefined && <div className="check-verdict" data-passed={passed}>
+                {passed ? <Check size={20}/> : <X size={20}/>}
+                {log?.hitStatus ? (passed ? 'Acertou' : 'Errou') : (passed ? 'Passou' : 'Falhou')}
+              </div>}
+              <span>{settled ? 'Total da rolagem' : 'Rolando…'}</span><strong>{settled ? log!.total : '· · ·'}</strong>
+              {settled && log && <>
+                {holdResult && decision && <div className="save-decision">
+                  <button className="roll-launch" onClick={() => { rerollSaveWithInspiration(decision.tokenId); dismissRollOverlay(); }}>
+                    Usar Inspiração · {points}/3
+                  </button>
+                  <button className="rpg-card" onClick={() => { acceptFailedSaveTarget(decision.tokenId); dismissRollOverlay(); }}>
+                    Aceitar a falha
+                  </button>
+                </div>}
+                {log.isCrit && <b>{log.isAttackRoll ? 'Acerto crítico natural' : '20 natural'}</b>}{log.isFumble && log.d20Natural === 1 && <b>1 natural</b>}
+                {log.damageTotal !== undefined && <p>{log.damageType?.toLowerCase()==='cura' ? '+' : ''}{log.damageTotal} · {log.damageType || 'Dano'}</p>}
+                {log.targetName && log.hitStatus && <p>Alvo · {maskHiddenNameForRole(log.targetName,role,campaign,log.targetTokenId)}</p>}
+              </>}
+            </div>}
         </div>
-
-        {/* Result Summary */}
-        {!rolling && (
-          <div className="flex flex-col items-center gap-1.5 text-center">
-            {latestRollForOverlay.isCrit && (
-              <div className="px-4 py-1 rounded-md bg-amber-950/75 border border-amber-400 text-amber-200 font-display font-extrabold text-xs tracking-widest flex items-center gap-1.5 shadow">
-                <Flame className="w-4 h-4 text-amber-300" />
-                ACERTO CRÍTICO NATURAL!
-              </div>
-            )}
-            {latestRollForOverlay.isFumble && (
-              <div className="px-4 py-1 rounded-md bg-red-950/80 border border-red-500 text-red-200 font-display font-extrabold text-xs tracking-widest">
-                FALHA CRÍTICA (1 NATURAL)
-              </div>
-            )}
-
-            <div className="flex items-baseline gap-3 mt-1">
-              <span className="text-xs font-display uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
-                Resultado Total:
-              </span>
-              <span
-                className="font-chronicle font-black text-4xl drop-shadow"
-                style={{ color: auraColor }}
-              >
-                {latestRollForOverlay.total}
-              </span>
-              {latestRollForOverlay.damageTotal !== undefined && (
-                <span className="text-xs font-display font-bold px-2.5 py-1 rounded-md bg-red-950/75 border border-red-500/40 text-red-200">
-                  {latestRollForOverlay.damageType?.toLowerCase() === 'cura'
-                    ? `+${latestRollForOverlay.damageTotal} Cura`
-                    : `${latestRollForOverlay.damageTotal} ${latestRollForOverlay.damageType || 'Dano'}`}
-                </span>
-              )}
-            </div>
-
-            {latestRollForOverlay.targetName && latestRollForOverlay.hitStatus && (
-              <div className="mt-1 flex items-center gap-2 text-xs">
-                <span>
-                  Alvo:{' '}
-                  <strong>
-                    {maskHiddenNameForRole(
-                      latestRollForOverlay.targetName,
-                      role,
-                      campaign,
-                      latestRollForOverlay.targetTokenId
-                    )}
-                  </strong>
-                </span>
-                {latestRollForOverlay.hitStatus === 'hit' ? (
-                  <span className="text-emerald-400 font-bold flex items-center gap-1">
-                    <CheckCircle2 className="w-4 h-4" /> ACERTOU!
-                  </span>
-                ) : (
-                  <span className="text-red-400 font-bold flex items-center gap-1">
-                    <ShieldAlert className="w-4 h-4" /> ERROU
-                  </span>
-                )}
-              </div>
-            )}
-
-            <div className="text-[11px] font-lore italic" style={{ color: 'var(--text-muted)' }}>
-              Clique em qualquer lugar para fechar
-            </div>
-          </div>
-        )}
-      </OrnateFrame>
+        <button type="button" className="roll-close" aria-label={ready ? 'Cancelar rolagem' : 'Fechar resultado'}
+          hidden={holdResult} onClick={e=>{e.stopPropagation();close?.()}}><X size={17}/></button>
+      </section>
     </div>
   );
 };
+
+const rollModes = [
+  {value:'normal',label:'Normal',Icon:Minus},
+  {value:'advantage',label:'Vantagem',Icon:ArrowUp},
+  {value:'disadvantage',label:'Desvantagem',Icon:ArrowDown},
+] as const;

@@ -1145,3 +1145,7 @@ select.rpg-input option {
 .animate-rift-crack {
   animation: riftCrackFlash 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+[data-ui-font="alegreya"] { --font-ui: "Alegreya", Georgia, serif; }
+[data-ui-font="crimson"] { --font-ui: "Crimson Pro", Georgia, serif; }
+[data-ui-font="atkinson"] { --font-ui: "Atkinson Hyperlegible Next", sans-serif; }

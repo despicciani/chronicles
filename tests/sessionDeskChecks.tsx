@@ -1,0 +1,60 @@
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { CheckPortraits } from '../src/components/CheckPortraits';
+import { SoundboardModal } from '../src/components/SoundboardModal';
+import { CampaignBindingsProvider } from '../src/context/campaign/useCampaign';
+import type { CampaignContextValue } from '../src/context/campaign/types';
+import { soundEngine } from '../src/utils/soundEngine';
+import { campaignFixture } from './fixtures';
+
+export async function checkSessionDesk(check: (ok: boolean, label: string) => void) {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const campaign = campaignFixture();
+  const heroes = ['Aurora','Azar'].map((name,i)=>({...campaign.characters[0], id:'hero'+i, name, portraitUrl:''}));
+  const results = [{characterId:heroes[1].id, characterName:'Azar', total:17, d20:14, playerColor:'#ddd', passed:true}];
+  const played: string[] = [];
+  const render = (node: React.ReactNode, role = 'gm') => act(async () => root.render(<CampaignBindingsProvider value={{
+    campaign, role, activeAmbientName:'Marcha das Cinzas', resolveAssetUrl:(url?: string)=>url || '',
+    triggerSound:(event: {presetKey:string})=>played.push(event.presetKey),
+  } as unknown as CampaignContextValue}>{node}</CampaignBindingsProvider>));
+  const mapVolume = soundEngine.getMapVolume();
+  try {
+    for (const reveal of [false,true]) {
+      await render(<CheckPortraits heroes={heroes} results={results} testLabel={()=> 'Atletismo'} revealOutcome={reveal}/>);
+      check(host.querySelectorAll('li')[0].dataset.state === 'pending' && host.querySelectorAll('li')[1].dataset.state === (reveal ? 'pass':'rolled')
+        && host.querySelector('b.check-die')?.textContent === '17', reveal ? 'roll settles beside its hero without reordering the group' : 'a hidden difficulty conceals the portrait verdict');
+    }
+    await render(<SoundboardModal onClose={()=>{}}/>);
+    const key = host.querySelector<HTMLButtonElement>('.quick-foley button')!;
+    await act(async ()=>key.click());
+    check(played.join() === 'doors', 'door shortcut broadcasts one knock effect');
+    await render(<SoundboardModal onClose={()=>{}}/>, 'player');
+    check(!host.querySelector('.quick-foley') && host.querySelectorAll('.mixer-channels input').length === 3, 'players can mix three local channels without GM effect controls');
+    const play = HTMLMediaElement.prototype.play;
+    const pause = HTMLMediaElement.prototype.pause;
+    const muted = soundEngine.getMuted();
+    let starts = 0;
+    try {
+      HTMLMediaElement.prototype.play = async () => { starts++; };
+      HTMLMediaElement.prototype.pause = () => {};
+      soundEngine.setMuted(false);
+      soundEngine.playCustomUrl('about:blank',true);
+      soundEngine.setMuted(true);
+      soundEngine.setMuted(false);
+      check(starts === 1, 'unmuting leaves a paused audio element paused');
+    } finally {
+      soundEngine.stopAmbient();
+      soundEngine.setMuted(muted);
+      HTMLMediaElement.prototype.play = play;
+      HTMLMediaElement.prototype.pause = pause;
+    }
+    const music = soundEngine.getMusicVolume();
+    soundEngine.setMapVolume(.17);
+    check(soundEngine.getMusicVolume() === music && soundEngine.getMapVolume() === .17, 'adjusting spatial ambience leaves music gain independent');
+  } finally {
+    soundEngine.setMapVolume(mapVolume);
+    await act(async ()=>root.unmount());
+    host.remove();
+  }
+}

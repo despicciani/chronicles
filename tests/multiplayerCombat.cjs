@@ -1,0 +1,292 @@
+// Run with electron tests/multiplayerCombat.cjs after build:server.
+const { app, BrowserWindow } = require('electron');
+const { build } = require('esbuild');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const net = require('node:net');
+const assert = require('node:assert/strict');
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'chronicles-multiplayer-'));
+app.setPath('userData', path.join(temp, 'profile'));
+app.disableHardwareAcceleration();
+app.on('window-all-closed', () => {});
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function until(fn, label) {
+  for (let i = 0; i < 120; i++) { if (await fn()) return; await wait(60); }
+  throw Error('Timeout: ' + label);
+}
+let server;
+app.whenReady().then(async () => {
+  const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
+  const url = 'http://127.0.0.1:' + port;
+  server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4').then(r=>r.ok).catch(()=>false),'server');
+  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
+  const open = async (role, id = role) => {
+    const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
+    await w.loadURL(url+'/api/network-info');
+    const run=code=>w.webContents.executeJavaScript(code).catch(error=>{throw new Error(code,{cause:error});});
+    await run("localStorage.setItem('rpg_role',"+JSON.stringify(role)+"); localStorage.setItem('rpg_player_id',"+JSON.stringify(id)+")");
+    await run(result.outputFiles[0].text);
+    await until(()=>run('Boolean(window.table?.isConnected)'),role+' connected');
+    await run('table.setInLobby(false)');
+    return {run,w};
+  };
+  const gm=await open('gm'); let player=await open('player');
+  await gm.run(`table.updateCampaign(prev=>{
+    const c=fixture();c.id=prev.id;
+    const [a,b]=c.characters; a.ownerPlayerId='player'; a.mp=6; b.mp=6;
+    b.customAbilities=[{id:'counterspell',name:'Contramágica',actionType:'Reação',costMp:3}];
+    const m=c.maps.find(x=>x.id===c.activeMapId);
+    m.terrainCells={}; m.wallMeta={}; m.gmMarkers=[];m.tokens=[a,b].map((h,i)=>({id:'t'+i,referenceId:h.id,type:'character',name:h.name,x:2+i,y:2,hp:h.hp,maxHp:h.hp,size:1,faction:i?'enemy':'ally',color:'#fff',activeConditionIds:[]}));
+    c.combat={active:true,currentTurnIndex:0,round:1,combatants:m.tokens.map((t,i)=>({...t,id:'cb'+i,tokenId:t.id,effects:[],initiative:20-i,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))};return c;
+  })`);
+  await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
+  const ready = async (cost, concentration = false) => {
+    await player.run(`{const c=table.campaign,m=c.maps.find(m=>m.id===c.activeMapId),a=c.characters[0];table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de magia',attackFormula:'1d20+3',damageFormula:'1d6',damageType:'Fogo',range:'18m',actionCost:'Padrão',costMp:${cost},requiresConcentration:${concentration},diceSkin:'gold'},m.tokens[1])}`);
+    await until(()=>gm.run("table.activeDuel?.phase==='ready-attack'"),'ready duel');
+  };
+  await ready(2);
+  await gm.run('table.dismissDuel()');
+  await until(()=>player.run('!table.activeDuel'),'cancel');
+  assert.deepEqual(await player.run('[table.myCharacter.mp,table.campaign.combat.combatants[0].actionsRemaining]'),[6,1]);
+  await ready(2);
+  const spectator=await open('player');
+  assert.equal(await spectator.run('table.activeDuel.phase'),'ready-attack');
+  spectator.w.destroy();
+  await Promise.all([gm.run('table.rollDuelAttack()'),gm.run('table.rollDuelAttack()')]);
+  await until(()=>player.run('Boolean(table.counterspellPrompt)'),'counterspell');
+  await gm.run('table.dismissCounterspellPrompt()');
+  await until(()=>gm.run("table.activeDuel?.phase==='attack-result'"),'remote pass resumes');
+  for (const client of [gm,player]) assert.deepEqual(await client.run('[table.campaign.characters[0].mp,table.campaign.combat.combatants[0].actionsRemaining]'),[4,0]);
+  await gm.run('table.dismissDuel()');
+  await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,mp:6}),combat:{...c.combat,combatants:c.combat.combatants.map(cb=>({...cb,actionsRemaining:1,actionAvailable:true}))}}))");
+  await until(()=>player.run('!table.activeDuel && table.myCharacter.mp===6'),'next attack');
+  await ready(5);
+  await player.run('table.rollDuelAttack()');
+  await until(()=>gm.run('Boolean(table.counterspellPrompt)'),'high level reaction');
+  await gm.run("table.triggerCounterspellReaction('t1')");
+  await until(()=>gm.run('Boolean(table.pendingManualRoll)'),'reaction die');
+  await gm.run("Math.random=()=>0.01;table.executeManualRoll('normal')");
+  await until(()=>player.run("table.activeDuel?.phase==='attack-result'"),'failed remote counter resumes');
+  assert.deepEqual(await player.run('[table.myCharacter.mp,table.campaign.characters[1].mp,table.campaign.combat.combatants[1].reactionAvailable]'),[1,3,false]);
+  await gm.run("table.dismissCounterspellPrompt(); table.dismissDuel()");
+  await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map(h=>({...h,mp:6})),combat:{...c.combat,combatants:c.combat.combatants.map(cb=>({...cb,actionsRemaining:1,actionAvailable:true,reactionAvailable:true}))}}))");
+  await until(()=>player.run('!table.activeDuel && !table.counterspellPrompt && table.myCharacter.mp===6'),'reset');
+  await ready(2,true);
+  await player.run('table.rollDuelAttack()');
+  await until(()=>gm.run('Boolean(table.counterspellPrompt)'),'automatic counter');
+  await gm.run("table.triggerCounterspellReaction('t1')");
+  await until(()=>player.run('table.counterspellPrompt?.resolved?.countered && !table.activeDuel'),'countered on both clients');
+  assert.deepEqual(await player.run('[table.myCharacter.mp,table.campaign.characters[1].mp,table.campaign.combat.combatants[0].actionsRemaining,table.campaign.combat.combatants[1].reactionAvailable]'),[4,3,0,false]);
+  for (const client of [player,gm]) assert.equal(await client.run("Boolean(table.campaign.characters[0].concentratingSpell || table.campaign.combat.combatants[0].concentratingSpell)"),false);
+  const second = await open('player','other-player');
+  await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>({...h,gold:0,inventory:[],ownerPlayerId:i===1?'other-player':h.ownerPlayerId})), activeLootChest:{id:'shared',open:true,title:'Espólio',recipientIds:[c.characters[1].id],gold:11,items:[{id:'lot',itemId:c.compendium.items[0].id,quantity:2}]}}))");
+  await until(()=>second.run("table.myCharacter && table.campaign.activeLootChest?.id==='shared'"),'second player ready');
+  await until(()=>player.run("table.campaign.activeLootChest?.id==='shared'"),'shared chest');
+  const claim = "table.claimChest({chestId:'shared',kind:'item',itemId:'lot'})";
+  await Promise.all([player.run(claim),second.run(claim)]);
+  await until(()=>gm.run('Boolean(table.campaign.activeLootChest.items[0].claimedBy)'),'claimed item');
+  assert.equal(await gm.run('table.campaign.characters.flatMap(h=>h.inventory).reduce((n,i)=>n+i.quantity,0)'),2);
+  await gm.run("table.claimChest({chestId:'shared',kind:'split'})");
+  await until(()=>second.run('table.myCharacter.gold===11'),'selected gold');
+  assert.equal(await player.run('table.myCharacter.gold'),0);
+  for (let i = 1; i <= 5; i++) {
+    const change = (index, value) => "table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i==="+index+"?{...h,gold:"+value+"}:h)}))";
+    await Promise.all([player.run(change(0, i)), second.run(change(1, i+20))]);
+    for (const client of [gm, player, second]) await until(()=>client.run("table.campaign.characters[0].gold==="+i+" && table.campaign.characters[1].gold==="+(i+20)), 'concurrent edits');
+  }
+  await Promise.all([
+    player.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,gold:31})}))"),
+    gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,mp:5})}))")
+  ]);
+  for (const client of [gm,player,second]) await until(()=>client.run('table.campaign.characters[0].gold===31 && table.campaign.characters[0].mp===5'),'same hero, distinct fields');
+  await Promise.all([
+    gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,attributes:{...h.attributes,for:19}})}))"),
+    player.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,attributes:{...h.attributes,des:18}})}))")
+  ]);
+  for (const client of [gm,player,second]) await until(()=>client.run('table.campaign.characters[0].attributes.for===19 && table.campaign.characters[0].attributes.des===18'),'same hero, nested attributes');
+  await Promise.all([
+    gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,abilities:c.compendium.abilities.map((a,i)=>i?a:{...a,description:'Regra revisada em sessão'})}}))"),
+    player.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,attributes:{...h.attributes,des:17}})}))")
+  ]);
+  for (const client of [gm,player,second]) await until(()=>client.run("table.campaign.compendium.abilities[0].description==='Regra revisada em sessão' && table.campaign.characters[0].attributes.des===17"),'rule and sheet both preserved');
+  console.log('PASS simultaneous compendium and sheet edits, and Strength and Dexterity edits on one hero');
+  console.log('PASS five simultaneous sheet edits on three clients');
+  await gm.run("table.dismissCounterspellPrompt();table.updateCampaign(c=>({...c,characters:c.characters.map(h=>({...h,mp:6})),combat:{...c.combat,combatants:c.combat.combatants.map(cb=>({...cb,actionsRemaining:1,actionAvailable:true,reactionAvailable:true}))}}))");
+  await until(()=>player.run('!table.counterspellPrompt && table.myCharacter.mp===6 && table.campaign.combat.combatants[0].actionsRemaining===1'),'fresh turn');
+  await ready(2);
+  await player.run('table.rollDuelAttack()');
+  await until(()=>gm.run('Boolean(table.counterspellPrompt && table.activeDuel?.deferredCostCommitted)'),'paid reaction');
+  player.w.destroy();
+  player=await open('player');
+  await until(()=>player.run('Boolean(table.counterspellPrompt && table.activeDuel?.deferredCostCommitted)'),'reconnected paid duel');
+  await gm.run('table.dismissCounterspellPrompt()');
+  await until(()=>player.run("table.activeDuel?.phase==='attack-result'"),'reconnected attack resolved');
+  assert.deepEqual(await gm.run('[table.campaign.characters[0].mp,table.campaign.combat.combatants[0].actionsRemaining]'),[4,0]);
+  console.log('PASS paid attack survives reconnect during counterspell');
+  await gm.run("table.dismissDuel();table.updateCampaign(c=>({...c,characters:c.characters.map(h=>({...h,inspirationPoints:0}))}))");
+  await until(()=>player.run('!table.activeDuel'),'closed duel');
+  await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,combatants:c.combat.combatants.map(cb=>({...cb,actionsRemaining:1,actionAvailable:true}))}}))");
+  await until(()=>player.run('table.campaign.combat.combatants[0].actionAvailable'),'duel action recovered');
+  await player.run("Math.random=()=>0.7;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Golpe simultâneo',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}");
+  await until(()=>player.run("table.activeDuel?.phase==='ready-attack'"),'weapon ready');
+  await player.run('table.rollDuelAttack()');
+  for (const client of [gm,player]) await until(()=>client.run("table.activeDuel?.phase==='attack-result' && table.activeDuel.hitSuccess"),'weapon hit');
+  await gm.run("table.dismissDuelReaction()");
+  for (const client of [gm,player]) await until(()=>client.run("table.activeDuel?.defenderReactionDismissed"),'defender passes reaction');
+  const duelId=await gm.run('table.activeDuel.id');
+  const previousPv=await gm.run('table.campaign.characters[1].hp');
+  await Promise.all([gm.run('table.rollDuelDamage()'),player.run('table.rollDuelDamage()')]);
+  const impactCheck = "(()=>{const c=table.campaign, hits=c.combatLog.filter(e=>e.eventId==="+JSON.stringify(duelId)+" && e.category==='damage');return [hits.length,hits[0]?.vitality?.hpApplied ?? -hits[0]?.actualDamage,c.characters[1].hp,c.maps.flatMap(m=>m.tokens).find(t=>t.id==='t1').hp,c.rollLog.filter(r=>r.id===" + JSON.stringify('damage-roll-'+duelId) + ").length]})()";
+  for (const client of [gm,player,second]) {
+    await until(()=>client.run("table.activeDuel?.phase==='damage-result'"),'one damage roll settled');
+    assert.deepEqual(await client.run(impactCheck),[1,-3,previousPv-3,previousPv-3,1]);
+  }
+  await gm.run('table.dismissDuel()');
+  await wait(800);
+  assert.deepEqual(await gm.run(impactCheck),[1,-3,previousPv-3,previousPv-3,1]);
+  console.log('PASS simultaneous damage roll: one die result, one Chronicle entry, matching token and sheet HP before and after closing');
+  const beforeHp = await player.run('table.myCharacter.hp');
+  await gm.run("table.startTacticalSavePrompt({kind:'aoe', title:'Concorrência',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:100,damageType:'Contusão',damageFormula:'3',tokens:[table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.find(t=>t.id==='t0')]})");
+  await until(()=>player.run("table.activeSavePrompt?.title==='Concorrência'"),'area save');
+  await player.run("table.rollSavePromptTarget('t0')");
+  await until(()=>player.run('Boolean(table.pendingManualRoll)'), 'save dice');
+  await Promise.all([player.run("Math.random=()=>0.25;table.executeManualRoll('normal')"),gm.run("table.rollAllPendingSaveTargets()")]);
+  await until(()=>gm.run("table.activeSavePrompt?.targets[0].applied"),'save applied');
+  await wait(300);
+  for (const client of [gm,player,second]) assert.equal(await client.run('table.campaign.characters[0].hp'),beforeHp-3);
+  console.log('PASS concurrent GM and player saves deal damage once');
+  await gm.run("table.dismissSavePrompt();table.updateCampaign(c=>({...c,characters:c.characters.map(h=>({...h,mp:6})),combat:{...c.combat,combatants:c.combat.combatants.map(cb=>({...cb,actionAvailable:true,actionsRemaining:1}))}}))");
+  await until(()=>player.run('table.myCharacter.mp===6 && table.campaign.combat.combatants[0].actionAvailable'),'ready before stale attack');
+  await ready(2);
+  await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,currentTurnIndex:1}}))");
+  await until(()=>player.run('table.campaign.combat.currentTurnIndex===1'),'turn changed');
+  await player.run('table.rollDuelAttack()');
+  await wait(200);
+  assert.deepEqual(await gm.run('[table.campaign.characters[0].mp,table.campaign.combat.combatants[0].actionsRemaining,table.activeDuel.phase]'),[6,1,'ready-attack']);
+  console.log('PASS stale attack costs no action or mana');
+  await gm.run("table.dismissDuel();table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id===c.activeMapId?{...m,gmMarkers:[{id:'private-loot',kind:'chest',title:'Bolsa escondida',x:2,y:2,lootGold:7,visibleToCharacterIds:[c.characters[0].id]}]}:m)}))");
+  await until(()=>player.run("table.campaign.maps.some(m=>m.gmMarkers?.some(x=>x.id==='private-loot'))"),'privately discovered loot');
+  await Promise.all([player.run("table.claimTreasureMarker('private-loot')"),player.run("table.claimTreasureMarker('private-loot')")]);
+  await until(()=>gm.run("table.campaign.characters[0].gold===38 && !table.campaign.maps.some(m=>m.gmMarkers?.some(x=>x.id==='private-loot'))"),'private treasure awarded once');
+  console.log('PASS individually discovered treasure collected once');
+  await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id===c.activeMapId?{...m,tokens:m.tokens.map(t=>({...t,elevationMeters:3}))}:m)}))");
+  await until(()=>player.run('table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[0].elevationMeters===3'),'elevated heroes');
+  await gm.run("table.triggerFallDamageCheck('t0');table.triggerFallDamageCheck('t1')");
+  await until(()=>player.run("table.fallDamagePrompt?.tokenId==='t0'"),'first queued fall');
+  const preFall=await player.run('table.myCharacter.hp');
+  for (const client of [gm,player]) { await client.run('table.rollFallDamageNow()'); await until(()=>client.run('Boolean(table.pendingManualRoll)'),'fall dice'); }
+  await Promise.all([gm.run("Math.random=()=>0;table.executeManualRoll('normal')"),player.run("Math.random=()=>0;table.executeManualRoll('normal')")]);
+  for (const client of [gm,player,second]) {
+    await until(()=>client.run("table.fallDamagePrompt?.tokenId==='t1'"),'next queued fall');
+    assert.equal(await client.run('table.campaign.characters[0].hp'),preFall-1);
+  }
+  console.log('PASS simultaneous falls queued, damage claimed once');
+  await gm.run('table.dismissFallDamagePrompt()');
+  // Start a fresh encounter after the previous scenario's authoritative fall update settles.
+  await wait(1900);
+  for (let round = 10; round < 13; round++) {
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,hp:0,deathSaves:{successes:0,failures:0}}),combat:{...c.combat,currentTurnIndex:0,round:"+round+",combatants:c.combat.combatants.map(cb=>({...cb,deathSaveRolledThisTurn:false,actionAvailable:true,actionsRemaining:1}))}}))");
+    await gm.run("table.setDeathSaveManual(table.campaign.characters[0].id,{hp:0,successes:0,failures:0,dead:false,stabilized:false})");
+    for (const client of [gm,player]) {
+      await until(()=>client.run("table.campaign.combat.round==="+round+" && table.campaign.characters[0].hp===0"),'downed hero');
+      await client.run('table.rollDeathSave(table.campaign.characters[0].id)');
+      await until(()=>client.run('Boolean(table.pendingManualRoll)'), 'death die open');
+    }
+    const count = "table.campaign.rollLog.filter(r=>r.title.includes('Teste contra a Morte')).length";
+    const before = await gm.run(count);
+    await Promise.all([gm.run("Math.random=()=>0.99;table.executeManualRoll('normal')"),player.run("Math.random=()=>0;table.executeManualRoll('normal')")]);
+    await until(()=>gm.run(count+"==="+(before+1)), 'one shared death roll');
+    await wait(220);
+    const outcome = "(()=>{const h=table.campaign.characters[0];return [h.hp,h.deathSaves.failures,table.campaign.combat.combatants[0].deathSaveRolledThisTurn]})()";
+    const accepted = await gm.run(outcome);
+    assert.ok(accepted[2] && ((accepted[0]===1 && accepted[1]===0) || (accepted[0]===0 && accepted[1]===2)));
+    for (const client of [gm,player,second]) {
+      assert.deepEqual(await client.run(outcome),accepted);
+      assert.equal(await client.run(count),before+1);
+    }
+  }
+  console.log('PASS three contested death saves: GM natural 20 vs player natural 1, one result and one shared log each round');
+  await gm.run("table.setDeathSaveManual(table.campaign.characters[0].id,{hp:0,successes:0,failures:0,dead:false,stabilized:false});table.updateCampaign(c=>({...c,combat:{...c.combat,active:false},maps:c.maps.map(m=>({...m,tokens:m.tokens.filter(t=>t.type!=='character' || t.referenceId!==c.characters[0].id)}))}))");
+  await until(()=>second.run("table.campaign.characters[0].hp===0 && !table.campaign.maps.some(m=>m.tokens.some(t=>t.referenceId===table.campaign.characters[0].id))"),'missing rescue target');
+  await second.run('table.assistDeathSave(table.myCharacter.id,table.campaign.characters[0].id)');
+  await until(()=>second.run("table.tacticalAlert?.message.includes('mesmo mapa')"),'missing miniature blocks first aid');
+  assert.equal(await gm.run('table.campaign.characters[0].hp'),0);
+  console.log('PASS player cannot rescue an absent miniature');
+  await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map(h=>({...h,gold:0,xp:0})),questLog:[{id:'quest-once',title:'Missão',status:'active',rewardGold:10,rewardXp:5,objectives:[]}],activeLootChest:{id:'loot-edit',title:'Baú',open:true,gold:4,items:[]}}))");
+  for (const client of [gm,player,second]) await until(()=>client.run("table.campaign.questLog?.[0]?.id==='quest-once' && table.campaign.characters[1].gold===0"),'quest ready');
+  await Promise.all([
+    gm.run("table.runGmCommand({kind:'quest-complete',questId:'quest-once'})"),
+    second.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,notes:'edição durante missão'}:h)}))")
+  ]);
+  await gm.run("table.runGmCommand({kind:'quest-complete',questId:'quest-once'})");
+  for (const client of [gm,player,second]) await until(()=>client.run("table.campaign.questLog[0]?.rewardsDelivered && table.campaign.characters[1].gold===10 && table.campaign.characters[1].xp===5 && table.campaign.characters[1].notes==='edição durante missão'"),'single quest payment with concurrent edit');
+  await Promise.all([
+    second.run("table.claimChest({chestId:'loot-edit',kind:'gold'})"),
+    player.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,inventory:[...h.inventory,{id:'pack-edit',itemId:c.compendium.items[0].id,quantity:1,equipped:false}]})}))")
+  ]);
+  for (const client of [gm,player,second]) await until(()=>client.run("table.campaign.characters[1].gold===14 && table.campaign.characters[0].inventory.some(i=>i.id==='pack-edit')"),'loot and backpack edit both kept');
+  const pushThreats = "table.enqueueOpportunityPrompts(['threat-a','threat-b'].map(id=>({id,reactorTokenId:id,targetTokenId:'t1',reactorName:id,targetName:'Alvo',reactorColor:'#fff',reactorType:'monster',attacks:[]})))";
+  await player.run(pushThreats);
+  for (const client of [gm,player,second]) await until(()=>client.run("table.opportunityQueueCount===2 && table.opportunityPrompt.id==='threat-a'"),'shared threats');
+  await Promise.all([gm.run('table.triggerOpportunityPrompt(null)'),second.run('table.triggerOpportunityPrompt(null)')]);
+  for (const client of [gm,player,second]) await until(()=>client.run("table.opportunityQueueCount===1 && table.opportunityPrompt.id==='threat-b'"),'stale click did not skip second enemy');
+  player.w.destroy(); player=await open('player');
+  await until(()=>player.run("table.opportunityPrompt?.id==='threat-b'"),'threat survives reconnect');
+  await player.run('table.triggerOpportunityPrompt(null)');
+  for (const client of [gm,player,second]) await until(()=>client.run('table.opportunityQueueCount===0'),'shared queue empty');
+  console.log('PASS quest paid once, gold and backpack edit both preserved, two shared opportunity reactions survive concurrent pass and reconnect');
+  await gm.run("table.dismissCounterspellPrompt();table.updateCampaign(prev=>{const c=fixture();c.id=prev.id;const cs={id:'counterspell',name:'Contramágica',actionType:'Reação',costMp:1};c.characters=c.characters.map((h,i)=>({...h,hp:8,mp:5,ownerPlayerId:i===0?'player':i===1?'other-player':undefined,customAbilities:i?[cs]:[]}));const m=c.maps.find(x=>x.id===c.activeMapId);m.terrainCells={};m.wallMeta={};m.gmMarkers=[];m.tokens=c.characters.slice(0,3).map((h,i)=>({id:'caster-'+i,type:'character',referenceId:h.id,name:h.name,faction:i?'enemy':'ally',size:1,x:i+1,y:1,hp:8,maxHp:10,defense:10,isHidden:false,activeConditionIds:[],color:'#fff'}));return c})");
+  await until(()=>player.run("table.campaign.maps.flatMap(m=>m.tokens).some(t=>t.id==='caster-2') && table.myCharacter.mp===5"),'two reactors ready');
+  await player.run("{const a=table.myCharacter,m=table.campaign.maps.find(m=>m.id===table.campaign.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'caster-0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Mísseis de teste',damageFormula:'1d4',damageType:'Arcano',range:'18m',actionCost:'Padrão',costMp:2,diceSkin:'gold'},m.tokens[1])}");
+  await until(()=>second.run('table.counterspellPrompt?.reactors.length===2'),'both reactors offered');
+  await second.run('table.dismissCounterspellPrompt()');
+  await until(()=>gm.run("table.counterspellPrompt?.reactors.length===1 && table.counterspellPrompt.reactors[0].tokenId==='caster-2'"),'individual pass retains other reactor');
+  player.w.destroy();
+  await gm.run('table.dismissCounterspellPrompt()');
+  await until(()=>gm.run("table.activeDuel?.phase==='attack-result' && table.activeDuel.actionTitle==='Mísseis de teste'"),'auto-hit restored without caster window');
+  player=await open('player');
+  await until(()=>player.run("table.myCharacter?.mp===3 && table.activeDuel?.actionTitle==='Mísseis de teste'"),'returned caster sees paid missiles');
+  console.log('PASS individual counterspell pass and paid spell survives loss of caster window');
+  await gm.run("table.dismissDuel();table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>({...h,mp:5,knownAbilityIds:[],customAbilities:i===1?[{id:'escudo-teste',name:'Escudo',arcaneShieldReaction:true,actionType:'Reação',costMp:1}]:[]}))}))");
+  await until(()=>player.run("!table.activeDuel && table.campaign.characters[1].customAbilities[0]?.id==='escudo-teste'"),'shield prepared');
+  await player.run("{const c=table.campaign,a=table.myCharacter,m=c.maps.find(m=>m.id===c.activeMapId),def=m.tokens[1]; Math.random=()=>0.49; table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'caster-0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Vínculo de teste',attackFormula:'1d20 + '+(def.defense-10),damageFormula:'1d4',damageType:'Arcano',requiresConcentration:true,range:'18m',actionCost:'Livre',costMp:0,diceSkin:'gold'},def)}");
+  await until(()=>player.run("table.activeDuel?.phase==='ready-attack'"),'attack before shield');
+  await player.run('table.rollDuelAttack()');
+  await until(()=>second.run("table.activeDuel?.phase==='attack-result' && table.activeDuel.defenderCanShieldReaction"),'shield can interrupt');
+  await second.run('table.triggerDuelShieldReaction()');
+  for(const client of [gm,player,second]) await until(()=>client.run("table.activeDuel?.reactionShieldApplied && !table.activeDuel.hitSuccess && !table.campaign.characters[0].concentratingSpell"),'blocked spell never started concentration');
+  const requestHero="table.claimCampaignCharacter(table.campaign.characters[2].id)";
+  await Promise.all([player.run(requestHero),second.run(requestHero)]);
+  await until(()=>gm.run("table.pendingRequests.filter(r=>r.type==='claim-hero').length===2"),'two requests for one hero');
+  await gm.run("for(const r of table.pendingRequests.filter(r=>r.type==='claim-hero').sort((a,b)=>b.requesterPlayerId.localeCompare(a.requesterPlayerId))) table.resolvePlayerRequest(r.id,true)");
+  for(const client of [gm,player,second]) await until(()=>client.run("table.campaign.characters[2].ownerPlayerId==='player' && !table.pendingRequests.some(r=>r.type==='claim-hero')"),'first approved owner retained');
+  console.log('PASS shield prevents concentration and approving two claims preserves first owner');
+  await gm.run("table.dismissDuel(); table.updateCampaign(prev => { const c=fixture(); c.id=prev.id; const m=c.maps.find(x=>x.id===c.activeMapId); c.combat.active=false; c.npcs=[{id:'caster-npc',name:'Oráculo',mp:3,maxMp:3,revealedToPlayers:true,combatEnabled:true}]; m.terrainCells={}; m.wallMeta={}; m.tokens=['caster','target'].map((id,i)=>({id,type:i?'monster':'npc',referenceId:i?'target':'caster-npc',name:id,x:2+i,y:2,size:1,hp:30,maxHp:30,defense:10,color:'#fff',activeConditionIds:[]})); return c; })");
+  const npcBalance = "table.campaign.npcs.find(n=>n.id==='caster-npc')?.mp";
+  await until(()=>player.run(npcBalance+'===3'),'NPC mana available');
+  const npcAttack = "{const m=table.campaign.maps.find(m=>m.id===table.campaign.activeMapId); table.startCombatDuel({attackerTokenId:'caster',attackerName:'Oráculo',attackerColor:'#fff',actionTitle:'Centelha',attackFormula:'1d20+2',damageFormula:'1d4',damageType:'Fogo',actionCost:'Livre',costMp:3,range:'18m'},m.tokens[1]);}";
+  await gm.run(npcAttack);
+  await until(()=>gm.run("table.activeDuel?.phase==='ready-attack'"),'NPC aiming');
+  await gm.run('table.dismissDuel()');
+  assert.equal(await gm.run(npcBalance),3);
+  await gm.run(npcAttack);
+  await until(()=>gm.run("table.activeDuel?.phase==='ready-attack'"),'NPC attack ready');
+  await gm.run('table.rollDuelAttack()');
+  for (const client of [gm,player]) await until(()=>client.run(npcBalance+"===0 && table.activeDuel?.phase==='attack-result'"),'NPC paid exactly once');
+  await gm.run('table.dismissDuel()');
+  await gm.run(npcAttack);
+  assert.equal(await gm.run('Boolean(table.activeDuel)'),false);
+  assert.equal(await gm.run("table.spendNpcMana('caster-npc',1)"),false);
+  assert.equal(await gm.run(npcBalance),0);
+  console.log('PASS NPC mana: cancel, exact balance, multiplayer sync and insufficient mana');
+  console.log('PASS concurrent loot claim and selected gold recipients');
+  console.log('PASS real multiplayer: cancellation, reconnect snapshot, GM double click, action and mana, remote pass, failed and successful counterspell');
+}).then(()=>finish(0),e=>{console.error(e);finish(1)});
+async function finish(code) {
+  for(const w of BrowserWindow.getAllWindows()) w.destroy();
+  if(server && server.exitCode===null){const exited=new Promise(r=>server.once('exit',r));server.kill();await exited;}
+  app.exit(code);
+}

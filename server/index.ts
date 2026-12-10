@@ -1,3 +1,22 @@
+import { completeQuest } from '../src/shared/partyRewards';
+import { deathSaveCheck } from '../src/shared/deathSaveCheck';
+import { collectTreasure } from '../src/shared/collectTreasure';
+import { expireTokenConditions } from '../src/shared/flight';
+import { checkAbilityUsesRemaining, checkCharacterResource } from '../src/shared/abilityResources';
+import { npcMana, npcManaError } from '../src/shared/npcMana';
+import { duelUnavailable } from '../src/shared/duelAvailability';
+import { removeTrackedEffectsFromState } from '../src/shared/trackedEffects';
+import { addLateCombatants } from '../src/shared/lateCombatants';
+import { TABLE_VERSION, compatibleVersion } from '../src/shared/version';
+import { resolveLegendaryResistance } from '../src/shared/tacticalSaves';
+import { mergeEditedValue, mergeSheetChanges } from '../src/shared/sheetPatch';
+import { preserveNewCombatants, switchCombatMap, type CombatPatchBase } from '../src/shared/mapCombat';
+import { SavePromptQueue, upsertSaveHistory, type SavePromptChange } from '../src/shared/savePromptQueue';
+import { criticalCinematic } from '../src/shared/criticalCinematic';
+import { claimLoot, type LootClaim } from '../src/shared/lootClaims';
+import { applyChallengeCommand, passesRequestedCheck, recordChallengeRoll } from '../src/shared/skillChallenge';
+import { correctVitality } from '../src/shared/vitalityCorrection';
+import type { GmTableCommand, VitalityRecord } from '../src/shared/types';
 import express from 'express';
 import http from 'node:http';
 import dgram from 'node:dgram';
@@ -19,11 +38,13 @@ import {
   encodeRoomCode,
   evaluateFormula,
   findNearestFreeGridCell,
+  getCharacterAttacksPerAction,
   getCombatantActionsRemaining,
   getConditionExtraEconomy,
   isTokenNameHiddenFromPlayers,
   normalizeHeroCharacter,
   resolveDamageWithAffinities,
+  describeDamage,
   syncCampaignDerivedCharacterStats,
 } from '../src/shared/rulesEngine';
 import {
@@ -36,6 +57,7 @@ import {
   CardRewardNotification,
   Character,
   ChatMessageEntry,
+  Combatant,
   CombatDuelState,
   CombatLogEntry,
   ConnectedPlayerInfo,
@@ -70,17 +92,28 @@ const DIST_DIR = process.env.CHRONICLES_DIST_DIR
   : path.resolve(process.cwd(), 'dist');
 
 let campaignState: CampaignState = createStarterCampaign();
+const falls: FallDamagePrompt[] = [];
+let fallClaim: string | undefined;
+let opportunityQueue: OpportunityAttackPrompt[] = [];
+let spellOwner = '';
+const paidSpellEffects = new Map<string,{owner:string; effect:NonNullable<CounterspellPrompt['paidEffect']>}>();
+let liveDuel: CombatDuelState | null = null;
+let duelClaimed: string | false = false;
+let counterspellClaimed: string | false = false;
+let liveCounterspell: CounterspellPrompt | null = null;
 let saveQueue: Promise<void> = Promise.resolve();
 let activeSkillCheck: SkillCheckRequest | null = null;
-let activeSavePrompt: TacticalSavePrompt | null = null;
+const pendingSaveClaims = new Map<string, string>();
+let tacticalSaveQueue = new SavePromptQueue();
 let activeRpSpotlight: RpSpotlightState = { left: null, right: null };
 let pendingRequests: PlayerRequest[] = [];
 const activePointers = new Map<string, MapPointerState>();
 const connectedPlayers = new Map<string, ConnectedPlayerInfo>();
 const recentDeathSaveAuthority = new Map<string, { socketId: string; at: number }>();
+const appliedDuelImpacts = new Set<string>();
 const recentDamageAuthority = new Map<
   string,
-  { tokenId: string; charId?: string; at: number }
+  { tokenId: string; charId?: string; revivedOnOwnTurn?: boolean; revivedOutOfTurn?: boolean; at: number }
 >();
 const recentMoveAuthority = new Map<string, { mapId: string; x: number; y: number; socketId: string; at: number }>();
 const deletedVaultHeroIds = new Set<string>();
@@ -137,6 +170,8 @@ function sanitizeCampaignForPlayer(
 
   return {
     ...state,
+    combatLog: state.combatLog?.map(({ vitality, ...entry }) => entry),
+    pausedMapCombats: undefined,
     gmNotes: [],
     rollLog: (state.rollLog || []).filter((r) => !r.isSecret),
     chatLog: (state.chatLog || []).filter((msg) => {
@@ -174,10 +209,48 @@ function sanitizeCampaignForPlayer(
       }),
     })),
     combat: state.combat
-      ? {
-          ...state.combat,
-          combatants: (state.combat.combatants || []).filter((cb) => !cb.isHidden),
-        }
+      ? (() => {
+          const allCombatants = state.combat.combatants || [];
+          const visibleCombatants = allCombatants.filter((cb) => !cb.isHidden);
+          const rawIdx = Math.max(
+            0,
+            Math.min(Math.max(0, allCombatants.length - 1), state.combat.currentTurnIndex || 0)
+          );
+          let mappedIdx = 0;
+          if (visibleCombatants.length > 0 && allCombatants.length > 0) {
+            const activeCb = allCombatants[rawIdx];
+            if (activeCb && !activeCb.isHidden) {
+              const found = visibleCombatants.findIndex((cb) => cb.id === activeCb.id);
+              mappedIdx = found >= 0 ? found : 0;
+            } else {
+              // Active combatant is hidden: point players to nearest preceding visible combatant (never out of bounds!)
+              let fallbackId: string | null = null;
+              for (let i = rawIdx - 1; i >= 0; i--) {
+                if (!allCombatants[i].isHidden) {
+                  fallbackId = allCombatants[i].id;
+                  break;
+                }
+              }
+              if (!fallbackId) {
+                for (let i = rawIdx + 1; i < allCombatants.length; i++) {
+                  if (!allCombatants[i].isHidden) {
+                    fallbackId = allCombatants[i].id;
+                    break;
+                  }
+                }
+              }
+              const found = fallbackId
+                ? visibleCombatants.findIndex((cb) => cb.id === fallbackId)
+                : 0;
+              mappedIdx = found >= 0 ? found : 0;
+            }
+          }
+          return {
+            ...state.combat,
+            combatants: visibleCombatants,
+            currentTurnIndex: mappedIdx,
+          };
+        })()
       : state.combat,
   };
 }
@@ -214,11 +287,16 @@ function broadcastSkillCheck(): void {
 
 function broadcastEphemeralReset(): void {
   activeSkillCheck = null;
-  activeSavePrompt = null;
+  tacticalSaveQueue = new SavePromptQueue();
   activeRpSpotlight = { left: null, right: null };
   pendingRequests = [];
   activePointers.clear();
   recentDeathSaveAuthority.clear();
+  pendingSaveClaims.clear();
+  paidSpellEffects.clear();
+  falls.length = 0;
+  fallClaim = undefined;
+  appliedDuelImpacts.clear();
   recentDamageAuthority.clear();
   recentMoveAuthority.clear();
   io.emit('check:updated', null);
@@ -226,8 +304,12 @@ function broadcastEphemeralReset(): void {
   io.emit('request:list', []);
   io.emit('spotlight:updated', activeRpSpotlight);
   io.emit('pointer:bulk', []);
+  liveDuel = null;
+  duelClaimed = false;
+  liveCounterspell = null;
   io.emit('duel:updated', null);
-  io.emit('opportunity:prompt', null);
+  opportunityQueue = [];
+  io.emit('opportunity:queue', opportunityQueue);
   io.emit('fall:prompt', null);
   io.emit('counterspell:prompt', null);
   io.emit('cinematic:cutin', null);
@@ -249,14 +331,16 @@ function preserveGmSecretsOnPlayerPatch(
     return {
       ...inc,
       secretNotes: authNpc.secretNotes,
+      mp: authNpc.mp,
+      maxMp: authNpc.maxMp,
       revealedToPlayers: authNpc.revealedToPlayers,
     };
   });
 
-  const authMapById = new Map((authoritative.maps || []).map((m) => [m.id, m]));
-  const mergedMaps = (incoming.maps || []).map((incMap) => {
-    const authMap = authMapById.get(incMap.id);
-    if (!authMap) return incMap;
+  const incomingMaps = new Map((incoming.maps || []).map(m => [m.id, m]));
+  const mergedMaps = authoritative.maps.map(authMap => {
+    const incMap = incomingMaps.get(authMap.id);
+    if (!incMap) return authMap;
     const incTokenIds = new Set((incMap.tokens || []).map((t) => t.id));
     const missingHiddenTokens = (authMap.tokens || []).filter(
       (t) => t.isHidden && !incTokenIds.has(t.id)
@@ -267,30 +351,199 @@ function preserveGmSecretsOnPlayerPatch(
     );
     return {
       ...incMap,
+      name: authMap.name,
+      soundSources: authMap.soundSources,
       tokens: [...(incMap.tokens || []), ...missingHiddenTokens],
       gmMarkers: [...(incMap.gmMarkers || []), ...missingHiddenMarkers],
     };
   });
 
-  const incCombatantIds = new Set((incoming.combat?.combatants || []).map((cb) => cb.id));
-  const missingHiddenCombatants = (authoritative.combat?.combatants || []).filter(
+  const authCombatants = authoritative.combat?.combatants || [];
+  const incCombatants = incoming.combat?.combatants || [];
+  const incCombatantIds = new Set(incCombatants.map((cb) => cb.id));
+  const missingHiddenCombatants = authCombatants.filter(
     (cb) => cb.isHidden && !incCombatantIds.has(cb.id)
   );
-  const mergedCombat =
-    incoming.combat && missingHiddenCombatants.length > 0
-      ? {
-          ...incoming.combat,
-          combatants: [...incoming.combat.combatants, ...missingHiddenCombatants].sort(
-            compareInitiativeOrder
-          ),
+
+  const expired = new Map<string, string[]>();
+  const refreshCombatantForTurnStart = (
+    cb: Combatant,
+    roundAdvanced: boolean,
+    nextRound: number
+  ): Combatant => {
+    const baseCb = roundAdvanced ? { ...cb, reactionAvailable: true } : cb;
+    const allTokens = mergedMaps.flatMap((m) => m.tokens || []);
+    const charForCb =
+      baseCb.type === 'character'
+        ? (incoming.characters || []).find((c) => c.id === baseCb.referenceId)
+        : undefined;
+    const effects = (baseCb.effects || []).map(e => ({ ...e, remainingRounds: e.remainingRounds - 1 }));
+    const removed = effects.filter(e => e.remainingRounds <= 0 && e.conditionId).map(e => e.conditionId!);
+    if (cb.tokenId && removed.length) expired.set(cb.tokenId, removed);
+    const curCondIds = (
+      baseCb.type === 'character'
+        ? charForCb?.activeConditionIds || []
+        : allTokens.find((t) => t.id === baseCb.tokenId)?.activeConditionIds || []).filter(id => !removed.includes(id));
+    const extraEcon = getConditionExtraEconomy(curCondIds, incoming);
+    const maxActs = Math.max(0, 1 + extraEcon.extraActions);
+    const maxBon = 1 + extraEcon.extraBonusActions;
+
+    let refreshed: Combatant = {
+      ...baseCb,
+      effects: effects.filter(e => e.remainingRounds > 0),
+      remainingMoveMeters: charForCb ? computeCharacterStats({ ...charForCb, activeConditionIds: curCondIds }, incoming).speed : baseCb.speedMeters ?? 9,
+      actionsRemaining: maxActs,
+      actionAvailable: maxActs > 0,
+      bonusActionsRemaining: maxBon,
+      bonusActionAvailable: maxBon > 0,
+      reactionAvailable: roundAdvanced ? true : baseCb.reactionAvailable !== false,
+      disengaged: false,
+      dodging: false,
+      extraAttacksRemaining: 0,
+      readyAction: null,
+      pendingOpeningCost: null,
+      pendingOpeningIsWeaponAttack: false,
+      revivedLostActionPending: false,
+      deathSaveRolledThisTurn: false,
+    };
+
+    if (baseCb.pendingOpeningCost && nextRound === 1) {
+      const attacksPerAction = charForCb ? getCharacterAttacksPerAction(charForCb) : 1;
+      refreshed = {
+        ...consumeCombatantEconomy(refreshed, baseCb.pendingOpeningCost, {
+          isWeaponAttack: Boolean(baseCb.pendingOpeningIsWeaponAttack),
+          attacksPerAction,
+        }),
+        pendingOpeningCost: null,
+        pendingOpeningIsWeaponAttack: false,
+      };
+    }
+
+    if (baseCb.revivedLostActionPending) {
+      refreshed = {
+        ...refreshed,
+        actionsRemaining: 0,
+        actionAvailable: false,
+        extraAttacksRemaining: 0,
+        revivedLostActionPending: false,
+      };
+    }
+
+    return refreshed;
+  };
+
+  let mergedCombat = incoming.combat;
+  if (incoming.combat && missingHiddenCombatants.length > 0) {
+    const combinedCombatants = [...incCombatants, ...missingHiddenCombatants].sort(
+      compareInitiativeOrder
+    );
+    const authPrevIdx = Math.max(
+      0,
+      Math.min(Math.max(0, authCombatants.length - 1), authoritative.combat?.currentTurnIndex || 0)
+    );
+    const authActiveCb = authCombatants[authPrevIdx];
+    const authVisible = authCombatants.filter((cb) => !cb.isHidden);
+    const authVisibleIdx =
+      authActiveCb && !authActiveCb.isHidden
+        ? authVisible.findIndex((cb) => cb.id === authActiveCb.id)
+        : -1;
+    const authCbById = new Map(authCombatants.map((cb) => [cb.id, cb]));
+
+    const playerIntendedTurnAdvance = Boolean(
+      authoritative.combat?.active &&
+        incoming.combat.active &&
+        authActiveCb &&
+        !authActiveCb.isHidden &&
+        authVisibleIdx >= 0 &&
+        (incoming.combat.currentTurnIndex !== authVisibleIdx ||
+          incoming.combat.round !== authoritative.combat.round)
+    );
+
+    if (playerIntendedTurnAdvance && authActiveCb) {
+      const curMergedIdx = combinedCombatants.findIndex((cb) => cb.id === authActiveCb.id);
+      const baseIdx = curMergedIdx >= 0 ? curMergedIdx : authPrevIdx;
+      const expectedNextVisIdx = (authVisibleIdx + 1) % Math.max(1, authVisible.length);
+      const isForward =
+        incoming.combat.round > (authoritative.combat?.round || 1) ||
+        incoming.combat.currentTurnIndex === expectedNextVisIdx;
+      const step = isForward ? 1 : -1;
+
+      let resolvedNextIdx = baseIdx + step;
+      let resolvedNextRound = authoritative.combat?.round || 1;
+      if (resolvedNextIdx >= combinedCombatants.length) {
+        resolvedNextIdx = 0;
+        resolvedNextRound += 1;
+      } else if (resolvedNextIdx < 0) {
+        resolvedNextIdx = Math.max(0, combinedCombatants.length - 1);
+        resolvedNextRound = Math.max(1, resolvedNextRound - 1);
+      }
+
+      const revisiting = authoritative.combat.revisitedTurns?.includes(resolvedNextRound + '/' + combinedCombatants[resolvedNextIdx]?.id);
+      const roundAdvanced = !revisiting && step === 1 && resolvedNextRound > (authoritative.combat?.round || 1);
+      const playerTargetedVisCb = incCombatants[incoming.combat.currentTurnIndex];
+      const trueNextCb = combinedCombatants[resolvedNextIdx];
+
+      const fixedCombatants = combinedCombatants.map((cb, idx) => {
+        // If player skipped over a hidden combatant and speculatively refreshed the next visible combatant,
+        // restore that visible combatant's pre-turn economy from authoritative state until its real turn!
+        if (
+          playerTargetedVisCb &&
+          trueNextCb &&
+          playerTargetedVisCb.id !== trueNextCb.id &&
+          cb.id === playerTargetedVisCb.id
+        ) {
+          const orig = authCbById.get(cb.id);
+          if (orig) {
+            return roundAdvanced ? { ...orig, reactionAvailable: true } : orig;
+          }
         }
-      : incoming.combat;
+        if (!revisiting && step === 1 && idx === resolvedNextIdx) {
+          // Always ensure the newly active combatant (including hidden beasts/monsters!) receives fresh turn economy
+          if (cb.isHidden || (playerTargetedVisCb && playerTargetedVisCb.id !== cb.id)) {
+            return refreshCombatantForTurnStart(cb, roundAdvanced, resolvedNextRound);
+          }
+          // Even if visible and matched, ensure reactionAvailable reflects true authoritative roundAdvance
+          return roundAdvanced ? { ...cb, reactionAvailable: true } : cb;
+        }
+        return roundAdvanced ? { ...cb, reactionAvailable: true } : cb;
+      });
+
+      mergedCombat = {
+        ...incoming.combat,
+        round: resolvedNextRound,
+        currentTurnIndex: resolvedNextIdx,
+        combatants: fixedCombatants,
+      };
+    } else if (authoritative.combat?.active && incoming.combat.active && authActiveCb) {
+      // Non-turn-advance player patch (movement, attack, HP): keep active turn pinned to authoritative combatant ID!
+      const pinnedIdx = combinedCombatants.findIndex((cb) => cb.id === authActiveCb.id);
+      mergedCombat = {
+        ...incoming.combat,
+        round: authoritative.combat.round,
+        currentTurnIndex:
+          pinnedIdx >= 0
+            ? pinnedIdx
+            : Math.min(authoritative.combat.currentTurnIndex || 0, Math.max(0, combinedCombatants.length - 1)),
+        combatants: combinedCombatants,
+      };
+    } else {
+      mergedCombat = {
+        ...incoming.combat,
+        combatants: combinedCombatants,
+      };
+    }
+  }
 
   return {
     ...incoming,
+    pausedMapCombats: authoritative.pausedMapCombats,
     gmNotes: authoritative.gmNotes,
     npcs: mergedNpcs,
-    maps: mergedMaps,
+    characters: incoming.characters.map(hero => {
+      const token = mergedMaps.flatMap(m => m.tokens).find(t => t.referenceId === hero.id && expired.has(t.id));
+      return token ? { ...hero, activeConditionIds: hero.activeConditionIds.filter(id => !expired.get(token.id)!.includes(id)) } : hero;
+    }),
+    maps: !expired.size ? mergedMaps : mergedMaps.map(m => ({ ...m, tokens: m.tokens.map(t => expired.has(t.id) ? expireTokenConditions(t, expired.get(t.id)!, incoming.compendium.conditions, incoming.characters.find(c => c.id === t.referenceId)?.activeConditionIds ?? t.activeConditionIds) : t) })),
     combat: mergedCombat,
   };
 }
@@ -479,7 +732,23 @@ async function syncVaultLinkedCharactersToDisk(camp: CampaignState): Promise<boo
 }
 
 function normalizeCampaign(c: CampaignState): CampaignState {
-  const existingConds = c.compendium?.conditions || [];
+  if (!c.classicRulesRevision) {
+    const catalog = createStarterCampaign().compendium;
+    const cloak = catalog.items.find(i => i.id === 'dnd-item-manto-protecao');
+    c = {...c, classicRulesRevision: 1, compendium: {...c.compendium,
+      items: (c.compendium?.items || []).map(i => cloak && i.id === cloak.id && !i.modifiers && i.description === cloak.description ? {...i, modifiers: cloak.modifiers} : i),
+      monsters: (c.compendium?.monsters || []).map(m => ({...m, attacks: (m.attacks || []).map(a => {
+        if (a.aoeShape || a.saveSkillId || a.sourceAbilityId) return a;
+        const stock = catalog.monsters.find(mon => mon.id === m.id)?.attacks.find(x => x.name === a.name && x.aoeShape === 'cone' && ['15','21'].includes(x.saveDcFormula || ''));
+        return stock ? {...a, aoeShape: stock.aoeShape, aoeSizeMeters: stock.aoeSizeMeters, saveSkillId: stock.saveSkillId, saveDcFormula: stock.saveDcFormula, halfOnSuccess: stock.halfOnSuccess} : a;
+      })}))
+    }};
+  }
+  const existingConds = (c.compendium?.conditions || []).map(condition => {
+    if (condition.id === 'cond-furia' && condition.resistances === undefined) return { ...condition, resistances: ['Corte', 'Perfuração', 'Concussão'] };
+    if (condition.id === 'cond-molhado' && condition.vulnerabilities === undefined) return { ...condition, vulnerabilities: ['Elétrico', 'Gelo'] };
+    return condition;
+  });
   const hasParalyzed = existingConds.some((cd) => cd.id === 'cond-paralisado');
   const hasHaste = existingConds.some((cd) => cd.id === 'cond-velocidade');
   let nextConds = hasParalyzed
@@ -756,6 +1025,7 @@ const io = new Server(server, {
 // Health & Network Info
 app.get('/api/health', (_req, res) => {
   res.json({
+    version: TABLE_VERSION,
     ok: true,
     campaignId: campaignState.id,
     campaignName: campaignState.name,
@@ -956,6 +1226,7 @@ process.on('exit', () => {
 app.get('/api/room-beacon', (_req, res) => {
   res.json({
     ok: true,
+    version: TABLE_VERSION,
     campaignId: campaignState.id,
     campaignName: campaignState.name,
     gmName: campaignState.gmName || 'Mestre',
@@ -974,6 +1245,7 @@ function startUdpBeaconResponder() {
         const reply = Buffer.from(
           JSON.stringify({
             type: 'RPG_OFFER',
+            version: TABLE_VERSION,
             campaignId: campaignState.id,
             campaignName: campaignState.name,
             gmName: campaignState.gmName || 'Mestre',
@@ -1002,6 +1274,7 @@ app.get('/api/discover-rooms', async (req, res) => {
     res.json({
       rooms: [
         {
+          version: TABLE_VERSION,
           campaignId: campaignState.id,
           url: '',
           roomCode: 'MESA-ONLINE',
@@ -1020,6 +1293,7 @@ app.get('/api/discover-rooms', async (req, res) => {
   const discoveredByCampaign = new Map<
     string,
     {
+      version?: string;
       campaignId: string;
       url: string;
       roomCode: string;
@@ -1033,6 +1307,7 @@ app.get('/api/discover-rooms', async (req, res) => {
 
   // Always include local loopback room for this host's active campaign
   discoveredByCampaign.set(campaignState.id, {
+    version: TABLE_VERSION,
     campaignId: campaignState.id,
     url: `http://127.0.0.1:${PORT}`,
     roomCode: encodeRoomCode('127.0.0.1', PORT),
@@ -1059,6 +1334,7 @@ app.get('/api/discover-rooms', async (req, res) => {
           if (discoveredByCampaign.has(cid)) return;
           const url = `http://${rinfo.address}:${data.port || PORT}`;
           discoveredByCampaign.set(cid, {
+            version: typeof data.version === 'string' ? data.version : undefined,
             campaignId: cid,
             url,
             roomCode: encodeRoomCode(rinfo.address, data.port || PORT),
@@ -1310,6 +1586,7 @@ app.post('/api/upload', async (req, res) => {
 
 // Active Campaign Endpoints
 app.get('/api/campaign', (req, res) => {
+  if (!compatibleVersion(req.query.version)) { res.status(426).json({ version: TABLE_VERSION, error: 'VERSION_MISMATCH' }); return; }
   if (isLoopbackRequest(req) && req.query.role !== 'player') {
     res.json(campaignState);
     return;
@@ -1318,11 +1595,12 @@ app.get('/api/campaign', (req, res) => {
   res.json(sanitizeCampaignForPlayer(campaignState, playerId ? { playerId } : undefined));
 });
 
-app.get('/api/room-status', (_req, res) => {
+app.get('/api/room-status', (req, res) => {
   const hasGm =
     gmHostSocketIds.size > 0 ||
     Array.from(connectedPlayers.values()).some((p) => p.role === 'gm');
-  res.json({ open: gmRoomOpen, hasGm });
+  // Older clients only inspect 'open' and otherwise enter before their socket connects.
+  res.set('Cache-Control', 'no-store').json({ open: gmRoomOpen && compatibleVersion(req.query.version), hasGm, version: TABLE_VERSION });
 });
 
 app.post('/api/campaign/update', async (req, res) => {
@@ -1460,7 +1738,7 @@ app.delete('/api/characters/saved/:id', async (req, res) => {
 
 // Serve production static files for Desktop Mode and direct IP connections
 if (fsSync.existsSync(DIST_DIR)) {
-  app.use(express.static(DIST_DIR));
+  app.use(express.static(DIST_DIR, { index: false }));
   app.use((req, res, next) => {
     if (
       req.method !== 'GET' ||
@@ -1471,10 +1749,17 @@ if (fsSync.existsSync(DIST_DIR)) {
       next();
       return;
     }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     res.sendFile(path.join(DIST_DIR, 'index.html'));
   });
 }
 
+io.use((socket, next) => {
+  if (compatibleVersion(socket.handshake.auth?.version)) return next();
+  next(Object.assign(new Error('VERSION_MISMATCH'), { data: { version: TABLE_VERSION } }));
+});
 io.on('connection', (socket) => {
   // Initial handshake sends sanitized view until GM identifies via presence:identify / room:gm-open
   const remoteAddr = String(socket.handshake.address || '');
@@ -1489,8 +1774,12 @@ io.on('connection', (socket) => {
     .then((list) => socket.emit('characters:saved-updated', list))
     .catch(() => {});
   // Always emit ephemeral states unconditionally so reconnecting clients clear stale overlays!
+  socket.emit('fall:prompt', falls[0] ?? null);
+  socket.emit('opportunity:queue', opportunityQueue);
+  socket.emit('duel:updated', liveDuel);
+  socket.emit('counterspell:prompt', liveCounterspell);
   socket.emit('check:updated', sanitizeSkillCheckForSocket(activeSkillCheck, socket.id));
-  socket.emit('save-prompt:updated', activeSavePrompt);
+  socket.emit('save-prompt:updated', tacticalSaveQueue.current);
   socket.emit('spotlight:updated', activeRpSpotlight);
   socket.emit('request:list', pendingRequests);
   socket.emit('pointer:bulk', Array.from(activePointers.values()));
@@ -1513,6 +1802,7 @@ io.on('connection', (socket) => {
         characterName: info.characterName,
       });
       if (isGmRole && !info.inLobby) {
+        for (const [id,cast] of paidSpellEffects) if (!io.sockets.sockets.has(cast.owner)) socket.emit('spell:ready',id);
         gmHostSocketIds.add(socket.id);
         if (gmDisconnectTimer) {
           clearTimeout(gmDisconnectTimer);
@@ -1526,6 +1816,61 @@ io.on('connection', (socket) => {
       io.emit('presence:list', Array.from(connectedPlayers.values()));
     }
   );
+
+  socket.on('gm:table-command', (cmd: GmTableCommand & { campaignId: string }, reply: (error: string | null) => void) => {
+    if (typeof reply !== 'function') return;
+    try {
+      if (!isSocketGm(socket.id)) throw new Error('Apenas o mestre pode fazer isso.');
+      if (cmd?.campaignId !== campaignState.id) throw new Error('A campanha mudou. Abra a mesa novamente.');
+      if (cmd.kind === 'challenge') {
+        campaignState = applyChallengeCommand(campaignState, cmd);
+        if (activeSkillCheck?.challengeId === cmd.id &&
+            !campaignState.skillChallenges?.some(c => c.id === cmd.id && c.status === 'active')) {
+          activeSkillCheck = null;
+          broadcastSkillCheck();
+        }
+      } else if (cmd.kind === 'quest-complete') {
+        campaignState = completeQuest(campaignState,cmd.questId);
+      } else if (cmd.kind === 'correct') {
+        campaignState = correctVitality(campaignState, cmd.entryId, cmd.revision, cmd.amount);
+      } else if (cmd.kind === 'assign' || cmd.kind === 'kick') {
+        const player = connectedPlayers.get(cmd.socketId);
+        if (!player || player.role !== 'player' || isSocketGm(cmd.socketId)) throw new Error('O jogador já não está disponível.');
+        const sessions = [...connectedPlayers.values()].filter(p => p.playerId === player.playerId && !isSocketGm(p.socketId));
+        if (cmd.kind === 'assign') {
+          const hero = campaignState.characters.find(c => c.id === cmd.characterId);
+          if (!hero || (hero.ownerPlayerId && hero.ownerPlayerId !== player.playerId))
+            throw new Error('Escolha um personagem disponível.');
+          campaignState = { ...campaignState, characters: campaignState.characters.map(c => {
+            if (c.id !== hero.id && c.ownerPlayerId !== player.playerId) return c;
+            return { ...c, assignmentRevision: (c.assignmentRevision || 0) + 1,
+              ownerPlayerId: c.id === hero.id ? player.playerId : undefined,
+              ...(c.id === hero.id ? { playerName: player.playerName } : {}) };
+          }) };
+          for (const session of sessions) {
+            session.characterId = hero.id;
+            session.characterName = hero.name;
+            io.to(session.socketId).emit('room:assigned', { characterId: hero.id });
+          }
+          io.emit('presence:list', [...connectedPlayers.values()]);
+        } else {
+          for (const session of sessions) {
+            const client = io.sockets.sockets.get(session.socketId);
+            client?.emit('room:closed', { reason: 'O mestre removeu você desta sala.', title: 'Saída da mesa' });
+            client?.disconnect(true);
+          }
+        }
+        pendingRequests = pendingRequests.filter(r => r.requesterPlayerId !== player.playerId ||
+          (r.type !== 'claim-hero' && r.type !== 'import-hero'));
+        io.emit('request:list', pendingRequests);
+      } else throw new Error('Comando desconhecido.');
+      broadcastCampaignUpdated();
+      schedulePersistState(450);
+      reply(null);
+    } catch (error) {
+      reply(error instanceof Error ? error.message : 'O comando falhou.');
+    }
+  });
 
   socket.on('room:gm-open', () => {
     if (!isLocalSocket && !gmHostSocketIds.has(socket.id)) return;
@@ -1551,19 +1896,68 @@ io.on('connection', (socket) => {
     });
   });
 
-  socket.on('campaign:patch', async (nextState: CampaignState) => {
+  socket.on('campaign:patch', async (nextState: CampaignState, base?: CombatPatchBase) => {
     try {
       if (!nextState || !nextState.compendium) return;
+      if (!isSocketGm(socket.id) && nextState.maps?.some(map => !campaignState.maps.some(m => m.id === map.id))) {
+        socket.emit('campaign:updated', sanitizeCampaignForSocket(campaignState, socket.id));
+        return;
+      }
       // Never allow a stale patch from a previous campaign to overwrite or pollute the newly loaded campaign!
       if (nextState.id && nextState.id !== campaignState.id) return;
+      if (base && base.mapId !== campaignState.activeMapId && nextState.activeMapId === base.mapId) {
+        socket.emit('campaign:updated', sanitizeCampaignForSocket(campaignState, socket.id));
+        return;
+      }
 
+      let compendiumReconciled = false;
+      if (isSocketGm(socket.id) && base?.editedNpcManaIds) {
+        const edited = new Set(base.editedNpcManaIds);
+        nextState = { ...nextState, npcs: nextState.npcs.map(n => {
+          const live = !edited.has(n.id) && campaignState.npcs.find(p => p.id === n.id);
+          if (!live || (live.mp === n.mp && live.maxMp === n.maxMp)) return n;
+          compendiumReconciled = true;
+          return { ...n, mp: live.mp, maxMp: live.maxMp };
+        }) };
+      }
+      if (typeof base?.compendiumChanged === 'boolean') {
+        const merged = base.compendiumChanged ? mergeEditedValue(campaignState.compendium, base.previousCompendium, nextState.compendium) as CampaignState['compendium'] : campaignState.compendium;
+        compendiumReconciled = JSON.stringify(merged) !== JSON.stringify(nextState.compendium);
+        nextState = { ...nextState, compendium: merged };
+      }
+      if (!isSocketGm(socket.id) || base?.questChanged === false) {
+        compendiumReconciled ||= JSON.stringify(nextState.questLog) !== JSON.stringify(campaignState.questLog);
+        nextState = {...nextState, questLog: campaignState.questLog};
+      } else if (base?.previousQuests) {
+        const quests = mergeEditedValue(campaignState.questLog || [], base.previousQuests, nextState.questLog || []) as CampaignState['questLog'];
+        compendiumReconciled ||= JSON.stringify(quests) !== JSON.stringify(nextState.questLog);
+        nextState = {...nextState, questLog: quests};
+      }
+      const staleLoot = (nextState.lootRevision || 0) < (campaignState.lootRevision || 0);
+      const mergedSheets = base?.sheets && mergeSheetChanges(campaignState.characters, nextState.characters, base.sheets, staleLoot);
+      const sheetsDiffer = Boolean(mergedSheets && JSON.stringify(mergedSheets) !== JSON.stringify(nextState.characters));
+      if (mergedSheets) nextState = { ...nextState, characters: mergedSheets };
+      if (staleLoot) {
+        nextState = { ...nextState, maps: nextState.maps.map(map => {
+          const live = campaignState.maps.find(m => m.id === map.id);
+          return live ? { ...map, gmMarkers: map.gmMarkers?.filter(marker => !((marker.lootGold || marker.lootItems?.length) && !live.gmMarkers?.some(m => m.id === marker.id))) } : map;
+        }) };
+        // Keep the processed claim while still applying concurrent movement, HP and turn updates.
+        nextState = { ...nextState, activeLootChest: campaignState.activeLootChest, lootRevision: campaignState.lootRevision,
+          characters: nextState.characters.map(hero => {
+            const live = campaignState.characters.find(c => c.id === hero.id);
+            return !base?.sheets && live ? { ...hero, gold: live.gold, inventory: live.inventory } : hero;
+          }) };
+      }
       const prevRolls = campaignState.rollLog || [];
       const prevCombatLog = campaignState.combatLog || [];
       const prevChatLog = campaignState.chatLog || [];
       const incomingSafe = isSocketGm(socket.id)
         ? nextState
         : preserveGmSecretsOnPlayerPatch(nextState, campaignState);
-      const normalized = normalizeCampaign(incomingSafe);
+      const encounter = preserveNewCombatants(campaignState, switchCombatMap(campaignState, incomingSafe), base);
+      const reconciled = addLateCombatants(campaignState, encounter).next;
+      const normalized = normalizeCampaign(reconciled);
 
       // Protect recent authoritative server events (Death Save, Damage/Heal, Live Token Move)
       // from being reverted by concurrent or same-client stale campaign:patch snapshots!
@@ -1572,7 +1966,14 @@ io.on('connection', (socket) => {
       let protectedMaps = normalized.maps;
       let protectedCombatants = normalized.combat.combatants;
       let protectedBoss = normalized.activeBoss;
-      let restoredAnyAuthoritative = false;
+      let restoredAnyAuthoritative = compendiumReconciled || sheetsDiffer || staleLoot || reconciled !== incomingSafe || incomingSafe.combat !== nextState.combat;
+
+      protectedChars = protectedChars.map(c => {
+        const saved = campaignState.characters.find(hero => hero.id === c.id);
+        if (!saved || (saved.assignmentRevision || 0) <= (c.assignmentRevision || 0)) return c;
+        restoredAnyAuthoritative = true;
+        return { ...c, ownerPlayerId: saved.ownerPlayerId, playerName: saved.playerName, assignmentRevision: saved.assignmentRevision };
+      });
 
       // 1. Protect recent authoritative Death Save updates (including map tokens!)
       for (const [charId, info] of recentDeathSaveAuthority.entries()) {
@@ -1605,7 +2006,10 @@ io.on('connection', (socket) => {
         const authCb = campaignState.combat.combatants.find(
           (cb) => cb.type === 'character' && cb.referenceId === charId
         );
-        if (authCb) {
+        const isNewDeathSaveTurn = normalized.combat.combatants[normalized.combat.currentTurnIndex]?.id === authCb?.id &&
+          (campaignState.combat.round !== normalized.combat.round ||
+           campaignState.combat.combatants[campaignState.combat.currentTurnIndex]?.id !== authCb?.id);
+        if (authCb && !isNewDeathSaveTurn) {
           protectedCombatants = protectedCombatants.map((cb) =>
             cb.type === 'character' && cb.referenceId === charId
               ? {
@@ -1670,15 +2074,34 @@ io.on('connection', (socket) => {
         }
         if (authCb) {
           restoredAnyAuthoritative = true;
+          const prevActiveId =
+            campaignState.combat?.combatants?.[campaignState.combat.currentTurnIndex]?.id;
+          const nextActiveId =
+            normalized.combat?.combatants?.[normalized.combat.currentTurnIndex]?.id;
+          const turnJustAdvancedToAuthCb = Boolean(
+            normalized.combat?.active &&
+              nextActiveId === authCb.id &&
+              (prevActiveId !== nextActiveId ||
+                normalized.combat.round !== campaignState.combat?.round)
+          );
           protectedCombatants = protectedCombatants.map((cb) =>
             cb.id === authCb.id
               ? {
                   ...cb,
                   hp: authCb.hp,
                   effects: authCb.effects,
-                  revivedLostActionPending: authCb.revivedLostActionPending,
-                  actionAvailable: authCb.actionAvailable,
-                  actionsRemaining: authCb.actionsRemaining,
+                  // NEVER overwrite freshly restored turn actions on normal damage!
+                  // Only enforce BG3 revive penalty when combat:apply-damage actually revived this combatant
+                  // and the turn did not just transition onto them!
+                  ...(info.revivedOutOfTurn && !turnJustAdvancedToAuthCb
+                    ? { revivedLostActionPending: authCb.revivedLostActionPending }
+                    : {}),
+                  ...(info.revivedOnOwnTurn && !turnJustAdvancedToAuthCb
+                    ? {
+                        actionAvailable: authCb.actionAvailable,
+                        actionsRemaining: authCb.actionsRemaining,
+                      }
+                    : {}),
                 }
               : cb
           );
@@ -1686,6 +2109,30 @@ io.on('connection', (socket) => {
         if (campaignState.activeBoss && campaignState.activeBoss.id === info.tokenId) {
           protectedBoss = campaignState.activeBoss;
         }
+      }
+
+      // An in-flight snapshot can predate an adjustment while advancing the turn.
+      // Keep only the corrected resources from the server in that case.
+      const incomingHistoryIds = new Set((normalized.combatLog || []).map(e => e.id));
+      for (const entry of prevCombatLog) {
+        const record = entry.vitality;
+        if (!record?.revision || incomingHistoryIds.has(entry.id + '-correction-' + record.revision)) continue;
+        const character = campaignState.characters.find(c => c.id === record.characterId);
+        const token = campaignState.maps.flatMap(m => m.tokens).find(t => t.id === record.tokenId);
+        const hp = character?.hp ?? token?.hp;
+        if (hp === undefined) continue;
+        restoredAnyAuthoritative = true;
+        if (character) protectedChars = protectedChars.map(c => c.id === character.id ? { ...c, hp, tempHp: character.tempHp } : c);
+        const tokenIds = new Set<string>();
+        protectedMaps = protectedMaps.map(map => ({ ...map, tokens: map.tokens.map(t => {
+          if (t.id !== record.tokenId && !(character && t.type === 'character' && t.referenceId === character.id)) return t;
+          tokenIds.add(t.id);
+          return { ...t, hp };
+        }) }));
+        protectedCombatants = protectedCombatants.map(cb =>
+          (cb.tokenId && tokenIds.has(cb.tokenId)) || (character && cb.type === 'character' && cb.referenceId === character.id)
+            ? { ...cb, hp } : cb);
+        if (protectedBoss && tokenIds.has(protectedBoss.id)) protectedBoss = { ...protectedBoss, hp };
       }
 
       // 3. Protect recent live token:move coordinates from other clients' concurrent patches
@@ -1725,7 +2172,7 @@ io.on('connection', (socket) => {
         for (const r of [...finalNormalized.rollLog, ...prevRolls]) {
           if (!r?.id || seen.has(r.id)) continue;
           seen.add(r.id);
-          combined.push(r);
+          combined.push(!r.applied && prevRolls.some(prev => prev.id === r.id && prev.applied) ? { ...r, applied: true } : r);
         }
         mergedRollLog = combined.slice(0, 120);
       } else if (!isSocketGm(socket.id) && prevRolls.length > 0) {
@@ -1762,6 +2209,7 @@ io.on('connection', (socket) => {
 
       campaignState = {
         ...finalNormalized,
+        skillChallenges: campaignState.skillChallenges,
         rollLog: mergedRollLog,
         combatLog: mergedCombatLog,
         chatLog: mergedChatLog,
@@ -1841,6 +2289,12 @@ io.on('connection', (socket) => {
   socket.on('roll:send', (entry: RollLogEntry) => {
     try {
       if (!entry || !entry.id) return;
+      const hero = entry.challengeRoll && campaignState.characters.find(c => c.id === entry.challengeRoll?.characterId);
+      const player = connectedPlayers.get(socket.id);
+      const canContribute = hero && (isSocketGm(socket.id) || (player && hero.ownerPlayerId === player.playerId));
+      const previous = campaignState;
+      if (canContribute) campaignState = recordChallengeRoll(campaignState, entry);
+      const challengeChanged = previous !== campaignState;
       campaignState = {
         ...campaignState,
         rollLog: [entry, ...campaignState.rollLog].slice(0, 120),
@@ -1854,6 +2308,9 @@ io.on('connection', (socket) => {
         }
       } else {
         io.emit('roll:new', entry);
+        if (challengeChanged) broadcastCampaignUpdated();
+        const critical = criticalCinematic(entry, campaignState.activeMapId);
+        if (critical) setTimeout(() => io.emit('cinematic:blackflash', critical), 680);
       }
       schedulePersistState(450);
     } catch (err) {
@@ -1861,9 +2318,8 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on(
-    'combat:apply-damage',
-    async (payload: {
+  const applyCombatDamage = (payload: {
+      duelImpactId?: string;
       targetTokenId: string;
       amount: number;
       isHeal?: boolean;
@@ -1872,6 +2328,8 @@ io.on('connection', (socket) => {
       applyConditionId?: string;
       conditionDurationRounds?: number;
       isCrit?: boolean;
+      eventId?: string;
+      healerCharacterId?: string;
       killerName?: string;
       killerColor?: string;
       killerPortraitUrl?: string;
@@ -1898,6 +2356,8 @@ io.on('connection', (socket) => {
         skipRevivePenalty,
       } = payload;
 
+      if (payload.rollId && campaignState.rollLog.some(r => r.id === payload.rollId && r.applied)) return;
+      if (payload.duelImpactId && appliedDuelImpacts.has(payload.duelImpactId)) return;
       // Locate target token/character/monster/NPC to resolve Damage Resistances / Immunities / Vulnerabilities
       let foundToken = campaignState.maps
         .flatMap((m) => m.tokens)
@@ -1932,6 +2392,7 @@ io.on('connection', (socket) => {
       }
 
       let effectiveAmount = Math.abs(amount);
+      let affinity: VitalityRecord['affinity'] = 'normal';
       let affinityNote: string | undefined;
 
       if (!isHeal && damageType) {
@@ -1955,9 +2416,11 @@ io.on('connection', (socket) => {
           compendiumConditions: campaignState.compendium.conditions,
         });
         effectiveAmount = res.finalAmount;
+        affinity = res.affinity;
         affinityNote = res.modifierLabel;
       }
 
+      const affinityModifier = affinityNote;
       // D&D 5e Temporary HP absorption before real HP takes damage
       let tempHpAbsorbed = 0;
       let hpDamageAfterTemp = effectiveAmount;
@@ -2158,6 +2621,7 @@ io.on('connection', (socket) => {
           const nextFails = Math.min(3, (nextDeathSaves.failures || 0) + failsToAdd);
           nextDeathSaves = {
             ...nextDeathSaves,
+            successes: nextDeathSaves.stabilized ? 0 : nextDeathSaves.successes,
             failures: nextFails,
             stabilized: false,
             dead: nextFails >= 3,
@@ -2201,6 +2665,7 @@ io.on('connection', (socket) => {
                   conditionId: applyConditionId,
                   remainingRounds: conditionDurationRounds || 3,
                   sourceName: 'Combate',
+                  sourceEventId: payload.eventId,
                 },
               ]
             : cb.effects;
@@ -2238,6 +2703,7 @@ io.on('connection', (socket) => {
         ? campaignState.rollLog.map((r) => (r.id === rollId ? { ...r, applied: true } : r))
         : campaignState.rollLog;
 
+      if (targetChar) targetName = targetChar.name;
       const isTargetHidden = Boolean(foundToken?.isHidden);
       const sysLog: RollLogEntry = {
         id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -2281,6 +2747,12 @@ io.on('connection', (socket) => {
                 actorName: targetName,
                 actorKind: actorKindForLog,
                 actorColor: targetChar?.playerColor || foundToken?.color,
+                eventId: payload.eventId, eventTargetId: foundToken?.id || targetTokenId,
+                actualDamage: !isHeal ? effectiveAmount : undefined,
+                vitality: { tokenId: foundToken?.id, characterId: targetChar?.id, amount: Math.abs(amount), revision: 0,
+                  affinity, hpBefore: prevHpForLog, maxHpBefore: maxHpForLog, tempBefore: targetChar?.tempHp || 0,
+                  hpApplied: nextHpForLog - prevHpForLog, tempApplied: -tempHpAbsorbed },
+                detail: !isHeal ? describeDamage(amount, damageType, effectiveAmount, affinityModifier, tempHpAbsorbed, prevHpForLog - nextHpForLog) : undefined,
                 summary: isHeal
                   ? `recuperou +${effectiveAmount} PV`
                   : `sofreu -${effectiveAmount} de dano${damageType ? ` (${damageType})` : ''}${affinityNote ? ` (${affinityNote})` : ''}`,
@@ -2288,6 +2760,7 @@ io.on('connection', (socket) => {
             ];
       if (!isTargetHidden && !isConditionOnlyZeroAmount && !isHeal && prevHpForLog > 0 && nextHpForLog <= 0) {
         newBg3Logs.push({
+          eventId: payload.eventId, eventTargetId: targetTokenId,
           id: `clog-die-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
           timestamp: nowIsoLog,
           category: 'death',
@@ -2311,6 +2784,7 @@ io.on('connection', (socket) => {
           id: `clog-rev-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
           timestamp: nowIsoLog,
           category: 'revive',
+          recovery: targetChar ? {characterId:targetChar.id, healerName:campaignState.characters.find(c=>c.id===payload.healerCharacterId)?.name} : undefined,
           actorName: targetName,
           actorKind: actorKindForLog,
           actorColor: targetChar?.playerColor || foundToken?.color,
@@ -2340,6 +2814,10 @@ io.on('connection', (socket) => {
           )
         : updatedChars;
 
+      if (payload.duelImpactId) {
+        appliedDuelImpacts.add(payload.duelImpactId);
+        if (appliedDuelImpacts.size > 512) appliedDuelImpacts.delete(appliedDuelImpacts.values().next().value!);
+      }
       const prevCampaignSnapshot = campaignState;
       const nextRawState = {
         ...campaignState,
@@ -2365,9 +2843,23 @@ io.on('connection', (socket) => {
 
       // Record short-lived damage authority so concurrent or same-client stale campaign:patch never wipes damage!
       const authKey = foundToken?.id || targetTokenId;
+      const wasRevivedNow = Boolean(isHeal && prevHpForLog <= 0 && nextHpForLog > 0);
+      const activeTurnCbForAuth = campaignState.combat?.active
+        ? campaignState.combat.combatants?.[campaignState.combat.currentTurnIndex]
+        : undefined;
+      const revivedTargetIsActiveTurn = Boolean(
+        wasRevivedNow &&
+          activeTurnCbForAuth &&
+          (activeTurnCbForAuth.tokenId === authKey ||
+            (targetChar &&
+              activeTurnCbForAuth.type === 'character' &&
+              activeTurnCbForAuth.referenceId === targetChar.id))
+      );
       recentDamageAuthority.set(authKey, {
         tokenId: authKey,
         charId: targetChar?.id,
+        revivedOnOwnTurn: revivedTargetIsActiveTurn,
+        revivedOutOfTurn: wasRevivedNow && !revivedTargetIsActiveTurn,
         at: Date.now(),
       });
 
@@ -2411,21 +2903,12 @@ io.on('connection', (socket) => {
             const trackedConcEffects = (updatedTargetChar?.activeTrackedEffects || []).filter(
               (e) => e.isConcentration
             );
-            const condRemByChar = new Map<string, Set<string>>();
-            const condRemByTok = new Map<string, Set<string>>();
-            trackedConcEffects.forEach((ef) => {
-              if (!ef.conditionId) return;
-              ef.targetCharacterIds.forEach((cid) => {
-                if (!condRemByChar.has(cid)) condRemByChar.set(cid, new Set());
-                condRemByChar.get(cid)!.add(ef.conditionId!);
-              });
-              ef.targetTokenIds.forEach((tid) => {
-                if (!condRemByTok.has(tid)) condRemByTok.set(tid, new Set());
-                condRemByTok.get(tid)!.add(ef.conditionId!);
-              });
-            });
+            if (updatedTargetChar) {
+              campaignState = removeTrackedEffectsFromState(campaignState, updatedTargetChar.id, trackedConcEffects);
+            }
             const affectedNames = trackedConcEffects.flatMap((e) => e.targetNames).filter(Boolean);
             const concLog: CombatLogEntry = {
+              eventId: payload.eventId, eventTargetId: targetTokenId, concentrationState: 'lost',
               id: `clog-conc-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
               timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
               category: 'condition',
@@ -2440,61 +2923,11 @@ io.on('connection', (socket) => {
 
             campaignState = {
               ...campaignState,
-              characters: campaignState.characters.map((c) => {
-                let next = c;
-                const toRem = condRemByChar.get(c.id);
-                if (toRem && toRem.size > 0) {
-                  next = {
-                    ...next,
-                    activeConditionIds: next.activeConditionIds.filter((id) => !toRem.has(id)),
-                  };
-                }
-                if (c.id === updatedTargetChar?.id) {
-                  next = {
-                    ...next,
-                    concentratingSpell: null,
-                    activeTrackedEffects: (next.activeTrackedEffects || []).filter(
-                      (e) => !e.isConcentration
-                    ),
-                  };
-                }
-                return next;
-              }),
-              maps: campaignState.maps.map((m) => ({
-                ...m,
-                tokens: m.tokens.map((t) => {
-                  const toRem = condRemByTok.get(t.id);
-                  if (!toRem || toRem.size === 0) return t;
-                  return {
-                    ...t,
-                    activeConditionIds: (t.activeConditionIds || []).filter((id) => !toRem.has(id)),
-                  };
-                }),
-              })),
+              characters: campaignState.characters.map(c => c.id === updatedTargetChar?.id ? { ...c, concentratingSpell: null } : c),
               combat: {
                 ...campaignState.combat,
-                combatants: campaignState.combat.combatants.map((cb) => {
-                  let nextCb = cb;
-                  if (cb.id === updatedTargetCb?.id) {
-                    nextCb = { ...nextCb, concentratingSpell: null };
-                  }
-                  const toRemTok = cb.tokenId ? condRemByTok.get(cb.tokenId) : undefined;
-                  const toRemChar = cb.referenceId ? condRemByChar.get(cb.referenceId) : undefined;
-                  if ((toRemTok && toRemTok.size > 0) || (toRemChar && toRemChar.size > 0)) {
-                    nextCb = {
-                      ...nextCb,
-                      effects: nextCb.effects.filter(
-                        (ef) =>
-                          !(
-                            ef.conditionId &&
-                            ((toRemTok && toRemTok.has(ef.conditionId)) ||
-                              (toRemChar && toRemChar.has(ef.conditionId)))
-                          )
-                      ),
-                    };
-                  }
-                  return nextCb;
-                }),
+                combatants: campaignState.combat.combatants.map(cb =>
+                  cb.id === updatedTargetCb?.id ? { ...cb, concentratingSpell: null } : cb),
               },
               combatLog: [...(campaignState.combatLog || []).slice(-119), concLog],
             };
@@ -2503,6 +2936,7 @@ io.on('connection', (socket) => {
             schedulePersistState(450);
           } else {
             io.emit('concentration:trigger', {
+              eventId: payload.eventId,
               tokenId: targetTokenId,
               characterId: updatedTargetChar?.id,
               name: targetName,
@@ -2520,8 +2954,8 @@ io.on('connection', (socket) => {
       } catch (err) {
         console.error('[SERVER] Erro em combat:apply-damage:', err);
       }
-    }
-  );
+    };
+  socket.on('combat:apply-damage', applyCombatDamage);
 
   // Live Player Map Pointer (Bolinha colorida)
   socket.on('pointer:move', (pointer: MapPointerState) => {
@@ -2538,7 +2972,21 @@ io.on('connection', (socket) => {
 
   // GM Requests Skill/Attr Check ("O Mestre Pede um Teste!")
   socket.on('check:request', (reqPayload: SkillCheckRequest) => {
-    if (!isSocketGm(socket.id) || !reqPayload) return;
+    if (!isSocketGm(socket.id) || !reqPayload || activeSkillCheck || !Number.isFinite(reqPayload.dc)) return;
+    if (reqPayload.assignments) {
+      const tests = [...campaignState.compendium.skills, ...campaignState.compendium.attributes];
+      const ids = Object.keys(reqPayload.assignments);
+      if (!ids.length || !Number.isFinite(reqPayload.dc) || !ids.every(id =>
+        campaignState.characters.some(c => c.id === id && c.ownerPlayerId) &&
+        tests.some(t => t.id === reqPayload.assignments?.[id]))) return;
+      if (reqPayload.challengeId) {
+        const challenge = campaignState.skillChallenges?.find(c => c.id === reqPayload.challengeId && c.status === 'active');
+        if (!challenge) return;
+        reqPayload.dc = challenge.dc;
+      }
+      reqPayload.targetCharacterIds = ids;
+    }
+    reqPayload.results = [];
     activeSkillCheck = reqPayload;
     broadcastSkillCheck();
   });
@@ -2555,20 +3003,35 @@ io.on('connection', (socket) => {
       passed: boolean;
     }) => {
       if (!resPayload || !activeSkillCheck || activeSkillCheck.id !== resPayload.checkId) return;
-      const filtered = activeSkillCheck.results.filter(
-        (r) => r.characterId !== resPayload.characterId
-      );
+      if (!Number.isFinite(resPayload.total) || activeSkillCheck.results.some(r => r.characterId === resPayload.characterId)) return;
+      const passed = passesRequestedCheck(activeSkillCheck.dc, resPayload.total, resPayload.d20, activeSkillCheck.challengeId);
+      if (activeSkillCheck.assignments) {
+        const skillId = activeSkillCheck.assignments[resPayload.characterId];
+        const hero = campaignState.characters.find(c => c.id === resPayload.characterId);
+        const player = connectedPlayers.get(socket.id);
+        if (!skillId || !hero?.ownerPlayerId || player?.role !== 'player' || isSocketGm(socket.id) ||
+            hero.ownerPlayerId !== player.playerId) return;
+        resPayload.characterName = hero.name;
+        resPayload.playerColor = hero.playerColor || hero.tokenColor;
+        if (activeSkillCheck.challengeId) {
+          campaignState = recordChallengeRoll(campaignState, { id: activeSkillCheck.id + '/' + hero.id,
+            isSecret: false, total: resPayload.total,
+            challengeRoll: { challengeId: activeSkillCheck.challengeId, characterId: hero.id, skillId } });
+          broadcastCampaignUpdated();
+          schedulePersistState(450);
+        }
+      }
       activeSkillCheck = {
         ...activeSkillCheck,
         results: [
-          ...filtered,
+          ...activeSkillCheck.results,
           {
             characterId: resPayload.characterId,
             characterName: resPayload.characterName,
             playerColor: resPayload.playerColor,
             total: resPayload.total,
             d20: resPayload.d20,
-            passed: resPayload.passed,
+            passed,
           },
         ],
       };
@@ -2611,8 +3074,8 @@ io.on('connection', (socket) => {
       lastSyncedAt: now,
     };
     const stats = computeCharacterStats(finalChar, campaignState);
-    finalChar.hp = Math.max(0, Math.min(stats.maxHp, finalChar.hp || stats.maxHp));
-    finalChar.mp = Math.max(0, Math.min(stats.maxMp, finalChar.mp || stats.maxMp));
+    finalChar.hp = Math.max(0, Math.min(stats.maxHp, finalChar.hp ?? stats.maxHp));
+    finalChar.mp = Math.max(0, Math.min(stats.maxMp, finalChar.mp ?? stats.maxMp));
 
     const hasChar = campaignState.characters.some((c) => c.id === finalCharId);
     const nextChars = hasChar
@@ -2649,6 +3112,7 @@ io.on('connection', (socket) => {
         4 + (campaignState.characters.length % 4),
         1
       );
+      if (!spawnPos) return m;
       return {
         ...m,
         tokens: [
@@ -2687,7 +3151,7 @@ io.on('connection', (socket) => {
         const initBonus = stats.initiative;
         const total = d20 + initBonus;
         const extraEcon = getConditionExtraEconomy(finalChar.activeConditionIds || [], campaignState);
-        const maxActs = 1 + extraEcon.extraActions;
+        const maxActs = Math.max(0, 1 + extraEcon.extraActions);
         const maxBon = 1 + extraEcon.extraBonusActions;
         const newCb = {
           id: `comb-${spawnedTok?.id || finalCharId}-${Date.now().toString(36).slice(-3)}`,
@@ -2701,8 +3165,8 @@ io.on('connection', (socket) => {
           hp: finalChar.hp,
           maxHp: stats.maxHp,
           defense: stats.defense,
-          speedMeters: stats.speed || 9,
-          remainingMoveMeters: stats.speed || 9,
+          speedMeters: stats.speed ?? 9,
+          remainingMoveMeters: stats.speed ?? 9,
           actionsRemaining: maxActs,
           actionAvailable: maxActs > 0,
           bonusActionsRemaining: maxBon,
@@ -2755,6 +3219,12 @@ io.on('connection', (socket) => {
   socket.on('request:send', async (reqPayload: PlayerRequest) => {
     try {
       if (!reqPayload || !reqPayload.type) return;
+      if (reqPayload.type === 'claim-hero') {
+        const target = campaignState.characters.find(c => c.id === reqPayload.characterId);
+        if (!target || (target.ownerPlayerId && target.ownerPlayerId !== reqPayload.requesterPlayerId)) {
+          socket.emit('request:resolved',{...reqPayload,approved:false}); return;
+        }
+      }
       if (reqPayload.type === 'claim-hero' || reqPayload.type === 'import-hero') {
         const hasOnlineGm =
           gmHostSocketIds.size > 0 ||
@@ -2767,6 +3237,7 @@ io.on('connection', (socket) => {
               const now = new Date().toISOString();
               const claimed: Character = {
                 ...target,
+                assignmentRevision: (target.assignmentRevision || 0) + 1,
                 ownerPlayerId: reqPayload.requesterPlayerId,
                 playerName: reqPayload.requesterPlayerName?.trim() || target.playerName,
                 vaultId: target.vaultId || target.id,
@@ -2873,11 +3344,16 @@ io.on('connection', (socket) => {
       if (reqItem.type === 'claim-hero') {
         if (payload.approved) {
           const target = campaignState.characters.find((c) => c.id === reqItem.characterId);
+          if (!target || (target.ownerPlayerId && target.ownerPlayerId !== reqItem.requesterPlayerId)) {
+            io.emit('request:resolved',{type:reqItem.type, requesterPlayerId:reqItem.requesterPlayerId,characterId:reqItem.characterId,label:'Personagem já indisponível',approved:false});
+            return;
+          }
           if (target && reqItem.requesterPlayerId) {
             const now = new Date().toISOString();
             const claimed: Character = {
               ...target,
-              ownerPlayerId: reqItem.requesterPlayerId,
+              assignmentRevision: (target.assignmentRevision || 0) + 1,
+                ownerPlayerId: reqItem.requesterPlayerId,
               playerName: reqItem.requesterPlayerName?.trim() || target.playerName,
               vaultId: target.vaultId || target.id,
               lastSyncedAt: now,
@@ -3029,32 +3505,237 @@ io.on('connection', (socket) => {
   });
 
   // Combat Duel Arena & Initiative Ceremony Broadcasts
+  socket.on('npc:spend-mana', (id: string, cost: number, reply: (error: string | null) => void) => {
+    if (typeof reply !== 'function') return;
+    const controller = connectedPlayers.get(socket.id)?.characterId;
+    const controlled = controller && campaignState.maps.some(m => m.tokens.some(t =>
+      t.type === 'npc' && t.referenceId === id && t.controlledByCharacterId === controller));
+    if (!isSocketGm(socket.id) && !controlled) return reply('Você não controla esse NPC.');
+    if (!Number.isFinite(cost) || cost <= 0) return reply('Custo de mana inválido.');
+    const npc = campaignState.npcs.find(n => n.id === id);
+    const error = npcManaError(npc, cost);
+    if (!npc || error) return reply(error || 'Ficha do NPC indisponível.');
+    campaignState = { ...campaignState, npcs: campaignState.npcs.map(n =>
+      n === npc ? { ...n, mp: npcMana(n).current - cost } : n) };
+    broadcastCampaignUpdated();
+    void persistState().catch(console.error);
+    reply(null);
+  });
+  socket.on('loot:claim', (claim: LootClaim, reply: (ok: boolean) => void) => {
+    if (!claim || typeof reply !== 'function') return;
+    const player = connectedPlayers.get(socket.id);
+    if (!player || (!player.characterId && !isSocketGm(socket.id))) return reply(false);
+    const next = claimLoot(campaignState, claim, player.characterId);
+    if (next === campaignState) return reply(false);
+    campaignState = next;
+    broadcastCampaignUpdated();
+    void persistState().catch(console.error);
+    reply(true);
+  });
+  socket.on('treasure:collect', (mapId: string, markerId: string, heroId: string, reply: (ok: boolean) => void) => {
+    if (typeof reply !== 'function') return;
+    const gm = isSocketGm(socket.id);
+    if (!gm && connectedPlayers.get(socket.id)?.characterId !== heroId) return reply(false);
+    const next = collectTreasure(campaignState, mapId, markerId, heroId, gm);
+    if (next === campaignState) return reply(false);
+    campaignState = next;
+    broadcastCampaignUpdated();
+    void persistState().catch(console.error);
+    reply(true);
+  });
+  socket.on('duel:claim-roll', (id: string, reply: (ok: boolean) => void) => {
+    if (typeof reply !== 'function') return;
+    const player = connectedPlayers.get(socket.id);
+    const duel = liveDuel;
+    const controller = duel && campaignState.maps.find(m => m.id === (duel.cost?.mapId || campaignState.activeMapId))
+      ?.tokens.find(t => t.id === duel.attackerTokenId)?.controlledByCharacterId;
+    const allowed = isSocketGm(socket.id) || (player?.characterId &&
+      (player.characterId === liveDuel?.attackerCharacterId || player.characterId === controller));
+    if (!allowed || !liveDuel || liveDuel.id !== id || liveDuel.phase !== 'ready-attack' || duelClaimed) return reply(false);
+    if (liveCounterspell && liveCounterspell.duelId === id && !liveCounterspell.resolved) return reply(false);
+    if (duelUnavailable(campaignState, liveDuel)) return reply(false);
+    duelClaimed = socket.id;
+    reply(true);
+  });
+  socket.on('duel:roll-damage', (id: string) => {
+    const duel = liveDuel;
+    if (!duel || duel.id !== id || duel.phase !== 'attack-result' || !duel.hitSuccess || !duel.damageFormula || appliedDuelImpacts.has(id)) return;
+    const player = connectedPlayers.get(socket.id);
+    const map = campaignState.maps.find(m => m.tokens.some(t => t.id === duel.defenderTokenId));
+    const controller = map?.tokens.find(t => t.id === duel.attackerTokenId)?.controlledByCharacterId;
+    if (!map || !(isSocketGm(socket.id) || (player?.characterId && [duel.attackerCharacterId, controller].includes(player.characterId)))) return;
+    if (!duel.defenderReactionDismissed && (duel.defenderCanShieldReaction && !duel.reactionShieldApplied || duel.defenderCanUncannyDodge && !duel.reactionUncannyDodgeApplied)) return;
+    const hero = campaignState.characters.find(c => c.id === duel.attackerCharacterId);
+    const result = evaluateFormula(duel.damageFormula, hero && computeCharacterStats(hero,campaignState), hero, {isCritDamage: duel.isCrit, critMultiplier: duel.critMultiplier});
+    const heal = duel.damageType?.toLowerCase() === 'cura';
+    const total = Math.max(1, Math.floor(result.total / (!heal && duel.reactionUncannyDodgeApplied ? 2 : 1)));
+    applyCombatDamage({targetTokenId: duel.defenderTokenId, amount: total, isHeal: heal, damageType: duel.damageType,
+      applyConditionId: duel.conditionDurationFormula ? undefined : duel.applyConditionId, conditionDurationRounds: duel.conditionDurationRounds,
+      isCrit: duel.isCrit, eventId: id, duelImpactId: id, healerCharacterId: heal ? hero?.id : undefined,
+      killerName: duel.attackerName, killerColor: duel.attackerColor, killerPortraitUrl: duel.attackerImageUrl});
+    if (!appliedDuelImpacts.has(id)) return;
+    const entry: RollLogEntry = {id: 'damage-roll-' + id, timestamp: new Date().toLocaleTimeString('pt-BR'),
+      rollerName: duel.attackerName, rollerColor: duel.attackerColor, rollerRole: isSocketGm(socket.id) ? 'gm' : 'player',
+      details: 'Rolagem de ' + (duel.damageType || 'dano') + ' contra ' + duel.defenderName,
+      title: 'Dano: ' + duel.actionTitle + ' → ' + duel.defenderName, formula: result.resolvedFormula, individualRolls: result.individualRolls,
+      rolledDice: result.rolledDice, diceSkin: duel.diceSkin, total, damageTotal: total, damageType: duel.damageType,
+      targetName: duel.defenderName, targetTokenId: duel.defenderTokenId, isSecret: false, applied: true};
+    campaignState = {...campaignState, rollLog: [entry,...campaignState.rollLog].slice(0,120)};
+    liveDuel = {...duel, damageApplied: true, damageRolledDice: result.rolledDice, damageTotal: total, phase: 'rolling-damage'};
+    io.emit('duel:updated', liveDuel);
+    io.emit('roll:new', entry);
+    setTimeout(() => {
+      if (liveDuel?.id !== id || liveDuel.phase !== 'rolling-damage') return;
+      liveDuel = {...liveDuel, phase:'damage-result'};
+      io.emit('duel:updated',liveDuel);
+    },680);
+  });
+
   socket.on('duel:show', (duel: CombatDuelState | null) => {
-    io.emit('duel:updated', duel);
+    if (duel && appliedDuelImpacts.has(duel.id)) return;
+    if (!duel || duel.id !== liveDuel?.id || (duel.phase === 'ready-attack' && liveDuel?.phase !== 'ready-attack')) duelClaimed = false;
+    liveDuel = duel;
+    socket.broadcast.emit('duel:updated', duel);
   });
 
   socket.on('initiative:ceremony', (ceremony: InitiativeCeremonyState | null) => {
     io.emit('initiative:ceremony', ceremony);
   });
 
-  socket.on('vfx:slash', (payload: { tokenId: string; kind: 'hit' | 'block' | 'heal' }) => {
+  socket.on('vfx:slash', (payload: { tokenId: string; kind: 'hit' | 'miss' | 'block' | 'heal' }) => {
     io.emit('vfx:slash', payload);
   });
 
-  socket.on('opportunity:prompt', (prompt: OpportunityAttackPrompt | null) => {
-    io.emit('opportunity:prompt', prompt);
+  socket.on('opportunity:enqueue', (prompts: OpportunityAttackPrompt[]) => {
+    if (!Array.isArray(prompts)) return;
+    const ids = new Set(opportunityQueue.map(p => p.id));
+    for (const p of prompts) if (p?.id && !ids.has(p.id)) { opportunityQueue.push(p); ids.add(p.id); }
+    io.emit('opportunity:queue', opportunityQueue);
+  });
+  socket.on('opportunity:advance', (id: string) => {
+    if (opportunityQueue[0]?.id !== id) return;
+    opportunityQueue.shift();
+    io.emit('opportunity:queue', opportunityQueue);
+  });
+  socket.on('opportunity:clear', () => {
+    if (!isSocketGm(socket.id)) return;
+    opportunityQueue = [];
+    io.emit('opportunity:queue', opportunityQueue);
   });
 
-  socket.on('fall:prompt', (prompt: FallDamagePrompt | null) => {
-    io.emit('fall:prompt', prompt);
+  socket.on('fall:claim', (id: string, casterId: string | null, reply: (ok: boolean) => void) => {
+    if (typeof reply !== 'function') return;
+    const prompt = falls[0];
+    const hero = connectedPlayers.get(socket.id)?.characterId;
+    if (!prompt || prompt.id !== id || fallClaim || (!isSocketGm(socket.id) && (!hero || hero !== (casterId || prompt.characterId))) ||
+        (casterId && !prompt.featherCasters?.some(c => c.id === casterId))) return reply(false);
+    if (casterId) {
+      const caster = campaignState.characters.find(c => c.id === casterId);
+      const ability = caster?.customAbilities.find(a => /queda suave|feather fall/i.test(a.name)) ||
+        campaignState.compendium.abilities.find(a => caster?.knownAbilityIds.includes(a.id) && /queda suave|feather fall/i.test(a.name));
+      const turn = campaignState.combat.combatants.find(cb => cb.referenceId === casterId);
+      if (!caster || !ability || caster.hp <= 0 || (campaignState.combat.active && turn?.reactionAvailable === false) ||
+          !checkCharacterResource(caster, ability.costMp ?? 1, ability.costResourceId, campaignState).ok ||
+          !checkAbilityUsesRemaining(caster, ability).ok) return reply(false);
+    }
+    fallClaim = socket.id;
+    reply(true);
+  });
+  socket.on('fall:prompt', (prompt: FallDamagePrompt | null, previousId?: string) => {
+    if (prompt && !falls.some(p => p.id === prompt.id)) falls.push(prompt);
+    else if (!prompt && previousId && falls[0]?.id === previousId && (fallClaim === socket.id || (!fallClaim && isSocketGm(socket.id)))) {
+      falls.shift();
+      fallClaim = undefined;
+    }
+    io.emit('fall:prompt', falls[0] ?? null);
   });
 
-  socket.on('counterspell:prompt', (prompt: CounterspellPrompt | null) => {
+  socket.on('counterspell:claim', (id: string, tokenId: string | null, reply: (ok: boolean) => void) => {
+    if (typeof reply !== 'function') return;
+    if (!liveCounterspell || liveCounterspell.id !== id || liveCounterspell.resolved || counterspellClaimed) return reply(false);
+    if (tokenId) {
+      const reactor = liveCounterspell.reactors.find(r => r.tokenId === tokenId);
+      const hero = campaignState.characters.find(c => c.id === reactor?.characterId);
+      const turn = campaignState.combat.combatants.find(c => c.tokenId === tokenId);
+      const ability = hero?.customAbilities.find(a => a.id === reactor?.abilityId) || campaignState.compendium.abilities.find(a => a.id === reactor?.abilityId);
+      if (!reactor || !hero || hero.hp <= 0 || !checkCharacterResource(hero, reactor.mpCost, reactor.costResourceId, campaignState).ok || !checkAbilityUsesRemaining(hero, ability).ok ||
+          (campaignState.combat.active && turn?.reactionAvailable === false) ||
+          (!isSocketGm(socket.id) && connectedPlayers.get(socket.id)?.characterId !== hero.id)) return reply(false);
+    }
+    counterspellClaimed = socket.id;
+    reply(true);
+  });
+  socket.on('spell:take', (id:string, reply:(effect:CounterspellPrompt['paidEffect'])=>void) => {
+    if (typeof reply !== 'function') return;
+    const cast = paidSpellEffects.get(id);
+    if (!cast || (cast.owner !== socket.id && (!isSocketGm(socket.id) || io.sockets.sockets.has(cast.owner)))) return reply(undefined);
+    paidSpellEffects.delete(id);
+    reply(cast.effect);
+  });
+  const updateCounterspell = (prompt: CounterspellPrompt | null) => {
+    if (prompt && prompt.id !== liveCounterspell?.id) spellOwner = socket.id;
+    if (liveCounterspell?.paidEffect && !liveCounterspell.resolved && (!prompt || (prompt.id === liveCounterspell.id && prompt.resolved && !prompt.resolved.countered))) {
+      paidSpellEffects.set(liveCounterspell.id,{owner:spellOwner,effect:liveCounterspell.paidEffect});
+      const recipients = io.sockets.sockets.has(spellOwner) ? [spellOwner] : gmHostSocketIds;
+      for (const sid of recipients) io.to(sid).emit('spell:ready',liveCounterspell.id);
+    }
+    if (prompt?.id !== liveCounterspell?.id) counterspellClaimed = false;
+    if (liveCounterspell?.duelId === liveDuel?.id && liveDuel?.deferredCostCommitted && (!prompt || prompt.resolved)) duelClaimed = false;
+    if (liveCounterspell?.duelId && liveDuel?.id === liveCounterspell.duelId && !liveCounterspell.resolved && (!prompt || (prompt.resolved && !prompt.resolved.countered))) io.emit('duel:resume-paid', liveDuel.id);
+    liveCounterspell = prompt;
     io.emit('counterspell:prompt', prompt);
+  };
+  socket.on('counterspell:prompt',updateCounterspell);
+  socket.on('counterspell:pass',(id:string) => {
+    if (!liveCounterspell || liveCounterspell.id !== id || liveCounterspell.resolved || counterspellClaimed) return;
+    const player = connectedPlayers.get(socket.id);
+    if (!isSocketGm(socket.id)) {
+      const remaining = liveCounterspell.reactors.filter(r => r.characterId !== player?.characterId);
+      if (remaining.length === liveCounterspell.reactors.length) return;
+      if (remaining.length) { updateCounterspell({...liveCounterspell,reactors:remaining}); return; }
+    }
+    updateCounterspell(null);
   });
 
   // Synchronized Anime-Style Ultimate Cut-In & Transformation Cinematics
   socket.on('cinematic:cutin', (event: CutInCinematicEvent | null) => {
+    if (!event) {
+      io.emit('cinematic:cutin', null);
+      return;
+    }
+    if (!isSocketGm(socket.id)) {
+      const norm = (s?: string) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      const techKey = norm(event.techniqueName);
+      const viewer = connectedPlayers.get(socket.id);
+      const casterChar =
+        (viewer?.characterId
+          ? campaignState.characters.find((c) => c.id === viewer.characterId)
+          : undefined) ||
+        campaignState.characters.find((c) => norm(c.name) === norm(event.actorName));
+      const matchesCompendiumUlt = Boolean(
+        techKey &&
+          campaignState.compendium.abilities.some(
+            (ab) =>
+              (ab.isUltimate || ab.isDomainExpansion) &&
+              norm(ab.name) === techKey &&
+              (!casterChar || (casterChar.knownAbilityIds || []).includes(ab.id))
+          )
+      );
+      const matchesCustomUlt = Boolean(
+        techKey &&
+          casterChar?.customAbilities?.some(
+            (ab) => (ab.isUltimate || ab.isDomainExpansion) && norm(ab.name) === techKey
+          )
+      );
+      const matchesFormTransform = Boolean(
+        event.kind === 'transform' &&
+          techKey &&
+          casterChar?.forms?.some((fm) => norm(fm.name) === techKey)
+      );
+      if (!matchesCompendiumUlt && !matchesCustomUlt && !matchesFormTransform) {
+        return;
+      }
+    }
     io.emit('cinematic:cutin', event);
   });
 
@@ -3079,13 +3760,22 @@ io.on('connection', (socket) => {
       characterId: string;
       hp: number;
       deathSaves: Character['deathSaves'];
+      expected?: string;
       consumeAction?: boolean;
       applyRevivePenalty?: boolean;
       clearRevivePenalty?: boolean;
-    }) => {
+    }, reply?: (ok: boolean) => void) => {
       try {
         const char = campaignState.characters.find((c) => c.id === payload.characterId);
-        if (!char) return;
+        if (!char) return reply?.(false);
+        if (payload.consumeAction !== undefined) {
+          const { key, actor } = deathSaveCheck(campaignState, char);
+          const gm = isSocketGm(socket.id);
+          const active = campaignState.combat.combatants[campaignState.combat.currentTurnIndex];
+          if (payload.expected !== key || char.hp > 0 || char.deathSaves?.dead || char.deathSaves?.stabilized ||
+              (char.deathSaves?.successes ?? 0) >= 3 || (char.deathSaves?.failures ?? 0) >= 3 ||
+              actor?.deathSaveRolledThisTurn || (!gm && (connectedPlayers.get(socket.id)?.characterId !== char.id || (actor && actor.id !== active?.id)))) return reply?.(false);
+        }
         const nextHp = Math.max(0, payload.hp);
         const activeTurnCb = campaignState.combat.active
           ? campaignState.combat.combatants[campaignState.combat.currentTurnIndex]
@@ -3167,6 +3857,7 @@ io.on('connection', (socket) => {
         });
         broadcastCampaignUpdated();
         schedulePersistState(450);
+        reply?.(true);
       } catch (err) {
         console.error('[SERVER] Erro em character:deathSave:', err);
       }
@@ -3174,9 +3865,41 @@ io.on('connection', (socket) => {
   );
 
   // Unified Hybrid Save Prompt (Traps, AoE Spells, Concentration Checks)
-  socket.on('save-prompt:update', (prompt: TacticalSavePrompt | null) => {
-    activeSavePrompt = prompt;
-    io.emit('save-prompt:updated', activeSavePrompt);
+  const recordSaveResults = (entry: NonNullable<CampaignState['combatLog']>[number]) => {
+    campaignState = { ...campaignState, combatLog: upsertSaveHistory(campaignState.combatLog || [], entry) };
+    broadcastCampaignUpdated();
+    schedulePersistState(100);
+  };
+  socket.on('save-prompt:legendary', (request, ack) => {
+    const prompt = tacticalSaveQueue.current;
+    const result = isSocketGm(socket.id) && prompt && prompt.id === request?.promptId
+      ? resolveLegendaryResistance(campaignState, prompt, request.tokenId) : undefined;
+    if (result) {
+      campaignState = syncCampaignDerivedCharacterStats(result.state, campaignState);
+      broadcastCampaignUpdated();
+      io.emit('save-prompt:updated', tacticalSaveQueue.update(result.prompt, {changedTargets:[request.tokenId]}, undefined, recordSaveResults));
+      schedulePersistState(100);
+    }
+    if (typeof ack === 'function') ack(!!result);
+  });
+
+  socket.on('save-prompt:claim', (id: string, ids: string[], reply: (ids: string[]) => void) => {
+    if (typeof reply !== 'function') return;
+    const prompt = tacticalSaveQueue.current;
+    if (!prompt || prompt.id !== id || !Array.isArray(ids)) return reply([]);
+    const hero = connectedPlayers.get(socket.id)?.characterId;
+    const allowed = prompt.targets.filter(t => ids.includes(t.tokenId) && t.status === 'pending' &&
+      !pendingSaveClaims.has(id + '/' + t.tokenId) && (isSocketGm(socket.id) || (hero && t.characterId === hero)));
+    for (const target of allowed) pendingSaveClaims.set(id + '/' + target.tokenId, socket.id);
+    reply(allowed.map(t => t.tokenId));
+  });
+  socket.on('save-prompt:update', (prompt: TacticalSavePrompt | null, change?: SavePromptChange) => {
+    const previousId = tacticalSaveQueue.current?.id;
+    for (const key of pendingSaveClaims.keys()) {
+      if (!prompt && previousId && key.startsWith(previousId + '/')) pendingSaveClaims.delete(key);
+    }
+    if (prompt) for (const t of prompt.targets) if (t.status !== 'pending' && pendingSaveClaims.get(prompt.id + '/' + t.tokenId) === socket.id) pendingSaveClaims.delete(prompt.id + '/' + t.tokenId);
+    io.emit('save-prompt:updated', tacticalSaveQueue.update(prompt, change, undefined, recordSaveResults));
   });
 
   // RP Chat & Private Whispers (/w) — supports text, images, or both
@@ -3352,6 +4075,17 @@ io.on('connection', (socket) => {
     io.emit('rest:banner', payload);
   });
 
+  socket.on('vfx:scene', (effect) => {
+    const point = (p: { x?: number; y?: number } | null) => p && Number.isFinite(p.x) && Number.isFinite(p.y);
+    if (!effect || !['area', 'held', 'broken'].includes(effect.kind) ||
+        typeof effect.id !== 'string' || typeof effect.color !== 'string' || !point(effect.origin) ||
+        !Array.isArray(effect.targets) || !effect.targets.every(point) ||
+        !campaignState.maps.some(m => m.id === effect.mapId)) return;
+    if (effect.kind === 'area' && (!['sphere', 'cone', 'cube', 'line'].includes(effect.shape) ||
+        !Number.isFinite(effect.angle) || !Number.isFinite(effect.radius) || effect.radius <= 0)) return;
+    socket.broadcast.emit('vfx:scene', effect);
+  });
+
   socket.on('vfx:projectile', (payload: unknown) => {
     if (!payload) return;
     io.emit('vfx:projectile', payload);
@@ -3363,6 +4097,13 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    for (const [id,cast] of paidSpellEffects) if (cast.owner === socket.id) {
+      for (const sid of gmHostSocketIds) io.to(sid).emit('spell:ready',id);
+    }
+    if (duelClaimed === socket.id) duelClaimed = false;
+    if (counterspellClaimed === socket.id) counterspellClaimed = false;
+    if (fallClaim === socket.id) fallClaim = undefined;
+    for (const [key, owner] of pendingSaveClaims) if (owner === socket.id) pendingSaveClaims.delete(key);
     const leaving = connectedPlayers.get(socket.id);
     const wasGmHost = gmHostSocketIds.delete(socket.id) || leaving?.role === 'gm';
     connectedPlayers.delete(socket.id);

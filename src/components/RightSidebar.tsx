@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { TokenPortrait } from './TokenPortrait';
+import { openAlertDialog, openTextPrompt } from '../services/dialogs';
 import {
   CheckCircle2,
   Dices,
+  Pencil,
   EyeOff,
   Flame,
   Heart,
@@ -22,12 +23,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useCampaign } from '../context/CampaignContext';
-import {
-  computeCharacterStats,
-  maskHiddenNameForRole,
-  maskHiddenNamesInText,
-} from '../shared/rulesEngine';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useCampaignFields } from '../context/campaign/useCampaign';
+import { computeCharacterStats, maskHiddenNameForRole, maskHiddenNamesInText, } from '../shared/rulesEngine';
 import { CombatLogEntry } from '../shared/types';
 import { FormulaBuilderInput } from './FormulaBuilderInput';
 import { OrnateFrame } from './OrnateFrame';
@@ -83,16 +82,24 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     quickRollFormula,
     applyDamage,
     updateCampaign,
+    runGmCommand,
     chatMessages,
     unreadChatCount,
     sendChatMessage,
     markChatRead,
     serverUrl,
     resolveAssetUrl,
-  } = useCampaign();
+  } = useCampaignFields(
+    'campaign', 'role', 'myPlayerId', 'myCharacter', 'activeCharacterId', 'connectedPlayers',
+    'advantageMode', 'setAdvantageMode', 'secretRoll', 'setSecretRoll', 'quickRollFormula',
+    'applyDamage', 'updateCampaign', 'runGmCommand', 'chatMessages', 'unreadChatCount', 'sendChatMessage',
+    'markChatRead', 'serverUrl', 'resolveAssetUrl'
+  );
 
   const [activeTab, setActiveTab] = useState<'combat' | 'dice' | 'chat'>('combat');
   const [combatFilter, setCombatFilter] = useState<'all' | 'combat' | 'effects'>('all');
+  const [rollDifficulty, setRollDifficulty] = useState('');
+  const chosenDc = rollDifficulty === '' ? undefined : Number(rollDifficulty);
   const [customFormula, setCustomFormula] = useState('1d20 + FOR + PROF');
   const [chatInput, setChatInput] = useState('');
   const [chatRecipient, setChatRecipient] = useState<string>('');
@@ -115,10 +122,40 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     return () => window.removeEventListener('keydown', onKey);
   }, [lightboxImageUrl]);
 
+  const correctionButton = (entry: CombatLogEntry) => (role === 'gm' && entry.vitality && (
+                        <button type="button" className="mt-1 flex items-center gap-1 text-[10px] text-[#d4ad5c] hover:underline"
+                          onClick={async () => {
+                            const record = entry.vitality!;
+                            const input = await openTextPrompt(
+                              `Corrigir ${entry.category === 'heal' ? 'cura' : 'dano'} de ${entry.actorName}`, String(record.amount),
+                              { description: 'Digite o valor bruto correto. A diferença será aplicada aos PV atuais e registrada na Crônica.', confirmLabel: 'Registrar correção' }
+                            );
+                            if (input === null) return;
+                            if (!/^\d+$/.test(input.trim()) || !Number.isSafeInteger(Number(input))) {
+                              await openAlertDialog('Informe um número inteiro a partir de zero.');
+                              return;
+                            }
+                            await runGmCommand({ kind: 'correct', entryId: entry.id, revision: record.revision, amount: Number(input) });
+                          }}>
+                          <Pencil size={11} /> Corrigir valor{entry.vitality.revision > 0 && ` · atual ${entry.vitality.amount}`}
+                        </button>
+                      ));
   const combatEntries = campaign.combatLog || [];
+  const tokensById = useMemo(() => new Map(campaign.maps.flatMap(map => map.tokens.map(token => [token.id, token] as const))), [campaign.maps]);
+  const groupedEvents = useMemo(() => {
+    const groups = new Map<string, CombatLogEntry[]>();
+    for (const row of combatEntries) {
+      if (row.eventId && !row.eventTargetId && (row.saveResults || row.eventTargets)) groups.set(row.eventId, []);
+    }
+    for (const row of combatEntries) {
+      if (row.eventId && row.eventTargetId) groups.get(row.eventId)?.push(row);
+    }
+    return groups;
+  }, [combatEntries]);
   const filteredCombat = useMemo(
     () =>
       combatEntries.filter((e) => {
+        if (e.eventId && e.eventTargetId && groupedEvents.has(e.eventId)) return false;
         if (combatFilter === 'combat') {
           return (
             e.category === 'attack' ||
@@ -130,6 +167,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
         }
         if (combatFilter === 'effects') {
           return (
+            !!groupedEvents.get(e.eventId || '')?.some(row => row.category === 'condition' || row.category === 'heal') ||
             e.category === 'condition' ||
             e.category === 'heal' ||
             e.category === 'xp' ||
@@ -138,7 +176,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
         }
         return true;
       }),
-    [combatEntries, combatFilter]
+    [combatEntries, combatFilter, groupedEvents]
   );
 
   useEffect(() => {
@@ -201,13 +239,13 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
   const diceTypes = [4, 6, 8, 10, 12, 20, 100];
 
   const handleQuickDie = (sides: number) => {
-    quickRollFormula(`Dado d${sides}`, `1d${sides}`);
+    quickRollFormula(`Dado d${sides}`, `1d${sides}`, undefined, undefined, undefined, chosenDc);
   };
 
   const handleCustomSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!customFormula.trim()) return;
-    quickRollFormula('Rolagem Customizada', customFormula.trim());
+    quickRollFormula('Rolagem Customizada', customFormula.trim(), undefined, undefined, undefined, chosenDc);
   };
 
   const uploadChatImageFile = (file: File) => {
@@ -430,20 +468,21 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
   }
 
   return (
-    <aside className="fixed top-[52px] right-3 bottom-[92px] z-30 w-[336px] sm:w-[360px] animate-drawer-right pointer-events-auto">
+    <aside aria-label="Crônica da mesa" className="session-chronicle fixed top-[52px] right-3 bottom-[92px] z-30 w-[min(336px,calc(100vw-16px))] sm:w-[360px] animate-drawer-right pointer-events-auto">
       <OrnateFrame
         accentColor="#b89146"
         cornerSize={12}
-        className="rpg-glass-panel rpg-grain rounded-lg h-full flex flex-col overflow-hidden"
+        className="chronicle-ledger rpg-glass-panel rpg-grain rounded-lg h-full flex flex-col overflow-hidden"
       >
         {/* Header + 3-Tab Switcher */}
         <div
-          className="px-2.5 py-2 border-b flex items-center justify-between gap-2 shrink-0 bg-[#0d0f16]"
+          className="ledger-masthead px-2.5 py-2 border-b flex items-center justify-between gap-2 shrink-0 bg-[#0d0f16]"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <div className="grid grid-cols-3 gap-1 flex-1 min-w-0">
+          <div aria-label="Seções da crônica" role="group" className="grid grid-cols-3 gap-1 flex-1 min-w-0">
             <button
               type="button"
+              aria-pressed={activeTab === 'combat'}
               onClick={() => setActiveTab('combat')}
               className={`px-2 py-1.5 rounded text-[11px] font-display font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition ${
                 activeTab === 'combat'
@@ -456,6 +495,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
             </button>
             <button
               type="button"
+              aria-pressed={activeTab === 'dice'}
               onClick={() => setActiveTab('dice')}
               className={`px-2 py-1.5 rounded text-[11px] font-display font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition ${
                 activeTab === 'dice'
@@ -468,6 +508,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
             </button>
             <button
               type="button"
+              aria-pressed={activeTab === 'chat'}
               onClick={() => {
                 setActiveTab('chat');
                 markChatRead();
@@ -516,6 +557,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                     key={f.id}
                     type="button"
                     onClick={() => setCombatFilter(f.id)}
+                    aria-pressed={combatFilter === f.id}
                     className={`px-2 py-0.5 rounded font-display font-semibold cursor-pointer transition ${
                       combatFilter === f.id
                         ? 'bg-[#221d14] text-[#e8c683] border border-[#b89146]/50'
@@ -595,7 +637,44 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                           </span>
                         </>
                       )}
-                      {entry.detail && (
+                      {(entry.saveResults || entry.eventTargets) && <details className="chronicle-event">
+                        <summary>Resultados por alvo ({(entry.saveResults || entry.eventTargets)!.length})</summary>
+                        <ul>{(entry.saveResults || entry.eventTargets)!.map(target => {
+                          const save = entry.saveResults?.find(t => t.tokenId === target.tokenId);
+                          const linked = (groupedEvents.get(entry.eventId || '') || []).filter(r => r.eventTargetId === target.tokenId);
+                          const impacts = linked.filter(r => r.category === 'damage' && !r.correctionOf && r.actualDamage !== undefined);
+                          const damage = impacts.reduce((total, hit) => total + hit.actualDamage!, 0);
+                          const concentration = linked.filter(r => r.concentrationState).at(-1)?.concentrationState;
+                          const token = tokensById.get(target.tokenId);
+                          const visible = role === 'gm' || !!token && (!token.isHidden || !!myCharacter && token.visibleToCharacterIds?.includes(myCharacter.id));
+                          const name = maskHiddenNameForRole(target.name, role, campaign, target.tokenId);
+                          const reveal = visible && name !== '???';
+                          const hero = token?.type === 'character' ? campaign.characters.find(c => c.id === token.referenceId) : undefined;
+                          const image = hero?.portraitUrl || token?.imageUrl;
+                          return <li key={target.tokenId} className="chronicle-target">
+                            <span className="chronicle-portrait" aria-hidden="true"><TokenPortrait name={reveal ? name : '???'}
+                              imageUrl={reveal ? image : undefined} frameStyle={reveal ? hero?.tokenFrameStyle || token?.frameStyle : 'runic'}
+                              playerColor={reveal ? hero?.playerColor || token?.color || '#736958' : '#625e57'} sizePx={30}/></span>
+                            <div className="chronicle-target-body"><strong>{name}</strong>
+                            {save && <span data-save={save.status}>{save.status === 'pending' ? 'Aguardando teste' : save.status === 'passed' ? '✓ Passou' : '× Falhou'}{save.total !== undefined && ' · ' + save.total}</span>}
+                            <div className="chronicle-impact" data-linked={!!concentration && impacts.length > 0}>
+                            {impacts.length ? <div>{damage} de dano recebido</div> : save && save.status !== 'pending' && <div>{save.damageToApply ? save.damageToApply + (save.applied ? ' de dano calculado' : ' de dano pendente') : 'Sem dano'}</div>}
+                            {concentration && <div className="chronicle-focus" data-state={concentration}>{concentration === 'lost' ? 'Perdeu a concentração' : concentration === 'held' ? 'Manteve a concentração' : 'Concentração em teste'}</div>}
+                            </div>
+                            {linked.map(row => <div key={row.id}>
+                              {(row.correctionOf || row.category === 'heal' || row.category === 'death' || (row.category === 'condition' && !row.concentrationState)) && maskHiddenNamesInText(row.summary, role, campaign)}
+                              {row.detail && <details className="damage-account"><summary>{row.vitality?.revision ? 'Ver cálculo original' : 'Ver cálculo'}</summary>{maskHiddenNamesInText(row.detail, role, campaign)}</details>}
+                              {correctionButton(row)}
+                            </div>)}
+                            </div>
+                          </li>;
+                        })}</ul>
+                      </details>}
+                      {correctionButton(entry)}
+                      {entry.detail && entry.category === 'damage' && <details className="damage-account">
+                        <summary>{entry.vitality?.revision ? 'Ver cálculo original' : 'Ver cálculo'}</summary>{maskHiddenNamesInText(entry.detail, role, campaign)}
+                      </details>}
+                      {entry.detail && entry.category !== 'damage' && (
                         <div className="text-[10px] text-[#8c8374] font-mono-dice truncate mt-0.5">
                           {maskHiddenNamesInText(entry.detail, role, campaign)}
                         </div>
@@ -657,12 +736,17 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                 </div>
               </div>
 
+              <label className="flex items-center justify-between gap-2 text-xs">CD da rolagem
+                <input aria-label="CD opcional" inputMode="numeric" placeholder="Livre" value={rollDifficulty}
+                  className="rpg-input w-16 text-center" onChange={e => { if (/^\d{0,3}$/.test(e.target.value)) setRollDifficulty(e.target.value); }}/>
+              </label>
               {/* Quick Dice Keys */}
-              <div className="grid grid-cols-7 gap-1">
+              <div className="dice-keyring grid grid-cols-7 gap-1">
                 {diceTypes.map((d) => (
                   <button
                     key={d}
                     type="button"
+                    aria-label={`Rolar d${d}`}
                     onClick={() => handleQuickDie(d)}
                     className={`rpg-hotbar-slot py-1.5 rounded text-[11px] font-mono-dice font-bold text-center cursor-pointer ${
                       d === 20 ? 'text-[#e8c683] border-[#b89146]/55' : 'text-[#ece4d5]'
@@ -739,7 +823,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
 
                     <div className="mt-1.5 flex items-center justify-between gap-2">
                       <div className="font-display font-semibold text-xs text-[#d4ad5c] truncate">
-                        {maskHiddenNamesInText(entry.title, role, campaign)}
+                        {maskHiddenNamesInText(entry.title, role, campaign)}{entry.difficulty !== undefined && entry.checkPassed !== undefined && ` · CD ${entry.difficulty} · ${entry.checkPassed ? "Passou" : "Falhou"}`}
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {entry.isCrit && (
@@ -934,10 +1018,11 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
         {/* TAB 3: RP CHAT & PRIVATE WHISPERS */}
         {activeTab === 'chat' && (
           <>
-            <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0 bg-[#090b10]">
+            <div className="chat-transcript flex-1 overflow-y-auto p-3 space-y-2 min-h-0 bg-[#090b10]">
               {chatMessages.map((msg) => (
                 <div
                   key={msg.id}
+                  data-channel={msg.isWhisper ? 'whisper' : 'table'}
                   className={`rounded-md p-2.5 text-xs border ${
                     msg.isWhisper
                       ? 'border-[#9561ce]/45 bg-[#171124]'
@@ -966,7 +1051,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                         </span>
                       )}
                     </div>
-                    <span className="text-[10px] text-[#6c6457] font-mono-dice shrink-0">
+                    <span className="text-[10px] text-[#b7a995] font-mono-dice shrink-0">
                       {msg.timestamp}
                     </span>
                   </div>
@@ -1014,7 +1099,8 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
 
             <form
               onSubmit={handleChatSubmit}
-              className="p-2.5 border-t space-y-2 shrink-0 bg-[#0d0f16]"
+              className="chat-composer p-2.5 border-t space-y-2 shrink-0 bg-[#0d0f16]"
+              data-channel={chatRecipient ? 'whisper' : 'table'}
               style={{ borderColor: 'var(--border-hairline)' }}
             >
               {role === 'gm' && gmSpeakerOptions.length > 0 && (
@@ -1047,6 +1133,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                 />
                 <select
                   value={chatRecipient}
+                  aria-label="Destinatário da mensagem"
                   onChange={(e) => setChatRecipient(e.target.value)}
                   className="rpg-input w-full py-1 text-[11px]"
                 >
@@ -1115,6 +1202,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                 <input
                   type="text"
                   value={chatInput}
+                  aria-label={chatRecipient ? 'Escrever sussurro' : 'Escrever mensagem'}
                   onChange={(e) => setChatInput(e.target.value)}
                   onPaste={handleChatPaste}
                   placeholder={

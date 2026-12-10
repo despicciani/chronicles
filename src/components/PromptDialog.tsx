@@ -1,112 +1,27 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Info, X } from 'lucide-react';
+import { AlertTriangle, Feather, Info, X } from 'lucide-react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { OrnateFrame } from './OrnateFrame';
 
-export type DialogMode = 'prompt' | 'alert' | 'confirm';
-
-export interface DialogRequest {
-  mode: DialogMode;
-  title: string;
-  description?: string;
-  placeholder?: string;
-  defaultValue?: string;
-  confirmLabel?: string;
-  cancelLabel?: string;
-  resolve: (value: string | boolean | null) => void;
-}
-
-let activeDialogListener: ((req: DialogRequest | null) => void) | null = null;
-
-/**
- * Electron-safe replacement for window.prompt().
- * Avoids native Windows dialogs that steal Chromium keyboard focus.
- */
-export function openTextPrompt(
-  title: string,
-  defaultValue = '',
-  options?: { description?: string; placeholder?: string; confirmLabel?: string }
-): Promise<string | null> {
-  return new Promise((resolve) => {
-    if (!activeDialogListener) {
-      resolve(defaultValue || null);
-      return;
-    }
-    activeDialogListener({
-      mode: 'prompt',
-      title,
-      defaultValue,
-      description: options?.description,
-      placeholder: options?.placeholder,
-      confirmLabel: options?.confirmLabel,
-      resolve: (val) => resolve(typeof val === 'string' ? val : null),
-    });
-  });
-}
-
-/**
- * Electron-safe replacement for window.alert().
- */
-export function openAlertDialog(
-  message: string,
-  title = 'Aviso'
-): Promise<void> {
-  return new Promise((resolve) => {
-    if (!activeDialogListener) {
-      resolve();
-      return;
-    }
-    activeDialogListener({
-      mode: 'alert',
-      title,
-      description: message,
-      confirmLabel: 'OK',
-      resolve: () => resolve(),
-    });
-  });
-}
-
-/**
- * Electron-safe replacement for window.confirm().
- */
-export function openConfirmDialog(
-  message: string,
-  title = 'Confirmar Ação',
-  options?: { confirmLabel?: string; cancelLabel?: string }
-): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (!activeDialogListener) {
-      resolve(true);
-      return;
-    }
-    activeDialogListener({
-      mode: 'confirm',
-      title,
-      description: message,
-      confirmLabel: options?.confirmLabel || 'Confirmar',
-      cancelLabel: options?.cancelLabel || 'Cancelar',
-      resolve: (val) => resolve(Boolean(val)),
-    });
-  });
-}
+import { subscribeDialogs, type DialogRequest } from '../services/dialogs';
 
 export const PromptDialogHost: React.FC = () => {
   const [req, setReq] = useState<DialogRequest | null>(null);
   const [value, setValue] = useState('');
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const confirmBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
-    activeDialogListener = (nextReq) => {
+    return subscribeDialogs((nextReq) => {
       setReq(nextReq);
       setValue(nextReq?.defaultValue ?? '');
-    };
-    return () => {
-      activeDialogListener = null;
-    };
+    });
   }, []);
 
   useEffect(() => {
     if (!req) return;
+    const previousFocus = document.activeElement;
     const t = window.setTimeout(() => {
       if (req.mode === 'prompt') {
         inputRef.current?.focus();
@@ -115,12 +30,25 @@ export const PromptDialogHost: React.FC = () => {
         confirmBtnRef.current?.focus();
       }
     }, 25);
-    return () => window.clearTimeout(t);
+    return () => {
+      window.clearTimeout(t);
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    };
   }, [req]);
 
   useEffect(() => {
     if (!req) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') {
+        const controls = dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)');
+        if (!controls?.length) return;
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (e.shiftKey && document.activeElement === first || !e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        }
+      }
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
@@ -156,23 +84,25 @@ export const PromptDialogHost: React.FC = () => {
     <div
       data-modal-overlay="true"
       data-prompt-dialog="true"
+      data-mode={req.mode}
+      ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
       className="fixed inset-0 z-[130] bg-[#040508]/80 backdrop-blur-[3px] flex items-center justify-center p-4"
       onClick={() => handleClose(req.mode === 'confirm' ? false : null)}
     >
       <div className="w-full max-w-md animate-modal-unfurl" onClick={(e) => e.stopPropagation()}>
-        <OrnateFrame className="rpg-glass-panel rounded-lg p-5 space-y-4 shadow-2xl">
+        <OrnateFrame className="decision-panel rpg-glass-panel rounded-lg p-5 space-y-4 shadow-2xl">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5 min-w-0">
               {req.mode === 'confirm' ? (
                 <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
               ) : req.mode === 'alert' ? (
                 <Info className="w-5 h-5 text-sky-400 shrink-0 mt-0.5" />
-              ) : null}
+              ) : <Feather className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />}
               <div className="min-w-0">
-                <h3 className="font-display font-bold text-base text-amber-100">{req.title}</h3>
+                <h3 id={titleId} className="font-display font-bold text-base text-amber-100">{req.title}</h3>
                 {req.description && (
                   <p
-                    className="text-xs mt-1 whitespace-pre-line leading-relaxed"
+                    className="text-xs mt-1 max-h-[55vh] overflow-y-auto break-words whitespace-pre-line leading-relaxed"
                     style={{ color: 'var(--text-secondary)' }}
                   >
                     {req.description}
@@ -194,6 +124,7 @@ export const PromptDialogHost: React.FC = () => {
             {req.mode === 'prompt' && (
               <input
                 ref={inputRef}
+                aria-labelledby={titleId}
                 value={value}
                 maxLength={40}
                 onChange={(e) => setValue(e.target.value)}

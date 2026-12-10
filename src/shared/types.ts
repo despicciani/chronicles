@@ -1,10 +1,11 @@
+import type { MaterialId } from './materials';
 export type ThemeMode = 'dark-fantasy' | 'bright-fantasy';
 export type UserRole = 'gm' | 'player';
 
 export type CardRarity = 'comum' | 'raro' | 'epico' | 'lendario';
-export type DiceSkin = 'gold' | 'fire' | 'ice' | 'emerald' | 'amethyst' | 'blood';
-export type TokenFrameStyle = 'gold' | 'runic' | 'emerald' | 'crimson' | 'arcane';
-export type ActionEconomyCost = 'Padrão' | 'Bônus' | 'Reação' | 'Livre';
+export type DiceSkin = MaterialId | 'gold' | 'fire' | 'ice' | 'emerald' | 'amethyst' | 'blood';
+export type TokenFrameStyle = MaterialId | 'gold' | 'runic' | 'emerald' | 'crimson' | 'arcane';
+export type ActionEconomyCost = 'Padrão' | 'Bônus' | 'Reação' | 'Livre' | 'Movimento';
 export type PaperdollArchetype = 'warrior' | 'arcane' | 'rogue';
 export type EquipSlot =
   | 'head'
@@ -31,6 +32,7 @@ export interface CampaignSettings {
   attributePointsEveryLevels?: number;
   showEnemyAcToPlayers?: boolean;
   enableFlanking?: boolean;
+  stabilizeOnThirdSave?: boolean;
   /** Configurable D&D 5e Flanking rule: 'off', 'advantage' (DMG), or 'plus2' (+2 attack bonus house rule) */
   flankingMode?: 'off' | 'advantage' | 'plus2';
   xpThresholds?: number[];
@@ -140,7 +142,14 @@ export interface ClassLevelFeature {
   abilityIds?: string[];
 }
 
+export interface WeaponClassification {
+  group: string;
+  family: string;
+  properties: string[];
+}
+
 export interface ClassDef {
+  weaponTraining?: string[];
   id: string;
   name: string;
   description: string;
@@ -167,6 +176,9 @@ export interface CustomResourceDef {
 }
 
 export interface AbilityDef {
+  iconId?: string;
+  arcaneShieldReaction?: boolean;
+  counterspellReaction?: boolean;
   id: string;
   name: string;
   category: 'Habilidade de Classe' | 'Poder Racial' | 'Magia' | 'Talento' | 'Ataque Especial';
@@ -229,9 +241,11 @@ export interface BossPhaseDef {
 }
 
 export interface ItemDef {
+  magical?: boolean;
+  weapon?: WeaponClassification;
   id: string;
   name: string;
-  type: 'Arma' | 'Armadura' | 'Escudo' | 'Consumível' | 'Item Mágico' | 'Equipamento' | 'Carta';
+  type: 'Arma' | 'Armadura' | 'Escudo' | 'Consumível' | 'Item Mágico' | 'Acessório' | 'Equipamento' | 'Carta';
   slot?: EquipSlot;
   rarity?: CardRarity;
   weight: number;
@@ -337,6 +351,7 @@ export interface InventoryEntry {
 }
 
 export interface CharacterCustomAttack {
+  weaponItemId?: string;
   id: string;
   name: string;
   attackBonusFormula: string;
@@ -457,6 +472,9 @@ export interface RpSpotlightState {
 }
 
 export interface CharacterCustomAbility {
+  iconId?: string;
+  arcaneShieldReaction?: boolean;
+  counterspellReaction?: boolean;
   id: string;
   name: string;
   actionType: 'Padrão' | 'Movimento' | 'Bônus' | 'Reação' | 'Livre' | 'Passiva';
@@ -496,10 +514,13 @@ export interface ActiveTrackedAbilityEffect {
 }
 
 export interface Character {
+  /** Preferred token location after a map transfer when this hero also has tokens on other maps. */
+  tokenMapId?: string;
   id: string;
   vaultId?: string;
   lastSyncedAt?: string;
   ownerPlayerId?: string;
+  assignmentRevision?: number;
   playerName: string;
   playerColor: string;
   tokenFrameStyle?: TokenFrameStyle;
@@ -522,11 +543,13 @@ export interface Character {
   xp?: number;
   hasInspiration?: boolean;
   inspirationPoints?: number;
+  prepaidAttributePoints?: number;
   unspentAttributePoints?: number;
   attributes: Record<string, number>;
   trainedSkillIds: string[];
   /** Up to 6 player-pinned favorite skills shown for 1-click rolling on the Player HUD */
   favoriteSkillIds?: string[];
+  favoriteActionKeys?: string[];
   hp: number;
   maxHpOverride?: number;
   tempHp: number;
@@ -536,6 +559,7 @@ export interface Character {
   speedOverride?: number;
   customResourceValues?: Record<string, { current: number; maxOverride?: number }>;
   knownAbilityIds: string[];
+  classAbilityGrants?: string[];
   customAttacks: CharacterCustomAttack[];
   customAbilities: CharacterCustomAbility[];
   abilityUsesRemaining: Record<string, number>;
@@ -568,6 +592,7 @@ export interface Character {
 }
 
 export interface MapToken {
+  helpedNextAttack?: boolean;
   id: string;
   name: string;
   type: 'character' | 'monster' | 'npc';
@@ -614,6 +639,8 @@ export interface MapToken {
 }
 
 export interface AoETemplate {
+  castSource?: Pick<PendingAttackChoice, 'damageType' | 'aoeTargetFilter' | 'attackerTokenId' | 'attackerCharacterId'>;
+  widthSquares?: number;
   id: string;
   shape: 'sphere' | 'cone' | 'line' | 'cube';
   x: number;
@@ -765,6 +792,7 @@ export interface BlackFlashCinematicEvent {
   targetTokenId?: string;
   mapId?: string;
   damageTotal?: number;
+  badgeLabel?: string;
   createdAt: number;
 }
 
@@ -781,7 +809,21 @@ export interface ExecutionCinematicEvent {
   createdAt: number;
 }
 
+export interface MapSoundSource {
+  id: string;
+  x: number;
+  y: number;
+  radiusMeters: number;
+  volume: number;
+  enabled: boolean;
+  preset: 'chains' | 'fire' | 'water' | 'steps' | 'doors' | 'custom';
+  audioUrl?: string;
+  filename?: string;
+}
+
 export interface TacticalMap {
+  arrivalEmblem?: 'branches' | 'arches' | 'battlements' | 'waves';
+  soundSources?: MapSoundSource[];
   id: string;
   name: string;
   mode: 'tactical' | 'scene';
@@ -811,6 +853,7 @@ export interface TacticalMap {
 }
 
 export interface ActiveCombatEffect {
+  sourceEventId?: string;
   id: string;
   label: string;
   conditionId?: string;
@@ -861,6 +904,7 @@ export interface Combatant {
 }
 
 export interface CombatState {
+  revisitedTurns?: string[];
   active: boolean;
   round: number;
   currentTurnIndex: number;
@@ -890,6 +934,8 @@ export interface PlayerRequest {
 }
 
 export interface PendingAttackChoice {
+  weaponItemId?: string;
+  jumpMapId?: string;
   attackerTokenId?: string;
   attackerName: string;
   attackerColor: string;
@@ -960,7 +1006,23 @@ export interface OpportunityAttackPrompt {
   attacks: PendingAttackChoice[];
 }
 
+export interface DuelCost {
+  openedTurn?: string;
+  mapId?: string;
+  combatantId?: string;
+  abilityId?: string;
+  effectsToClear: ActiveTrackedAbilityEffect[];
+  trackedEntry: ActiveTrackedAbilityEffect | null;
+  clearOverride: boolean;
+  offensive: boolean;
+  spell: boolean;
+}
 export interface CombatDuelState {
+  range?: string;
+  pendingShieldEffects?: boolean;
+  cost?: DuelCost;
+  weaponItemId?: string;
+  criticalRevealId?: string;
   id: string;
   attackerTokenId?: string;
   attackerCharacterId?: string;
@@ -1027,6 +1089,9 @@ export interface CombatDuelState {
 }
 
 export interface PendingManualRoll {
+  difficulty?: number;
+  defenseTargetId?: string;
+  allowOptionalDc?: boolean;
   id: string;
   title: string;
   subtitle?: string;
@@ -1038,7 +1103,7 @@ export interface PendingManualRoll {
   diceSkin: DiceSkin;
   allowAdvantageToggle?: boolean;
   advantageMode: 'normal' | 'advantage' | 'disadvantage';
-  onExecute: (chosenMode: 'normal' | 'advantage' | 'disadvantage') => void;
+  onExecute: (chosenMode: 'normal' | 'advantage' | 'disadvantage', optionalDc?: number) => void;
   onCancel?: () => void;
 }
 
@@ -1059,7 +1124,34 @@ export interface InitiativeCeremonyState {
   entries: InitiativeCeremonyEntry[];
 }
 
+export interface SkillChallenge {
+  id: string;
+  title: string;
+  dc: number;
+  successGoal: number;
+  failureLimit: number;
+  status: 'active' | 'won' | 'lost' | 'closed';
+  attempts: {
+    rollId: string;
+    hero: string;
+    skill: string;
+    total: number;
+    decision: 'pending' | 'accepted' | 'ignored';
+  }[];
+}
+
+export type SkillChallengeCommand =
+  | { kind: 'challenge'; action: 'start'; id: string; title: string; dc: number; successGoal: number; failureLimit: number }
+  | { kind: 'challenge'; action: 'close'; id: string }
+  | { kind: 'challenge'; action: 'accept' | 'ignore'; id: string; rollId: string };
+
 export interface RollLogEntry {
+  saveDecision?: {promptId: string; tokenId: string};
+  difficulty?: number;
+  checkPassed?: boolean;
+  challengeRoll?: { challengeId: string; characterId: string; skillId: string };
+  criticalShownByDuel?: boolean;
+  hasNatural20InPool?: boolean;
   id: string;
   timestamp: string;
   rollerName: string;
@@ -1116,6 +1208,8 @@ export interface NpcEntry {
   combatEnabled?: boolean;
   level?: number;
   maxHp?: number;
+  mp?: number;
+  maxMp?: number;
   defense?: number;
   speed?: number;
   initiativeBonus?: number;
@@ -1147,6 +1241,7 @@ export interface SharedLootItem {
 }
 
 export interface HandoutPayload {
+  presentation?: 'letter' | 'engraving';
   id: string;
   title: string;
   imageUrl?: string;
@@ -1200,6 +1295,8 @@ export interface ConnectedPlayerInfo {
 }
 
 export interface SkillCheckRequest {
+  assignments?: Record<string, string>;
+  challengeId?: string;
   id: string;
   skillOrAttrId: string;
   label: string;
@@ -1234,6 +1331,7 @@ export interface FallDamagePrompt {
   diceCount: number;
   canFeatherFall: boolean;
   featherFallMpCost?: number;
+  featherCasters?: { id: string; name: string }[];
   reason?: string;
 }
 
@@ -1243,10 +1341,20 @@ export interface CounterspellReactorEntry {
   name: string;
   color: string;
   mpCost: number;
+  abilityId?: string;
+  costResourceId?: string;
   spellcastingMod: number;
 }
 
+export type PaidSpellEffect =
+  | { kind:'duel'; duel: CombatDuelState }
+  | { kind:'area'; mapId:string; choice:PendingAttackChoice; x:number; y:number; angle:number }
+  | { kind:'teleport'; mapId:string; choice:PendingAttackChoice; x:number; y:number }
+  | { kind:'target'; mapId:string; choice:PendingAttackChoice; targetId:string; rounds?:number };
+
 export interface CounterspellPrompt {
+  paidEffect?: PaidSpellEffect;
+  duelId?: string;
   id: string;
   casterName: string;
   casterTokenId?: string;
@@ -1272,6 +1380,7 @@ export interface CardRewardNotification {
 }
 
 export interface TacticalSaveTargetEntry {
+  extraDice?: { formula: string; value: number }[];
   tokenId: string;
   characterId?: string;
   name: string;
@@ -1285,10 +1394,15 @@ export interface TacticalSaveTargetEntry {
   damageToApply: number;
   /** Exact HP snapshot when the save prompt began (prevents Legendary Resistance overkill refund exploits) */
   hpBeforeSave?: number;
+  conditionsBeforeSave?: string[];
+  effectsBeforeSave?: ActiveCombatEffect[];
+  tempBeforeSave?: number;
+  saveAffinity?: VitalityRecord['affinity'];
   applied?: boolean;
 }
 
 export interface TacticalSavePrompt {
+  parentEventId?: string;
   id: string;
   kind: 'trap' | 'aoe' | 'concentration' | 'condition-save';
   title: string;
@@ -1346,6 +1460,7 @@ export interface CampaignSummary {
 }
 
 export interface Compendium {
+  weaponFamilies?: string[];
   attributes: AttributeDef[];
   skills: SkillDef[];
   conditions: ConditionDef[];
@@ -1375,6 +1490,9 @@ export type ProjectileVfxKind =
   | 'thunder';
 
 export interface MapProjectileVfx {
+  targetSize?: number;
+  outcome?: 'miss' | 'block';
+  flightMs?: number;
   id: string;
   mapId: string;
   fromX: number;
@@ -1425,7 +1543,36 @@ export interface CombatMvpSummary {
   }>;
 }
 
+export interface VitalityRecord {
+  characterId?: string;
+  tokenId?: string;
+  amount: number;
+  revision: number;
+  affinity: import('./damageAffinity').HitAffinity;
+  hpBefore: number;
+  maxHpBefore: number;
+  tempBefore: number;
+  hpApplied: number;
+  tempApplied: number;
+}
+
+export type GmTableCommand =
+  | { kind: 'quest-complete'; questId: string }
+  | SkillChallengeCommand
+  | { kind: 'correct'; entryId: string; revision: number; amount: number }
+  | { kind: 'assign'; socketId: string; characterId: string }
+  | { kind: 'kick'; socketId: string };
+
 export interface CombatLogEntry {
+  eventId?: string;
+  eventTargetId?: string;
+  concentrationState?: 'pending' | 'held' | 'lost';
+  actualDamage?: number;
+  eventTargets?: {tokenId: string; name: string}[];
+  recovery?: { characterId: string; healerName?: string };
+  saveResults?: Pick<TacticalSaveTargetEntry, 'tokenId' | 'name' | 'status' | 'total' | 'damageToApply' | 'applied'>[];
+  vitality?: VitalityRecord;
+  correctionOf?: string;
   id: string;
   timestamp: string;
   category:
@@ -1461,6 +1608,7 @@ export interface ActiveLootChest {
   title: string;
   gold: number;
   goldClaimedBy?: string;
+  recipientIds?: string[];
   items: Array<{
     id: string;
     itemId: string;
@@ -1471,6 +1619,8 @@ export interface ActiveLootChest {
 }
 
 export interface CampaignState {
+  classicRulesRevision?: number;
+  lootRevision?: number;
   id: string;
   name: string;
   description: string;
@@ -1482,6 +1632,7 @@ export interface CampaignState {
   characters: Character[];
   maps: TacticalMap[];
   activeMapId: string;
+  pausedMapCombats?: Record<string, CombatState>;
   combat: CombatState;
   rollLog: RollLogEntry[];
   chatLog?: ChatMessageEntry[];
@@ -1490,6 +1641,7 @@ export interface CampaignState {
   activeLootChest?: ActiveLootChest | null;
   quests: Quest[];
   questLog?: QuestEntry[];
+  skillChallenges?: SkillChallenge[];
   npcs: NpcEntry[];
   gmNotes: GmNote[];
   customMusicTracks: CustomMusicTrack[];

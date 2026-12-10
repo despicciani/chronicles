@@ -1,4 +1,3 @@
-import React, { useEffect, useState } from 'react';
 import {
   Dices,
   Eye,
@@ -12,16 +11,20 @@ import {
   Sparkles,
   Trash2,
   Wand2,
-  X,
 } from 'lucide-react';
-import { useCampaign } from '../context/CampaignContext';
-import { openAlertDialog } from './PromptDialog';
+import React, { useEffect, useRef, useState } from 'react';
+import { useCampaignFields } from '../context/campaign/useCampaign';
+import { openAlertDialog } from '../services/dialogs';
 import { computeCharacterStats } from '../shared/rulesEngine';
 import { GmNote, NpcEntry } from '../shared/types';
 import { FileUploadButton } from './FileUploadButton';
+import { RequestTest, SendClue } from './shield/SessionTools';
+import './shield/shield.css';
+import { TacticalRules } from './sheet/TacticalRules';
 import { GrimoireModal } from './GrimoireModal';
 
 interface GMShieldModalProps {
+  initialRecipients?: string[];
   onClose: () => void;
 }
 
@@ -40,43 +43,35 @@ const TAVERN_RUMORS = [
   'Um colecionador paga o triplo por moedas gravadas com o símbolo da coroa partida.',
 ];
 
+const tools = [
+  { group: 'Durante a sessão', items: [
+    { id: 'tests', label: 'Pedir teste', Icon: Dices }, { id: 'handouts', label: 'Enviar pista', Icon: Send },
+    { id: 'party', label: 'Monitor do grupo', Icon: Eye }, { id: 'wiki', label: 'Notas secretas', Icon: FileText },
+  ] },
+  { group: 'Conduzir a cena', items: [
+    { id: 'boss', label: 'Anunciar chefe', Icon: Skull }, { id: 'improv', label: 'Improviso', Icon: Wand2 },
+    { id: 'rules', label: 'Regras da campanha', Icon: Shield },
+  ] },
+] as const;
+type ShieldTool = typeof tools[number]['items'][number]['id'];
+
 function pick<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-export const GMShieldModal: React.FC<GMShieldModalProps> = ({ onClose }) => {
+export const GMShieldModal: React.FC<GMShieldModalProps> = ({ onClose, initialRecipients }) => {
   const {
     campaign,
     updateCampaign,
-    sendHandout,
-    requestSkillCheck,
     announceBoss,
     playCharacterTheme,
-  } = useCampaign();
-  const [tab, setTab] = useState<'party' | 'boss' | 'improv' | 'handouts' | 'wiki'>('party');
-
-  // Skill Check Request state
-  const [checkSkillId, setCheckSkillId] = useState(
-    () =>
-      campaign.compendium.skills.find((s) => s.id === 'percepcao')?.id ||
-      campaign.compendium.skills[0]?.id ||
-      campaign.compendium.attributes[0]?.id ||
-      'percepcao'
+  } = useCampaignFields(
+    'campaign', 'updateCampaign', 'announceBoss',
+    'playCharacterTheme'
   );
-  const [checkDc, setCheckDc] = useState(14);
-  const [checkHideDc, setCheckHideDc] = useState(false);
-  const [checkIsGroup, setCheckIsGroup] = useState(false);
-
-  useEffect(() => {
-    const valid =
-      campaign.compendium.skills.some((s) => s.id === checkSkillId) ||
-      campaign.compendium.attributes.some((a) => a.id === checkSkillId);
-    if (!valid) {
-      setCheckSkillId(
-        campaign.compendium.skills[0]?.id || campaign.compendium.attributes[0]?.id || ''
-      );
-    }
-  }, [campaign.compendium.skills, campaign.compendium.attributes, checkSkillId]);
+  const [tab, setTab] = useState<ShieldTool>('tests');
+  const contentRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (contentRef.current) contentRef.current.scrollTop = 0; }, [tab]);
 
   // Boss Fight Banner state
   const [bossName, setBossName] = useState(campaign.activeBoss?.name || 'Lorde Malakor');
@@ -98,14 +93,6 @@ export const GMShieldModal: React.FC<GMShieldModalProps> = ({ onClose }) => {
     rumor: string;
   } | null>(null);
   const [generatedLoot, setGeneratedLoot] = useState<string | null>(null);
-
-  // Handout states
-  const [handoutTitle, setHandoutTitle] = useState('Carta Lacrada com Cera Carmesim');
-  const [handoutText, setHandoutText] = useState(
-    '"Encontrem-me à meia-noite atrás da capela em ruínas. Não confiem nos guardas do portão leste."'
-  );
-  const [handoutImage, setHandoutImage] = useState('');
-  const [handoutRecipientIds, setHandoutRecipientIds] = useState<string[]>([]);
 
   // Gift Item state
   const [giftItemMap, setGiftItemMap] = useState<Record<string, string>>({});
@@ -250,200 +237,23 @@ export const GMShieldModal: React.FC<GMShieldModalProps> = ({ onClose }) => {
   return (
     <GrimoireModal
       title="Escudo do Mestre"
-      subtitle="Monitoramento do grupo, chefe de fase, geradores de improviso, handouts e anotações secretas"
       icon={<Shield className="w-4 h-4 text-[#d6575b]" />}
       accentColor="#9e2427"
       onClose={onClose}
       size="2xl"
-      bodyClassName="flex flex-col overflow-hidden"
+      bodyClassName="shield-workspace overflow-hidden"
     >
-      {/* Tabs */}
-      <div
-        className="px-4 py-2 border-b flex items-center gap-1.5 overflow-x-auto shrink-0 bg-[#0d0f16]"
-        style={{ borderColor: 'var(--border-hairline)' }}
-      >
-        {[
-          { id: 'party', label: 'Monitor & Testes', icon: <Eye className="w-3.5 h-3.5" /> },
-          { id: 'boss', label: 'Anunciar Chefe', icon: <Skull className="w-3.5 h-3.5" /> },
-          { id: 'improv', label: 'Improviso', icon: <Wand2 className="w-3.5 h-3.5" /> },
-          { id: 'handouts', label: 'Handouts / Pistas', icon: <Send className="w-3.5 h-3.5" /> },
-          { id: 'wiki', label: 'Notas Secretas', icon: <FileText className="w-3.5 h-3.5" /> },
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTab(t.id as typeof tab)}
-            className={`px-3 py-1.5 rounded text-xs font-display font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer transition ${
-              tab === t.id ? 'rpg-btn-crimson' : 'rpg-btn-ghost'
-            }`}
-          >
-            {t.icon}
-            <span>{t.label}</span>
-          </button>
-        ))}
-      </div>
-
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-5 min-h-0">
-          {tab === 'party' && (
-            <div className="space-y-4">
-              {/* Tactical Combat Rules Toggles */}
-              <div className="rpg-glass-panel rounded-lg p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div>
-                  <div className="font-display font-bold text-xs text-amber-200">
-                    Regras Táticas da Campanha (D&amp;D 5e)
-                  </div>
-                  <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                    Desvantagem à distância colado (1,5m), Condições automáticas e Resistências já estão ativas.
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateCampaign((prev) => {
-                        const curMode =
-                          prev.settings.flankingMode ??
-                          (prev.settings.enableFlanking === false ? 'off' : 'advantage');
-                        const nextMode: 'off' | 'advantage' | 'plus2' =
-                          curMode === 'off'
-                            ? 'advantage'
-                            : curMode === 'advantage'
-                              ? 'plus2'
-                              : 'off';
-                        return {
-                          ...prev,
-                          settings: {
-                            ...prev.settings,
-                            flankingMode: nextMode,
-                            enableFlanking: nextMode !== 'off',
-                          },
-                        };
-                      })
-                    }
-                    className={`px-3 py-1.5 rounded-md font-display font-bold text-[11px] border cursor-pointer transition ${
-                      (campaign.settings.flankingMode ??
-                        (campaign.settings.enableFlanking === false ? 'off' : 'advantage')) === 'plus2'
-                        ? 'bg-cyan-950/85 border-cyan-400/70 text-cyan-200'
-                        : (campaign.settings.flankingMode ??
-                              (campaign.settings.enableFlanking === false ? 'off' : 'advantage')) === 'advantage'
-                          ? 'bg-emerald-950/85 border-emerald-400/70 text-emerald-200'
-                          : 'rpg-card opacity-75'
-                    }`}
-                    title="Clique para alternar entre Desligado, Vantagem (DMG) e +2 no Ataque"
-                  >
-                    Flanqueamento:{' '}
-                    {(() => {
-                      const fm =
-                        campaign.settings.flankingMode ??
-                        (campaign.settings.enableFlanking === false ? 'off' : 'advantage');
-                      return fm === 'plus2'
-                        ? '+2 no Ataque'
-                        : fm === 'advantage'
-                          ? 'Vantagem (DMG)'
-                          : 'Desligado';
-                    })()}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateCampaign((prev) => ({
-                        ...prev,
-                        settings: {
-                          ...prev.settings,
-                          showEnemyAcToPlayers: !prev.settings.showEnemyAcToPlayers,
-                        },
-                      }))
-                    }
-                    className={`px-3 py-1.5 rounded-md font-display font-bold text-[11px] border cursor-pointer transition ${
-                      campaign.settings.showEnemyAcToPlayers
-                        ? 'bg-amber-950/85 border-amber-400/70 text-amber-200'
-                        : 'rpg-card opacity-85'
-                    }`}
-                  >
-                    CA dos Inimigos: {campaign.settings.showEnemyAcToPlayers ? 'Visível' : 'Oculta (??)'}
-                  </button>
-                </div>
-              </div>
-
-              {/* "O Mestre Pede um Teste!" (#1) */}
-              <div className="rpg-glass-panel rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div className="flex items-center gap-2">
-                  <Dices className="w-5 h-5 text-amber-400" />
-                  <div>
-                    <div className="font-display font-bold text-sm" style={{ color: 'var(--accent-primary)' }}>
-                      Pedir Teste na Tela dos Jogadores
-                    </div>
-                    <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                      Exibe um botão gigante na tela de todos para rolar em 1 clique.
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <select
-                    value={checkSkillId}
-                    onChange={(e) => setCheckSkillId(e.target.value)}
-                    className="rpg-input py-1.5"
-                  >
-                    <optgroup label="Perícias & Resistências">
-                      {campaign.compendium.skills.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Atributos">
-                      {campaign.compendium.attributes.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name} ({a.shortName})
-                        </option>
-                      ))}
-                    </optgroup>
-                  </select>
-                  <div className="flex items-center gap-1">
-                    <span>CD:</span>
-                    <input
-                      type="number"
-                      value={checkDc}
-                      onChange={(e) => setCheckDc(Number(e.target.value))}
-                      className="rpg-input w-14 text-center py-1.5"
-                    />
-                  </div>
-                  <label className="flex items-center gap-1 text-[11px] cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={checkHideDc}
-                      onChange={(e) => setCheckHideDc(e.target.checked)}
-                      className="accent-purple-400 cursor-pointer"
-                    />
-                    <span>CD Oculta</span>
-                  </label>
-                  <label className="flex items-center gap-1 text-[11px] cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={checkIsGroup}
-                      onChange={(e) => setCheckIsGroup(e.target.checked)}
-                      className="accent-emerald-400 cursor-pointer"
-                    />
-                    <span>Em Grupo</span>
-                  </label>
-                  <button
-                    onClick={() => {
-                      const sk = campaign.compendium.skills.find((s) => s.id === checkSkillId);
-                      const at = campaign.compendium.attributes.find((a) => a.id === checkSkillId);
-                      requestSkillCheck(checkSkillId, sk?.name || at?.name || checkSkillId, checkDc, {
-                        hideDc: checkHideDc,
-                        isGroupCheck: checkIsGroup,
-                      });
-                      onClose();
-                    }}
-                    className="rpg-btn-primary px-3.5 py-1.5 rounded-lg font-bold cursor-pointer"
-                  >
-                    Pedir Teste Agora
-                  </button>
-                </div>
-              </div>
-
+      <nav className="shield-index" aria-label="Ferramentas do mestre">
+        {tools.map(({group, items}) => <div key={group}><h3>{group}</h3>{items.map(({id,label,Icon}) =>
+          <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>
+            <Icon size={17}/>{label}</button>)}</div>)}
+      </nav>
+      <div className="shield-content" ref={contentRef}>
+        <div hidden={tab !== 'tests'}><RequestTest initialRecipients={initialRecipients} onClose={onClose}/></div>
+        <div hidden={tab !== 'handouts'}><SendClue/></div>
+        {tab === 'rules' && <TacticalRules settings={campaign.settings} onChange={patch => updateCampaign(prev => ({ ...prev, settings: { ...prev.settings, ...patch } }))}/>}
+        {tab === 'party' && (
+            <div className="space-y-4"><h3 className="shield-section-heading"><Eye size={18}/>Monitor do grupo</h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {campaign.characters.map((ch) => {
                   const stats = computeCharacterStats(ch, campaign);
@@ -747,105 +557,6 @@ export const GMShieldModal: React.FC<GMShieldModalProps> = ({ onClose }) => {
                   </div>
                 )}
               </div>
-            </div>
-          )}
-
-          {tab === 'handouts' && (
-            <div className="max-w-2xl mx-auto rpg-card rounded-xl p-4 space-y-3 text-xs">
-              <h3 className="font-display font-bold text-sm">
-                Projetar Pista / Carta / Imagem na Tela dos Jogadores
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block mb-1">Título do Handout</label>
-                  <input
-                    value={handoutTitle}
-                    onChange={(e) => setHandoutTitle(e.target.value)}
-                    className="rpg-input w-full"
-                  />
-                </div>
-                <div>
-                  <label className="block mb-1">
-                    Enviar Para ({handoutRecipientIds.length === 0 ? 'Todos os Jogadores' : `${handoutRecipientIds.length} selecionado(s) — Sussurro Secreto`})
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setHandoutRecipientIds([])}
-                      className={`px-2 py-1 rounded text-[11px] border cursor-pointer ${
-                        handoutRecipientIds.length === 0
-                          ? 'bg-amber-600/35 border-amber-400 text-amber-100 font-bold'
-                          : 'rpg-card opacity-75 hover:opacity-100'
-                      }`}
-                    >
-                      Todos
-                    </button>
-                    {campaign.characters.map((c) => {
-                      const active = handoutRecipientIds.includes(c.id);
-                      return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() =>
-                            setHandoutRecipientIds((prev) =>
-                              prev.includes(c.id) ? prev.filter((id) => id !== c.id) : [...prev, c.id]
-                            )
-                          }
-                          className={`px-2 py-1 rounded text-[11px] border cursor-pointer ${
-                            active
-                              ? 'bg-purple-600/40 border-purple-400 text-purple-100 font-bold'
-                              : 'rpg-card opacity-75 hover:opacity-100'
-                          }`}
-                        >
-                          {active ? '👁️ ' : ''}{c.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <label className="block">Imagem (Mapa, Retrato, Carta — Opcional)</label>
-                <div className="flex items-center gap-2">
-                  <input
-                    value={handoutImage}
-                    onChange={(e) => setHandoutImage(e.target.value)}
-                    placeholder="https://... ou envie um arquivo"
-                    className="rpg-input flex-1"
-                  />
-                  <FileUploadButton
-                    accept="image/*"
-                    label="Upload"
-                    onUploaded={(url) => setHandoutImage(url)}
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="block mb-1">Texto / Mensagem</label>
-                <textarea
-                  rows={4}
-                  value={handoutText}
-                  onChange={(e) => setHandoutText(e.target.value)}
-                  className="rpg-input w-full"
-                />
-              </div>
-              <button
-                onClick={() =>
-                  sendHandout({
-                    title: handoutTitle,
-                    text: handoutText,
-                    imageUrl: handoutImage || undefined,
-                    recipientCharacterIds:
-                      handoutRecipientIds.length > 0 ? handoutRecipientIds : undefined,
-                  })
-                }
-                className="rpg-btn-crimson px-4 py-2 rounded font-semibold flex items-center gap-2 cursor-pointer"
-              >
-                <Send className="w-4 h-4" />
-                {handoutRecipientIds.length > 0
-                  ? `Enviar Sussurro Secreto (${handoutRecipientIds.length})`
-                  : 'Exibir na Tela de Todos Agora'}
-              </button>
             </div>
           )}
 

@@ -1,0 +1,210 @@
+.archive-landscape {
+  position: fixed; inset: 0; pointer-events: none; background-size: cover; background-position: center 35%;
+}
+.archive-landscape::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, #100e0bc9, #15100ee8 54%, #130e0dfc); }
+.archive-title { border-left: 3px double #c0a06b; padding: 5px 0 6px 20px; margin: 14px 0 26px; }
+.archive-title h2 { color: #ecdbb9; }
+.archive-title p { margin-top: 5px; color: #d1c2aa !important; }
+.archive-tabs { display: flex; flex-wrap: wrap; gap: 5px; border-bottom: 1px solid #9c7c4966; }
+.archive-tabs button { border-radius: 4px 4px 0 0; }
+.sanctum {
+  height: 100dvh; overflow: auto; isolation: isolate; position: relative;
+  color: #e4dfd2; background: #0a0b0d;
+}
+.sanctum-scene { position: fixed; inset: 0; z-index: -2; overflow: hidden; pointer-events: none; }
+.sanctum-scene img {
+  width: 100%; height: 100%; object-fit: cover;
+  animation: sanctum-reveal .95s ease-out both, sanctum-drift 38s ease-in-out infinite alternate;
+}
+.sanctum-scene::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, #07090be8, #090b10bf 22%, #0b0d1155 44%, transparent 65%),
+    linear-gradient(0deg, #060709d9, transparent 27%, transparent 85%, #08090b38);
+}
+.sanctum-layout {
+  min-height: 100%; display: flex; flex-direction: column; justify-content: center;
+  position: relative; padding: clamp(38px, 9vh, 108px) clamp(28px, 7.5vw, 150px) 108px;
+}
+.sanctum { --scene-metal: #c09d72; --scene-shadow: #382820; }
+.sanctum[data-motif="moon"] { --scene-metal: #b3b4d0; --scene-shadow: #232436; }
+.sanctum[data-motif="tree"] { --scene-metal: #b2bc96; --scene-shadow: #252e25; }
+.sanctum-title { max-width: 41rem; }
+.sanctum-seal {
+  display: flex; align-items: center; gap: 12px; color: var(--scene-metal); margin: 0 0 18px 3px;
+  filter: drop-shadow(0 2px 4px #08080a); animation: sanctum-inscription .48s ease-out both;
+}
+.sanctum-seal::after { content: ''; width: 88px; height: 1px; background: linear-gradient(90deg, var(--scene-metal), transparent); }
+.sanctum-title h1 {
+  width: fit-content; font: 700 clamp(52px, 7vw, 116px)/1.12 'Cinzel Decorative', 'Cinzel', Georgia, serif;
+  font-variant: small-caps; letter-spacing: -.025em; margin: 0 0 13px -.045em;
+  background: linear-gradient(180deg, #f1eee4 12%, #ceccc3 47%, var(--scene-metal) 82%, #d0c6b3 100%);
+  color: transparent; background-clip: text; -webkit-background-clip: text;
+  filter: drop-shadow(0 3px 2px #050608); animation: sanctum-inscription .65s ease-out both;
+}
+.sanctum-subtitle { color: #cdc0a9; text-transform: uppercase; font: 500 11px/1.65 var(--font-ui); letter-spacing: .29em; }
+.sanctum-invitation { max-width: 340px; margin-top: 20px; padding-left: 12px; border-left: 2px solid #ac7650; color: #cbbca6; }
+.sanctum-invitation strong { display: block; color: #eee2d0; }
+.sanctum-menu { display: grid; width: min(100%,288px); gap: 7px; margin-top: clamp(24px,5vh,56px); }
+.sanctum-menu button {
+  display: grid; grid-template-columns: 17px 1fr auto; align-items: center; gap: 6px; position: relative;
+  padding: 8px 13px; text-align: left; color: #a49a86; cursor: pointer;
+  background: linear-gradient(105deg,var(--role-tint),#18191aed 75%);
+  border: 1px solid #736653; border-left: 2px solid var(--role-accent); border-radius: 5px;
+  box-shadow: inset 0 1px #eee1c21c, inset 0 -2px #0a0909b3, 0 2px 5px #07070866;
+}
+.sanctum-menu button > svg:first-child { height: 17px; color: var(--role-accent); }
+.sanctum-menu button:is(:hover,:focus-visible) { border-color: var(--role-accent); }
+.sanctum-menu button:active { background: #201e1b; box-shadow: inset 0 2px 4px #080808a6; }
+.sanctum-menu strong { display: block; font: 600 clamp(18px,1.55vw,22px)/1.18 'Cinzel',Georgia,serif; color: #efe7d7; }
+.sanctum-menu small { display: block; margin-top: 2px; font: 12px/1.4 var(--font-ui); color: #d4c9b6; }
+.sanctum-menu button > svg { width: 17px; }
+.sanctum-menu button:is(:hover,:focus-visible) strong { color: var(--role-accent); }
+.sanctum-caption {
+  position: absolute; right: clamp(22px, 4vw, 80px); bottom: clamp(18px, 4vh, 45px);
+  display: flex; align-items: center; gap: 18px; text-shadow: 0 1px 5px #070707;
+  padding: 10px 0 4px 18px; border-top: 1px solid var(--scene-metal);
+  background: linear-gradient(95deg,transparent,#0b0d10ac 45%,#0b0d10c9);
+}
+.sanctum-caption small { display: block; color: #cbbeaa; text-transform: uppercase; font: 600 10px/1.6 var(--font-ui); letter-spacing: .18em; }
+.sanctum-caption strong { color: #eee2d0; font: italic 500 clamp(18px, 1.7vw, 30px)/1.2 var(--font-ui); }
+.sanctum-controls { display: flex; gap: 5px; }
+.sanctum-controls button {
+  width: 36px; height: 36px; display: grid; place-items: center; color: #dacbb3;
+  background: radial-gradient(ellipse at top,var(--scene-shadow),#101012); border: 1px solid var(--scene-metal); cursor: pointer;
+  border-radius: 50%; box-shadow: inset 0 0 0 2px #101012, inset 0 0 0 3px #8175604f;
+}
+.sanctum-controls button:is(:hover,:focus-visible) { border-color: #c3986d; background: #332a24; }
+.sanctum-embers { position: absolute; pointer-events: none; bottom: 2%; right: 0; width: 39%; height: 42%; }
+.sanctum-embers i {
+  position: absolute; bottom: 0; width: 2px; height: 3px; border-radius: 50%;
+  background: #bd7849; box-shadow: 0 0 4px #e98d40a1; opacity: 0;
+  animation: sanctum-ember var(--duration) var(--delay) linear infinite;
+}
+@keyframes sanctum-reveal { from { opacity: .5; } to { opacity: 1; } }
+@keyframes sanctum-drift { from { transform: scale(1); } to { transform: scale(1.025); } }
+@keyframes sanctum-inscription { from { opacity: .25; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes sanctum-ember {
+  0% { opacity: 0; transform: translate(0, 0); }
+  14% { opacity: .75; } 70% { opacity: .4; }
+  100% { opacity: 0; transform: translate(-29px, -22vh); }
+}
+.sanctum[data-paused="true"] :is(.sanctum-scene img,.sanctum-seal,.sanctum-title h1,.sanctum-menu button,.sanctum-embers i) { animation: none; }
+@media (max-width: 680px) {
+  .sanctum-layout { justify-content: end; padding: 150px 24px 22px; }
+  .sanctum-scene::after { background: linear-gradient(0deg,#07090bf5 7%,#080a0dd6 34%,#0a0b0d33 66%,transparent 87%); }
+  .sanctum-title h1 { font-size: clamp(38px, 10vw, 68px); }
+  .sanctum-seal { margin-bottom: 7px; }
+  .sanctum-seal svg { height: 39px; width: 35px; }
+  .sanctum-menu { margin-top: 19px; }
+  .sanctum-caption { position: static; margin-top: 22px; justify-content: space-between; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sanctum *, .sanctum *::before { animation: none !important; transition: none !important; }
+  .sanctum .motion-control { display: none; }
+}
+
+.sanctum-menu button:focus-visible,.sanctum-controls button:focus-visible {
+  outline: 2px solid #f6dfaf; outline-offset: 3px;
+}
+
+.archive-desk { align-self: start; min-width: 0; }
+.archive-desk .archive-title { min-height: 170px; display: flex; flex-direction: column; justify-content: end; margin: 0; padding: 24px; border: 1px solid #8c77534d; background: linear-gradient(0deg,#100e0eee,transparent 125%),url('/table-art/scriptorium.jpg') center 40%/cover; }
+.archive-desk .archive-title h2 { font: 700 clamp(25px,3vw,41px)/1.1 'Cinzel',Georgia,serif; color: #efdfc0; }
+.archive-desk .archive-title p { font: 15px/1.45 var(--font-ui); }
+.archive-desk .archive-tabs { display: grid; gap: 2px; border: 0; margin: 9px 0 0; }
+.archive-desk .archive-tabs button { text-align: left; background: #161513dd; color: #d5c8b1; border: 0; border-left: 2px solid transparent; border-radius: 0; box-shadow: none; opacity: 1; min-height: 43px; }
+.archive-desk .archive-tabs button[aria-pressed=true] { color: #ffe3ae; border-left-color: #d2b379; background: #332b20; }
+.archive-desk .archive-tabs button:hover { background: #302a22; }
+.archive-master,.archive-player { min-width: 0; }
+.archive-master > :last-child,.archive-player > :last-child { min-width: 0; width: 100%; align-self: start; }
+.archive-player .archive-title { background-image: linear-gradient(0deg,#101518ee,transparent 145%),url('/title-bg/scene-2.jpg'); }
+.archive-player form.join-invitation { display: grid; grid-template-columns: minmax(0,1fr) auto; padding: 14px; border: 1px solid #7e8e934f; background: #182023; }
+.join-invitation label { grid-column: 1/-1; }
+.join-invitation input { min-width: 0; }
+.campaign-archive :is(button,input,textarea):focus-visible { outline: 2px solid var(--role-accent); outline-offset: 2px; }
+@media(min-width:850px) {
+ .campaign-archive :is(.archive-master,.archive-player) { display: grid; grid-template-columns: minmax(218px, .38fr) minmax(0,1fr); gap: 24px; align-content: start; padding-top: 5vh; }
+ .archive-master > *, .archive-player > * { margin-block: 0; }
+ .archive-desk .archive-title { min-height: 260px; }
+}
+
+.archive-entries > :only-child { grid-column: 1 / -1; }
+.campaign-archive[data-role], .sanctum-menu button[data-role] {
+  --role-accent: #d2aa71;
+  --role-tint: #392b20;
+}
+.campaign-archive[data-role="player"], .sanctum-menu button[data-role="player"] {
+  --role-accent: #9bbec6;
+  --role-tint: #202f36;
+}
+.campaign-archive {
+  --border-ornate: var(--role-accent);
+  --accent-primary: var(--role-accent);
+  --role-line: color-mix(in srgb,var(--role-accent) 42%,#141417);
+}
+.campaign-archive .archive-landscape::after {
+  background: linear-gradient(180deg,color-mix(in srgb,var(--role-tint) 70%,transparent),color-mix(in srgb,var(--role-tint) 60%,#0c0c0e) 95%);
+}
+.campaign-archive .archive-title { border-color: var(--role-line); }
+.campaign-archive .archive-title h2 { background: none; color: var(--role-accent); -webkit-text-fill-color: currentColor; }
+.campaign-archive .rpg-glass-panel { border-color: var(--role-line); background: linear-gradient(135deg,color-mix(in srgb,var(--role-tint) 78%,#101013),#111215 77%); }
+.campaign-archive :is(.rpg-btn-primary,.rpg-btn-crimson) {
+  color: #151518; background: linear-gradient(var(--role-accent),color-mix(in srgb,var(--role-accent) 75%,var(--role-tint)));
+  border-color: var(--role-accent); text-shadow: none;
+}
+.campaign-archive .archive-tabs button[aria-pressed=true] { background: var(--role-tint); color: var(--role-accent); border-left-color: var(--role-accent); }
+.campaign-archive .rpg-btn-primary:hover,.campaign-archive .rpg-btn-crimson:hover { filter: brightness(1.1); }
+.archive-player form.join-invitation { border-color: var(--role-line); background: var(--role-tint); }
+.campaign-archive .lobby-accent { color: var(--role-accent); }
+
+.campaign-library { display: grid; gap: 16px; container-type: inline-size; }
+.campaign-library-search { display: flex; align-items: center; gap: 10px; padding: 8px 12px; color: var(--role-accent); border-bottom: 1px solid var(--role-line); }
+.campaign-library-search input { flex: 1; min-width: 0; background: transparent; color: #f3e4cb; font: 15px var(--font-ui); }
+.campaign-volume { display: grid; grid-template-columns: minmax(88px, 30%) minmax(0,1fr); overflow: hidden; border: 1px solid var(--role-line); background: linear-gradient(115deg,#31271f,#171516); }
+.campaign-cover { position: relative; overflow: hidden; border-right: 3px double var(--role-line); }
+.campaign-cover img { width: 100%; height: 100%; position: absolute; object-fit: cover; }
+.campaign-cover::after { content: ''; position: absolute; inset: 5px; border: 1px solid #e7ce9b59; pointer-events: none; }
+.campaign-cover svg { position: absolute; bottom: 12px; left: 12px; box-sizing: content-box; padding: 7px; background: #171310e0; color: #dec08b; border: 1px solid var(--role-line); }
+.campaign-imprint { padding: clamp(14px,3cqi,24px); overflow-wrap: anywhere; }
+.campaign-imprint > p:first-child { color: var(--role-accent); font: 600 12px var(--font-ui); }
+.campaign-imprint h3 { margin: 4px 0 9px; color: #f3dfb9; font: 600 clamp(19px,4cqi,32px)/1.14 'Cinzel',Georgia,serif; }
+.campaign-synopsis { font: 16px/1.4 var(--font-ui); color: #d0c2af; white-space: pre-line; }
+.campaign-record,.campaign-record > *, .campaign-volume-actions, .campaign-volume-actions button { display: flex; align-items: center; }
+.campaign-record { gap: 5px 16px; flex-wrap: wrap; margin: 14px 0; font: 12px var(--font-ui); color: #c8bba8; }
+.campaign-record > *, .campaign-volume-actions button { gap: 6px; }
+.campaign-volume-actions { justify-content: space-between; border-top: 1px solid var(--role-line); padding-top: 10px; }
+.campaign-volume-actions button { padding: 7px 10px; border-radius: 3px; font: 600 13px var(--font-ui); }
+.campaign-delete { color: #bea79d; }
+.campaign-delete:hover { background: #392223; color: #ffa9a1; }
+@container (max-width: 370px) { .campaign-volume { grid-template-columns: 1fr; } .campaign-cover { height: 92px; border: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .campaign-cover img { transition: transform 400ms ease-out; }
+  .campaign-volume:is(:hover,:focus-within) .campaign-cover img { transform: scale(1.04); }
+}
+
+.room-directory { display: grid; gap: 9px; container-type: inline-size; }
+.room-directory header, .room-directory header > *, .room-details, .room-details span, .room-identity > p, .room-entry > * { display: flex; align-items: center; gap: 6px; }
+.room-directory header { justify-content: space-between; flex-wrap: wrap; border-bottom: 1px solid var(--role-line); padding-bottom: 8px; }
+.room-directory header h3 { font: 600 16px 'Cinzel',Georgia,serif; color: #e0e8df; }
+.room-directory header button { background: #202a2e; border: 1px solid var(--role-line); padding: 6px 10px; border-radius: 3px; }
+.room-directory > p { padding: 12px; font: 14px/1.4 var(--font-ui); color: #ced8d6; }
+.room-listing { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 14px; padding: 16px; border: 1px solid var(--role-line); border-left: 3px double var(--role-accent); background: linear-gradient(110deg,#24333a,#171c20 75%); }
+.room-sigil { display: grid; place-items: center; width: 45px; height: 52px; color: #b3d1d4; background: linear-gradient(130deg,#425057,#1c242a); clip-path: polygon(0 0,100% 0,100% 67%,86% 84%,50% 100%,14% 84%,0 67%); }
+.room-identity > p,.room-entry span { color: #b7cdd2; font: 12px var(--font-ui); }
+.room-identity h4 { margin: 3px 0 6px; font: 600 clamp(17px,4cqi,23px)/1.15 'Cinzel',Georgia,serif; color: #e4e8df; overflow-wrap: anywhere; }
+.room-details { flex-wrap: wrap; gap: 4px 12px; color: #c8c4b9; font: 13px var(--font-ui); overflow-wrap: anywhere; }
+.room-details code { word-break: break-all; font-size: 11px; user-select: all; }
+.room-entry { display: grid; justify-items: end; gap: 7px; }
+.room-entry button { padding: 6px 14px; border-radius: 3px; font: 600 13px var(--font-ui); }
+.room-entry .room-version-mismatch { color: #eeb59c; }
+.room-entry button:disabled { background: #2b2b2a; border-color: #534e46; color: #ccbfb3; cursor: default; }
+@container(max-width: 460px) {
+  .room-listing { grid-template-columns: auto minmax(0,1fr); }
+  .room-entry { grid-column: 1/-1; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--role-line); padding-top: 9px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .room-scanning { animation: room-scan 1.2s linear infinite; }
+  .room-listing { animation: room-arrive 220ms ease-out; }
+  @keyframes room-scan { to { transform: rotate(360deg); } }
+  @keyframes room-arrive { from { opacity: .45; transform: translateY(4px); } }
+}
