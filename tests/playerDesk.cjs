@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.30').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.31').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -466,9 +466,15 @@ app.whenReady().then(async () => {
   await until(()=>run("!!document.querySelector('.v-plan [data-missing=true]')"),'combined resource warning');
   assert.equal(await run('document.querySelector("[data-action-hotkey]").getAttribute("data-action-hotkey")'),'1');
   assert.equal(await run('JSON.stringify([table.myCharacter.mp,table.campaign.combat,table.campaign.rollLog])'),before);
+  assert.equal(await run("document.querySelector('.v-plan li:nth-child(2) em').innerText.trim()"),'Faltam 2 PM');
+  await click('[aria-label="Planejar Empurrar"]');
+  assert.equal(await run("document.querySelector('.v-plan li:nth-child(3) em').innerText.trim()"),'Sem ação bônus');
   await shot('plano');
+  await click('[aria-label="Retirar do plano · Empurrar"]');
   await click('.v-plan li:nth-child(2) div button');
   assert.equal(await run("document.querySelector('.v-plan li button').getAttribute('aria-label')"),'Rio de sombras');
+  assert.equal(await run("document.querySelector('.v-plan li[data-conflict=true]>button').getAttribute('aria-label')"),'Luar');
+  assert.equal(await run('JSON.stringify([table.myCharacter.mp,table.campaign.combat,table.campaign.rollLog])'),before);
   await run("var s=document.querySelector('.v-costs select');s.selectedIndex=2;s.dispatchEvent(new Event('change',{bubbles:true}));void 0");
   await until(()=>run("!document.querySelector('.skill-shelf').innerText.includes('Rio de sombras')"),'bonus filter');
   await click('.hud-action-library button[title^="Fechar"]');

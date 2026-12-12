@@ -3940,6 +3940,9 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
             {(() => {
               const isDead = hero.hp <= 0;
               type DirectSlot = {
+                blocked?:boolean;
+                weapon?:boolean;
+                surge?:boolean;
                 key: string;
                 category: 'attacks' | 'spells' | 'items' | 'maneuvers';
                 hotkey?: number;
@@ -3982,7 +3985,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   const preview = damagePreview(atk, stats, hero);
                   return {
                     key: `slot-atk-${atk.id}`,
-                    category: 'attacks',
+                    category: 'attacks', weapon:true, blocked:Boolean(access.blocked)||isDead,
                     hotkey: hotkey <= 9 ? hotkey : undefined,
                     title: atk.name,
                     subtitle: isSel ? 'Cancelar' : preview.label,
@@ -4020,7 +4023,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   const preview = damagePreview(wp, stats, hero);
                   return {
                     key: `slot-wp-${wp.id}`,
-                    category: 'attacks',
+                    category: 'attacks', weapon:true, blocked:Boolean(access.blocked)||isDead,
                     hotkey: hotkey <= 9 ? hotkey : undefined,
                     title: wp.name,
                     subtitle: isSel ? 'Cancelar' : preview.label,
@@ -4140,6 +4143,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     economy:cost, amount:ab.costMp, resource:ab.costResourceId,
                     costLabel: costText(cost, ab.costMp, ab.costResourceId),
                     reason: isDead ? 'Herói caído' : isSel ? undefined : outOfUses ? 'Sem usos restantes' : !resource.ok ? resource.error : spent ? economyReason(cost) : undefined,
+                    blocked: isDead || outOfUses,
                     disabled: isDead || (!isSel && (spent || !resource.ok || outOfUses)),
                     selected: isSel,
                     onClick: () =>
@@ -4241,6 +4245,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       icon: <AbilityIcon ability={ab} />,
                       economy:cost, costLabel: costText(cost),
                       reason: isDead ? 'Herói caído' : outOfCharges ? 'Sem cargas' : isActionSlotSpent(cost) ? economyReason(cost) : undefined,
+                      blocked: isDead || outOfCharges,
                       disabled: isActionSlotSpent(cost) || outOfCharges || isDead,
                       selected: false,
                       accentColor: '#9561ce',
@@ -4424,6 +4429,8 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 economy: m.id==='release-grapple'||m.id==='action-surge'?'Livre':
                   m.id==='jump'||m.id==='shove'||(isRogueCunning&&['dash','disengage','hide'].includes(m.id))?'Bônus':'Padrão',
                 subtitle: m.sub, tooltip: m.sub, disabled: m.disabled, selected: false,
+                weapon:m.id==='grapple', surge:m.id==='action-surge',
+                blocked:!canManeuverTurn || (m.id==='ready' && !!heroCombatant?.readyAction),
                 reason: m.disabled ? (!canManeuverTurn ? 'Disponível no seu turno' : 'Indisponível neste turno') : undefined,
                 onClick: () => performCombatManeuver(m.id),
               }));
@@ -4606,7 +4613,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                         </button>
                       </div>
 
-                      {heroCombatant&&<TurnPlan hero={hero} campaign={campaign} turn={activeTurnCombatant?.id===heroCombatant.id}
+                      {heroCombatant&&<TurnPlan hero={hero} campaign={campaign} current={activeTurnCombatant?.id===heroCombatant.id?heroCombatant:undefined}
                         keys={planned} slots={pinnableSlots} change={setPlanned} close={()=>setShowPlayerActions(false)}/>}
                       <div className="relative">
                         <Search className="w-3.5 h-3.5 text-[#8f8574] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />

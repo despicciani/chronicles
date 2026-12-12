@@ -27,3 +27,4 @@ import './sessionRecovery.test';
 import './partyTravel.test';
 import './parcel.test';
 import './mapAttack.test';
+import './turnPlan.test';

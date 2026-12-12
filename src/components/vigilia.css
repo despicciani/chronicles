@@ -229,7 +229,13 @@
 .v-plan li div {display:flex;flex-direction:column;justify-content:center}
 .v-plan li div button {padding:5px}
 .v-plan button:hover:not(:disabled),.v-home:hover {background:#b5914633;color:#f9e9b4}
-.v-plan footer strong[data-missing=true] {color:#ff9c88}
+.v-plan footer{flex-wrap:wrap;row-gap:3px}
+.v-plan footer strong[data-missing=true] {color:#ffb496}
+.v-plan li[data-conflict=true]{border-color:#b9794d;background:linear-gradient(110deg,#46211991,#110d0b)}
+.v-plan li em{display:flex;align-items:center;gap:4px;font:600 12px/1.25 var(--font-ui);color:#ffc395;margin-top:3px}
+.v-plan li em svg{width:11px;height:11px}
+.v-plan li[data-conflict=true]>button:disabled{opacity:.85}
+.v-plan li[data-conflict=true]>button:disabled span:has(em) small{display:none}
 .v-plan-count {font-size:11px}
 .v-plan-count[data-active=true] {color:#99eabd}
 .v-flag {flex:0 0 22px;display:grid;place-items:center;color:#a79a84}
