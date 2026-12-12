@@ -1,8 +1,8 @@
 import {
   compareInitiativeOrder, computeCharacterStats, consumeCombatantEconomy,
-  getCharacterAttacksPerAction, getConditionExtraEconomy,
+  getCharacterAttacksPerAction, getConditionExtraEconomy, maskHiddenNameForRole,
 } from './rulesEngine';
-import type { ActionEconomyCost, CampaignState, Combatant, InitiativeCeremonyState } from './types';
+import type { ActionEconomyCost, CampaignState, Combatant, InitiativeCeremonyEntry } from './types';
 
 export interface StartCombatOptions {
   forceReroll?: boolean;
@@ -56,7 +56,7 @@ export function buildCombatInitiative(
   curr: CampaignState,
   openingAttacker: StartCombatOptions['openingAttacker'],
   random: () => number = Math.random
-): { mapId: string; combatants: Combatant[]; ceremonyEntries: InitiativeCeremonyState['entries'] } | null {
+): { mapId: string; combatants: Combatant[]; ceremonyEntries: InitiativeCeremonyEntry[] } | null {
   const activeMap =
     (openingAttacker?.tokenId &&
       curr.maps.find((m) => m.tokens.some((t) => t.id === openingAttacker.tokenId))) ||
@@ -69,7 +69,7 @@ export function buildCombatInitiative(
     curr.maps.find((m) => m.id === curr.activeMapId);
   const tokens = activeMap?.tokens || [];
   if (!activeMap || tokens.length === 0) return null;
-  const ceremonyEntries: InitiativeCeremonyState['entries'] = [];
+  const ceremonyEntries: InitiativeCeremonyEntry[] = [];
 
   const combatants = tokens.map((tok) => {
     const { initBonus, speedMeters, portraitUrl, frameStyle, tokColor, condIds } = initiativeProfile(tok, curr);
@@ -79,7 +79,7 @@ export function buildCombatInitiative(
     if (!tok.isHidden) {
       ceremonyEntries.push({
         id: `cer-${tok.id}`,
-        name: tok.name,
+        name: maskHiddenNameForRole(tok.name,'player',curr,tok.id),
         type: tok.type === 'character' ? 'character' : 'monster',
         color: tokColor,
         imageUrl: portraitUrl,

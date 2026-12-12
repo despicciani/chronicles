@@ -1,0 +1,57 @@
+.muster{position:fixed;inset:0;z-index:73;display:grid;place-items:center;padding:12px;background:#05060bc9;backdrop-filter:blur(3px)}
+.muster .initiative-register{width:min(568px,94vw);border:1px solid #937445;border-radius:5px;
+  background:radial-gradient(ellipse at top,#553a253f,transparent 65%),linear-gradient(120deg,#171519,#16191e 60%,#141114);
+  box-shadow:0 20px 55px #000a;color:#ecdcc0;gap:12px;padding:20px 24px;max-height:calc(100dvh - 32px)}
+.muster button{cursor:pointer}
+.muster button:focus-visible{outline:1px solid #fee6b4;outline-offset:2px}
+.muster header{text-align:center}
+.muster header small,.muster-jump,.muster-name :is(small,span),.muster footer{display:flex;align-items:center;gap:7px}
+.muster header small{justify-content:center;color:#cba872;font:600 10px var(--font-ui);text-transform:uppercase;letter-spacing:.19em}
+.muster header small:before,.muster header small:after{content:'';height:1px;width:12%;background:linear-gradient(90deg,transparent,#b69464)}
+.muster header small:after{transform:scaleX(-1)}
+.muster header svg,.muster-jump svg{width:15px;height:15px}
+.muster h2{font:600 clamp(21px,4vw,31px)/1.28 var(--font-display,Georgia,serif);color:#fff0cc;margin-block:5px}
+.muster header p{font:italic 16px/1.2 Georgia,serif;color:#cbb998;overflow-wrap:anywhere}
+.muster header b{color:#ffdf9c}
+.muster-close{position:absolute;top:13px;right:14px;padding:6px;color:#c1ac8e}
+.muster-close svg{width:17px;height:17px}
+.muster .initiative-register-list{border-block:1px solid #8c714d7a;overscroll-behavior:contain}
+.muster .initiative-register-list>[data-seat]{display:flex;gap:11px;align-items:center;min-height:61px;padding:8px 13px 8px 8px;background:linear-gradient(90deg,#c99d5a0a,transparent)}
+.muster .initiative-register-list>[data-mine=true]{background:linear-gradient(90deg,#27403ebd,transparent);box-shadow:inset 2px 0 #85b8ab}
+.muster .initiative-register-list>[data-first=true]{background:linear-gradient(95deg,#513b26ce,#231d19);box-shadow:inset 2px 0 #d3a76a}
+.muster-place{width:26px;flex:none;text-align:center;font:500 15px Georgia,serif;color:#c8b593}
+.muster-place svg{color:#f5ce82;width:19px;margin:auto}
+.muster-name{min-width:0;flex:1}
+.muster-name strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 15px/1.35 var(--font-display,Georgia,serif)}
+.muster-name small{font:500 11px var(--font-ui);color:#d8bd8a;flex-wrap:wrap;gap:2px 8px}
+.muster-name small b,.muster-jump{color:#afe1d3}
+.muster-name small span{gap:4px}
+.muster-name svg{width:12px;height:12px}
+.muster-roll{display:grid;align-items:center;grid-template-columns:36px 42px 50px;text-align:center;font:500 14px var(--font-ui);font-variant-numeric:tabular-nums;color:#b9b0a0}
+.muster-roll strong{border-left:1px solid #a68c6355;font:600 24px/1.3 'Cinzel',Georgia,serif;color:#ffe3ab}
+.muster-die{position:relative;display:grid;place-items:center;font:600 17px 'Cinzel',Georgia,serif;color:#fff0da}
+.muster-die>*{grid-area:1/1}
+.muster-die b{position:relative;text-shadow:0 1px 2px #000}
+.muster-die svg{width:35px;fill:#392b2b;stroke:#af886f}
+.muster-die path+path{fill:#733339;stroke:#dea386;stroke-width:.65}
+.muster-roll[data-natural="20"] path+path{fill:#895522;stroke:#ffe29a}
+.muster-roll[data-natural="1"] path+path{fill:#32383d;stroke:#989eaa}
+.muster-rule,.muster-empty,.muster footer{font:500 12px/1.35 var(--font-ui);color:#c2b69e}
+.muster-empty{padding:16px;text-align:center}
+.muster footer{justify-content:space-between}
+.muster footer button{padding:9px 14px;font-size:13px;border-radius:6px 2px}
+.muster footer .muster-jump{padding-inline:4px}
+.muster-jump:hover,.muster-close:hover{color:#ffeabb}
+@media(prefers-reduced-motion:no-preference){
+  [data-phase=rolling] .muster-die svg{animation:muster-toss .95s ease-in-out both}
+  @keyframes muster-toss{0%{transform:scale(.55) rotate(-120deg)}45%{transform:translateY(-5px) rotate(120deg)}80%{transform:rotate(370deg)}100%{transform:rotate(360deg)}}
+}
+@media(max-width:530px),(max-height:540px){
+  .muster .initiative-register{gap:7px;padding:13px}
+  .muster .initiative-register-list>[data-seat]{gap:5px;min-height:48px;padding:4px}
+  .muster-roll{grid-template-columns:29px 30px 36px}
+  .muster-die svg{width:28px}
+  .muster-roll strong{font-size:18px}
+  .muster-name strong{font-size:13px}
+  .muster footer button{font-size:12px;padding:7px}
+}

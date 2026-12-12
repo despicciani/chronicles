@@ -1,3 +1,4 @@
+import {eventId} from '../../../utils/eventId';
 import { useCallback } from 'react';
 import type { MutableRefObject } from 'react';
 import { buildCombatInitiative, type StartCombatOptions } from '../../../shared/combatInitiative';
@@ -44,13 +45,9 @@ export function useCombatLifecycle({
     [campaignRef, combatStatsRef]
   );
 
-  const showInitiativeCeremony = useCallback((ceremony: InitiativeCeremonyState | null) => {
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('initiative:ceremony', ceremony);
-    } else {
-      setInitiativeCeremony(ceremony);
-    }
-  }, [setInitiativeCeremony, socketRef]);
+  // Closing the register is local. The server announces a new opening only
+  // after the campaign update, with no names or dice in the announcement.
+  const showInitiativeCeremony = setInitiativeCeremony;
 
   const startCombatFromMap = useCallback(
     (options?: StartCombatOptions) => {
@@ -61,6 +58,7 @@ export function useCombatLifecycle({
       combatStatsRef.current = {};
       const { combatants, ceremonyEntries } = initiative;
 
+      const openingId=eventId('opening');
       const first = combatants[0];
       const openingShieldExpires = first.effects.some(e => e.conditionId === 'cond-escudo-arcano');
       if (openingShieldExpires) first.effects = first.effects.filter(e => e.conditionId !== 'cond-escudo-arcano');
@@ -73,18 +71,14 @@ export function useCombatLifecycle({
         } : {}),
         combat: {
           active: true,
+          openingId,
           round: 1,
           currentTurnIndex: 0,
           combatants,
         },
       }));
 
-      if (ceremonyEntries.length > 0) {
-        showInitiativeCeremony({
-          id: `init-${Date.now()}`,
-          entries: ceremonyEntries,
-        });
-      }
+      if(!socketRef.current?.connected)showInitiativeCeremony({id:openingId,mapId:curr.activeMapId});
 
       if (options?.reason) {
         pushCombatLog({
@@ -106,15 +100,14 @@ export function useCombatLifecycle({
           : 'Combate Iniciado! (Ordem de Iniciativa)',
         formula: '1d20 + INI',
         individualRolls: [],
-        total: combatants[0]?.initiative || 0,
+        total: ceremonyEntries[0]?.total ?? 0,
         isSecret: false,
-        details: combatants
-          .filter((c) => !c.isHidden)
-          .map((c, idx) => `${idx + 1}º ${c.name} (${c.initiative})`)
-          .join(' → '),
+        details: ceremonyEntries.length
+          ? 'Ordem pública · '+ceremonyEntries.map(c=>c.name+' ('+c.total+')').join(' → ')
+          : 'Iniciativa reservada ao mestre',
       });
     },
-    [campaignRef, combatStatsRef, pushCombatLog, sendRoll, showInitiativeCeremony, updateCampaign]
+    [campaignRef, combatStatsRef, pushCombatLog, sendRoll, showInitiativeCeremony, socketRef, updateCampaign]
   );
 
   const endCombatWithSummary = useCallback(() => {

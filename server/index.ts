@@ -80,7 +80,7 @@ import {
   ExecutionCinematicEvent,
   FallDamagePrompt,
   HandoutPayload,
-  InitiativeCeremonyState,
+
   MapPointerState,
   OpportunityAttackPrompt,
   PlayerRequest,
@@ -2033,6 +2033,12 @@ io.on('connection', (socket) => {
       const prevRolls = campaignState.rollLog || [];
       const prevCombatLog = campaignState.combatLog || [];
       const prevChatLog = campaignState.chatLog || [];
+      const priorCombat=campaignState.combat;
+      const priorMap=campaignState.activeMapId;
+      if(!isSocketGm(socket.id)&&priorCombat.active&&nextState.combat?.active&&
+        priorCombat.openingId!==nextState.combat.openingId){
+        nextState={...nextState,combat:{...nextState.combat,openingId:priorCombat.openingId}};
+      }
       const incomingSafe = isSocketGm(socket.id)
         ? nextState
         : preserveGmSecretsOnPlayerPatch(nextState, campaignState, connectedPlayers.get(socket.id));
@@ -2298,11 +2304,15 @@ io.on('connection', (socket) => {
         chatLog: mergedChatLog,
       };
       // Broadcast immediately so disk I/O never adds network latency across clients
-      if (restoredAnyAuthoritative) {
+      const opened=campaignState.combat;
+      const announce=opened.active&&opened.openingId&&opened.openingId!==priorCombat.openingId&&
+        opened.round===1&&priorMap===campaignState.activeMapId&&(!priorCombat.active||isSocketGm(socket.id));
+      if (restoredAnyAuthoritative||announce) {
         broadcastCampaignUpdated();
       } else {
         broadcastCampaignUpdated(socket.id);
       }
+      if(announce)io.emit('initiative:ceremony',{id:opened.openingId,mapId:campaignState.activeMapId});
       persistState().catch((err) => {
         console.error('[SERVER] Erro ao salvar em campaign:patch:', err);
       });
@@ -3781,10 +3791,6 @@ io.on('connection', (socket) => {
     if(pending)sendImpact(pending.impact);
     if(strike)io.emit('cinematic:strong-hit',strike);
     if(typeof reply==='function')reply(true);
-  });
-
-  socket.on('initiative:ceremony', (ceremony: InitiativeCeremonyState | null) => {
-    io.emit('initiative:ceremony', ceremony);
   });
 
   socket.on('vfx:slash', (payload: { tokenId: string; kind: 'hit' | 'miss' | 'block' | 'heal' }) => {

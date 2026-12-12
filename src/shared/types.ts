@@ -911,6 +911,7 @@ export interface Combatant {
 }
 
 export interface CombatState {
+  openingId?: string;
   /** Only in the acting player's view. Prevents starting the next visible hero too early. */
   privateSuccessor?: 'same-round'|'next-round';
   revisitedTurns?: string[];
@@ -1159,7 +1160,7 @@ export interface InitiativeCeremonyEntry {
 
 export interface InitiativeCeremonyState {
   id: string;
-  entries: InitiativeCeremonyEntry[];
+  mapId: string;
 }
 
 export interface SkillChallenge {

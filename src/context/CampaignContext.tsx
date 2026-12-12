@@ -549,6 +549,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const {pixelStrike,playStrike,clearReels,strikeReels}=useStrikeReels(campaign.id,inLobby,role);
   const [activeDuel, setActiveDuel] = useState<CombatDuelState | null>(null);
   const [initiativeCeremony, setInitiativeCeremony] = useState<InitiativeCeremonyState | null>(null);
+  useEffect(()=>{
+    if(initiativeCeremony&&(inLobby||!campaign.combat.active||campaign.activeMapId!==initiativeCeremony.mapId||
+      campaign.combat.openingId!==initiativeCeremony.id))setInitiativeCeremony(null);
+  },[inLobby,campaign.combat.active,campaign.combat.openingId,campaign.activeMapId,initiativeCeremony]);
 
   const socketRef = useRef<Socket | null>(null);
   const emitSceneEffect = useCallback((effect: SceneEffect) => {
