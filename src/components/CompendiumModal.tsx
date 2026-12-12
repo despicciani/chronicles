@@ -2,6 +2,9 @@ import { grantsCounterspell } from '../shared/counterspell';
 import { needsTrainingReview, weaponClass } from '../shared/weaponRules';
 import { ClassWeaponFields, ItemWeaponFields } from './compendium/WeaponFields';
 import { inventoryCategories, inventoryCategory, isMagical } from '../shared/weaponRules';
+import {openDeployment,type DeploymentSource} from '../services/deployment';
+import {formRanks,clearSpaces,expandRoster,getMonsterGridSize} from '../shared/encounter';
+import {eventId} from '../utils/eventId';
 import { EncounterBrief } from './compendium/EncounterBrief';
 import { useReadingScroll, useTableBookmark } from './useTableBookmark';
 import { AbilityIcon, AbilityIconPicker } from './AbilityIcon';
@@ -38,7 +41,6 @@ import {
 import {
   ATTACK_RANGE_OPTIONS,
   buildMonsterAttackFromAbility,
-  findNearestFreeGridCell,
   formatMonsterAttackSummary,
   getCampaignDamageTypes,
   normalizeActionEconomyCost,
@@ -93,11 +95,11 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
     updateCampaign,
     quickRollFormula,
     resolveAssetUrl,
-    startCombatFromMap,
+    runGmCommand,viewedMapId,startCombatFromMap,
     triggerUltimateCutIn,
   } = useCampaignFields(
     'campaign', 'role', 'updateCampaign', 'quickRollFormula', 'resolveAssetUrl',
-    'startCombatFromMap', 'triggerUltimateCutIn'
+    'runGmCommand','viewedMapId','startCombatFromMap', 'triggerUltimateCutIn'
   );
   const campaignDamageTypes = getCampaignDamageTypes(campaign);
   const book = JSON.stringify([campaign.id, role, mode]);
@@ -375,146 +377,28 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
     }
   };
 
-  const getMonsterGridSize = (mon: MonsterDef): number => {
-    if (typeof mon.gridSize === 'number' && mon.gridSize >= 1) {
-      return Math.max(1, Math.min(8, Math.round(mon.gridSize)));
-    }
-    if (mon.size === 'Colossal') return 4;
-    if (mon.size === 'Enorme') return 3;
-    if (mon.size === 'Grande') return 2;
-    return 1;
-  };
-
-  const spawnEncounterOnMap = (enc: SavedEncounter, alsoRollInitiative: boolean) => {
-    const activeMap = campaign.maps.find((m) => m.id === campaign.activeMapId);
-    if (!activeMap) return;
-    let totalSpawned = 0;
-    updateCampaign((prev) => ({
-      ...prev,
-      maps: prev.maps.map((m) => {
-        if (m.id !== activeMap.id) return m;
-        const nextTokens = [...m.tokens];
-        enc.entries.forEach((entry) => {
-          const mon = prev.compendium.monsters.find((x) => x.id === entry.monsterId);
-          if (!mon) return;
-          const size = getMonsterGridSize(mon);
-          for (let i = 0; i < Math.max(1, entry.count); i++) {
-            const count = nextTokens.filter((t) => t.referenceId === mon.id).length;
-            const tempMap = { ...m, tokens: nextTokens };
-            const pos = findNearestFreeGridCell(
-              tempMap,
-              Math.floor(m.gridWidth / 2) + ((totalSpawned % 5) - 2),
-              Math.floor(m.gridHeight / 2) + (Math.floor(totalSpawned / 5) - 1),
-              size
-            );
-            if (!pos) break;
-            nextTokens.push({
-              id: `tok-${Date.now()}-${totalSpawned}-${Math.random().toString(36).slice(2, 5)}`,
-              name: mon.isBoss ? mon.name : `${mon.name} #${count + 1}`,
-              type: 'monster',
-              referenceId: mon.id,
-              x: pos.x,
-              y: pos.y,
-              size,
-              hp: mon.maxHp,
-              maxHp: mon.maxHp,
-              defense: mon.defense,
-              activeConditionIds: [],
-              isHidden: false,
-              color: mon.tokenColor,
-              frameStyle: mon.isBoss ? 'crimson' : undefined,
-              imageUrl: mon.imageUrl,
-              hideNameFromPlayers: mon.hideNameFromPlayers,
-              hideAcFromPlayers: mon.hideAcFromPlayers,
-              hideHpFromPlayers: mon.hideHpFromPlayers,
-              isBoss: mon.isBoss,
-              bossTitle: mon.bossTitle,
-              bossPhase: mon.isBoss ? 1 : undefined,
-              bossPhase2HpPct: mon.bossPhase2HpPct,
-              bossPhase2Title: mon.bossPhase2Title,
-              bossPhases: mon.bossPhases ? mon.bossPhases.map((p) => ({ ...p })) : undefined,
-              triggeredBossPhaseIds: [],
-              legendaryActionsMax: mon.isBoss ? (mon.legendaryActionsMax ?? 3) : undefined,
-              legendaryActionsRemaining: mon.isBoss ? (mon.legendaryActionsMax ?? 3) : undefined,
-              legendaryResistancesMax: mon.isBoss ? (mon.legendaryResistancesMax ?? 3) : undefined,
-              legendaryResistancesRemaining: mon.isBoss ? (mon.legendaryResistancesMax ?? 3) : undefined,
-            });
-            totalSpawned++;
-          }
-        });
-        return { ...m, tokens: nextTokens };
-      }),
-    }));
-    if (alsoRollInitiative) {
-      setTimeout(() => {
-        startCombatFromMap();
-      }, 120);
-    }
-    openAlertDialog(
-      `${totalSpawned} criatura(s) do encontro "${enc.name}" invocadas em "${activeMap.name}"!${
-        alsoRollInitiative ? '\nIniciativa rolada automaticamente!' : ''
-      }`,
-      'Encontro Invocado'
-    );
-  };
-
-  const spawnMonsterOnMap = (mon: MonsterDef) => {
-    const activeMap = campaign.maps.find((m) => m.id === campaign.activeMapId);
-    if (!activeMap) return;
-    const count = activeMap.tokens.filter((t) => t.referenceId === mon.id).length;
-    const size = getMonsterGridSize(mon);
-    updateCampaign((prev) => ({
-      ...prev,
-      maps: prev.maps.map((m) => {
-        if (m.id !== activeMap.id) return m;
-        const pos = findNearestFreeGridCell(
-          m,
-          Math.floor(m.gridWidth / 2),
-          Math.floor(m.gridHeight / 2),
-          size
-        );
-        if (!pos) return m;
-        return {
-          ...m,
-          tokens: [
-            ...m.tokens,
-            {
-              id: `tok-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              name: mon.isBoss ? mon.name : `${mon.name} #${count + 1}`,
-              type: 'monster',
-              referenceId: mon.id,
-              x: pos.x,
-              y: pos.y,
-              size,
-              hp: mon.maxHp,
-              maxHp: mon.maxHp,
-              defense: mon.defense,
-              activeConditionIds: [],
-              isHidden: false,
-              color: mon.tokenColor,
-              frameStyle: mon.isBoss ? 'crimson' : undefined,
-              imageUrl: mon.imageUrl,
-              hideNameFromPlayers: mon.hideNameFromPlayers,
-              hideAcFromPlayers: mon.hideAcFromPlayers,
-              hideHpFromPlayers: mon.hideHpFromPlayers,
-              isBoss: mon.isBoss,
-              bossTitle: mon.bossTitle,
-              bossPhase: mon.isBoss ? 1 : undefined,
-              bossPhase2HpPct: mon.bossPhase2HpPct,
-              bossPhase2Title: mon.bossPhase2Title,
-              bossPhases: mon.bossPhases ? mon.bossPhases.map((p) => ({ ...p })) : undefined,
-              triggeredBossPhaseIds: [],
-              legendaryActionsMax: mon.isBoss ? (mon.legendaryActionsMax ?? 3) : undefined,
-              legendaryActionsRemaining: mon.isBoss ? (mon.legendaryActionsMax ?? 3) : undefined,
-              legendaryResistancesMax: mon.isBoss ? (mon.legendaryResistancesMax ?? 3) : undefined,
-              legendaryResistancesRemaining: mon.isBoss ? (mon.legendaryResistancesMax ?? 3) : undefined,
-            },
-          ],
-        };
-      }),
-    }));
-    openAlertDialog(`${mon.name} invocado no mapa "${activeMap.name}"!`, 'Criatura Invocada');
-  };
+  const destination=campaign.maps.find(m=>m.id===viewedMapId);
+  const inCombat=destination?.id===campaign.activeMapId?campaign.combat.active:!!campaign.pausedMapCombats?.[viewedMapId]?.active;
+  const [deploying,setDeploying]=React.useState(false);
+  function preview(spec:DeploymentSource){
+    onClose();
+    openDeployment(spec);
+  }
+  async function invoke(entries:SavedEncounter['entries'],initiative=false){
+    if(!destination||deploying)return;
+    setDeploying(true);
+    try{
+      const monsters=campaign.compendium.monsters;
+      const ids=expandRoster(entries,destination);
+      const cells=clearSpaces(destination,monsters,formRanks(ids,monsters,
+        {x:Math.floor(destination.gridWidth/2),y:Math.floor(destination.gridHeight/2)},'ranks',0,0));
+      await runGmCommand({kind:'deploy',id:eventId('group'),mapId:destination.id,cells,hidden:false});
+      if(initiative&&!inCombat&&destination.id===campaign.activeMapId)startCombatFromMap();
+      await openAlertDialog(ids.length+(ids.length===1?' criatura em ':' criaturas em ')+destination.name+'.'+(inCombat?' A ordem de iniciativa foi atualizada.':''),'Grupo posicionado');
+    }catch(err){
+      await openAlertDialog(err instanceof Error?err.message:'Confira a conexão e as posições.','Posicionamento');
+    }finally{setDeploying(false);}
+  }
 
   const importDnd5ePack = () => {
     const existingRaceIds = new Set(campaign.compendium.races.map((r) => r.id));
@@ -3550,7 +3434,12 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                           {canEdit && (
                             <>
                               <button
-                                onClick={() => spawnMonsterOnMap(item)}
+                                onClick={()=>preview({monsterId:item.id})}
+                                className="rpg-btn-primary px-3 py-1 rounded cursor-pointer"
+                              >Posicionar no mapa</button>
+                              <button
+                                disabled={deploying||!destination}
+                                onClick={() => invoke([{monsterId:item.id,count:1}])}
                                 className="rpg-btn-crimson px-3 py-1 rounded font-semibold cursor-pointer"
                               >
                                 + Invocar no Mapa
@@ -4372,8 +4261,8 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                       ),
                     }));
                   return <EncounterBrief key={enc.id} encounter={enc} monsters={campaign.compendium.monsters}
-                    destination={campaign.maps.find(map => map.id === campaign.activeMapId)?.name}
-                    edit={patchEnc} deploy={initiative => spawnEncounterOnMap(enc, initiative)}
+                    destination={destination?.name} busy={deploying} active={inCombat} preview={()=>preview({encounterId:enc.id})}
+                    edit={patchEnc} deploy={initiative => invoke(enc.entries,initiative)}
                     discard={() => updateCampaign(prev => ({ ...prev, savedEncounters: (prev.savedEncounters || []).filter(item => item.id !== enc.id) }))}/>;
                 })()}
               </>}

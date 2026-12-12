@@ -2,8 +2,9 @@ import { Dices, Feather, Heart, MapPin, Minus, Plus, Shield, Skull, Trash2 } fro
 import type { MonsterDef, SavedEncounter } from '../../shared/types';
 import { TokenPortrait } from '../TokenPortrait';
 
-export function EncounterBrief({ encounter, monsters, destination, edit, deploy, discard }: {
+export function EncounterBrief({ encounter, monsters, destination, edit, deploy, discard, preview,active,busy }: {
   encounter: SavedEncounter; monsters: MonsterDef[]; destination?: string;
+  preview:()=>void;active:boolean;busy:boolean;
   edit: (patch: Partial<SavedEncounter>) => void; deploy: (initiative: boolean) => void; discard: () => void;
 }) {
   const { entries } = encounter;
@@ -39,7 +40,8 @@ export function EncounterBrief({ encounter, monsters, destination, edit, deploy,
         </li>;
       })}</ul>
     </section>
-    <footer><button type="button" disabled={!total || !destination} onClick={()=>deploy(false)}><MapPin size={15}/> Invocar no mapa</button>
-      <button type="button" className="rpg-btn-crimson" disabled={!total || !destination} onClick={()=>deploy(true)}><Dices size={15}/> Invocar e rolar iniciativa</button></footer>
+    <footer><button type="button" className="rpg-btn-primary" disabled={!total||!destination||busy} onClick={preview}><MapPin size={15}/>Posicionar no mapa</button>
+      <button type="button" disabled={!total || !destination || busy} onClick={()=>deploy(false)}>{active?'Reforçar no centro':'Invocar no centro'}</button>
+      {!active&&<button type="button" className="rpg-btn-crimson" disabled={!total || !destination || busy} onClick={()=>deploy(true)}><Dices size={15}/> Invocar e rolar iniciativa</button>}</footer>
   </article>;
 }

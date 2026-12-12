@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.12').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.13').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -447,6 +447,37 @@ app.whenReady().then(async () => {
   assert.equal(await gm.run("table.spendNpcMana('caster-npc',1)"),false);
   assert.equal(await gm.run(npcBalance),0);
   console.log('PASS NPC mana: cancel, exact balance, multiplayer sync and insufficient mana');
+  await gm.run(`table.updateCampaign(prev=>{
+    const c=fixture();c.id=prev.id;
+    const m=c.maps.find(x=>x.id===c.activeMapId);
+    m.terrainCells={};m.gmMarkers=[];m.wallMeta={};
+    const mon=c.compendium.monsters[0];mon.gridSize=1;
+    c.savedEncounters=[{id:'secret',name:'Emboscada no cais',entries:[{monsterId:mon.id,count:2}]}];
+    const a=c.characters[0];a.ownerPlayerId='player';
+    m.tokens=[{id:'guard',referenceId:a.id,type:'character',name:a.name,x:2,y:2,hp:a.hp,maxHp:a.hp,size:1,color:'#fff',activeConditionIds:[]}];
+    c.combat={active:true,currentTurnIndex:0,round:5,combatants:[{...m.tokens[0],id:'cb-guard',tokenId:'guard',effects:[],initiative:1,actionAvailable:false,actionsRemaining:0,remainingMoveMeters:2}]};
+    return c;
+  })`);
+  await until(()=>player.run("table.campaign.combat.round===5 && table.campaign.combat.combatants[0]?.tokenId==='guard'"),'reinforcement setup');
+  assert.equal(await player.run("table.campaign.savedEncounters?.length||0"),0);
+  const wave=await gm.run("({kind:'deploy',mapId:table.campaign.activeMapId,id:'test-wave',hidden:true,cells:[5,6].map(x=>({x,y:4,size:1,monsterId:table.campaign.compendium.monsters[0].id}))})");
+  const sendWave=cmd=>"table.runGmCommand("+JSON.stringify(cmd)+").then(()=>true,()=>false)";
+  assert.equal(await player.run(sendWave(wave)),false);
+  assert.equal(await gm.run(sendWave({...wave,cells:[wave.cells[0],{...wave.cells[1],x:2,y:2}]})),false);
+  assert.equal(await gm.run('table.campaign.combat.combatants.length'),1);
+  assert.equal(await gm.run(sendWave(wave)),true);
+  assert.equal(await gm.run(sendWave(wave)),false);
+  await until(()=>gm.run("table.campaign.combat.combatants.length===3"),'GM sees both hidden arrivals');
+  for(const user of [player,second])assert.equal(await user.run('table.campaign.combat.combatants.length'),1);
+  await player.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,gold:357})}))");
+  await until(()=>gm.run("table.campaign.characters[0].gold===357"),'concurrent sheet edit');
+  assert.equal(await gm.run("table.campaign.savedEncounters?.[0]?.name"),'Emboscada no cais');
+  await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,tokens:m.tokens.map(t=>({...t,isHidden:false}))})}))");
+  for(const user of [gm,player,second]){
+    await until(()=>user.run("table.campaign.combat.combatants.length===3"),'revealed initiative');
+    assert.deepEqual(await user.run("(()=>{const c=table.campaign.combat,t=c.combatants[c.currentTurnIndex];return [c.round,t.tokenId,t.actionsRemaining,t.remainingMoveMeters]})()"),[5,'guard',0,2]);
+  }
+  console.log('PASS private encounter, atomic deployment, replay protection, concurrent sheet edit and same turn after reveal');
   console.log('PASS concurrent loot claim and selected gold recipients');
   console.log('PASS real multiplayer: cancellation, reconnect snapshot, GM double click, action and mana, remote pass, failed and successful counterspell');
 }).then(()=>finish(0),e=>{console.error(e);finish(1)});

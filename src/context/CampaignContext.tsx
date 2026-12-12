@@ -37,6 +37,7 @@ import {
 } from '../shared/abilityResources';
 import { reconcileCampaignSnapshot } from '../shared/campaignSync';
 import type { CombatStats } from '../shared/combatMvp';
+import {placeGroup} from '../shared/encounter';
 import { addLateCombatants } from '../shared/lateCombatants';
 import { flipAttackedNpcsToHostile, isOffensiveCondition } from '../shared/npcHostility';
 import {
@@ -11285,8 +11286,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             if (roleRef.current !== 'gm') throw new Error('Apenas o mestre pode fazer isso.');
             const socket = socketRef.current;
             if (socket?.connected) {
+              const before=campaignRef.current;
               const error = await socket.timeout(5000).emitWithAck('gm:table-command', { ...command, campaignId: campaignRef.current.id });
               if (error) throw new Error(String(error));
+              if(command.kind==='deploy')pushUndoSnapshot(before,true);
+            } else if (command.kind==='deploy'&&!socket&&!serverUrlRef.current) {
+              updateCampaign(prev=>placeGroup(prev,command));
             } else if (command.kind === 'challenge' && !serverUrlRef.current) {
               applyChallengeCommand(campaignRef.current, command);
               updateCampaign(prev => applyChallengeCommand(prev, command));
@@ -11296,6 +11301,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               updateCampaign(prev => correctVitality(prev, command.entryId, command.revision, command.amount));
             } else throw new Error('A sala está desconectada.');
           } catch (error) {
+            if(command.kind==='deploy')throw error;
             await openAlertDialog(error instanceof Error ? error.message : 'Verifique a conexão e o histórico.', 'Comando da mesa');
           }
         },

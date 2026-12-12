@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Clapperboard, Hourglass, Minus, Plus, BookOpen, CloudRain, Compass, Dices, Eye, Feather, Moon, Search, Sparkles, Sun, User, X, type LucideIcon } from 'lucide-react';
+import { MapPin, Clapperboard, Hourglass, Minus, Plus, BookOpen, CloudRain, Compass, Dices, Eye, Feather, Moon, Search, Sparkles, Sun, User, X, type LucideIcon } from 'lucide-react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { searchText } from '../utils/searchText';
 import type { ActiveModalType } from './TopHeader';
@@ -8,6 +8,7 @@ import { Director, LiveScene } from './Interlude';
 import { FieldBook, QuestCompass } from './FieldBook';
 import type {PixelStrikeCue} from '../shared/types';
 import { StrikeGallery } from './StrikeGallery';
+import {openDeployment} from '../services/deployment';
 import { Journey } from './Journey';
 import './vigilia.css';
 
@@ -116,6 +117,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
     list.push({title:'Minhas pistas',hint:'Arquivo pessoal · anotações e missões',Icon:Feather,run:()=>setMode('evidence')});
     list.push({title:'Teatro de golpes',hint:'Animações · pixel art · rever ataques',Icon:Clapperboard,run:()=>setMode('gallery')});
     if(gm)list.push({title:'Na última sessão',hint:'Recapitular · preparar resumo do diário',Icon:BookOpen,run:()=>setMode('recap')});
+    if(gm&&map)list.push({title:'Reforços e emboscadas',hint:'Posicionar criaturas · guardar formações neste mapa',Icon:MapPin,run:()=>openDeployment()});
     list.push({title:'Ficha do herói',hint:'C',Icon:User,run:()=>open('sheet')},
       {title:'Crônica da mesa',hint:'Tab',Icon:BookOpen,run:chronicle});
     if (!campaign.combat.active) list.push({title:'Contemplar o mapa',hint:'Ocultar painéis · Esc para voltar',Icon:Eye,run:()=>setFocus(true)});
@@ -135,6 +137,11 @@ export function Vigil({open, chronicle, blocked}: Props) {
         list.push({title:m.title,hint:'Diário · '+new Date(m.timestamp).toLocaleDateString('pt-BR'),Icon:BookOpen,run:()=>journal(m.id)});
       }
       const book=campaign.compendium;
+      if(gm&&map){
+        for(const encounter of campaign.savedEncounters||[])if(encounter.entries.length)list.push({
+          title:encounter.name,hint:'Encontro · Posicionar no mapa',Icon:MapPin,run:()=>openDeployment({encounterId:encounter.id})});
+        for(const m of book.monsters)list.push({title:m.name,hint:'Bestiário · ND '+m.cr+' · Posicionar',Icon:MapPin,run:()=>openDeployment({monsterId:m.id})});
+      }
       for (const [kind, entries] of [['Condição',book.conditions],['Habilidade',book.abilities],['Item',book.items],['Perícia',book.skills]] as const) {
         for (const entry of entries) {
           const facts=[kind];

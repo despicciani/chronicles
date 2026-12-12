@@ -1582,7 +1582,17 @@ export interface StoryClock {
   filled: number;
 }
 
+export interface DeploymentCell {monsterId:string;x:number;y:number;size:number}
+export interface DeploymentCommand {
+  kind:'deploy';
+  mapId:string;
+  id:string;
+  cells:DeploymentCell[];
+  hidden:boolean;
+}
+
 export type GmTableCommand =
+  | DeploymentCommand
   | { kind: 'clock'; mapId: string; title: string; steps: number }
   | { kind: 'tick'; id: string; delta: 1 | -1 | 'remove' }
   | { kind: 'quest-complete'; questId: string }

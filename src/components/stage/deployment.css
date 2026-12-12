@@ -1,0 +1,44 @@
+.v-rank-preview{position:absolute;inset:0;z-index:112;overflow:hidden;cursor:crosshair;background:#06080f26}
+.v-rank-preview button{position:absolute;display:grid;place-items:center;cursor:grab;border:1px solid #bfe0ce;background:radial-gradient(#5f9e7e44,#17503f88);border-radius:22%;box-shadow:inset 0 0 0 3px #15352e,0 0 0 1px #0d191b}
+.v-rank-preview button>*{pointer-events:none;opacity:.9}
+.v-rank-preview button[data-invalid=true]{background:repeating-linear-gradient(135deg,#c0403566 0 4px,#400c0759 4px 9px);border-color:#ff7266;box-shadow:inset 0 0 8px #e03b2d}
+.v-rank-preview button:is([data-moving=true],:hover){outline:2px solid #ffe39e;outline-offset:2px}
+.v-rank-preview b{position:absolute;top:0;left:0;z-index:5;font:700 12px/1.5 Georgia,serif;min-width:18px;border-radius:5px 1px;color:#ffe9b7;background:#191612}
+.v-ranks{position:fixed;z-index:42;right:18px;top:clamp(64px,14vh,145px);max-height:calc(100vh - clamp(64px,14vh,145px) - 26px);overflow:auto;width:min(316px,44vw);padding:15px 17px;box-sizing:border-box;color:#ede0cb;scrollbar-width:thin;scrollbar-color:#8e7146 transparent;border-block:1px solid #b68b52;border-radius:18px 3px;background:linear-gradient(155deg,#302720fa,#141317fc 27%,#0e1015fc 90%);box-shadow:inset 0 0 0 1px #715838,inset 0 0 0 4px #121115,inset 0 0 0 5px #866a423d,0 10px 28px #000b;font:13px/1.4 var(--font-ui)}
+.v-ranks[data-left=true]{left:70px;right:auto}
+.v-ranks header,.v-rank-row,.v-ranks li,.v-ranks button,.v-ranks fieldset label{display:flex;gap:6px;align-items:center}
+.v-ranks header strong{font:600 18px 'Cinzel',serif;color:#f6d9a6;margin-right:auto}
+.v-ranks small,.v-ranks p{display:block;color:#bfb39f;font:12px/1.4 var(--font-ui)}
+.v-ranks header+small{margin:2px 0 10px}
+.v-ranks svg{width:15px;height:15px;flex:none}
+.v-ranks fieldset,.v-rank-shelf{display:grid;gap:8px;grid-template-columns:minmax(0,1fr);min-width:0}
+.v-ranks :is(input,select,button){min-width:0;padding:6px 8px;border:1px solid #74604888;background:#201e1d;color:#e7d2ab;border-radius:7px 2px;font:inherit;box-sizing:border-box}
+.v-ranks button{cursor:pointer;justify-content:center}
+.v-ranks button:enabled:is(:hover,[aria-pressed=true]){color:#fff3cf;border-color:#c1985a;background:#393029}
+.v-ranks button:disabled{opacity:.42;cursor:default}
+.v-ranks header button{padding:5px;border-color:transparent;background:transparent}
+.v-ranks :is(select,input){width:100%;background:#0a0b10;color:#ece0cc}
+.v-ranks fieldset label{font-size:11px;line-height:1.25;margin-left:auto;max-width:48%;color:#cec1ac}
+.v-ranks input[type=number]{width:54px;flex:none}
+.v-rank-row button{flex:none}
+.v-ranks ol{overflow:auto;max-height:clamp(86px,18vh,230px);scrollbar-width:thin;scrollbar-color:#8e7146 transparent}
+.v-ranks li{border-bottom:1px solid #83653745}
+.v-ranks li button{background:transparent;border-color:transparent}
+.v-ranks li button:first-child{flex:1;text-align:left;justify-content:flex-start}
+.v-ranks li span{flex:1;overflow-wrap:anywhere;color:#f5e5c9}
+.v-ranks li b{width:20px;flex:none;font:600 16px Georgia;color:#d8b87f}
+.v-ranks :is([data-invalid=true] small,[role=alert],.v-rank-fix){color:#ff9987}
+.v-ranks .v-rank-go{background:linear-gradient(#51402b,#362513);color:#ffe4aa;border-color:#ad844b;font:600 13px 'Cinzel',serif;padding:9px}
+.v-ranks h4{font:600 14px 'Cinzel',serif;color:#efce9a;margin-top:6px}
+.v-ranks .v-rank-load{flex:1;justify-content:start;text-align:left;overflow-wrap:anywhere}
+.v-ranks[data-reminder=true] .v-rank-load{margin-top:8px;width:100%}
+@media(max-height:680px){.v-ranks{top:18px;max-height:calc(100vh - 36px)}}
+.v-ranks .v-forms{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.v-forms button{flex-direction:column;border:1px solid #826b4d59;background:#141315;font-size:12px;padding:6px 3px 4px;gap:2px;color:#b6a890}
+.v-forms button svg{width:38px;height:18px}
+.v-ranks .v-forms button[aria-pressed=true]{color:#ffde9b;background:linear-gradient(#46341f,#2d241d);border-color:#bf9559;box-shadow:inset 0 -2px #c09c62}
+.v-ranks .v-rank-size{margin-right:auto;color:#e3c78d}
+.v-ranks .v-rank-reveal{justify-content:start;text-align:left;overflow-wrap:anywhere}
+.v-ranks .v-rank-reveal svg{margin-inline:6px}
+.v-ranks ol li[data-invalid=true] b{color:#ef867a}
+.v-ranks .v-rank-load svg{color:#c49b61}

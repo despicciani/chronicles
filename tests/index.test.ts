@@ -1,3 +1,4 @@
+import './encounter.test';
 import './spotlight.test';
 import './speech.test';
 import './architecture.test';

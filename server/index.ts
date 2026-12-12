@@ -12,6 +12,7 @@ import { checkAbilityUsesRemaining, checkCharacterResource } from '../src/shared
 import { npcMana, npcManaError } from '../src/shared/npcMana';
 import { duelUnavailable } from '../src/shared/duelAvailability';
 import { removeTrackedEffectsFromState } from '../src/shared/trackedEffects';
+import {deployGroup} from '../src/shared/encounter';
 import { addLateCombatants } from '../src/shared/lateCombatants';
 import { TABLE_VERSION, compatibleVersion } from '../src/shared/version';
 import { resolveLegendaryResistance } from '../src/shared/tacticalSaves';
@@ -191,6 +192,7 @@ function sanitizeCampaignForPlayer(
     ...state,
     combatLog: state.combatLog?.map(({ vitality, ...entry }) => entry),
     pausedMapCombats: undefined,
+    savedEncounters: [],
     gmNotes: [],
     rollLog: (state.rollLog || []).filter((r) => !r.isSecret),
     chatLog: (state.chatLog || []).filter(msg=>visibleMessage(msg,viewerPlayerId)),
@@ -561,6 +563,7 @@ function preserveGmSecretsOnPlayerPatch(
   return {
     ...incoming,
     pausedMapCombats: authoritative.pausedMapCombats,
+    savedEncounters: authoritative.savedEncounters,
     gmNotes: authoritative.gmNotes,
     npcs: mergedNpcs,
     characters: incoming.characters.map(hero => {
@@ -1860,7 +1863,9 @@ io.on('connection', (socket) => {
     try {
       if (!isSocketGm(socket.id)) throw new Error('Apenas o mestre pode fazer isso.');
       if (cmd?.campaignId !== campaignState.id) throw new Error('A campanha mudou. Abra a mesa novamente.');
-      if (cmd.kind === 'clock') {
+      if (cmd.kind === 'deploy') {
+        campaignState=deployGroup(campaignState,cmd);
+      } else if (cmd.kind === 'clock') {
         const clocks = campaignState.storyClocks || [];
         if (!campaignState.maps.some(m => m.id === cmd.mapId) || typeof cmd.title !== 'string' ||
             !cmd.title.trim() || cmd.title.length > 48 || ![4,6,8,12].includes(cmd.steps)) throw new Error('Relógio inválido.');

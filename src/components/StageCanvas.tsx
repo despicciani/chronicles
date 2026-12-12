@@ -1,3 +1,4 @@
+import {DeploymentLayer} from './stage/DeploymentLayer';
 import {useNameplates} from './stage/useNameplates';
 import { VoiceLayer, VoiceControls } from './stage/VoiceLayer';
 import { TokenImpacts } from './stage/TokenImpacts';
@@ -4843,6 +4844,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       : 'default',
                 }}
               >
+                {role==='gm'&&<DeploymentLayer key={JSON.stringify([campaign.id,activeMap.id])} map={activeMap} cell={cellPx}/>}
                 {role==='gm' && <SceneCues key={campaign.id+'-'+activeMap.id} map={activeMap} cell={cellPx}/>}
                 {/* Clipped Background + Biome + Grid Layer (Keeps popovers & token menus 100% unclipped outside the map!) */}
                 <div

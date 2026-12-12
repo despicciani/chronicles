@@ -50,7 +50,18 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1 a 12 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1 a 13 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 13 · Reforços e emboscadas
+
+**Ctrl+K → Reforços e emboscadas** abre o painel do mestre. Também dá para digitar o nome de uma criatura ou de um encontro no Ctrl+K e escolher **Posicionar**. No Bestiário, escolha **Posicionar no mapa** em uma criatura ou encontro salvo. As opções de invocar no centro continuam disponíveis.
+
+1. Escolha bloco, linha, cunha ou círculo. Gire em passos de 90° ou use **Espaçar** para separar as fileiras. Ajuste a composição antes de personalizar posições. Trocar a formação, girar e adicionar criaturas refaz a distribuição.
+2. Clique no mapa para fixar a prévia. Selecione um número na lista ou uma criatura na prévia e clique no destino para mover só aquela. Um clique em uma casa vazia sem seleção desloca a formação inteira. Use as setas no cabeçalho para mudar o painel de lado.
+3. Vermelho indica conflito. **Ajustar posições bloqueadas** procura casas livres. Revise os destinos antes de confirmar. A mesa recebe o grupo inteiro de uma vez. Se algum lugar ficou ocupado, o servidor pede nova revisão.
+4. Para preparar reforços, dê um nome, preencha a rodada se quiser um lembrete e use **Guardar para depois**. A formação fica neste computador, por campanha e mapa. Ela não cria tokens nem entra na iniciativa. O aviso é privado e o mestre decide a hora de entrar.
+5. **Visíveis** ou **Ocultos** define a chegada. Um grupo oculto já ocupa espaço e participa do combate. Para revelar todos juntos, volte ao painel e confirme em **Grupos ocultos**. Para manter o grupo fora da iniciativa até a rodada certa, prefira guardar a formação.
+6. Quando já existe combate, só os reforços rolam iniciativa. O turno em andamento, suas ações e o movimento restante são preservados. Depois de entrar, a preparação local é consumida. O modelo do Bestiário continua disponível.
 
 ## Vigília 12 · Em cena
 
