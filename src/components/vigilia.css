@@ -414,3 +414,10 @@
 .v-dialog:has(.v-gallery){scrollbar-width:thin;scrollbar-color:#937344 #111015;overflow-x:hidden}
 .v-dialog .v-gallery{max-width:100%}
 .v-gallery .v-transport button[title="Ir ao impacto"]{width:36px}
+
+.initiative-rail .initiative-standard .turn-wait{color:#f7c47d;max-width:165px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.initiative-rail button[aria-disabled=true]{cursor:help;filter:saturate(.45);opacity:.74}
+@media(prefers-reduced-motion:no-preference){
+  .initiative-standard .turn-wait{animation:turn-reminder .72s ease-out}
+  @keyframes turn-reminder{from{color:#fff6dc;text-shadow:0 0 6px #f9a846}to{text-shadow:0 0 0 transparent}}
+}

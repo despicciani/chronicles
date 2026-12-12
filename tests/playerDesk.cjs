@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.32').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.33').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -36,7 +36,7 @@ app.whenReady().then(async () => {
     front.pipe(back).pipe(front);
   });
   if (reconnect) await new Promise(resolve=>bridge.listen(0,'127.0.0.1',resolve));
-  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {TopHeader} from './src/components/TopHeader';import {SessionLink} from './src/components/SessionLink'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {DialogueStage} from './src/components/stage/DialogueStage';import {StageCanvas} from './src/components/StageCanvas';import {makeParcel,vaultStock} from './src/shared/parcel';window.vaultStock=vaultStock;window.makeParcel=makeParcel;window.fixture=campaignFixture; function Probe(){window.table=useCampaign();if(window.delayed){const hits=table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel);if(hits.length)window.delayed.push([hits.length,!!table.activeDuel,hits[0].id])}return !window.table.inLobby?React.createElement(React.Fragment,null,window.gmRoster&&React.createElement(TopHeader,{activeModal:null,setActiveModal:()=>{}}),React.createElement(SessionLink,{onChronicle:()=>window.opened=true}),React.createElement(StrikeAudience),React.createElement(DialogueStage),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),(window.chatTest||window.testCombat)&&React.createElement(RightSidebar,{open:window.chatTest||window.drawer,onOpen:()=>{window.drawer=true;table.setSecretRoll(true)}}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
+  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {TopHeader} from './src/components/TopHeader';import {SessionLink} from './src/components/SessionLink'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {DialogueStage} from './src/components/stage/DialogueStage';import {InitiativeBar} from './src/components/InitiativeBar'; import {StageCanvas} from './src/components/StageCanvas';import {makeParcel,vaultStock} from './src/shared/parcel';window.vaultStock=vaultStock;window.makeParcel=makeParcel;window.fixture=campaignFixture; function Probe(){window.table=useCampaign();if(window.delayed){const hits=table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel);if(hits.length)window.delayed.push([hits.length,!!table.activeDuel,hits[0].id])}return !window.table.inLobby?React.createElement(React.Fragment,null,window.turnTest&&React.createElement(InitiativeBar),window.gmRoster&&React.createElement(TopHeader,{activeModal:null,setActiveModal:()=>{}}),React.createElement(SessionLink,{onChronicle:()=>window.opened=true}),React.createElement(StrikeAudience),React.createElement(DialogueStage),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),(window.chatTest||window.testCombat)&&React.createElement(RightSidebar,{open:window.chatTest||window.drawer,onOpen:()=>{window.drawer=true;table.setSecretRoll(true)}}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
     await w.loadURL((reconnect && role==='player' ? 'http://127.0.0.1:'+bridge.address().port : url)+'/api/network-info');
@@ -47,6 +47,7 @@ app.whenReady().then(async () => {
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
     if(!process.argv.includes('--damage-type'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
+    if(process.argv.includes('--turn-guard')||process.argv.includes('--outcomes'))await run('window.turnTest=true');
     if(reconnect && role==='gm')await run('window.gmRoster=true');
     if(process.argv.includes('--melee')||process.argv.includes('--area-scene')||process.argv.includes('--outcomes'))await run("window.testCombat=true;window.drawer=false");
     await run(result.outputFiles[0].text);
@@ -79,6 +80,54 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--turn-guard')){
+    const space="window.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',cancelable:true}));void 0";
+    const index='table.campaign.combat.currentTurnIndex';
+    await until(()=>run("!!document.querySelector('[aria-keyshortcuts=Space]') && !!document.querySelector('[data-own-hero=yes]')?.offsetWidth"),'my turn');
+    await click('.v-home');
+    await until(()=>run("(()=>{const b=document.querySelector('[data-own-hero=yes]').getBoundingClientRect();return Math.abs(b.x+b.width/2-innerWidth/2)<15})()"),'initial map');
+
+    await run("table.setPendingAttackChoice({attackerCharacterId:table.myCharacter.id,attackerTokenId:'t0',actionTitle:'Mira',actionCost:'Padrão',range:'6m'});void 0");
+    await until(()=>run("document.querySelector('.turn-wait')?.textContent.includes('Mira')"),'aim status');
+    await run(space);
+    await click('[aria-keyshortcuts=Space]');
+    assert.equal(await run(index),0);
+    assert.equal(await run("table.pendingAttackChoice?.actionTitle"),'Mira');
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));void 0");
+    await until(()=>run("!table.pendingAttackChoice"),'aim cancelled');
+    await gm.run("table.enqueueOpportunityPrompts(['first','second'].map(id=>({id,reactorTokenId:'t1',targetTokenId:'t0',reactorName:'Lyra',targetName:'Ragnar',reactorColor:'#fff',attacks:[]})));void 0");
+    for(const client of [player,gm]){
+      await until(()=>client.run("document.querySelector('.turn-wait')?.textContent.includes('2 reações')"),'queued status');
+      await client.run(space);
+    }
+    await click('[aria-keyshortcuts=Space]');
+    await gm.run("for(const b of document.querySelectorAll('.initiative-rail button[aria-disabled=true]'))b.click();void 0");
+    await wait(200);
+    for(const client of [player,gm]){
+      assert.deepEqual(await client.run("[table.campaign.combat.currentTurnIndex,table.opportunityQueueCount,table.opportunityPrompt?.id]"),[0,2,'first']);
+    }
+    assert.equal(await run("!!table.tacticalAlert"),false);
+    await shot('reacao-turno');
+    await gm.run("table.triggerOpportunityPrompt(null);void 0");
+    await until(()=>run("table.opportunityPrompt?.id==='second'"),'second still queued');
+    await run(space);
+    await wait(100);
+    assert.equal(await run(index),0);
+    await gm.run("table.triggerOpportunityPrompt(null);void 0");
+    await until(()=>run("!table.opportunityPrompt && !document.querySelector('.turn-wait')"),'resolved');
+    await run("for(const tag of ['input','textarea','button','select','dialog']){const el=document.body.appendChild(document.createElement(tag));if(tag==='dialog')el.show();el.dispatchEvent(new KeyboardEvent('keydown',{code:'Space',bubbles:true,cancelable:true}));el.remove()}void 0");
+    await run("document.body.dataset.draggingMiniature='true';"+space);
+    await run("delete document.body.dataset.draggingMiniature;void 0");
+    await wait(200);
+    assert.equal(await run(index),0);
+    await run(space);
+    await until(()=>gm.run(index+"===1"),'Space advances after decisions');
+    await run(space);
+    await wait(200);
+    assert.equal(await gm.run(index),1);
+    console.log('PASS Space, turn buttons, aim, two queued reactions, drag, writing, dialog, normal turn and off-turn');
+    return;
+  }
   if(process.argv.includes('--plan-rail')){
     const openActions=async()=>{
       await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'a'}));void 0");
@@ -194,12 +243,18 @@ app.whenReady().then(async () => {
     await until(()=>run("table.myCharacter.concentratingSpell==='Voo'&&document.querySelector('[data-voice-anchor=t1]')"),'both tokens');
     await gm.run("table.startTacticalSavePrompt({kind:'aoe',title:'Vento cortante',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:12,damageFormula:'6',damageType:'Frio',halfOnSuccess:true,tokens:table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.slice(0,2)})");
     await until(()=>run("table.activeSavePrompt?.title==='Vento cortante'"),'save window');
+    await until(()=>run("document.querySelector('.turn-wait')?.textContent.includes('Salvaguarda')"),'save turn guard');
+    await click('[aria-keyshortcuts=Space]');
+    assert.equal(await run('table.campaign.combat.currentTurnIndex'),0);
     await run("table.rollSavePromptTarget('t0')");
     await until(()=>run('!!table.pendingManualRoll'),'roll save');
     await run("Math.random=()=>0.01;table.executeManualRoll('normal');void 0");
     await until(()=>gm.run("table.activeSavePrompt?.targets[0].applied"),'first applied');
     await gm.run("Math.random=()=>.99;table.rollAllPendingSaveTargets();void 0");
     await until(()=>run("table.activeSavePrompt?.kind==='concentration'"),'follow-up');
+    await until(()=>run("document.querySelector('.turn-wait')?.textContent.includes('Concentração')"),'focus turn guard');
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space'}));void 0");
+    assert.equal(await run('table.campaign.combat.currentTurnIndex'),0);
     assert.equal(await run("document.querySelectorAll('.outcome-mark').length"),0);
     await run("table.dismissSavePrompt()");
     await until(()=>run("!table.activeSavePrompt&&document.querySelectorAll('.outcome-mark').length===2"),'both outcomes');
@@ -510,9 +565,9 @@ app.whenReady().then(async () => {
     bridge.close();
     return;
   }
+  await until(()=>run('!!document.querySelector("[data-own-hero=yes]")?.offsetWidth && !!document.querySelector(".v-home")?.offsetWidth'),'miniature and HUD ready');
   await click('.v-home');
-  await until(()=>run('!!document.querySelector("[data-own-hero=yes]")'),'miniature');
-  await until(()=>run('Math.abs(document.querySelector("[data-own-hero=yes]").getBoundingClientRect().x+24-innerWidth/2)<15'),'camera');
+  await until(()=>run('(()=>{const b=document.querySelector("[data-own-hero=yes]").getBoundingClientRect();return Math.abs(b.x+b.width/2-innerWidth/2)<15})()'),'camera');
   await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'a'}));void 0");
   await until(()=>run("!!document.querySelector('.v-plan')"),'actions shortcut');
   console.log(await run("document.querySelector('.hud-action-library').innerText.slice(0,400)"));

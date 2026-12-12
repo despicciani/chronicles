@@ -3,6 +3,7 @@ import { BossArms, RoundCloth, roundNumeral } from './HudHeraldry';
 import { expireTokenConditions } from '../shared/flight';
 import {
   Check,
+  Hourglass,
   Swords,
   Shield,
   Zap,
@@ -58,13 +59,15 @@ export const InitiativeBar: React.FC = () => {
     triggerSlashVfx,
     startTacticalSavePrompt,
     playCharacterTheme,
-    triggerOpportunityPrompt,
+    opportunityPrompt, opportunityQueueCount, activeSavePrompt, fallDamagePrompt, counterspellPrompt,
+    activeDuel, pendingAttackChoice, showTacticalAlert,
     startCombatFromMap,
     endCombatWithSummary,
   } = useCampaignFields(
     'campaign', 'role', 'myCharacter', 'viewedMapId', 'targetTokenId', 'setTargetTokenId',
     'setActiveCharacterId', 'updateCampaign', 'sendRoll', 'applyDamage', 'pushCombatLog',
-    'triggerSlashVfx', 'startTacticalSavePrompt', 'playCharacterTheme', 'triggerOpportunityPrompt',
+    'triggerSlashVfx', 'startTacticalSavePrompt', 'playCharacterTheme', 'opportunityPrompt', 'opportunityQueueCount',
+    'activeSavePrompt', 'fallDamagePrompt', 'counterspellPrompt', 'activeDuel', 'pendingAttackChoice', 'showTacticalAlert',
     'startCombatFromMap', 'endCombatWithSummary'
   );
   const { combat, maps, activeMapId, characters, compendium } = campaign;
@@ -81,14 +84,25 @@ export const InitiativeBar: React.FC = () => {
     });
   };
 
+  const [reminder,repeatReminder] = useState(0);
   const changeTurnRef = useRef<(direction: 1 | -1) => void>(() => {});
+
+  const onMap = (id?:string) => !!id && activeMap?.tokens.some(t=>t.id===id);
+  const waiting = pendingAttackChoice ? 'Mira ativa · Esc para cancelar'
+    : counterspellPrompt && !counterspellPrompt.resolved && onMap(counterspellPrompt.casterTokenId) ? 'Contramágica pendente'
+    : activeDuel && onMap(activeDuel.defenderTokenId) ? 'Confronto em andamento'
+    : fallDamagePrompt && fallDamagePrompt.mapId===activeMap?.id ? 'Queda pendente'
+    : activeSavePrompt?.targets.some(t=>onMap(t.tokenId)) ?
+      (activeSavePrompt.kind==='concentration'?'Concentração pendente':'Salvaguarda pendente')
+    : opportunityPrompt && onMap(opportunityPrompt.targetTokenId) && onMap(opportunityPrompt.reactorTokenId) ?
+      (opportunityQueueCount>1 ? opportunityQueueCount+' reações na fila' : 'Reação de oportunidade') : undefined;
 
   // Spacebar shortcut to advance turn when combat is active (strictly ignored inside text inputs/buttons/modals)
   useEffect(() => {
     if (!combat.active || combat.combatants.length === 0) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (document.querySelector('[data-modal-overlay="true"]')) return;
+      if (e.code !== 'Space' || e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector('[data-modal-overlay="true"], [data-prompt-dialog="true"], dialog[open], [data-settings-menu], [data-inspect-modal="true"]')) return;
       const el = e.target as HTMLElement | null;
       const tag = el?.tagName;
       if (
@@ -96,7 +110,8 @@ export const InitiativeBar: React.FC = () => {
         tag === 'TEXTAREA' ||
         tag === 'SELECT' ||
         tag === 'BUTTON' ||
-        el?.isContentEditable
+        el?.isContentEditable ||
+        (el instanceof Element && el.closest('button, [role="button"], [role="textbox"], [role="slider"], [role="combobox"]'))
       ) {
         return;
       }
@@ -123,7 +138,15 @@ export const InitiativeBar: React.FC = () => {
 
   const changeTurn = (direction: 1 | -1) => {
     if (!combat.combatants.length) return;
-    triggerOpportunityPrompt(null);
+    // Only resolving or explicitly declining a reaction can advance its queue.
+    if (waiting) {
+      repeatReminder(n=>n+1);
+      return;
+    }
+    if (document.querySelector('[data-dragging-miniature="true"]')) {
+      showTacticalAlert('Solte a miniatura antes de mudar o turno.');
+      return;
+    }
 
     let expiredDomainName: string | null = null;
     const expiredLabels: string[] = [];
@@ -891,7 +914,8 @@ export const InitiativeBar: React.FC = () => {
           <div>
             <small>Rodada {roundNumeral(combat.round)} · {isMyTurn ? 'Seu turno' : 'Turno atual'}</small>
             <strong title={turnName}>{turnName}</strong>
-            {nextInOrder && <span className="initiative-follow">A seguir · {visibleCombatants.includes(nextInOrder) ? displayName(nextInOrder) : 'Combatente oculto'}</span>}
+            {waiting && (role==='gm'||isMyTurn) ? <span key={waiting+reminder} className="initiative-follow turn-wait" title={waiting}>{waiting}</span> :
+            nextInOrder && <span className="initiative-follow">A seguir · {visibleCombatants.includes(nextInOrder) ? displayName(nextInOrder) : 'Combatente oculto'}</span>}
           </div>
         </div>
 
@@ -918,9 +942,9 @@ export const InitiativeBar: React.FC = () => {
             onClick={() => changeTurn(1)}
             className="rpg-btn-primary h-7 px-2.5 rounded text-[11px] flex items-center gap-1 cursor-pointer"
             aria-keyshortcuts="Space"
-            title="Encerrar seu turno (Espaço)"
+            aria-disabled={!!waiting} title={waiting || "Encerrar seu turno (Espaço)"}
           >
-            <Check className="w-3.5 h-3.5" />
+            {waiting ? <Hourglass className="w-3.5 h-3.5"/> : <Check className="w-3.5 h-3.5" />}
             <span>Passar Turno</span>
           </button>
         )}
@@ -931,7 +955,7 @@ export const InitiativeBar: React.FC = () => {
               type="button"
               onClick={() => changeTurn(-1)}
               className="rpg-card w-7 h-7 rounded flex items-center justify-center cursor-pointer"
-              title="Turno Anterior"
+              aria-disabled={!!waiting} title={waiting || "Turno Anterior"}
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
@@ -939,10 +963,10 @@ export const InitiativeBar: React.FC = () => {
               type="button"
               onClick={() => changeTurn(1)}
               className="rpg-btn-primary h-7 px-2.5 rounded text-[11px] flex items-center gap-1 cursor-pointer"
-              title="Próximo Turno (Espaço)"
+              aria-disabled={!!waiting} title={waiting || "Próximo Turno (Espaço)"}
             >
               <span>Próximo</span>
-              <ChevronRight className="w-3.5 h-3.5" />
+              {waiting ? <Hourglass className="w-3.5 h-3.5"/> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
             <button
               type="button"

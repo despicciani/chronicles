@@ -4765,6 +4765,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       {/* MAIN VIEWPORT: Pan outside map / Middle-Click, Zoom to Cursor on Mouse Wheel, Click outside deselects everything */}
       <div
         ref={viewportRef}
+        data-dragging-miniature={draggingTokenId ? 'true' : undefined}
         onMouseDown={(e) => {
           // Clicking outside the map deselects ALL selections, tools, drawers, and active targeting
           if (e.button === 0 && e.target === e.currentTarget) {

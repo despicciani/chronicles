@@ -970,7 +970,13 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
       )}
 
       {/* Opportunity Attack Reaction Prompt (locks movement while open!) */}
-      {opportunityPrompt && opportunityTargetToken && canRespondOpportunity && (
+      {opportunityPrompt && (!opportunityTargetToken || !reactor) && role==='gm' && (
+        <div className="fixed bottom-32 left-1/2 -translate-x-1/2 z-45 rpg-glass-panel p-3 rounded-lg flex items-center gap-3 text-xs">
+          <span>Reação sem alvo ou combatente no mapa.</span>
+          <button type="button" className="rpg-btn-primary px-2 py-1" onClick={()=>triggerOpportunityPrompt(null)}>Descartar reação</button>
+        </div>
+      )}
+      {opportunityPrompt && opportunityTargetToken && reactor && canRespondOpportunity && (
         <div className="fixed bottom-32 left-1/2 -translate-x-1/2 z-45 max-w-md w-[92vw] pointer-events-auto animate-modal-unfurl">
           <OrnateFrame
             accentColor="#e4ba52"
@@ -1044,7 +1050,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
         </div>
       )}
 
-      {opportunityPrompt && opportunityTargetToken && !canRespondOpportunity && (
+      {opportunityPrompt && opportunityTargetToken && reactor && !canRespondOpportunity && (
         <div className="fixed bottom-32 left-1/2 -translate-x-1/2 z-45 max-w-md w-[92vw] pointer-events-none animate-modal-unfurl">
           <OrnateFrame
             accentColor="#e4ba52"

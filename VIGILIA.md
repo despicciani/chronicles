@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 33 · Passagem de turno
+
+**Espaço** passa a vez. Se houver uma decisão pendente na iniciativa, resolva-a antes de avançar ou voltar. **Esc** cancela a mira. Ao arrastar uma miniatura, solte o mouse antes de passar a vez. Reações de oportunidade só saem da fila quando resolvidas ou dispensadas explicitamente. Se o alvo ou o combatente saiu do mapa, o mestre pode descartar a reação.
+
 ## Vigília 32 · Plano no mapa
 
 No seu turno, feche **Ações** para ver as opções marcadas junto à barra. Clique em uma para usá-la, na bandeira para editar ou na seta para recolher. A bandeira ao lado de **Ações** restaura a faixa. A mira esconde os atalhos até você terminar ou cancelar. Os números de 1 a 9 continuam associados aos favoritos.
