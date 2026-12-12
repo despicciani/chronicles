@@ -1,7 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {CombatDuelState} from '../src/shared/types';
-import {completedStrike,strongHitMaximum} from '../src/shared/weaponRules';
+import {strikeScenes} from '../src/shared/strikeScenes';
+import {SavePromptQueue} from '../src/shared/savePromptQueue';
+import {areaStrike,saveStrike,completedStrike,strongHitMaximum} from '../src/shared/weaponRules';
 import {duelReach} from '../src/shared/rulesEngine';
 import {rescueStatus} from '../src/shared/rescue';
 import {campaignFixture,tokenFixture} from './fixtures';
@@ -63,6 +65,13 @@ test('completed strikes use the attack style without publishing token or sheet d
   const hit={id:'x',phase:'damage-result',damageApplied:true,hitSuccess:true,damageType:'Corte',
     actionTitle:'Espada',attackerName:'Oculto',defenderName:'Segredo',damageFormula:'2d4',damageTotal:5,isWeaponAttack:true} as CombatDuelState;
   assert.deepEqual(completedStrike(hit),{id:'x',damage:5,max:8,kind:'slash',ranged:false});
+  for(const [,options] of strikeScenes)for(const [strikeScene,,style] of options){
+    const manual=completedStrike({...hit,strikeScene,actionTitle:'Arco',rangedStrike:true});
+    assert.deepEqual(manual,{id:'x',damage:5,max:8,...style});
+  }
+  assert.equal(completedStrike({...hit,strikeScene:'off'}),null);
+  assert.equal(completedStrike({...hit,strikeScene:'shot',isCrit:true}),null);
+  assert.equal(completedStrike({...hit,strikeScene:'shot',damageTotal:4}),null);
   assert.equal(completedStrike({...hit,rangedStrike:true})?.ranged,true);
   for(const [actionTitle,variant] of [['Arco Longo','bow'],['Besta pesada','bolt'],['Tiro','shot'],['Pistola','shot'],['Adaga','throw'],['Lança','spear'],['Tiro arcano',undefined]]){
     assert.equal(completedStrike({...hit,actionTitle:actionTitle!,rangedStrike:true})?.shot,variant);
@@ -76,4 +85,26 @@ test('completed strikes use the attack style without publishing token or sheet d
   assert.equal(completedStrike({...hit,damageApplied:false}),null);
   assert.equal(completedStrike({...hit,damageTotal:4}),null);
   assert.equal(completedStrike({...hit,isCrit:true}),null);
+});
+
+test('Uma cena manual por área após as salvaguardas, sem duplicar por alvo',()=>{
+  assert.equal(areaStrike('x',undefined,7,'2d4','Fogo'),null);
+  assert.equal(areaStrike('x','off',7,'2d4','Fogo'),null);
+  assert.equal(areaStrike('x','bow',7,'2d4','Cura'),null);
+  assert.equal(areaStrike('x','bow',4,'2d4','Fogo'),null);
+  assert.equal(areaStrike('x','bow',5,'2d4','Fogo')?.shot,'bow');
+  const c=campaignFixture(),q=new SavePromptQueue();
+  const spell:import('../src/shared/types').TacticalSavePrompt={id:'area',kind:'aoe',title:'Chama',
+    saveSkillId:'des',saveLabel:'DES',dc:14,damageFormula:'2d4',damageType:'Fogo',rolledRawDamage:6,
+    strikeScene:'fireball',targets:['a','b'].map(tokenId=>({tokenId,name:tokenId,type:'character',
+      color:'',damageToApply:6,status:'failed',applied:true}))};
+  assert.equal(saveStrike({...spell,targets:spell.targets.map(t=>({...t,damageToApply:0}))},c),null);
+  q.update(spell);
+  q.update({...spell,strikeScene:'shot'});
+  const played:string[]=[];
+  for(let i=0;i<2;i++)q.update(null,{previousId:spell.id},(_,prompt)=>{
+    const cue=saveStrike(prompt,c);
+    if(cue)played.push(cue.kind);
+  });
+  assert.deepEqual(played,['fireball']);
 });

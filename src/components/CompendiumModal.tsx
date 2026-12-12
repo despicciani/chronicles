@@ -7,6 +7,7 @@ import {formRanks,clearSpaces,expandRoster,getMonsterGridSize} from '../shared/e
 import {eventId} from '../utils/eventId';
 import { EncounterBrief } from './compendium/EncounterBrief';
 import { useReadingScroll, useTableBookmark } from './useTableBookmark';
+import { StrikeScenePicker } from './compendium/StrikeScenePicker';
 import { AbilityIcon, AbilityIconPicker } from './AbilityIcon';
 import { grantsShield } from '../shared/tacticalSaves';
 import { featureAbilityIds } from '../shared/classProgression';
@@ -1471,6 +1472,8 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                           .trim();
                     const syncAttack = (atk: import('../shared/types').MonsterAttack) => {
                       if (atk.sourceAbilityId !== item.id) return atk;
+                      if ('strikeScene' in next && Object.keys(next).length===1)
+                        return {...atk,strikeScene:next.strikeScene};
                       return {
                         ...atk,
                         name: updatedAbility.name,
@@ -1498,6 +1501,7 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                         createsSurface: updatedAbility.createsSurface,
                         sfxPreset: updatedAbility.sfxPreset,
                         vfxKind: updatedAbility.vfxKind,
+                        strikeScene: updatedAbility.strikeScene,
                         isTeleport: updatedAbility.isTeleport,
                         teleportRequiresSight: updatedAbility.teleportRequiresSight,
                         teleportAoeOrigin: updatedAbility.teleportAoeOrigin,
@@ -2071,6 +2075,8 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                           </div>
                         </EditorPage>
                         <EditorPage title="Som e animação" icon={Sparkles}>
+                          <StrikeScenePicker key={item.id} ability={item} canEdit={canEdit}
+                            onChange={strikeScene=>patch({strikeScene})}/>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                             <div>
                               <label className="block mb-1">Efeito Sonoro (SFX ao Usar)</label>

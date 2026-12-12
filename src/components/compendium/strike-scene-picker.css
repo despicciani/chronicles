@@ -1,0 +1,13 @@
+.strike-picker {
+  display:flex; align-items:center; flex-wrap:wrap; gap:14px 22px;
+  padding:8px 0 14px; margin-bottom:10px; border-bottom:1px solid #ad905137;
+}
+.strike-picker>div:first-child {flex:1 1 208px;min-width:0}
+.strike-picker>div+div {flex:1 1 235px;max-width:340px;min-width:0;margin:auto}
+.strike-picker label,.strike-picker small {display:flex;align-items:center;gap:7px}
+.strike-picker label {color:#eaca8f;margin-bottom:6px}
+.strike-picker p,.strike-picker small {font:12px/1.5 var(--font-ui);color:#c2b8aa;margin-top:7px}
+.strike-picker small {justify-content:center}
+.strike-picker .v-transport button {color:#efd09d;display:grid;place-items:center;cursor:pointer;width:36px}
+.strike-picker .v-transport svg {width:16px;height:16px}
+.strike-picker .v-transport input {flex:1;min-width:0;width:100%}

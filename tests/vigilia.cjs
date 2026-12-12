@@ -22,7 +22,7 @@ app.whenReady().then(async () => {
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHRONICLES_DIST_DIR:path.resolve('dist'),PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.pipe(process.stderr);
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.18').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.19').then(r=>r.ok).catch(()=>false),'server');
 
   const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{backgroundThrottling:false}});
   w.webContents.setAudioMuted(true);
@@ -51,8 +51,34 @@ app.whenReady().then(async () => {
   await click('.campaign-volume-actions button');
   await wait(2800);
 
-  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.18').then(r=>r.json());
+  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.19').then(r=>r.json());
   const beforeWave=await snapshot();
+  if(process.argv.includes('--scene')){
+    await click('[title^="Abrir Grimório"]');
+    await click('.grimoire-index button');
+    await click('[aria-label="Ataque Poderoso"]');
+    await click('.codex-seal ~ button');
+    await run("Array.from(document.querySelectorAll('.editor-pages nav button')).find(b=>b.textContent.includes('Som e animação')).click()");
+    await until(()=>run("!!document.querySelector('#strike-choice')"),'scene picker');
+    const setScene=async scene=>{
+      await run("(()=>{const s=document.querySelector('#strike-choice');s.value="+JSON.stringify(scene)+";s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+      await wait(320);
+      const c=await snapshot();
+      assert.equal(c.compendium.abilities.find(a=>a.name==='Ataque Poderoso').strikeScene,scene||undefined);
+      assert.deepEqual(c.combatLog||[],beforeWave.combatLog||[]);
+    };
+    assert.equal(await run("document.querySelectorAll('#strike-choice option').length"),15);
+    await setScene('stormblade');
+    await run("(()=>{const e=document.querySelector('.strike-picker input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'810');e.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.strike-picker').scrollIntoView({block:'center'})})()");
+    await snap('release/previews/selecionar-cena');
+    await setScene('bow');
+    assert.equal(await run("document.querySelector('.strike-picker canvas').getAttribute('aria-label')"),'Arco');
+    await setScene('off');
+    assert.equal(await run("!!document.querySelector('.strike-picker canvas')"),false);
+    await setScene('');
+    console.log('PASS per-ability scene picker in GM rules, private preview, persisted changes and reset');
+    return;
+  }
   if(process.argv.includes('--delivery')){
     await click('.v-open');
     await run("Array.from(document.querySelectorAll('.v-results button')).find(b=>b.innerText.includes('Ficha do herói')).click()");
@@ -147,7 +173,7 @@ app.whenReady().then(async () => {
   const resultMap=waveMap(await snapshot());
   assert.equal(resultMap.tokens.length,originalCount+4);
   assert.equal(resultMap.tokens.filter(t=>t.id.startsWith('wave-')&&t.isHidden).length,4);
-  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.18&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
+  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.19&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
   console.log('PASS preview, move one, save, reopen and deploy four hidden reinforcements');
   await run("window.dispatchEvent(new Event('vigilia:deploy'))");
   await click('.v-rank-reveal');

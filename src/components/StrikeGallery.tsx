@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Crosshair, MoveUpRight, Target, Send, Feather, Clapperboard, CloudRain, Flame, History, Pause, Play, RotateCcw, Snowflake, Swords, WandSparkles, X, Zap} from 'lucide-react';
 import type {PixelStrikeCue,TacticalMap} from '../shared/types';
 import {STRIKE_DURATION as length,STRIKE_STILL} from '../shared/strikeTiming';
+import {strikeScenes} from '../shared/strikeScenes';
 import {paintStrike} from './stage/pixelStage';
 
 const weapons=[
@@ -18,12 +19,13 @@ const styles=[
   {kind:'frost',label:'Gelo',Icon:Snowflake},
   {kind:'lightning',label:'Raio',Icon:Zap},
 ] as const;
+const blades=strikeScenes[0][1].slice(1);
 const weather={none:'Céu limpo',rain:'Chuva',mist:'Neblina',embers:'Brasas',snow:'Neve'};
 const hours={none:'Crepúsculo',day:'Dia',dawn:'Alvorada',dusk:'Poente',night:'Noite',toxic:'Miasma',bloodmoon:'Lua de sangue'};
 
 const reduced=()=>!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-function Viewer({cue}:{cue:PixelStrikeCue}){
+export function Viewer({cue}:{cue:PixelStrikeCue}){
   const canvas=useRef<HTMLCanvasElement>(null);
   const [ms,setMs]=useState(()=>reduced()?STRIKE_STILL:0);
   const [speed,setSpeed]=useState(1);
@@ -71,7 +73,7 @@ export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMa
   const [revision,revise]=useState(0);
   const change=(cue:PixelStrikeCue)=>{setSample(cue);revise(n=>n+1);};
   const customize=(patch:Partial<PixelStrikeCue>)=>change({...sample,...patch,id:'demo',max:8,damage:6});
-  const selected=!sample.ranged?'slash':styles.some(s=>s.kind===sample.kind&&s.kind!=='slash')?sample.kind:'arcane';
+  const selected=!sample.ranged?(blades.some(([,,s])=>s.kind===sample.kind)?undefined:'slash'):styles.some(s=>s.kind===sample.kind&&s.kind!=='slash')?sample.kind:'arcane';
   return <section className="v-gallery">
     <header><Clapperboard/>Teatro de golpes<button aria-label="Fechar" onClick={close}><X/></button></header>
     <div className="v-projection">
@@ -83,6 +85,11 @@ export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMa
             onClick={()=>customize({kind,ranged:kind!=='slash',shot:undefined})}><Icon/>{label}</button>)}
           {weapons.map(({shot,label,Icon})=><button key={shot} aria-pressed={sample.shot===shot}
             onClick={()=>customize({kind:'arrow',ranged:true,shot})}><Icon/>{label}</button>)}
+        </div>
+        <div className="v-blade-themes">
+          {blades.map(([id,label,style])=><button key={id}
+            aria-pressed={!sample.ranged&&sample.kind===style.kind}
+            onClick={()=>customize({...style,shot:undefined})}><Swords size={14}/>{label}</button>)}
         </div>
         <div className="v-setting">
           <label>Clima<select value={sample.weather||'none'} onChange={e=>customize({weather:e.target.value as TacticalMap['weather']})}>
@@ -97,7 +104,7 @@ export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMa
       <aside><strong><History/>Nesta sessão</strong>
         {!recent.length&&<p>Quando um ataque comum superar metade do dano máximo, você poderá rever a cena aqui.</p>}
         {recent.map((cue,i)=><button key={cue.id} aria-current={sample.id===cue.id} onClick={()=>change(cue)}>
-          <span>{i===0?'Último golpe':weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?'À distância':'Corpo a corpo')}<small>{hours[cue.timeOfDay||'none']} · {weather[cue.weather||'none']}</small></span>
+          <span>{i===0?'Último golpe':weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?'À distância':blades.find(([,,s])=>s.kind===cue.kind)?.[1]??'Corpo a corpo')}<small>{hours[cue.timeOfDay||'none']} · {weather[cue.weather||'none']}</small></span>
           <b>{cue.damage}/{cue.max}</b>
         </button>)}
       </aside>

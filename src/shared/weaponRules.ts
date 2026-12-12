@@ -1,3 +1,4 @@
+import {sceneStyle,type StrikeScene} from './strikeScenes';
 import {detectProjectileKind} from '../utils/projectileKind';
 import type { TacticalMap, CombatDuelState, PixelStrikeCue, Character, ClassDef, Compendium, ItemDef, WeaponClassification } from './types';
 import { resolveFormulaVariablesToRaw, resolveItemEquipSlot, type ComputedCharacterStats } from './rulesEngine';
@@ -148,13 +149,30 @@ export function completedStrike(duel: CombatDuelState | null, maps?: TacticalMap
   if (!duel?.damageApplied || !duel.damageTotal ||
       (duel.phase !== 'damage-result' && duel.phase !== 'rolling-damage')) return null;
   const max=strongHitMaximum({...duel,phase:'damage-result'});
-  if(!max)return null;
+  if(!max || duel.strikeScene==='off')return null;
   const kind=duel.vfxKind || detectProjectileKind({title:duel.actionTitle,damageType:duel.damageType});
-  if(kind==='heal')return null;
+  const manual=sceneStyle(duel.strikeScene);
+  if(kind==='heal' && !manual)return null;
   const shot=shotStyle(duel,kind,items?.find(item=>item.id===duel.weaponItemId));
   const ranged=!!shot || !!duel.rangedStrike || kind==='arrow' ||
     (!duel.isWeaponAttack && kind!=='slash' && kind!=='blood');
   const map=maps?.find(m=>m.tokens.some(t=>t.id===duel.defenderTokenId));
-  return {id:duel.id,damage:duel.damageTotal,max,kind,ranged,...(shot?{shot}:{}),
+  return {id:duel.id,damage:duel.damageTotal,max,...(manual??{kind,ranged,...(shot?{shot}:{})}),
     ...(map?{weather:map.weather,timeOfDay:map.timeOfDay || 'none'}:{})};
+}
+
+// Area and saving-throw powers opt in explicitly. One scene per cast.
+export function areaStrike(id:string,scene:StrikeScene|undefined,damage:number|undefined,
+  formula:string|undefined,damageType:string|undefined,map?:TacticalMap):PixelStrikeCue|null {
+  const style=sceneStyle(scene);
+  if(!style||!damage||typeof formula!=='string')return null;
+  const max=strongHitMaximum({phase:'damage-result',hitSuccess:true,isCrit:false,damageTotal:damage,
+    damageFormula:formula,damageType});
+  return max?{id,damage,max,...style,weather:map?.weather,timeOfDay:map?.timeOfDay||'none'}:null;
+}
+
+export function saveStrike(prompt:import('./types').TacticalSavePrompt,state:import('./types').CampaignState){
+  if(prompt.kind!=='aoe'||!prompt.strikeScene||!prompt.targets.some(t=>t.applied&&(t.damageToApply??0)>0))return null;
+  return areaStrike(prompt.id,prompt.strikeScene,prompt.rolledRawDamage,prompt.damageFormula,prompt.damageType,
+    state.maps.find(m=>m.id===state.activeMapId));
 }

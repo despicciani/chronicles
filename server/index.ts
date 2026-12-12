@@ -3,7 +3,7 @@ import {reactions} from '../src/shared/speech';
 import type {TokenSpeechEvent} from '../src/shared/types';
 import {audience,visibleMessage} from '../src/shared/chat';
 import {hideImpactNumbers, impactOf, type Impact} from '../src/shared/impact';
-import { completedStrike } from '../src/shared/weaponRules';
+import { completedStrike, areaStrike, saveStrike } from '../src/shared/weaponRules';
 import { completeQuest } from '../src/shared/partyRewards';
 import { deathSaveCheck } from '../src/shared/deathSaveCheck';
 import { collectTreasure } from '../src/shared/collectTreasure';
@@ -2429,6 +2429,11 @@ io.on('connection', (socket) => {
         if (challengeChanged) broadcastCampaignUpdated();
         const critical = criticalCinematic(entry, campaignState.activeMapId);
         if (critical) setTimeout(() => io.emit('cinematic:blackflash', critical), 680);
+        else if(entry.strikeScene && !entry.isCrit && !previous.rollLog.some(r=>r.id===entry.id)){
+          const cue=areaStrike(entry.id,entry.strikeScene,entry.damageTotal,entry.formula,entry.damageType,
+            campaignState.maps.find(m=>m.id===campaignState.activeMapId));
+          if(cue)io.emit('cinematic:strong-hit',cue);
+        }
       }
       schedulePersistState(450);
     } catch (err) {
@@ -3054,7 +3059,7 @@ io.on('connection', (socket) => {
                 }],
               };
               // One check per actual impact, even if the owner is reconnecting or another roll is open.
-              io.emit('save-prompt:updated', tacticalSaveQueue.update(check));
+              io.emit('save-prompt:updated', tacticalSaveQueue.update(check,{},showSaveStrike));
             } else io.emit('concentration:trigger', {
               eventId: payload.eventId,
               tokenId: targetTokenId,
@@ -4036,6 +4041,10 @@ io.on('connection', (socket) => {
   );
 
   // Unified Hybrid Save Prompt (Traps, AoE Spells, Concentration Checks)
+  function showSaveStrike(_entry:CombatLogEntry,prompt:TacticalSavePrompt){
+    const cue=saveStrike(prompt,campaignState);
+    if(cue)io.emit('cinematic:strong-hit',cue);
+  }
   const recordSaveResults = (entry: NonNullable<CampaignState['combatLog']>[number]) => {
     campaignState = { ...campaignState, combatLog: upsertSaveHistory(campaignState.combatLog || [], entry) };
     broadcastCampaignUpdated();
@@ -4048,7 +4057,7 @@ io.on('connection', (socket) => {
     if (result) {
       campaignState = syncCampaignDerivedCharacterStats(result.state, campaignState);
       broadcastCampaignUpdated();
-      io.emit('save-prompt:updated', tacticalSaveQueue.update(result.prompt, {changedTargets:[request.tokenId]}, undefined, recordSaveResults));
+      io.emit('save-prompt:updated', tacticalSaveQueue.update(result.prompt, {changedTargets:[request.tokenId]}, showSaveStrike, recordSaveResults));
       schedulePersistState(100);
     }
     if (typeof ack === 'function') ack(!!result);
@@ -4071,7 +4080,7 @@ io.on('connection', (socket) => {
       if (!prompt && previousId && key.startsWith(previousId + '/')) pendingSaveClaims.delete(key);
     }
     if (prompt) for (const t of prompt.targets) if (t.status !== 'pending' && pendingSaveClaims.get(prompt.id + '/' + t.tokenId) === socket.id) pendingSaveClaims.delete(prompt.id + '/' + t.tokenId);
-    io.emit('save-prompt:updated', tacticalSaveQueue.update(prompt, change, undefined, recordSaveResults));
+    io.emit('save-prompt:updated', tacticalSaveQueue.update(prompt, change, showSaveStrike, recordSaveResults));
   });
 
   // RP Chat & Private Whispers (/w) — supports text, images, or both

@@ -346,3 +346,9 @@
 .v-away time {font-variant-numeric:tabular-nums}
 .v-away button {padding:4px}
 .v-away button:hover {color:white}
+
+.v-blade-themes {display:flex;flex-wrap:wrap;gap:6px;margin:-5px 0 12px}
+.v-blade-themes button {flex:1 1 120px;padding:7px 3px;font-size:12px}
+.v-blade-themes svg {color:#df996d}
+.v-blade-themes button:nth-child(2) svg {color:#85cbdd}
+.v-blade-themes button:nth-child(3) svg {color:#bfa4e6}

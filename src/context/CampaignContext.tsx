@@ -1,3 +1,4 @@
+import {areaStrike,saveStrike} from '../shared/weaponRules';
 import {STRIKE_DURATION} from '../shared/strikeTiming';
 import { npcMana, npcManaError } from '../shared/npcMana';
 import { collectTreasure } from '../shared/collectTreasure';
@@ -2094,6 +2095,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
     };
     if (playDiceSound) soundEngine.playSfxPreset('dice');
+    if(!socketRef.current?.connected && !serverUrlRef.current && full.strikeScene && !full.isCrit && !full.isSecret){
+      const c=campaignRef.current;
+      const cue=areaStrike(full.id,full.strikeScene,full.damageTotal,full.formula,full.damageType,c.maps.find(m=>m.id===c.activeMapId));
+      if(cue)setPixelStrike(cue);
+    }
 
     // Optimistically prepend to local rollLog immediately (0ms lag — never waits for next turn or round-trip!)
     setCampaign((prev) => {
@@ -2352,6 +2358,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const startTacticalSavePromptRef = useRef<
     | ((params: {
         kind: TacticalSavePrompt['kind'];
+      strikeScene?: TacticalSavePrompt['strikeScene'];
       focusCheck?: TacticalSavePrompt['focusCheck'];
       parentEventId?: string;
         title: string;
@@ -2691,6 +2698,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           singleTargetOnly: Boolean(matchingAbilityForAoe?.singleTargetOnly),
           sfxPreset: matchingAbilityForAoe?.sfxPreset,
           vfxKind: matchingAbilityForAoe?.vfxKind,
+          strikeScene: matchingAbilityForAoe?.strikeScene,
           saveSkillId,
           saveDcFormula,
           halfOnSuccess: matchingAbilityForAoe?.halfOnSuccess,
@@ -6304,6 +6312,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             window.setTimeout(() => {
               startTacticalSavePromptRef.current?.({
                 kind: 'aoe',
+                strikeScene: choice.strikeScene ?? matchingAbilityDef?.strikeScene,
                 title: choice.actionTitle,
                 subtitle: `Alvo: ${defenderToken.name}`,
                 saveSkillId: choice.saveSkillId!,
@@ -6847,6 +6856,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const duel: CombatDuelState = {
         range: choice.range,
         rangedStrike: tacticalMods.isRangedAttack,
+        strikeScene: choice.strikeScene ?? matchingAbilityDef?.strikeScene,
         weaponItemId: choice.weaponItemId,
         cost: { mapId: activeMap?.id, combatantId: attackerCb?.id, abilityId: matchingAbilityDef?.id,
           effectsToClear: conflict.effectsToClear, trackedEntry, clearOverride: Boolean(tacticalMods.gmOverrideUsed),
@@ -7565,7 +7575,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       : undefined };
     const connected = socketRef.current?.connected;
     const visible = connected && prompt && previous && previous.id !== prompt.id
-      ? previous : connected ? prompt : offlineSaveQueue.current.update(prompt, change, undefined, entry => updateCampaign(prev => ({...prev, combatLog: upsertSaveHistory(prev.combatLog || [], entry)})));
+      ? previous : connected ? prompt : offlineSaveQueue.current.update(prompt, change, (_,resolved)=>{
+        const cue=saveStrike(resolved,campaignRef.current);
+        if(cue)setPixelStrike(cue);
+      }, entry => updateCampaign(prev => ({...prev, combatLog: upsertSaveHistory(prev.combatLog || [], entry)})));
     activeSavePromptRef.current = visible;
     setActiveSavePrompt(visible);
     if (connected) socketRef.current!.emit('save-prompt:update', prompt, change);
@@ -7821,6 +7834,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const startTacticalSavePrompt = useCallback(
     (params: {
       kind: TacticalSavePrompt['kind'];
+      strikeScene?: TacticalSavePrompt['strikeScene'];
       focusCheck?: TacticalSavePrompt['focusCheck'];
       parentEventId?: string;
       title: string;
@@ -7925,6 +7939,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         damageType: params.damageType,
         halfOnSuccess: params.halfOnSuccess,
         rolledRawDamage: rawDamage,
+        strikeScene: params.strikeScene,
         applyConditionId: params.applyConditionId,
         removeConditionOnPassId: params.removeConditionOnPassId,
         conditionDurationRounds: params.conditionDurationRounds,
@@ -9625,6 +9640,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               window.setTimeout(() => {
                 startTacticalSavePrompt({
                   kind: 'aoe',
+                  strikeScene: choice.strikeScene ?? matchingAbilityDef?.strikeScene,
                   title: choice.actionTitle,
                   subtitle: `${hitTokens.length} ${hitTokens.length === 1 ? 'alvo' : 'alvos'} na área (${sizeMeters}m)`,
                   saveSkillId: choice.saveSkillId!,
@@ -9704,6 +9720,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 individualRolls: roll.individualRolls,
                 rolledDice: roll.rolledDice,
                 damageTotal: totalVal,
+                strikeScene: hitTokens.length && !isHeal ? choice.strikeScene ?? matchingAbilityDef?.strikeScene : undefined,
                 damageType: choice.damageType,
                 isSecret: false,
                 details: `${hitTokens.map((t) => t.name).join(', ') || 'Nenhum alvo na área'} • ${roll.details}`,

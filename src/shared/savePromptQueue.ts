@@ -11,7 +11,7 @@ export class SavePromptQueue {
   private closed = new Set<string>();
   get current() { return this.items[0] ?? null; }
 
-  update(prompt: TacticalSavePrompt | null, change: SavePromptChange = {}, onClosed?: (entry: CombatLogEntry) => void, onSnapshot?: (entry: CombatLogEntry) => void) {
+  update(prompt: TacticalSavePrompt | null, change: SavePromptChange = {}, onClosed?: (entry: CombatLogEntry, prompt:TacticalSavePrompt) => void, onSnapshot?: (entry: CombatLogEntry) => void) {
     if (!prompt) {
       if (this.current && (!change.previousId || this.current.id === change.previousId)) this.advance(onClosed);
     } else if (!this.closed.has(prompt.id)) {
@@ -20,7 +20,7 @@ export class SavePromptQueue {
       else {
         const changed = change.changedTargets;
         const previous = this.items[index];
-        this.items[index] = { ...prompt, targets: previous.targets.map(target => {
+        this.items[index] = { ...prompt, strikeScene:previous.strikeScene, targets: previous.targets.map(target => {
           const incoming = prompt.targets.find(t => t.tokenId === target.tokenId);
           if (!incoming || (changed && !changed.includes(target.tokenId))) return target;
           if (!changed && target.status !== 'pending' && incoming.status === 'pending') return target;
@@ -41,11 +41,11 @@ export class SavePromptQueue {
     return this.current;
   }
 
-  private advance(onClosed?: (entry: CombatLogEntry) => void) {
+  private advance(onClosed?: (entry: CombatLogEntry, prompt:TacticalSavePrompt) => void) {
     const prompt = this.items.shift()!;
     this.closed.add(prompt.id);
     if (onClosed && prompt.targets.length) {
-      onClosed(saveHistoryEntry(prompt));
+      onClosed(saveHistoryEntry(prompt),prompt);
     }
     if (this.closed.size > 256) this.closed.delete(this.closed.values().next().value!);
   }

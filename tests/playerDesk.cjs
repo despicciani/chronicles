@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.18').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.19').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect');
   const sockets = new Set();
   let offline = false;
@@ -74,8 +74,28 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--area-scene')){
+    const witness=await open('player','witness');
+    for(const c of [gm,player,witness])await c.run("window.plays=[];new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.matches?.('.v-strike-stage'))plays.push([table.pixelStrike.id,table.pixelStrike.kind])}))).observe(document.body,{childList:true});void 0");
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,abilities:[...c.compendium.abilities,{id:'storm',name:'Temporal',category:'Ataque Especial',damageType:'Fogo',strikeScene:'lightning',aoeShape:'sphere',aoeSizeMeters:3,costMp:0,damageFormula:'4'}]}}))");
+    await until(()=>run("table.campaign.compendium.abilities.some(a=>a.id==='storm')"),'area known');
+    const hp=await run("table.campaign.characters.slice(0,2).map(h=>h.hp)");
+    await run("table.castAoEAbility({actionTitle:'Temporal',attackerName:table.myCharacter.name,attackerTokenId:'t0',attackerCharacterId:table.myCharacter.id,attackerColor:'#ffffff',aoeShape:'sphere',aoeSizeMeters:3,range:'18m',damageFormula:'4',damageType:'Fogo',costMp:0,actionCost:'Padrão',diceSkin:'gold'},3.5,2.5,0)");
+    for(const c of [gm,player,witness]){
+      await until(()=>c.run("plays.length===1"),'area film');
+      assert.equal(await c.run('plays[0][1]'),'lightning');
+      await until(()=>c.run("table.campaign.characters[1].hp==="+(hp[1]-4)),'area damage');
+      assert.equal(await c.run("table.campaign.characters[0].hp"),hp[0]-4);
+    }
+    await wait(2400);
+    for(const c of [gm,player,witness])assert.equal(await c.run('plays.length'),1);
+    console.log('PASS one selected area film for two damaged targets on all three clients');
+    return;
+  }
   if(process.argv.includes('--melee')){
-    await run("Math.random=()=>0.7;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Corte de Cinzas',attackFormula:'1d20+99',damageFormula:'2d4+6',damageType:'Fogo',range:'Corpo a Corpo (1,5m)',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])};void 0");
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,abilities:[...c.compendium.abilities,{id:'ash',name:'Corte de Cinzas',category:'Ataque Especial',strikeScene:'bow',damageType:'Fogo',damageFormula:'2d4+6',costMp:0,actionType:'Padrão'}]}}))");
+    await until(()=>run("table.campaign.compendium.abilities.some(a=>a.id==='ash')"),'ability ready');
+    await run("Math.random=()=>0.7;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Corte de Cinzas',attackFormula:'1d20+99',damageFormula:'2d4+6',damageType:'Fogo',range:'Corpo a Corpo (1,5m)',actionCost:'Padrão',costMp:0,isWeaponAttack:false,diceSkin:'gold'},m.tokens[1])};void 0");
     await until(()=>run("table.activeDuel?.phase==='ready-attack'"),'ready');
     await run('table.rollDuelAttack()');
     await until(()=>run("table.activeDuel?.phase==='attack-result'"),'ordinary hit');
@@ -88,6 +108,7 @@ app.whenReady().then(async () => {
     await run("table.dismissDuel()");
     for(const client of [gm,player]){
       await until(()=>client.run("table.projectileVfx.length>0"),'strike');
+      assert.equal(await client.run("table.pixelStrike?.shot"),'bow');
       assert.deepEqual(await client.run("table.projectileVfx.map(p=>[p.kind,p.impactKind])"),[['slash','fireball']]);
     }
     await until(()=>run("!!document.querySelector('.v-strike-stage .v-pixel-strike')"),'film');
@@ -96,11 +117,11 @@ app.whenReady().then(async () => {
     const closed=await bounds('div.v-chronicle-toggle');
     assert.ok(closed[0]>350&&closed[1]===12&&closed[2]>=8&&closed[4]<=0,JSON.stringify(closed));
     await run("for(const anim of document.querySelector('.v-pixel-strike').getAnimations()){anim.pause();anim.currentTime=650;}void 0");
-    await shot('golpe',140);
+    await shot('golpe-personalizado',140);
     await click('div.v-chronicle-toggle button');
     const opened=await bounds('.session-chronicle');
     assert.ok(opened[0]>350&&opened[3]>=8&&opened[4]<=0,JSON.stringify(opened));
-    await shot('golpe-cronica',100);
+    await shot('golpe-personalizado-cronica',100);
     w.setContentSize(600,740);
     await wait(110);
     const narrow=await bounds('.session-chronicle');
@@ -375,6 +396,10 @@ app.whenReady().then(async () => {
     assert.equal(await run("document.querySelector('.v-gallery canvas').getAttribute('aria-label')"),label);
   }
   console.log('PASS shared bow and five distinct physical replay choices');
+  for(const i of [1,2,3]){
+    await click('.v-blade-themes button:nth-child('+i+')');
+    assert.equal(await run("document.querySelector('.v-gallery canvas').getAttribute('aria-label')"),'Cavaleiro em investida');
+  }
   await click('.v-themes button:nth-child(4)');
   await run("var weather=document.querySelector('.v-setting select');weather.value='snow';weather.dispatchEvent(new Event('change',{bubbles:true}));void 0");
   await wait(140);

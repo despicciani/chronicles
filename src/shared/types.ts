@@ -204,6 +204,7 @@ export interface AbilityDef {
   singleTargetOnly?: boolean;
   sfxPreset?: string;
   vfxKind?: ProjectileVfxKind;
+  strikeScene?: import('./strikeScenes').StrikeScene;
   aoeShape?: 'sphere' | 'cone' | 'line' | 'cube';
   aoeSizeMeters?: number;
   aoeColor?: string;
@@ -292,6 +293,7 @@ export interface MonsterAttack {
   createsSurface?: ElementalSurfaceKind;
   sfxPreset?: string;
   vfxKind?: ProjectileVfxKind;
+  strikeScene?: import('./strikeScenes').StrikeScene;
   isTeleport?: boolean;
   teleportRequiresSight?: boolean;
   teleportAoeOrigin?: 'departure' | 'arrival';
@@ -960,6 +962,7 @@ export interface PendingAttackChoice {
   singleTargetOnly?: boolean;
   sfxPreset?: string;
   vfxKind?: ProjectileVfxKind;
+  strikeScene?: import('./strikeScenes').StrikeScene;
   isShoveManeuver?: boolean;
   isGrappleManeuver?: boolean;
   /** True for weapon attacks, custom attacks, Shove & Grapple (eligible for D&D 5e Extra Attack) */
@@ -1085,6 +1088,7 @@ export interface CombatDuelState {
   conditionDurationFormula?: string;
   sfxPreset?: string;
   vfxKind?: ProjectileVfxKind;
+  strikeScene?: import('./strikeScenes').StrikeScene;
   autoCritOnHit?: boolean;
   critRange?: number;
   critMultiplier?: number;
@@ -1162,6 +1166,7 @@ export type SkillChallengeCommand =
   | { kind: 'challenge'; action: 'accept' | 'ignore'; id: string; rollId: string };
 
 export interface RollLogEntry {
+  strikeScene?: import('./strikeScenes').StrikeScene;
   fromTray?:boolean;
   saveDecision?: {promptId: string; tokenId: string};
   difficulty?: number;
@@ -1420,6 +1425,7 @@ export interface TacticalSaveTargetEntry {
 }
 
 export interface TacticalSavePrompt {
+  strikeScene?: import('./strikeScenes').StrikeScene;
   focusCheck?: { spell: string; damage: number; absorbed: number; element?: string };
   parentEventId?: string;
   id: string;
