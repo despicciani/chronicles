@@ -280,8 +280,14 @@
 .v-transport{padding:8px}
 .v-transport button{width:54px;flex:none}
 .v-transport input[type=range]{padding:0;border:0;accent-color:#eac584;cursor:pointer}
-.v-themes{margin:12px 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
-@media(max-width:500px){.v-themes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.v-schools{display:flex;gap:4px;margin:10px 0 8px;border-bottom:1px solid #ad925444}
+.v-gallery .v-schools button{flex:1;justify-content:center;padding:7px 3px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:#c6b89f}
+.v-gallery .v-schools button[aria-pressed=true]{color:#ffe0a1;background:linear-gradient(transparent,#c99b4929);border-color:#eac479}
+.v-gallery .v-themes button{justify-content:center;font-size:12px;gap:5px;min-width:0;align-self:stretch}
+.v-gallery .v-themes svg{width:15px;height:15px;flex:none}
+.v-themes{margin:8px 0 12px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:850px){.v-gallery .v-themes button{flex-direction:column}}
+@media(max-width:510px){.v-themes{grid-template-columns:repeat(3,minmax(0,1fr))}.v-gallery .v-schools button{flex-direction:column;font-size:12px}}
 .v-themes button{flex:1;padding:8px 5px;background:#121213}
 .v-gallery button:is([aria-pressed=true],[aria-current=true]){color:#ffe7ae;background:linear-gradient(105deg,#49351e,#241d17);border-color:#d1ae6d}
 .v-setting{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;color:#ccb893;font-size:13px}
@@ -355,7 +361,7 @@
 .v-away button {padding:4px}
 .v-away button:hover {color:white}
 
-.v-blade-themes {display:flex;align-items:flex-end;flex-wrap:wrap;gap:6px;margin:-5px 0 12px}
+.v-blade-themes {display:flex;align-items:flex-end;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
 .v-blade-themes label {flex:2 1 165px;color:#ccb893;font-size:13px}
 .v-blade-themes label svg {display:inline;margin-right:5px}
 .v-blade-themes select {display:block;width:100%;margin-top:4px}

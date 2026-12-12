@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.23').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.24').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect');
   const sockets = new Set();
   let offline = false;
@@ -82,13 +82,13 @@ app.whenReady().then(async () => {
   if(process.argv.includes('--area-scene')){
     const witness=await open('player','witness');
     for(const c of [gm,player,witness])await c.run("window.plays=[];new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.matches?.('.v-strike-stage'))plays.push([table.pixelStrike.id,table.pixelStrike.kind,table.pixelStrike.heroLook])}))).observe(document.body,{childList:true});void 0");
-    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===0?{...h,strikeLook:'rose'}:h),maps:c.maps.map(m=>({...m,fogEnabled:false,darknessEnabled:false})),compendium:{...c.compendium,abilities:[...c.compendium.abilities,{id:'storm',name:'Temporal',category:'Ataque Especial',damageType:'Fogo',strikeScene:'lightning',aoeShape:'sphere',aoeSizeMeters:3,costMp:0,damageFormula:'4'}]}}))");
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===0?{...h,strikeLook:'rose'}:h),maps:c.maps.map(m=>({...m,fogEnabled:false,darknessEnabled:false})),compendium:{...c.compendium,abilities:[...c.compendium.abilities,{id:'storm',name:'Temporal',category:'Ataque Especial',damageType:'Fogo',strikeScene:'necrotic',aoeShape:'sphere',aoeSizeMeters:3,costMp:0,damageFormula:'4'}]}}))");
     await until(()=>run("table.campaign.compendium.abilities.some(a=>a.id==='storm')"),'area known');
     const hp=await run("table.campaign.characters.slice(0,2).map(h=>h.hp)");
     await run("table.castAoEAbility({actionTitle:'Temporal',attackerName:table.myCharacter.name,attackerTokenId:'t0',attackerCharacterId:table.myCharacter.id,attackerColor:'#ffffff',aoeShape:'sphere',aoeSizeMeters:3,range:'18m',damageFormula:'4',damageType:'Fogo',costMp:0,actionCost:'Padrão',diceSkin:'gold'},3.5,2.5,0)");
     for(const c of [gm,player,witness]){
       await until(()=>c.run("plays.length===1"),'area film');
-      assert.deepEqual(await c.run('plays[0].slice(1)'),['lightning','rose']);
+      assert.deepEqual(await c.run('plays[0].slice(1)'),['necrotic','rose']);
       await until(()=>c.run("table.campaign.characters[1].hp==="+(hp[1]-4)),'area damage');
       assert.equal(await c.run("table.campaign.characters[0].hp"),hp[0]-4);
     }
@@ -416,10 +416,11 @@ app.whenReady().then(async () => {
   assert.equal(await run("document.querySelector('.v-gallery canvas').dataset.look"),'auto');
   assert.equal(await run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).strikeBackdrop"),'ocean');
   for(const [i,label] of ['Arco','Besta','Tiro','Adaga','Lança'].entries()){
-    await click('.v-themes button:nth-child('+(6+i)+')');
+    await click('.v-themes button:nth-child('+(1+i)+')');
     assert.equal(await run("document.querySelector('.v-gallery canvas').getAttribute('aria-label')"),label);
   }
   console.log('PASS shared bow and five distinct physical replay choices');
+  await click('.v-schools [data-group=melee]');
   for(const i of [1,2,3]){
     await click('.v-blade-themes button:nth-of-type('+i+')');
     assert.equal(await run("document.querySelector('.v-gallery canvas').getAttribute('aria-label')"),'Cavaleiro em investida');
@@ -429,7 +430,24 @@ app.whenReady().then(async () => {
     await until(()=>run("document.querySelector('.v-gallery canvas').dataset.melee==="+JSON.stringify(id)),'melee '+id);
     assert.equal(await run("document.querySelector('.v-blade-themes button:nth-of-type(3)').ariaPressed"),'true');
   }
-  await click('.v-themes button:nth-child(4)');
+  await click('.v-schools [data-group=magic]');
+  const frames=new Set();
+  for(const kind of ['arcane','fireball','lightning','frost','curse','poison','radiant','thunder','blood','necrotic']){
+    await click('[data-spell='+kind+']');
+    assert.equal(await run("document.querySelector('.v-gallery canvas').dataset.kind"),kind);
+    await run("(()=>{const t=document.querySelector('.v-transport input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(t,'661');t.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await wait(110);
+    frames.add(await run("document.querySelector('.v-gallery canvas').toDataURL()"));
+  }
+  assert.equal(frames.size,10);
+  await shot('teatro-magias');
+  await click('.v-schools [data-group=melee]');
+  assert.equal(await run("document.querySelector('.v-gallery canvas').dataset.melee"),'fist');
+  await click('.v-schools [data-group=shot]');
+  assert.equal(await run("document.querySelector('.v-themes [aria-pressed=true]').dataset.shot"),'spear');
+  await click('.v-schools [data-group=magic]');
+  assert.equal(await run("document.querySelector('.v-gallery canvas').dataset.kind"),'necrotic');
+  console.log('PASS ten distinct spells and last choice in each group');
   assert.equal(await run("document.querySelector('.v-gallery canvas').dataset.melee"),undefined);
   await run("var weather=document.querySelector('.v-setting select');weather.value='snow';weather.dispatchEvent(new Event('change',{bubbles:true}));void 0");
   await wait(140);

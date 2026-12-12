@@ -1,3 +1,4 @@
+import {castSpell,schoolFor,spellColor,spellImpact} from './spellStage';
 import {drawMelee,meleeStep} from './meleeStage';
 import {costume} from './strikeCostumes';
 import {drawOpponent,foeWeight} from './strikeOpponents';
@@ -95,8 +96,9 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
   };
   const {ranged,kind,shot}=cue;
   const ice=kind==='frost', fire=kind==='fireball', shock=kind==='lightning';
-  const accent=shot&&kind==='arrow'?'#ffbd68':fire?'#ff702e':ice?'#74efff':shock?'#c1a1ff':kind==='poison'?'#aadb53':
-    kind==='necrotic'||kind==='curse'?'#ed77ff':kind==='radiant'?'#ffe89d':ranged?'#50e6fc':'#ffbb50';
+  const school=schoolFor(kind);
+  const accent=school?spellColor(school):shot&&kind==='arrow'?'#ffbd68':fire?'#ff702e':
+    ice?'#74efff':shock?'#c1a1ff':ranged?'#50e6fc':'#ffbb50';
   const ink='#100d1c',light='#fff4cb';
   const elapsed=t-570;
   const hit=elapsed>=0;
@@ -261,7 +263,8 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
     line(castX-4,castY-3,castX,castY+3,'#ffdc93');
     line(castX+4,castY-3,castX,castY+3,'#ffdc93');
     p(castX-1,castY-2,3,3,accent);
-    if(!hit){
+    if(!hit&&school)castSpell(school,t,castX,castY,p,line);
+    else if(!hit){
       if(t<360){
         for(let i=0;i<14;i++){
           const a=i*2.4+t/130;
@@ -318,14 +321,19 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
     }
     if(t>355&&t<765)for(let i=0;i<16;i++){
       ctx.globalAlpha=(1-i/16)*(tween(355,490)-tween(575,765));
-      for(let d=10;d<16;d++)p(gripX+d*Math.cos(angle-i*.085),gripY+d*Math.sin(angle-i*.085),1,1,fire||ice||shock?accent:'#ffa947');
+      for(let d=10;d<16;d++)p(gripX+d*Math.cos(angle-i*.085),gripY+d*Math.sin(angle-i*.085),1,1,fire||ice||shock||school?accent:'#ffa947');
       const a=angle-i*.085;
       p(gripX+16*Math.cos(a),gripY+16*Math.sin(a),2,2,i<7?light:accent);
     }
   }
   }
   ctx.globalAlpha=1;
-  if(hit&&elapsed<680){
+  if(school){
+    ctx.globalAlpha=Math.max(0,Math.min(1,(1280-contact)/220));
+    spellImpact(school,contact,bx,by,p,line);
+    ctx.globalAlpha=1;
+  }
+  else if(hit&&elapsed<680){
     const k=elapsed/680;
     if(((ranged&&!shot)||fire||ice||shock)&&k<.75){
       for(let i=0;i<12;i++){
@@ -359,7 +367,7 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
     }
   }
   // Residue stays near the landing point, never covering the entire scene.
-  if(contact>300 && contact<1300){
+  if(!school&&contact>300 && contact<1300){
     const u=(contact-300)/1000;
     ctx.globalAlpha=Math.min(1,u*5,(1-u)*4);
     for(let i=0;i<9;i++){

@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {CombatDuelState} from '../src/shared/types';
 import {strikePlaces,strikeSetting} from '../src/shared/strikeSetting';
-import {meleeScenes,strikeElements,strikeScenes} from '../src/shared/strikeScenes';
+import {meleeScenes,spellScenes,strikeElements,strikeScenes} from '../src/shared/strikeScenes';
 import {SavePromptQueue} from '../src/shared/savePromptQueue';
 import {areaStrike,saveStrike,completedStrike,strongHitMaximum} from '../src/shared/weaponRules';
 import {heroCostume,strikeLooks} from '../src/shared/strikeHero';
@@ -220,4 +220,18 @@ test('golpes próximos respeitam a família, a distância, o elemento e a cena e
   assert.equal(completedStrike({...base,actionTitle:'Lança',rangedStrike:true})?.shot,'spear');
   assert.equal(completedStrike({...base,actionTitle:'Adaga',rangedStrike:true})?.shot,'throw');
   assert.equal(completedStrike({...base,actionTitle:'Pancada',weaponItemId:'item-cajado-arcano'},[],items)?.melee,'staff');
+});
+
+test('as dez magias têm cenas distintas e mantêm a regra de dano e a escolha manual',()=>{
+  assert.equal(new Set(spellScenes.map(([,,style])=>style.kind)).size,10);
+  const hit={id:'spell',phase:'damage-result',damageApplied:true,hitSuccess:true,damageType:'Arcano',
+    rangedStrike:true,actionTitle:'Manifestação',damageTotal:6,damageFormula:'2d4'} as CombatDuelState;
+  for(const [key,,style] of spellScenes){
+    const cue=completedStrike({...hit,vfxKind:key});
+    assert.deepEqual(cue,{id:'spell',damage:6,max:8,...style});
+    assert.equal(areaStrike('a',key,5,'2d4','Fogo')?.kind,key);
+    assert.equal(areaStrike('a',key,4,'2d4','Fogo'),null);
+    assert.equal(completedStrike({...hit,strikeScene:key,isCrit:true}),null);
+    assert.equal(completedStrike({...hit,vfxKind:key,strikeScene:'off'}),null);
+  }
 });

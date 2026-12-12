@@ -10,6 +10,18 @@ export const meleeScenes=[
 ] as const;
 export type MeleeStyle=typeof meleeScenes[number][0];
 type Style=Pick<PixelStrikeCue,'kind'|'ranged'|'shot'|'melee'>;
+export const spellScenes=[
+  ['arcane','Projétil arcano',{kind:'arcane',ranged:true}],
+  ['fireball','Chamas',{kind:'fireball',ranged:true}],
+  ['frost','Gelo',{kind:'frost',ranged:true}],
+  ['lightning','Raio',{kind:'lightning',ranged:true}],
+  ['thunder','Trovão',{kind:'thunder',ranged:true}],
+  ['poison','Veneno',{kind:'poison',ranged:true}],
+  ['necrotic','Necromancia',{kind:'necrotic',ranged:true}],
+  ['radiant','Luz radiante',{kind:'radiant',ranged:true}],
+  ['curse','Maldição',{kind:'curse',ranged:true}],
+  ['blood','Sangue',{kind:'blood',ranged:true}],
+] as const;
 export const strikeScenes=[
   ['Espada',[
     ['blade','Investida',{kind:'slash',ranged:false}],
@@ -25,12 +37,7 @@ export const strikeScenes=[
     ['throw','Adaga',{kind:'arrow',ranged:true,shot:'throw'}],
     ['spear','Lança',{kind:'arrow',ranged:true,shot:'spear'}],
   ]],
-  ['Magia',[
-    ['arcane','Projétil arcano',{kind:'arcane',ranged:true}],
-    ['fireball','Chamas',{kind:'fireball',ranged:true}],
-    ['frost','Gelo',{kind:'frost',ranged:true}],
-    ['lightning','Raio',{kind:'lightning',ranged:true}],
-  ]],
+  ['Magia',spellScenes],
 ] as const satisfies readonly (readonly [string,readonly (readonly [string,string,Style])[]])[];
 
 export const strikeElements=[['fireball','Fogo'],['frost','Gelo'],['lightning','Raio']] as const;

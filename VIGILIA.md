@@ -50,7 +50,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1 a 23 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1 a 24 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 24 · Escolas de magia
+
+Em **Ctrl+K → Teatro de golpes**, alterne entre **Corpo a corpo**, **À distância** e **Magia**. Enquanto o Teatro estiver aberto, cada grupo lembra o último movimento escolhido. O histórico mostra a animação que acompanhou cada golpe.
+
+Em **Compêndio → Poderes & Magias → Som e animação**, há seis novas cenas de magia. Veneno deixa bolhas, Necromancia evoca uma caveira, Luz radiante abre um halo, Maldição marca o alvo com um olho, Trovão gera ondas e Sangue desenha uma espiral. Todos esses efeitos são visuais.
 
 ## Vigília 23 · Golpes corpo a corpo
 
