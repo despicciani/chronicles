@@ -1,5 +1,5 @@
 import { checkCharacterResource, checkAbilityUsesRemaining, deductCharacterResource, decrementAbilityUse } from '../../../shared/abilityResources';
-import { grantsCounterspell } from '../../../shared/counterspell';
+import { counterspellBlock,grantsCounterspell } from '../../../shared/counterspell';
 import { useCallback, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import {
@@ -133,19 +133,25 @@ export function useCounterspell({
   );
 
   const claimDecision = useCallback((id: string, tokenId: string | null, resolve: () => void) => {
+    const prompt=counterspellPromptRef.current;
+    if(!prompt||prompt.id!==id||prompt.resolved)return;
+    if(tokenId){
+      const entry=prompt.reactors.find(r=>r.tokenId===tokenId);
+      if(!entry||counterspellBlock(campaignRef.current,prompt,entry))return;
+    }
     const socket = socketRef.current;
     if (socket?.connected) socket.emit('counterspell:claim', id, tokenId, (granted: boolean) => {
       if (granted && counterspellPromptRef.current?.id === id) resolve();
     });
     else if (counterspellPromptRef.current?.id === id && !counterspellPromptRef.current.resolved) resolve();
-  }, [socketRef, counterspellPromptRef]);
+  }, [socketRef, counterspellPromptRef,campaignRef]);
 
   const triggerCounterspellReaction = useCallback(
     (reactorTokenId: string) => {
       const prompt = counterspellPromptRef.current;
       if (!prompt || prompt.resolved) return;
       const reactor = prompt.reactors.find((r) => r.tokenId === reactorTokenId);
-      if (!reactor) return;
+      if (!reactor || counterspellBlock(campaignRef.current,prompt,reactor)) return;
       const curr = campaignRef.current;
       const ch = reactor.characterId
         ? curr.characters.find((c) => c.id === reactor.characterId)
@@ -198,6 +204,7 @@ export function useCounterspell({
       const dc = 10 + prompt.spellLevel;
       const formula = `1d20 ${reactor.spellcastingMod >= 0 ? `+ ${reactor.spellcastingMod}` : `- ${Math.abs(reactor.spellcastingMod)}`}`;
       openManualRoll({
+        counterspell:{promptId:prompt.id,tokenId:reactor.tokenId},
         difficulty: dc,
         title: `Contramágica vs ${prompt.spellName}`,
         subtitle: `Magia de nível ${prompt.spellLevel}`,

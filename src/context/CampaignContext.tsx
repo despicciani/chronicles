@@ -11,6 +11,7 @@ import { validDiceFormula } from '../shared/rulesEngine';
 import {impactOf, type Impact} from '../shared/impact';
 import {changeStage,type StageChange} from '../shared/spotlight';
 import {useVoices} from './campaign/useVoices';
+import {counterspellBlock} from '../shared/counterspell';
 import {useImpacts} from './campaign/useImpacts';
 import { duelProjectile, completedStrike, weaponAccess, weaponAttackFormula } from '../shared/weaponRules';
 import { prepareMapArrival } from '../shared/mapArrival';
@@ -349,6 +350,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [counterspellPrompt, setCounterspellPrompt] = useState<CounterspellPrompt | null>(null);
   const counterspellPromptRef = useRef<CounterspellPrompt | null>(null);
   counterspellPromptRef.current = counterspellPrompt;
+  useEffect(()=>{
+    const cs=pendingManualRoll?.counterspell;
+    if(!cs)return;
+    const p=counterspellPrompt;
+    const reactor=p?.reactors.find(r=>r.tokenId===cs.tokenId);
+    if(!p || p.id!==cs.promptId || p.resolved || !reactor || counterspellBlock(campaign,p,reactor)){
+      setPendingManualRoll(prev=>prev?.id===pendingManualRoll.id?null:prev);
+    }
+  },[campaign,counterspellPrompt,pendingManualRoll]);
   const [activeCutIn, setActiveCutIn] = useState<CutInCinematicEvent | null>(null);
   const activeCutInRef = useRef<CutInCinematicEvent | null>(null);
   activeCutInRef.current = activeCutIn;
@@ -7141,7 +7151,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
     const socket = socketRef.current;
     if (socket?.connected) socket.emit('duel:claim-roll', duel.id, (granted: boolean) => { if (granted) proceed(); });
-    else if (!counterspellPromptRef.current) proceed();
+    else if (!counterspellPromptRef.current || counterspellPromptRef.current.resolved) proceed();
   }, [commitDuelCost, executeRollDuelAttackCore, showTacticalAlert]);
 
   resumePaidDuelRef.current = rollDuelAttack;

@@ -8,6 +8,7 @@ import { completeQuest } from '../src/shared/partyRewards';
 import { deathSaveCheck } from '../src/shared/deathSaveCheck';
 import { collectTreasure } from '../src/shared/collectTreasure';
 import { expireTokenConditions } from '../src/shared/flight';
+import {counterspellBlock} from '../src/shared/counterspell';
 import { checkAbilityUsesRemaining, checkCharacterResource } from '../src/shared/abilityResources';
 import { npcMana, npcManaError } from '../src/shared/npcMana';
 import { duelUnavailable } from '../src/shared/duelAvailability';
@@ -1825,7 +1826,7 @@ io.on('connection', (socket) => {
   socket.emit('fall:prompt', falls[0] ?? null);
   socket.emit('opportunity:queue', opportunityQueue);
   socket.emit('duel:updated', liveDuel);
-  socket.emit('counterspell:prompt', liveCounterspell);
+  socket.emit('counterspell:prompt', liveCounterspell?.resolved ? null : liveCounterspell);
   socket.emit('check:updated', sanitizeSkillCheckForSocket(activeSkillCheck, socket.id));
   socket.emit('save-prompt:updated', tacticalSaveQueue.current);
   socket.emit('spotlight:updated', {left:null,right:null});
@@ -3853,13 +3854,9 @@ io.on('connection', (socket) => {
     if (!liveCounterspell || liveCounterspell.id !== id || liveCounterspell.resolved || counterspellClaimed) return reply(false);
     if (tokenId) {
       const reactor = liveCounterspell.reactors.find(r => r.tokenId === tokenId);
-      const hero = campaignState.characters.find(c => c.id === reactor?.characterId);
-      const turn = campaignState.combat.combatants.find(c => c.tokenId === tokenId);
-      const ability = hero?.customAbilities.find(a => a.id === reactor?.abilityId) || campaignState.compendium.abilities.find(a => a.id === reactor?.abilityId);
-      if (!reactor || !hero || hero.hp <= 0 || !checkCharacterResource(hero, reactor.mpCost, reactor.costResourceId, campaignState).ok || !checkAbilityUsesRemaining(hero, ability).ok ||
-          (campaignState.combat.active && turn?.reactionAvailable === false) ||
-          (!isSocketGm(socket.id) && connectedPlayers.get(socket.id)?.characterId !== hero.id)) return reply(false);
-    }
+      if (!reactor || counterspellBlock(campaignState,liveCounterspell,reactor) ||
+          (!isSocketGm(socket.id) && connectedPlayers.get(socket.id)?.characterId !== reactor.characterId)) return reply(false);
+    } else if (!isSocketGm(socket.id)) return reply(false);
     counterspellClaimed = socket.id;
     reply(true);
   });

@@ -20,7 +20,7 @@ export const CombatDuelOverlay: React.FC = () => {
     role,
     myCharacter,
     activeCutIn,
-    activeDuel,
+    activeDuel, counterspellPrompt,
     rollDuelAttack,
     rollDuelDamage,
     rerollDuelAttackWithInspiration,
@@ -30,7 +30,7 @@ export const CombatDuelOverlay: React.FC = () => {
     advanceDuelPhase,
     dismissDuel,
   } = useCampaignFields(
-    'campaign', 'role', 'myCharacter', 'activeCutIn', 'activeDuel', 'rollDuelAttack',
+    'campaign', 'role', 'myCharacter', 'activeCutIn', 'activeDuel', 'counterspellPrompt', 'rollDuelAttack',
     'rollDuelDamage', 'rerollDuelAttackWithInspiration', 'triggerDuelShieldReaction',
     'triggerDuelUncannyDodgeReaction', 'dismissDuelReaction', 'advanceDuelPhase', 'dismissDuel'
 
@@ -65,6 +65,7 @@ export const CombatDuelOverlay: React.FC = () => {
   }, [activeDuel, activeCutIn, advanceDuelPhase]);
 
   if (activeCutIn || !activeDuel) return null;
+  if(counterspellPrompt?.duelId===activeDuel.id && !counterspellPrompt.resolved)return null;
 
   const isReadyAttack = activeDuel.phase === 'ready-attack';
   const isAttackRolling = activeDuel.phase === 'rolling-attack';

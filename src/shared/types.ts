@@ -1118,6 +1118,7 @@ export interface CombatDuelState {
 }
 
 export interface PendingManualRoll {
+  counterspell?: {promptId:string;tokenId:string};
   tray?: { formula:string; secret:boolean; source?:string };
   difficulty?: number;
   defenseTargetId?: string;

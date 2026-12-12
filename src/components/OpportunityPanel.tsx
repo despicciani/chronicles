@@ -12,7 +12,7 @@ export function OpportunityPanel(){
     triggerOpportunityPrompt,startCombatDuel,activeDuel,activeSavePrompt,counterspellPrompt,fallDamagePrompt}
     =useCampaignFields('campaign','role','myCharacter','viewedMapId','opportunityPrompt','opportunityQueueCount',
       'triggerOpportunityPrompt','startCombatDuel','activeDuel','activeSavePrompt','counterspellPrompt','fallDamagePrompt');
-  if(!p||activeDuel||activeSavePrompt||counterspellPrompt||fallDamagePrompt)return null;
+  if(!p||activeDuel||activeSavePrompt||(counterspellPrompt&&!counterspellPrompt.resolved)||fallDamagePrompt)return null;
   const gm=role==='gm';
   const map=campaign.maps.find(m=>m.tokens.some(t=>t.id===p.reactorTokenId));
   const source=map?.tokens.find(t=>t.id===p.reactorTokenId);

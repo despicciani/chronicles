@@ -1,3 +1,4 @@
+import {CounterspellPanel} from './CounterspellPanel';
 import { BattleReport } from './BattleReport';
 import { passesRequestedCheck } from '../shared/skillChallenge';
 import { CheckPortraits } from './CheckPortraits';
@@ -15,14 +16,12 @@ import {
   Lock,
   Moon,
   Music,
-  Shield,
   ShieldAlert,
   Sparkles,
   Sun,
   Swords,
   Users,
   X,
-  Zap,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
@@ -56,9 +55,6 @@ export const CinematicOverlays: React.FC = () => {
     rollFallDamageNow,
     useFeatherFallReaction,
     dismissFallDamagePrompt,
-    counterspellPrompt,
-    triggerCounterspellReaction,
-    dismissCounterspellPrompt,
     activeCutIn,
     dismissCutIn,
     activeBlackFlash,
@@ -87,8 +83,7 @@ export const CinematicOverlays: React.FC = () => {
   } = useCampaignFields(
     'campaign', 'role', 'myCharacter', 'activeCharacterId', 'activeSkillCheck',
     'submitSkillCheckResult', 'dismissSkillCheck', 'fallDamagePrompt', 'rollFallDamageNow',
-    'useFeatherFallReaction', 'dismissFallDamagePrompt', 'counterspellPrompt',
-    'triggerCounterspellReaction', 'dismissCounterspellPrompt', 'activeCutIn', 'dismissCutIn',
+    'useFeatherFallReaction', 'dismissFallDamagePrompt', 'activeCutIn', 'dismissCutIn',
     'activeBlackFlash', 'dismissBlackFlash', 'activeExecution', 'dismissExecution', 'sendRoll', 'openManualRoll', 'recentRollToasts', 'dismissRollToast',
     'activeReward', 'dismissReward', 'activeThemeBanner', 'activeRestBanner', 'dismissRestBanner',
     'activeMvpSummary', 'dismissMvpSummary', 'awardXp', 'viewedMapId', 'mapBannerName', 'dismissMapBanner',
@@ -1184,93 +1179,7 @@ export const CinematicOverlays: React.FC = () => {
         );
       })()}
 
-      {/* 7. D&D 5e COUNTERSPELL REACTION PROMPT */}
-      {counterspellPrompt && (() => {
-        const myReactor =
-          role === 'player' && myCharacter
-            ? counterspellPrompt.reactors.find((r) => r.characterId === myCharacter.id)
-            : undefined;
-        const canSeePrompt = role === 'gm' || Boolean(myReactor) || Boolean(counterspellPrompt.resolved);
-        if (!canSeePrompt) return null;
-        return (
-          <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[62] pointer-events-auto animate-ui-enter max-w-sm w-[92vw]">
-            <div className="rpg-glass-panel rounded-xl p-4 space-y-3 shadow-2xl border border-purple-400/65">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Zap className="w-5 h-5 text-purple-300 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-[10px] uppercase tracking-widest font-display font-bold text-purple-300">
-                      Reação: Contramágica
-                    </div>
-                    <div className="font-display font-bold text-sm text-[#f2e8d5] truncate">
-                      {maskHiddenNameForRole(
-                        counterspellPrompt.casterName,
-                        role,
-                        campaign,
-                        counterspellPrompt.casterTokenId
-                      )}{' '}
-                      conjura {counterspellPrompt.spellName}
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={dismissCounterspellPrompt}
-                  className="rpg-card p-1 rounded text-[#a69b88] hover:text-white cursor-pointer"
-                  title="Fechar"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              {counterspellPrompt.resolved ? (
-                <div
-                  className={`p-2.5 rounded-lg border text-xs font-semibold ${
-                    counterspellPrompt.resolved.countered
-                      ? 'bg-emerald-950/75 border-emerald-400/60 text-emerald-200'
-                      : 'bg-red-950/75 border-red-400/60 text-red-200'
-                  }`}
-                >
-                  {maskHiddenNamesInText(counterspellPrompt.resolved.summary, role, campaign)}
-                </div>
-              ) : (
-                <>
-                  <div className="text-[11px] text-[#cfc6b6]">
-                    Nível estimado: <strong className="text-purple-200">{counterspellPrompt.spellLevel}º círculo</strong>{' '}
-                    {counterspellPrompt.spellLevel <= 3
-                      ? '(anulação automática!)'
-                      : `(teste CD ${10 + counterspellPrompt.spellLevel})`}
-                  </div>
-                  <div className="space-y-1.5">
-                    {(role === 'gm' ? counterspellPrompt.reactors : myReactor ? [myReactor] : []).map(
-                      (reactor) => (
-                        <button
-                          key={reactor.tokenId}
-                          type="button"
-                          onClick={() => triggerCounterspellReaction(reactor.tokenId)}
-                          className="w-full py-2 px-3 rounded-lg bg-[#231538] hover:bg-[#311d4d] border border-purple-400/70 text-purple-100 text-xs font-display font-bold flex items-center justify-center gap-2 cursor-pointer transition"
-                        >
-                          <Shield className="w-4 h-4 text-purple-300" />
-                          <span>
-                            {role === 'gm' ? `${reactor.name}: ` : ''}Usar Contramágica ({reactor.mpCost} {reactor.costResourceId === 'hp' ? 'PV' : campaign.compendium.customResources?.find(r => r.id === reactor.costResourceId)?.shortName || campaign.settings.resourceShort})
-                          </span>
-                        </button>
-                      )
-                    )}
-                    <button
-                      type="button"
-                      onClick={dismissCounterspellPrompt}
-                      className="w-full py-1.5 rounded-lg bg-black/40 hover:bg-black/60 border border-white/15 text-[11px] text-[#c7bda9] font-display font-semibold cursor-pointer"
-                    >
-                      Deixar Magia Passar
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        );
-      })()}
+      <CounterspellPanel/>
 
       {/* 8. ANIME / DARK-FANTASY ULTIMATE CUT-IN 2.0 (60FPS Canvas + 7 Styles + Impact Frame) */}
       {activeCutIn && (
