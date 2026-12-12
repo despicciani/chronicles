@@ -29,3 +29,4 @@ import './parcel.test';
 import './mapAttack.test';
 import './turnPlan.test';
 import './counterspell.test';
+import './featherFall.test';

@@ -347,6 +347,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [fallDamagePrompt, setFallDamagePrompt] = useState<FallDamagePrompt | null>(null);
   const fallDamagePromptRef = useRef<FallDamagePrompt | null>(null);
   fallDamagePromptRef.current = fallDamagePrompt;
+  useEffect(()=>{
+    if(pendingManualRoll?.fallId && pendingManualRoll.fallId!==fallDamagePrompt?.id)
+      setPendingManualRoll(prev=>prev?.id===pendingManualRoll.id?null:prev);
+  },[pendingManualRoll,fallDamagePrompt]);
   const [counterspellPrompt, setCounterspellPrompt] = useState<CounterspellPrompt | null>(null);
   const counterspellPromptRef = useRef<CounterspellPrompt | null>(null);
   counterspellPromptRef.current = counterspellPrompt;

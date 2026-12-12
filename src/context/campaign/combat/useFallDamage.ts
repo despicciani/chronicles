@@ -1,12 +1,11 @@
-import { checkCharacterResource, checkAbilityUsesRemaining, deductCharacterResource, decrementAbilityUse } from '../../../shared/abilityResources';
+import {featherChoice,featherOptions,landWithFeather} from '../../../shared/featherFall';
 import { hasFlight } from '../../../shared/flight';
 import { useCallback, useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import {
-  areTokensAllied, buildPreviewDiceForFormula, evaluateFormula, getToken3DDistance,
-  isTokenIncapacitated,
+  buildPreviewDiceForFormula, evaluateFormula,
 } from '../../../shared/rulesEngine';
-import type { CampaignState, Character, DiceSkin, FallDamagePrompt, MapToken, UserRole } from '../../../shared/types';
+import type { CampaignState, DiceSkin, FallDamagePrompt, UserRole } from '../../../shared/types';
 import { soundEngine } from '../../../utils/soundEngine';
 import type { CombatActions, CombatSession, FlyingTokenSnapshot } from './types';
 
@@ -44,7 +43,7 @@ export function useFallDamage({
     if (socket) return;
     if (prompt) localQueue.current.push(prompt);
     else if (localQueue.current[0]?.id === previousId) localQueue.current.shift();
-    const next = localQueue.current[0] ?? null;
+    const next = localQueue.current.length ? {...localQueue.current[0],queueCount:localQueue.current.length} : null;
     fallDamagePromptRef.current = next;
     setFallDamagePrompt(next);
   }, [fallDamagePromptRef, setFallDamagePrompt, socketRef]);
@@ -113,34 +112,8 @@ export function useFallDamage({
         return;
       }
 
-      // Check if falling hero OR any conscious ally within 18m has Queda Suave (Feather Fall) + Reaction + MP
-      const sqM = curr.settings.gridSquareMeters || 1.5;
-      const featherCasters: { id: string; name: string }[] = [];
-      let canFeatherFall = false;
-      let featherFallMpCost = 1;
-      for (const candidateTok of targetMap.tokens) {
-        if (candidateTok.type !== 'character' || !candidateTok.referenceId) continue;
-        if (candidateTok.id !== tok.id && !areTokensAllied(candidateTok, tok, curr.npcs)) continue;
-        const dist = getToken3DDistance(candidateTok, tok, sqM).meters3D;
-        if (dist > 18.05) continue;
-        const candChar = curr.characters.find((c) => c.id === candidateTok.referenceId);
-        if (!candChar || candChar.hp <= 0) continue;
-        if (isTokenIncapacitated(candidateTok, candChar, curr.compendium.conditions)) continue;
-        const candCb = curr.combat.active
-          ? curr.combat.combatants.find((cb) => cb.tokenId === candidateTok.id)
-          : undefined;
-        if (candCb && candCb.reactionAvailable === false) continue;
-        const ffAb =
-          candChar.knownAbilityIds
-            .map((id) => curr.compendium.abilities.find((a) => a.id === id))
-            .find((ab) => ab && /queda suave|feather fall/i.test(ab.name)) ||
-          candChar.customAbilities.find((ab) => /queda suave|feather fall/i.test(ab.name));
-        if (ffAb && checkCharacterResource(candChar, ffAb.costMp ?? 1, ffAb.costResourceId, curr).ok && checkAbilityUsesRemaining(candChar, ffAb).ok) {
-          canFeatherFall = true;
-          featherFallMpCost = Math.max(0, ffAb.costMp ?? 1);
-          featherCasters.push({ id: candChar.id, name: candChar.name });
-        }
-      }
+      const options=featherOptions(curr,{mapId:targetMap.id,tokenId:tok.id,heightMeters}).filter(o=>!o.blocked);
+      const featherCasters=options.map(({hero})=>({id:hero.id,name:hero.name}));
 
       emitFallDamagePrompt({
         id: `fall-${tok.id}-${Date.now()}`,
@@ -151,8 +124,8 @@ export function useFallDamage({
         color: tok.color,
         heightMeters,
         diceCount,
-        canFeatherFall, featherCasters,
-        featherFallMpCost,
+        canFeatherFall:!!options.length, featherCasters,
+        featherFallMpCost:options[0]?.cost,
         reason,
       });
     },
@@ -161,12 +134,13 @@ export function useFallDamage({
 
   const rollFallDamageNow = useCallback(() => {
     const prompt = fallDamagePromptRef.current;
-    if (!prompt) return;
+    if (!prompt || !campaignRef.current.maps.some(m=>m.id===prompt.mapId&&m.tokens.some(t=>t.id===prompt.tokenId))) return;
     const formula = `${prompt.diceCount}d6`;
     const char = prompt.characterId
       ? campaignRef.current.characters.find((c) => c.id === prompt.characterId)
       : undefined;
     openManualRoll({
+      fallId:prompt.id,
       title: `Dano de Queda (${prompt.heightMeters}m) — ${prompt.name}`,
       subtitle: `${formula} de Contusão + condição Caído (D&D 5e)`,
       formula,
@@ -215,80 +189,20 @@ export function useFallDamage({
     const prompt = fallDamagePromptRef.current;
     if (!prompt) return;
     const curr = campaignRef.current;
-    const targetMap = curr.maps.find((m) => m.id === prompt.mapId) || curr.maps[0];
-    const fallingTok = targetMap?.tokens.find((t) => t.id === prompt.tokenId);
-    const sqM = curr.settings.gridSquareMeters || 1.5;
-
-    let casterChar: Character | undefined;
-    let casterTokId: string | undefined;
-    let ability: { id: string; costResourceId?: string; maxUsesPerRest?: number } | undefined;
-    let mpCost = prompt.featherFallMpCost ?? 1;
-
-    if (targetMap && fallingTok) {
-      const elevatedFallingTok: MapToken = {
-        ...fallingTok,
-        elevationMeters: prompt.heightMeters,
-      };
-      for (const cand of targetMap.tokens) {
-        if (cand.type !== 'character' || !cand.referenceId) continue;
-        if (cand.id !== fallingTok.id && !areTokensAllied(cand, fallingTok, curr.npcs)) continue;
-        if (getToken3DDistance(cand, elevatedFallingTok, sqM).meters3D > 18.05) continue;
-        const ch = curr.characters.find((c) => c.id === cand.referenceId);
-        if (!ch || ch.hp <= 0) continue;
-        if (isTokenIncapacitated(cand, ch, curr.compendium.conditions)) continue;
-        const candCb = curr.combat.active
-          ? curr.combat.combatants.find((cb) => cb.tokenId === cand.id)
-          : undefined;
-        if (candCb && candCb.reactionAvailable === false) continue;
-        const ffAb =
-          ch.knownAbilityIds
-            .map((id) => curr.compendium.abilities.find((a) => a.id === id))
-            .find((ab) => ab && /queda suave|feather fall/i.test(ab.name)) ||
-          ch.customAbilities.find((ab) => /queda suave|feather fall/i.test(ab.name));
-        if (ch.id === casterId && ffAb && checkCharacterResource(ch, ffAb.costMp ?? 1, ffAb.costResourceId, curr).ok && checkAbilityUsesRemaining(ch, ffAb).ok) {
-          casterChar = ch;
-          ability = ffAb;
-          casterTokId = cand.id;
-          mpCost = Math.max(0, ffAb.costMp ?? 1);
-          break;
-        }
-      }
-    }
-
-    if (!casterChar) {
-      showTacticalAlert('Nenhum aliado consciente com Reação e PM disponíveis para Queda Suave.');
+    const choice=featherChoice(curr,prompt,casterId);
+    if(!choice){
+      showTacticalAlert('Queda Suave indisponível. Confira a reação, o custo e a distância.');
       return;
     }
-
+    const remote=!!socketRef.current;
     if (!await claimFall(prompt.id, casterId)) return;
-    updateCampaign((prev) => ({
-      ...prev,
-      characters: prev.characters.map((c) =>
-        c.id === casterChar!.id ? { ...c, ...deductCharacterResource(c, mpCost, ability?.costResourceId, prev.compendium.customResources), abilityUsesRemaining: decrementAbilityUse(c, ability) } : c
-      ),
-      combat: prev.combat.active
-        ? {
-            ...prev.combat,
-            combatants: prev.combat.combatants.map((cb) =>
-              cb.tokenId === casterTokId ||
-              (casterChar && cb.type === 'character' && cb.referenceId === casterChar.id)
-                ? { ...cb, reactionAvailable: false }
-                : cb
-            ),
-          }
-        : prev.combat,
-    }));
-
+    if(!remote){
+      if(fallDamagePromptRef.current?.id!==prompt.id)return;
+      updateCampaign(prev=>landWithFeather(prev,prompt,casterId));
+      emitFallDamagePrompt(null,prompt.id);
+    }
     soundEngine.playSfxPreset('magic');
-    pushCombatLog({
-      category: 'spell',
-      actorName: casterChar?.name || prompt.name,
-      actorKind: 'hero',
-      actorColor: casterChar?.playerColor || prompt.color,
-      summary: `usou Reação: Queda Suave! ${prompt.name} pousou suavemente de ${prompt.heightMeters}m sem dano.`,
-    });
-    emitFallDamagePrompt(null, prompt.id);
-  }, [campaignRef, emitFallDamagePrompt, fallDamagePromptRef, pushCombatLog, showTacticalAlert, updateCampaign]);
+  }, [campaignRef, emitFallDamagePrompt, fallDamagePromptRef, showTacticalAlert, socketRef, updateCampaign]);
 
   const dismissFallDamagePrompt = useCallback(() => {
     emitFallDamagePrompt(null);

@@ -1118,6 +1118,7 @@ export interface CombatDuelState {
 }
 
 export interface PendingManualRoll {
+  fallId?:string;
   counterspell?: {promptId:string;tokenId:string};
   tray?: { formula:string; secret:boolean; source?:string };
   difficulty?: number;
@@ -1355,6 +1356,7 @@ export interface SkillCheckRequest {
 }
 
 export interface FallDamagePrompt {
+  queueCount?:number;
   id: string;
   mapId: string;
   tokenId: string;

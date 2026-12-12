@@ -9,7 +9,7 @@ import { deathSaveCheck } from '../src/shared/deathSaveCheck';
 import { collectTreasure } from '../src/shared/collectTreasure';
 import { expireTokenConditions } from '../src/shared/flight';
 import {counterspellBlock} from '../src/shared/counterspell';
-import { checkAbilityUsesRemaining, checkCharacterResource } from '../src/shared/abilityResources';
+import {landWithFeather} from '../src/shared/featherFall';
 import { npcMana, npcManaError } from '../src/shared/npcMana';
 import { duelUnavailable } from '../src/shared/duelAvailability';
 import { removeTrackedEffectsFromState } from '../src/shared/trackedEffects';
@@ -1823,7 +1823,7 @@ io.on('connection', (socket) => {
     .then((list) => socket.emit('characters:saved-updated', list))
     .catch(() => {});
   // Always emit ephemeral states unconditionally so reconnecting clients clear stale overlays!
-  socket.emit('fall:prompt', falls[0] ?? null);
+  socket.emit('fall:prompt', falls.length ? {...falls[0],queueCount:falls.length} : null);
   socket.emit('opportunity:queue', opportunityQueue);
   socket.emit('duel:updated', liveDuel);
   socket.emit('counterspell:prompt', liveCounterspell?.resolved ? null : liveCounterspell);
@@ -3829,13 +3829,14 @@ io.on('connection', (socket) => {
     if (!prompt || prompt.id !== id || fallClaim || (!isSocketGm(socket.id) && (!hero || hero !== (casterId || prompt.characterId))) ||
         (casterId && !prompt.featherCasters?.some(c => c.id === casterId))) return reply(false);
     if (casterId) {
-      const caster = campaignState.characters.find(c => c.id === casterId);
-      const ability = caster?.customAbilities.find(a => /queda suave|feather fall/i.test(a.name)) ||
-        campaignState.compendium.abilities.find(a => caster?.knownAbilityIds.includes(a.id) && /queda suave|feather fall/i.test(a.name));
-      const turn = campaignState.combat.combatants.find(cb => cb.referenceId === casterId);
-      if (!caster || !ability || caster.hp <= 0 || (campaignState.combat.active && turn?.reactionAvailable === false) ||
-          !checkCharacterResource(caster, ability.costMp ?? 1, ability.costResourceId, campaignState).ok ||
-          !checkAbilityUsesRemaining(caster, ability).ok) return reply(false);
+      const next=landWithFeather(campaignState,prompt,casterId);
+      if(next===campaignState)return reply(false);
+      campaignState=next;
+      falls.shift();
+      broadcastCampaignUpdated();
+      io.emit('fall:prompt',falls.length?{...falls[0],queueCount:falls.length}:null);
+      schedulePersistState(450);
+      return reply(true);
     }
     fallClaim = socket.id;
     reply(true);
@@ -3846,7 +3847,7 @@ io.on('connection', (socket) => {
       falls.shift();
       fallClaim = undefined;
     }
-    io.emit('fall:prompt', falls[0] ?? null);
+    io.emit('fall:prompt', falls.length ? {...falls[0],queueCount:falls.length} : null);
   });
 
   socket.on('counterspell:claim', (id: string, tokenId: string | null, reply: (ok: boolean) => void) => {

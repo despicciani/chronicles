@@ -1,17 +1,16 @@
+import {FallPanel} from './FallPanel';
 import {CounterspellPanel} from './CounterspellPanel';
 import { BattleReport } from './BattleReport';
 import { passesRequestedCheck } from '../shared/skillChallenge';
 import { CheckPortraits } from './CheckPortraits';
 import { PlaceBanner } from './HudHeraldry';
 import {
-  ArrowDown,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
 
   Crown,
   Dices,
-  Feather,
   Flame,
   Lock,
   Moon,
@@ -51,10 +50,6 @@ export const CinematicOverlays: React.FC = () => {
     activeSkillCheck,
     submitSkillCheckResult,
     dismissSkillCheck,
-    fallDamagePrompt,
-    rollFallDamageNow,
-    useFeatherFallReaction,
-    dismissFallDamagePrompt,
     activeCutIn,
     dismissCutIn,
     activeBlackFlash,
@@ -82,8 +77,7 @@ export const CinematicOverlays: React.FC = () => {
     triggerScreenShake,
   } = useCampaignFields(
     'campaign', 'role', 'myCharacter', 'activeCharacterId', 'activeSkillCheck',
-    'submitSkillCheckResult', 'dismissSkillCheck', 'fallDamagePrompt', 'rollFallDamageNow',
-    'useFeatherFallReaction', 'dismissFallDamagePrompt', 'activeCutIn', 'dismissCutIn',
+    'submitSkillCheckResult', 'dismissSkillCheck', 'activeCutIn', 'dismissCutIn',
     'activeBlackFlash', 'dismissBlackFlash', 'activeExecution', 'dismissExecution', 'sendRoll', 'openManualRoll', 'recentRollToasts', 'dismissRollToast',
     'activeReward', 'dismissReward', 'activeThemeBanner', 'activeRestBanner', 'dismissRestBanner',
     'activeMvpSummary', 'dismissMvpSummary', 'awardXp', 'viewedMapId', 'mapBannerName', 'dismissMapBanner',
@@ -1098,86 +1092,7 @@ export const CinematicOverlays: React.FC = () => {
         </div>
       )}
 
-      {/* 6. D&D 5e FALL DAMAGE & FEATHER FALL REACTION PROMPT */}
-      {fallDamagePrompt && (() => {
-        const isMyHeroFalling = Boolean(
-          myCharacter && fallDamagePrompt.characterId === myCharacter.id
-        );
-        const casters = (fallDamagePrompt.featherCasters || []).filter(c => role === 'gm' || c.id === myCharacter?.id);
-        const canActOnFall = role === 'gm' || isMyHeroFalling || casters.length > 0;
-        if (!canActOnFall) return null;
-        return (
-          <div className="fixed bottom-24 right-6 z-50 pointer-events-auto animate-ui-enter max-w-sm w-80">
-            <div className="rpg-glass-panel rounded-xl p-4 space-y-3 shadow-2xl border border-amber-400/60">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <ArrowDown className="w-5 h-5 text-red-400 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-[10px] uppercase tracking-widest font-display font-bold text-red-300">
-                      Queda de {fallDamagePrompt.heightMeters}m!
-                    </div>
-                    <div className="font-display font-bold text-sm text-[#f2e8d5] truncate">
-                      {maskHiddenNameForRole(
-                        fallDamagePrompt.name,
-                        role,
-                        campaign,
-                        fallDamagePrompt.tokenId
-                      )}
-                    </div>
-                  </div>
-                </div>
-                {role === 'gm' && (
-                  <button
-                    type="button"
-                    onClick={dismissFallDamagePrompt}
-                    className="rpg-card p-1 rounded text-[#a69b88] hover:text-white cursor-pointer"
-                    title="Ignorar / Pouso Seguro (Mestre)"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
-              <div className="text-xs text-[#cfc6b6] leading-relaxed">
-                {fallDamagePrompt.reason
-                  ? maskHiddenNamesInText(fallDamagePrompt.reason, role, campaign)
-                  : `${maskHiddenNameForRole(
-                      fallDamagePrompt.name,
-                      role,
-                      campaign,
-                      fallDamagePrompt.tokenId
-                    )} caiu de uma altura de ${fallDamagePrompt.heightMeters}m.`}
-                <div className="mt-1 font-mono-dice text-amber-300 font-bold">
-                  Dano previsto: {fallDamagePrompt.diceCount}d6 Contusão + Caído
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                {casters.map(caster => (
-                  <button
-                    type="button"
-                    key={caster.id} onClick={() => useFeatherFallReaction(caster.id)}
-                    className="w-full py-2 px-3 rounded-lg bg-[#14253a] hover:bg-[#1b334f] border border-[#5ba3e0] text-[#dcecfb] text-xs font-display font-bold flex items-center justify-center gap-2 cursor-pointer transition"
-                  >
-                    <Feather className="w-4 h-4 text-[#7cb4e8]" />
-                    <span>{caster.name} · Queda Suave (Reação)</span>
-                  </button>
-                ))}
-                {(role === 'gm' || isMyHeroFalling) && (
-                  <button
-                    type="button"
-                    onClick={rollFallDamageNow}
-                    className="rpg-btn-crimson w-full py-2 px-3 rounded-lg text-xs font-display font-bold flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Dices className="w-4 h-4" />
-                    <span>Rolar Dano de Queda ({fallDamagePrompt.diceCount}d6)</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      <FallPanel/>
 
       <CounterspellPanel/>
 

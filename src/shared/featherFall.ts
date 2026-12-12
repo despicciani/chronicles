@@ -1,0 +1,60 @@
+import {checkAbilityUsesRemaining,checkCharacterResource,deductCharacterResource,decrementAbilityUse} from './abilityResources';
+import {areTokensAllied,getToken3DDistance,isTokenIncapacitated} from './rulesEngine';
+import type {CampaignState,CombatLogEntry,CombatState,FallDamagePrompt} from './types';
+
+type Fall=Pick<FallDamagePrompt,'mapId'|'tokenId'|'heightMeters'>;
+
+// The map already displays the landing position while the reaction is pending.
+// Use the original altitude for both ends when the falling hero is the caster.
+export function featherOptions(c:CampaignState,p:Fall){
+  const map=c.maps.find(m=>m.id===p.mapId);
+  const target=map?.tokens.find(t=>t.id===p.tokenId);
+  if(!map||!target)return [];
+  const airborne={...target,elevationMeters:p.heightMeters};
+  const combat=map.id===c.activeMapId?c.combat:c.pausedMapCombats?.[map.id];
+  return map.tokens.flatMap(token=>{
+    if(token.type!=='character'||!token.referenceId)return [];
+    const self=token.id===target.id;
+    if(!self&&!areTokensAllied(token,target,c.npcs))return [];
+    const hero=c.characters.find(h=>h.id===token.referenceId);
+    if(!hero)return [];
+    const ability=hero.knownAbilityIds.map(id=>c.compendium.abilities.find(a=>a.id===id))
+      .find(a=>a&&/queda suave|feather fall/i.test(a.name)) ||
+      hero.customAbilities.find(a=>/queda suave|feather fall/i.test(a.name));
+    if(!ability)return [];
+    const cost=Math.max(0,ability.costMp??1);
+    const resource=checkCharacterResource(hero,cost,ability.costResourceId,c);
+    const distance=self?0:getToken3DDistance(token,airborne,c.settings.gridSquareMeters||1.5).meters3D;
+    const cb=combat?.active?combat.combatants.find(b=>b.tokenId===token.id||(!b.tokenId&&b.type==='character'&&b.referenceId===hero.id)):undefined;
+    const blocked=hero.hp<=0||isTokenIncapacitated(token,hero,c.compendium.conditions)?'Sem condições de reagir':
+      distance>18.05?'Fora de alcance · 18 m':cb?.reactionAvailable===false?'Reação já usada':
+      !checkAbilityUsesRemaining(hero,ability).ok?'Sem usos restantes':!resource.ok?resource.error:undefined;
+    return [{hero,token,ability,cost,blocked}];
+  });
+}
+
+export function featherChoice(c:CampaignState,p:FallDamagePrompt,id:string){
+  if(!p.featherCasters?.some(a=>a.id===id))return;
+  return featherOptions(c,p).find(o=>o.hero.id===id&&!o.blocked);
+}
+
+export function landWithFeather(c:CampaignState,p:FallDamagePrompt,id:string):CampaignState{
+  const choice=featherChoice(c,p,id);
+  if(!choice||c.combatLog?.some(e=>e.id==='feather-'+p.id))return c;
+  const {hero,token,ability,cost}=choice;
+  function spend(combat:CombatState){
+    if(!combat.active)return combat;
+    return {...combat,combatants:combat.combatants.map(cb=>cb.tokenId===token.id||
+      (!cb.tokenId&&cb.type==='character'&&cb.referenceId===hero.id)?{...cb,reactionAvailable:false}:cb)};
+  }
+  const paused=c.pausedMapCombats?.[p.mapId];
+  const entry:CombatLogEntry={id:'feather-'+p.id,timestamp:new Date().toISOString(),eventId:p.id,
+    category:'spell',actorKind:'hero',actorName:hero.name,actorColor:hero.playerColor||p.color,
+    summary:'usou Queda Suave. '+p.name+' pousou de '+p.heightMeters+' m sem dano.'};
+  return {...c,characters:c.characters.map(h=>h.id!==id?h:{...h,
+    ...deductCharacterResource(h,cost,ability.costResourceId,c.compendium.customResources),
+    abilityUsesRemaining:decrementAbilityUse(h,ability)}),
+    combat:p.mapId===c.activeMapId?spend(c.combat):c.combat,
+    pausedMapCombats:paused&&p.mapId!==c.activeMapId?{...c.pausedMapCombats,[p.mapId]:spend(paused)}:c.pausedMapCombats,
+    combatLog:[...(c.combatLog||[]).slice(-119),entry]};
+}

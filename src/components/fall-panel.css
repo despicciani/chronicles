@@ -1,0 +1,31 @@
+.fall-panel{
+ position:fixed;right:clamp(12px,3vw,56px);bottom:clamp(110px,19vh,185px);z-index:51;
+ width:min(403px,92vw);max-height:67vh;overflow:auto;pointer-events:auto;scrollbar-width:thin;
+ background:radial-gradient(ellipse at right top,#512e22bb,transparent 60%),linear-gradient(140deg,#241f20,#101417);
+ padding:15px 18px 9px;border:1px solid #ab8157;border-radius:26px 4px;
+ box-shadow:inset 0 0 0 3px #181315,inset 0 0 0 4px #ab81574a,0 9px 35px #000b;
+ color:#f6e7ce;font:600 13px/1.35 var(--font-ui)
+}
+.fall-panel :is(header,header b,h3,button,.fall-risk){display:flex;align-items:center;gap:8px}
+.fall-panel header [role=status]{flex:1;min-width:0;overflow-wrap:anywhere}
+.fall-panel header strong{display:block;font:600 16px/1.2 'Cinzel',serif}
+.fall-panel header b{gap:2px;white-space:nowrap;color:#ffc098;font:600 20px 'Cinzel',serif}
+.fall-panel :is(header b,h3,button,.fall-risk)>svg{width:16px;height:16px;flex:none}
+.fall-panel small{display:block;color:#dbbe95;font:500 12px var(--font-ui)}
+.fall-panel p{margin:7px 0;color:#d6c7b4;font-weight:400}
+.fall-risk{padding:7px 0;margin:9px 0;color:#ffb89d;border-block:1px solid #9e69534d}
+.fall-risk span,.fall-panel h3 small{margin-left:auto}
+.fall-panel h3{color:#a6dcf2;margin:4px 0}
+.fall-panel button{width:100%;justify-content:center;cursor:pointer;margin-top:5px;padding:8px 10px;border-radius:10px 3px;overflow-wrap:anywhere}
+.fall-panel section button{justify-content:space-between;background:linear-gradient(115deg,#1c3442,#192530);border:1px solid #567685;text-align:left}
+.fall-panel section small{color:#acc7d4}
+.fall-panel section b{text-align:right;max-width:48%;color:#bce9fe}
+.fall-panel section button:disabled{cursor:default;background:#19191a;border-color:#565350}
+.fall-panel section button:disabled b{color:#ffa991}
+.fall-roll{background:linear-gradient(120deg,#552721,#361b1b);border:1px solid #985547}
+.fall-safe{color:#ccbc9e}
+.fall-panel button:hover:enabled,.fall-panel button:focus-visible{filter:brightness(1.3);background-color:#fff1}
+@media(prefers-reduced-motion:no-preference){
+ .fall-panel{animation:fall-enter .28s ease-out both}
+ @keyframes fall-enter{from{opacity:0;translate:0 -9px}to{opacity:1;translate:none}}
+}
