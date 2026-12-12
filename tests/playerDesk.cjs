@@ -21,8 +21,8 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.29').then(r=>r.ok).catch(()=>false),'server');
-  const reconnect = process.argv.includes('--reconnect');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.30').then(r=>r.ok).catch(()=>false),'server');
+  const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
   const bridge = net.createServer(front => {
@@ -116,7 +116,21 @@ app.whenReady().then(async () => {
     await shot('dano-mesa',350);
     await until(()=>run("document.querySelectorAll('.v-impact-value').length===0"),'impacts expire');
     assert.ok(await run('!!table.myCharacter'));
-    console.log('PASS two successive hits split temporary HP per strike and clear after animation');
+    const wounded=await run('table.myCharacter.hp');
+    await gm.run("table.applyDamage('t0',1,true);table.applyDamage('t0',2,true);table.applyDamage('t0',3,true);table.applyDamage('t1',4,true);void 0");
+    const newest="document.querySelector('[data-voice-anchor=t0] .v-impact-lane:last-child .v-impact-figure')?.textContent";
+    await until(()=>run(newest+"==='+1' && document.querySelector('[data-voice-anchor=t1] .v-impact-figure')?.textContent==='+4'"),'independent simultaneous heals');
+    await until(()=>run('table.myCharacter.hp==='+ (wounded+6)),'all HP before the last beat');
+    assert.notEqual(await run(newest),'+3');
+    await until(()=>run(newest+"==='+2'"),'second beat');
+    await until(()=>run(newest+"==='+3'"),'third beat');
+    await until(()=>run("table.floatingVfx.length===0"),'burst cleared');
+    await gm.run("table.applyDamage('t0',1,false);table.applyDamage('t0',2,false);void 0");
+    await until(()=>run(newest+"==='−1'"),'pending burst');
+    await run("table.setInLobby(true);void 0");
+    await wait(650);
+    assert.equal(await run("table.floatingVfx.length"),0,'no delayed values after leaving the table');
+    console.log('PASS successive hits, temporary HP, parallel targets and three separate healing beats');
     return;
   }
   if(process.argv.includes('--outcomes')){
@@ -375,6 +389,17 @@ app.whenReady().then(async () => {
     assert.ok(await run("!document.querySelector('.v-parcel-next').disabled && document.querySelector('.v-waybill')!==null"));
     console.log('PASS changed item blocks confirmation until reviewed again');
     console.log('PASS pack review, receipt, ownership, simultaneous GM/player handoff and recipient edit');
+    return;
+  }
+  if(process.argv.includes('--local-impacts')){
+    offline=true;
+    for(const front of sockets)front.destroy();
+    await until(()=>run('!table.isConnected'),'isolated client');
+    await run("table.applyDamage('t0',1,false,undefined,undefined,undefined,undefined,false,{duelImpactId:'save:area:t0'});void 0");
+    await until(()=>run("table.floatingVfx.some(h=>h.tokenId==='t0' && h.amount===1 && !h.afterDuel)"),'local save');
+    await run("table.applyDamage('t0',2,false,undefined,undefined,undefined,undefined,false,{duelImpactId:'fall-test'});void 0");
+    await until(()=>run("table.floatingVfx.some(h=>h.tokenId==='t0' && h.amount===2 && !h.afterDuel)"),'local fall');
+    console.log('PASS local save and fall without waiting for a duel');
     return;
   }
   if(reconnect){

@@ -714,6 +714,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const myCharacter = campaign.characters.find((c) => c.ownerPlayerId === myPlayerId);
   useEffect(() => setHandouts([]), [campaign.id, role, myPlayerId, myCharacter?.id, inLobby]);
   const viewedMapId = resolveViewedMapId(campaign, role, myCharacter?.id);
+  useEffect(resetImpacts,[resetImpacts,viewedMapId,campaign.id,inLobby]);
 
   const viewedCampaign = useMemo(() => viewedMapId === campaign.activeMapId ? campaign
     : { ...campaign, combat: combatOnMap(campaign, viewedMapId) }, [campaign, viewedMapId]);
@@ -3302,7 +3303,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const previous = char?.hp ?? tok!.hp;
           const max = Math.max(1,char ? computeCharacterStats(char,curr).maxHp : tok!.maxHp);
           const next = Math.max(0,Math.min(max,previous+delta));
-          stageImpact(impactOf(targetTokenIdParam,previous,next,isHeal,tempAbsorbed,affinity,modifier),options?.duelImpactId);
+          // Saves and falls also carry deduplication IDs, but have no duel to close.
+          const duelId = duelSnap?.id === options?.duelImpactId ? duelSnap?.id : undefined;
+          stageImpact(impactOf(targetTokenIdParam,previous,next,isHeal,tempAbsorbed,affinity,modifier),duelId);
         }
         const condDef = applyConditionId
           ? curr.compendium.conditions.find((c) => c.id === applyConditionId)

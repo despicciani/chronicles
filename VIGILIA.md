@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 30 · Golpes em sequência
+
+Quando vários golpes ou curas chegam juntos, os números sobem um de cada vez sobre cada personagem. Alvos diferentes continuam reagindo em paralelo. Os PV e o registro na Crônica são atualizados imediatamente. Trocar de mapa ou voltar ao menu limpa as animações pendentes.
+
+Na resolução local, quedas e salvaguardas já mostram o dano sem esperar que se feche um duelo.
+
 ## Vigília 29 · Números de combate
 
 - Os valores sobem suavemente e desaparecem acima do nome. O dano aparece em cobre, a cura em verde e a proteção em azul.
