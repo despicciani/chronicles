@@ -16,3 +16,11 @@
 .hero-costume .costume-poses button {display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:7px 8px;flex:1;font:13px var(--font-ui);border-bottom:1px solid #a4835944;color:#c8c1b5;cursor:pointer}
 .hero-costume .costume-poses button:hover {color:#fff0ce}
 .hero-costume .costume-poses button[aria-pressed=true] {background:linear-gradient(transparent,#ae76332b);color:#f2cf8e;border-color:#c59652}
+
+.strike-elements {display:flex;gap:4px;margin-top:8px;flex-wrap:wrap}
+.strike-elements button {display:flex;align-items:center;justify-content:center;gap:4px;flex:1;cursor:pointer;font:13px var(--font-ui);padding:7px 4px;border-bottom:1px solid #a4835944;color:#dcd0bb}
+.strike-elements button:nth-child(1){--tint:#ffac6d}
+.strike-elements button:nth-child(2){--tint:#9ce1ff}
+.strike-elements button:nth-child(3){--tint:#d4acf8}
+.strike-elements svg,.strike-elements button:hover {color:var(--tint)}
+.strike-elements button[aria-pressed=true] {background:linear-gradient(transparent,color-mix(in srgb,var(--tint) 18%,transparent));color:var(--tint);border-color:var(--tint)}

@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {CombatDuelState} from '../src/shared/types';
 import {strikePlaces,strikeSetting} from '../src/shared/strikeSetting';
-import {strikeScenes} from '../src/shared/strikeScenes';
+import {meleeScenes,strikeElements,strikeScenes} from '../src/shared/strikeScenes';
 import {SavePromptQueue} from '../src/shared/savePromptQueue';
 import {areaStrike,saveStrike,completedStrike,strongHitMaximum} from '../src/shared/weaponRules';
 import {heroCostume,strikeLooks} from '../src/shared/strikeHero';
@@ -189,4 +189,35 @@ test('trajes sobrevivem à importação e ao replay sem revelar quem lançou a m
   hero.strikeLook='toString' as never;
   assert.equal(normalizeHeroCharacter(hero,c).strikeLook,undefined);
   assert.deepEqual(outfit(),{});
+});
+
+test('golpes próximos respeitam a família, a distância, o elemento e a cena escolhida',()=>{
+  const base={id:'a',phase:'damage-result',damageApplied:true,hitSuccess:true,damageType:'Corte',
+    damageTotal:6,damageFormula:'2d4',isWeaponAttack:true,rangedStrike:false} as CombatDuelState;
+  for(const [actionTitle,style] of [['Adaga','dagger'],['Soco','fist'],['Golpe desarmado','fist'],
+    ['Martelo de guerra','hammer'],['Maça','hammer'],['Lança','thrust'],['Bastão','staff'],['Machado','axe']]){
+    const cue=completedStrike({...base,actionTitle:actionTitle!});
+    assert.equal(cue?.melee,style);
+    assert.equal(cue?.ranged,false);
+    assert.equal(cue?.shot,undefined);
+  }
+  const items=campaignFixture().compendium.items;
+  for(const [melee] of meleeScenes)for(const [kind] of strikeElements){
+    const strikeScene=`${melee}-${kind}` as const;
+    const expected={id:'a',damage:6,max:8,kind,melee,ranged:false};
+    assert.deepEqual(completedStrike({...base,actionTitle:'Soco',strikeScene}),expected);
+    const area=areaStrike('a',strikeScene,6,'2d4','Corte');
+    assert.equal(area?.melee,melee);
+    assert.equal(area?.kind,kind);
+  }
+  const linked={...base,actionTitle:'Flecha de gelo',weaponItemId:'item-machado-guerra'};
+  const cue=completedStrike(linked,[],items);
+  assert.equal(cue?.melee,'axe');
+  assert.equal(cue?.kind,'frost');
+  assert.equal(completedStrike({...linked,strikeScene:'hammer'},[],items)?.melee,'hammer');
+  assert.equal(completedStrike({...linked,strikeScene:'spear'},[],items)?.shot,'spear');
+  assert.equal(completedStrike({...linked,strikeScene:'off'},[],items),null);
+  assert.equal(completedStrike({...base,actionTitle:'Lança',rangedStrike:true})?.shot,'spear');
+  assert.equal(completedStrike({...base,actionTitle:'Adaga',rangedStrike:true})?.shot,'throw');
+  assert.equal(completedStrike({...base,actionTitle:'Pancada',weaponItemId:'item-cajado-arcano'},[],items)?.melee,'staff');
 });

@@ -355,11 +355,13 @@
 .v-away button {padding:4px}
 .v-away button:hover {color:white}
 
-.v-blade-themes {display:flex;flex-wrap:wrap;gap:6px;margin:-5px 0 12px}
-.v-blade-themes button {flex:1 1 120px;padding:7px 3px;font-size:12px}
-.v-blade-themes svg {color:#df996d}
-.v-blade-themes button:nth-child(2) svg {color:#85cbdd}
-.v-blade-themes button:nth-child(3) svg {color:#bfa4e6}
-
+.v-blade-themes {display:flex;align-items:flex-end;flex-wrap:wrap;gap:6px;margin:-5px 0 12px}
+.v-blade-themes label {flex:2 1 165px;color:#ccb893;font-size:13px}
+.v-blade-themes label svg {display:inline;margin-right:5px}
+.v-blade-themes select {display:block;width:100%;margin-top:4px}
+.v-blade-themes button {flex:1 1 68px;padding:7px 3px;font-size:13px;min-height:36px;justify-content:center}
+.v-blade-themes button svg {color:#df996d}
+.v-blade-themes button:nth-of-type(2) svg {color:#85cbdd}
+.v-blade-themes button:nth-of-type(3) svg {color:#bfa4e6}
 @media(max-width:550px){.v-setting{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .v-setting button{justify-content:center}

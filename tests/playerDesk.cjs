@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.22').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.23').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect');
   const sockets = new Set();
   let offline = false;
@@ -102,9 +102,10 @@ app.whenReady().then(async () => {
       await run("table.updateCampaign(c=>({...c,characters:c.characters.map(h=>h.id===table.myCharacter.id?{...h,strikeLook:'moon'}:h)}))");
       await until(()=>gm.run("table.campaign.characters[0].strikeLook==='moon'"),'player look saved');
     }
-    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,abilities:[...c.compendium.abilities,{id:'ash',name:'Corte de Cinzas',category:'Ataque Especial',strikeScene:'bow',damageType:'Fogo',damageFormula:'2d4+6',costMp:0,actionType:'Padrão'}]}}))");
+    const axe=process.argv.includes('--axe');
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,abilities:[...c.compendium.abilities,{id:'ash',name:'Corte de Cinzas',category:'Ataque Especial',strikeScene:"+(axe?"undefined":"'bow'")+",damageType:'Fogo',damageFormula:'2d4+6',costMp:0,actionType:'Padrão'}]}}))");
     await until(()=>run("table.campaign.compendium.abilities.some(a=>a.id==='ash')"),'ability ready');
-    await run("Math.random=()=>0.7;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Corte de Cinzas',attackFormula:'1d20+99',damageFormula:'2d4+6',damageType:'Fogo',range:'Corpo a Corpo (1,5m)',actionCost:'Padrão',costMp:0,isWeaponAttack:false,diceSkin:'gold'},m.tokens[1])};void 0");
+    await run("Math.random=()=>0.7;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Corte de Cinzas',attackFormula:'1d20+99',damageFormula:'2d4+6',damageType:'Fogo',range:'Corpo a Corpo (1,5m)',actionCost:'Padrão',costMp:0,"+(axe?"isWeaponAttack:true,weaponItemId:'item-machado-guerra',":"isWeaponAttack:false,")+"diceSkin:'gold'},m.tokens[1])};void 0");
     await until(()=>run("table.activeDuel?.phase==='ready-attack'"),'ready');
     await run('table.rollDuelAttack()');
     await until(()=>run("table.activeDuel?.phase==='attack-result'"),'ordinary hit');
@@ -117,7 +118,8 @@ app.whenReady().then(async () => {
     await run("table.dismissDuel()");
     for(const client of [gm,player]){
       await until(()=>client.run("table.projectileVfx.length>0"),'strike');
-      assert.equal(await client.run("table.pixelStrike?.shot"),'bow');
+      assert.equal(await client.run("table.pixelStrike?.shot"),axe?undefined:'bow');
+      assert.equal(await client.run("table.pixelStrike?.melee"),axe?'axe':undefined);
       assert.equal(await client.run("table.pixelStrike?.foe"),process.argv.includes('--foe')?'dragon':'wraith');
       if(process.argv.includes('--foe'))assert.deepEqual(await client.run("[table.pixelStrike.heroLook,table.pixelStrike.heroTrim]"),['moon','crimson']);
       assert.deepEqual(await client.run("table.projectileVfx.map(p=>[p.kind,p.impactKind])"),[['slash','fireball']]);
@@ -419,10 +421,16 @@ app.whenReady().then(async () => {
   }
   console.log('PASS shared bow and five distinct physical replay choices');
   for(const i of [1,2,3]){
-    await click('.v-blade-themes button:nth-child('+i+')');
+    await click('.v-blade-themes button:nth-of-type('+i+')');
     assert.equal(await run("document.querySelector('.v-gallery canvas').getAttribute('aria-label')"),'Cavaleiro em investida');
   }
+  for(const id of ['axe','hammer','thrust','dagger','staff','fist']){
+    await run("(()=>{const e=document.querySelector('.v-blade-themes select');e.value="+JSON.stringify(id)+";e.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await until(()=>run("document.querySelector('.v-gallery canvas').dataset.melee==="+JSON.stringify(id)),'melee '+id);
+    assert.equal(await run("document.querySelector('.v-blade-themes button:nth-of-type(3)').ariaPressed"),'true');
+  }
   await click('.v-themes button:nth-child(4)');
+  assert.equal(await run("document.querySelector('.v-gallery canvas').dataset.melee"),undefined);
   await run("var weather=document.querySelector('.v-setting select');weather.value='snow';weather.dispatchEvent(new Event('change',{bubbles:true}));void 0");
   await wait(140);
   await click('.v-transport button:last-child');

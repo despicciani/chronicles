@@ -132,6 +132,22 @@ export function strongHitMaximum(duel: Strike) {
 }
 
 // Emit only public animation data, never a character name or a private sheet.
+function meleeStyle(duel:CombatDuelState,item?:ItemDef):PixelStrikeCue['melee']{
+  const family=item&&weaponClass(item)?.family;
+  // A renamed weapon retains its family. Only use the title as a fallback.
+  for(const text of [family,item?.name,duel.actionTitle]){
+    if(!text)continue;
+    const name=text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    if(/\b(machados?|machadinhas?|machadao|machadoes|axe|greataxe)\b/.test(name))return 'axe';
+    if(/\b(martelos?|macas?|marretas?|clavas?|hammer|mace)\b/.test(name))return 'hammer';
+    if(/\b(lancas?|alabardas?|tridentes?|picas?|azagaias?|spear)\b/.test(name))return 'thrust';
+    if(/\b(adagas?|punhais|punhal|facas?|dagger)\b/.test(name))return 'dagger';
+    if(/\b(cajados?|bastao|bastoes|staff)\b/.test(name))return 'staff';
+    if(/\b(punhos?|socos?|desarmad[oa]s?|fist)\b/.test(name))return 'fist';
+    if(/\b(espadas?|laminas?|rapieiras?|sabre|katana)\b/.test(name))return;
+  }
+}
+
 function shotStyle(duel:CombatDuelState,kind:PixelStrikeCue['kind'],item?:ItemDef):PixelStrikeCue['shot']{
   const clean=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const family=clean(item ? weaponClass(item)?.family||'' : '');
@@ -156,11 +172,15 @@ export function completedStrike(duel: CombatDuelState | null, maps?: TacticalMap
   const kind=duel.vfxKind || detectProjectileKind({title:duel.actionTitle,damageType:duel.damageType});
   const manual=sceneStyle(duel.strikeScene);
   if(kind==='heal' && !manual)return null;
-  const shot=shotStyle(duel,kind,items?.find(item=>item.id===duel.weaponItemId));
-  const ranged=!!shot || !!duel.rangedStrike || kind==='arrow' ||
-    (!duel.isWeaponAttack && kind!=='slash' && kind!=='blood');
+  const item=items?.find(i=>i.id===duel.weaponItemId);
+  const contact=duel.rangedStrike!==true && (/corpo a corpo|melee|toque|adjacente/i.test(duel.range||'')||
+    (duel.rangedStrike===false && (duel.isWeaponAttack||item||!duel.cost?.spell)));
+  const shot=contact?undefined:shotStyle(duel,kind,item);
+  const ranged=!contact && (!!shot || !!duel.rangedStrike || kind==='arrow' ||
+    (!duel.isWeaponAttack && !item && kind!=='slash' && kind!=='blood'));
+  const melee=ranged?undefined:meleeStyle(duel,item);
   const map=maps?.find(m=>m.id===duel.cost?.mapId)??maps?.find(m=>m.tokens.some(t=>t.id===duel.defenderTokenId));
-  return {id:duel.id,damage:duel.damageTotal,max,...(manual??{kind,ranged,...(shot?{shot}:{})}),
+  return {id:duel.id,damage:duel.damageTotal,max,...(manual??{kind,ranged,...(shot?{shot}:melee?{melee}:{})}),
     ...(map?{...strikeSetting(map),...heroCostume(map,heroes,duel.attackerCharacterId,duel.attackerTokenId),foe:sharedFoe(map,duel.defenderTokenId,monsters)}:{})};
 }
 

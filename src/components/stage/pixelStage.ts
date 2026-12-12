@@ -1,3 +1,4 @@
+import {drawMelee,meleeStep} from './meleeStage';
 import {costume} from './strikeCostumes';
 import {drawOpponent,foeWeight} from './strikeOpponents';
 import {foeLabels} from '../../shared/strikeFoe';
@@ -200,8 +201,10 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
       p(x+i+dx,y+j+dy,1,1,enemy&&hit&&elapsed<76?light:rim?(hit&&contact<280?accent:'#827398'):colors[pixel]);
     }));
   };
-  const ax=19-3*crouch+charge*(ranged?3:28)-(ranged?2:7)*settle;
-  const ay=24-(ranged?0:Math.sin(charge*Math.PI)*3)-Math.sin(settle*Math.PI);
+  const melee=ranged?undefined:cue.melee;
+  const [dx,dy]=meleeStep(melee,tween);
+  const ax=19+dx-3*crouch+charge*(ranged?3:28)-(ranged?2:7)*settle;
+  const ay=24+dy-(ranged?0:Math.sin(charge*Math.PI)*3)-Math.sin(settle*Math.PI);
   const landing=tween(904,1120)-tween(1120,1390);
   const foe=cue.foe&&Object.hasOwn(foeLabels,cue.foe)?cue.foe:'wraith';
   const weight=foeWeight(foe);
@@ -238,6 +241,8 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
   const gripY=ay+11+(ranged?thrust:-3*Math.sin(charge*Math.PI))+crouch;
   if(shot){
     drawShot(shot,t,ax,ay,p,line,tween,accent,suit?.colors.s);
+  }else if(melee){
+    drawMelee(melee,t,ax,ay,p,line,tween,accent,suit?.colors.s);
   }else{
   line(ax+8,ay+11,gripX,gripY,ink);
   line(ax+8,ay+10,gripX,gripY-1,suit?.colors.h??(ranged?'#aa96df':'#e1eaff'));

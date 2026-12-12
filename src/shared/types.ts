@@ -1031,6 +1031,7 @@ export interface PixelStrikeCue {
   foe?: import('./strikeFoe').StrikeFoe;
   place?: MapThemePreset;
   shot?: ShotStyle;
+  melee?: import('./strikeScenes').MeleeStyle;
   weather?: TacticalMap['weather'];
   timeOfDay?: TacticalMap['timeOfDay'];
   id: string;

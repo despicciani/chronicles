@@ -5,7 +5,7 @@ import {Crosshair, MoveUpRight, Target, Send, Feather, Clapperboard, CloudRain, 
 import type {PixelStrikeCue,TacticalMap} from '../shared/types';
 import {STRIKE_DURATION as length,STRIKE_STILL} from '../shared/strikeTiming';
 import {strikePlaces,strikeSetting} from '../shared/strikeSetting';
-import {strikeScenes} from '../shared/strikeScenes';
+import {meleeScenes,strikeElements,strikeScenes} from '../shared/strikeScenes';
 import {paintStrike} from './stage/pixelStage';
 
 const weapons=[
@@ -22,6 +22,7 @@ const styles=[
   {kind:'frost',label:'Gelo',Icon:Snowflake},
   {kind:'lightning',label:'Raio',Icon:Zap},
 ] as const;
+const meleeLabel=(cue:PixelStrikeCue)=>meleeScenes.find(([key])=>key===cue.melee)?.[1];
 const blades=strikeScenes[0][1].slice(1);
 const weather={none:'Céu limpo',rain:'Chuva',mist:'Neblina',embers:'Brasas',snow:'Neve'};
 const hours={none:'Crepúsculo',day:'Dia',dawn:'Alvorada',dusk:'Poente',night:'Noite',toxic:'Miasma',bloodmoon:'Lua de sangue'};
@@ -56,7 +57,7 @@ export function Viewer({cue}:{cue:PixelStrikeCue}){
     if(ctx)paintStrike(ctx,ms,cue);
   },[cue,ms]);
   return <div className="v-screening">
-    <canvas data-look={cue.heroLook||'auto'} data-foe={cue.foe||'wraith'} width={224} height={104} ref={canvas} aria-label={validLook(cue.heroLook)?strikeLooks[cue.heroLook]:weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?'Conjurador à distância':'Cavaleiro em investida')}/>
+    <canvas data-melee={cue.melee} data-look={cue.heroLook||'auto'} data-foe={cue.foe||'wraith'} width={224} height={104} ref={canvas} aria-label={meleeLabel(cue)??(validLook(cue.heroLook)?strikeLooks[cue.heroLook]:weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?'Conjurador à distância':'Cavaleiro em investida'))}/>
     <div className="v-transport">
       <button aria-label={playing?'Pausar':ms>=length?'Rever':'Reproduzir'} onClick={()=>{
         if(ms>=length)seek(0);
@@ -84,15 +85,30 @@ export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMa
         <Viewer key={revision} cue={sample}/>
         <div className="v-themes">
           {styles.map(({kind,label,Icon})=><button key={kind}
-            aria-pressed={!sample.shot&&selected===kind}
-            onClick={()=>customize({kind,ranged:kind!=='slash',shot:undefined})}><Icon/>{label}</button>)}
+            aria-pressed={!sample.shot&&!sample.melee&&selected===kind}
+            onClick={()=>customize({kind,ranged:kind!=='slash',shot:undefined,melee:undefined})}><Icon/>{label}</button>)}
           {weapons.map(({shot,label,Icon})=><button key={shot} aria-pressed={sample.shot===shot}
-            onClick={()=>customize({kind:'arrow',ranged:true,shot})}><Icon/>{label}</button>)}
+            onClick={()=>customize({kind:'arrow',ranged:true,shot,melee:undefined})}><Icon/>{label}</button>)}
         </div>
         <div className="v-blade-themes">
-          {blades.map(([id,label,style])=><button key={id}
-            aria-pressed={!sample.ranged&&sample.kind===style.kind}
-            onClick={()=>customize({...style,shot:undefined})}><Swords size={14}/>{label}</button>)}
+          <label><Swords size={14}/> Corpo a corpo
+            <select value={sample.ranged?'ranged':sample.melee||'blade'} onChange={e=>{
+              const melee=meleeScenes.find(([id])=>id===e.target.value)?.[0];
+              customize({kind:sample.ranged?'slash':sample.kind,ranged:false,shot:undefined,melee});
+            }}>
+              <option disabled value="ranged">Escolher golpe</option>
+              <option value="blade">Espada</option>
+              {meleeScenes.map(([id,label])=><option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
+          {blades.map(([id,label,style],i)=>{
+            const Icon=[Flame,Snowflake,Zap][i];
+            const active=!sample.ranged&&sample.kind===style.kind;
+            return <button key={id}
+            aria-pressed={active} title={active?'Remover elemento':label}
+            onClick={()=>customize({...style,kind:active?'slash':style.kind,shot:undefined})}>
+              <Icon size={14}/>{strikeElements[i][1]}</button>;
+          })}
         </div>
         <div className="v-setting">
           <label>Clima<select value={sample.weather||'none'} onChange={e=>customize({weather:e.target.value as TacticalMap['weather']})}>
@@ -117,7 +133,7 @@ export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMa
       <aside><strong><History/>Nesta sessão</strong>
         {!recent.length&&<p>Quando um ataque comum superar metade do dano máximo, você poderá rever a cena aqui.</p>}
         {recent.map((cue,i)=><button key={cue.id} aria-current={sample.id===cue.id} onClick={()=>change(cue)}>
-          <span>{i===0?'Último golpe':weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?'À distância':blades.find(([,,s])=>s.kind===cue.kind)?.[1]??'Corpo a corpo')}<small>{foeLabels[cue.foe||'wraith']} · {strikePlaces[cue.place||'castle']}<br/>{hours[cue.timeOfDay||'none']} · {weather[cue.weather||'none']}</small></span>
+          <span>{i===0?'Último golpe':meleeLabel(cue)??weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?'À distância':blades.find(([,,s])=>s.kind===cue.kind)?.[1]??'Corpo a corpo')}<small>{foeLabels[cue.foe||'wraith']} · {strikePlaces[cue.place||'castle']}<br/>{hours[cue.timeOfDay||'none']} · {weather[cue.weather||'none']}</small></span>
           <b>{cue.damage}/{cue.max}</b>
         </button>)}
       </aside>
