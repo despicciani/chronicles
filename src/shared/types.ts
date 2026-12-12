@@ -518,6 +518,7 @@ export interface ActiveTrackedAbilityEffect {
 }
 
 export interface Character {
+  strikeLook?: import('./strikeHero').StrikeLook;
   /** Preferred token location after a map transfer when this hero also has tokens on other maps. */
   tokenMapId?: string;
   id: string;
@@ -1025,6 +1026,8 @@ export interface DuelCost {
 }
 export type ShotStyle = 'bow' | 'bolt' | 'shot' | 'throw' | 'spear';
 export interface PixelStrikeCue {
+  heroLook?: import('./strikeHero').StrikeLook;
+  heroTrim?: TokenFrameStyle;
   foe?: import('./strikeFoe').StrikeFoe;
   place?: MapThemePreset;
   shot?: ShotStyle;

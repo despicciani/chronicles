@@ -2087,7 +2087,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [myPlayerId, updateCampaign]
   );
 
-  const sendRoll = useCallback((entry: Omit<RollLogEntry, 'id' | 'timestamp'>, playDiceSound = true) => {
+  const sendRoll = useCallback((entry: Omit<RollLogEntry, 'id' | 'timestamp'>, playDiceSound = true, strikeCasterId?:string) => {
     const full: RollLogEntry = {
       ...entry,
       rollerPlayerId: entry.rollerPlayerId || myPlayerId,
@@ -2097,7 +2097,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (playDiceSound) soundEngine.playSfxPreset('dice');
     if(!socketRef.current?.connected && !serverUrlRef.current && full.strikeScene && !full.isCrit && !full.isSecret){
       const c=campaignRef.current;
-      const cue=areaStrike(full.id,full.strikeScene,full.damageTotal,full.formula,full.damageType,c.maps.find(m=>m.id===c.activeMapId));
+      const cue=areaStrike(full.id,full.strikeScene,full.damageTotal,full.formula,full.damageType,c.maps.find(m=>m.id===c.activeMapId),c.characters,strikeCasterId);
       if(cue)setPixelStrike(cue);
     }
 
@@ -2122,7 +2122,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     if (socketRef.current?.connected) {
-      socketRef.current.emit('roll:send', full);
+      socketRef.current.emit('roll:send', full, strikeCasterId);
     }
 
     const critical = criticalCinematic(full, campaignRef.current.activeMapId);
@@ -7231,7 +7231,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     lastDispatchedDuelIdRef.current = duel.id;
     if (!socketRef.current) {
       finishImpact(duel.id);
-      setPixelStrike(completedStrike(duel,campaignRef.current.maps,campaignRef.current.compendium.items,campaignRef.current.compendium.monsters));
+      setPixelStrike(completedStrike(duel,campaignRef.current.maps,campaignRef.current.compendium.items,campaignRef.current.compendium.monsters,campaignRef.current.characters));
     }
     if (duel.phase === 'ready-attack' && !duel.deferredCostCommitted) return;
 
@@ -9726,7 +9726,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 details: `${hitTokens.map((t) => t.name).join(', ') || 'Nenhum alvo na área'} • ${roll.details}`,
                 isCrit: false,
                 isFumble: false,
-              });
+              }, true, char?.id);
             }
 
             if (

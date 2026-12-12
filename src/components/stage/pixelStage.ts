@@ -1,3 +1,4 @@
+import {costume} from './strikeCostumes';
 import {drawOpponent,foeWeight} from './strikeOpponents';
 import {foeLabels} from '../../shared/strikeFoe';
 import {paintLandscape,paintFooting} from './strikeLandscape';
@@ -167,6 +168,7 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
   }
   // Veil the set at foot level so silhouettes read against both snow and dark walls.
   for(let i=0;i<5;i++)p(-4,22+i*4,124,4,['#0a07110a','#0a071119','#0a071125','#0a071134','#0a071142'][i]);
+  const suit=costume(cue,accent);
   const sprite=(rows:string[],x:number,y:number,enemy:boolean)=>{
     const colors:Record<string,string>={'#':ink,r:enemy?'#582057':'#b63136',R:enemy?'#aa52ad':'#ff7350',b:enemy?'#483b6d':'#545375',s:enemy?'#9583ba':'#95a9c3',h:'#e5feff',y:enemy?'#ff5b5b':'#ffc14c'};
     if(enemy){
@@ -183,6 +185,7 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
     const run=!enemy&&!ranged?Math.sin(charge*Math.PI):0;
     const squash=enemy?2*(tween(830,925)-tween(925,1190)):2*crouch;
     if(!enemy&&shot){const {rows:_,...palette}=outfit[shot];Object.assign(colors,palette,{y:'#ffd07a'});}
+    if(!enemy&&suit)Object.assign(colors,suit.colors);
     rows.forEach((row,j)=>[...row].forEach((pixel,i)=>{
       if(pixel==='.')return;
       const cloth=enemy?i>8&&j>9:i<4&&j>9;
@@ -228,16 +231,16 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
     if(u<0||u>1)continue;
     p((i<5?21:85)+(i<5?-1:1)*u*(6+i%5*3),41-4*u*(1-u)*(2+i%4),u<.5?2:1,1,sky[6]);
   }
-  sprite(shot?outfit[shot].rows:ranged?mage:knight,ax,ay,false);
+  sprite(suit?.rows??(shot?outfit[shot].rows:ranged?mage:knight),ax,ay,false);
   if(foe==='wraith')sprite(wraith,bx,by,true);
   else drawOpponent(foe,bx,by,ms,recoil,landing,hit&&elapsed<76,accent,p);
   const gripX=ax+10+(ranged?4*thrust:2*(charge-settle))-2*crouch;
   const gripY=ay+11+(ranged?thrust:-3*Math.sin(charge*Math.PI))+crouch;
   if(shot){
-    drawShot(shot,t,ax,ay,p,line,tween,accent);
+    drawShot(shot,t,ax,ay,p,line,tween,accent,suit?.colors.s);
   }else{
   line(ax+8,ay+11,gripX,gripY,ink);
-  line(ax+8,ay+10,gripX,gripY-1,ranged?'#aa96df':'#e1eaff');
+  line(ax+8,ay+10,gripX,gripY-1,suit?.colors.h??(ranged?'#aa96df':'#e1eaff'));
   if(ranged){
     const wind=Math.min(1,t/310);
     const castX=gripX+4-6*crouch+6*thrust,castY=gripY-13+5*thrust;

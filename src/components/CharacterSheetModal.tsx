@@ -1,6 +1,7 @@
 import { grantsCounterspell } from '../shared/counterspell';
 import { WeaponTrainingWarning } from './WeaponTrainingWarning';
 import { inventoryCategories, inventoryCategory, isMagical, weaponAccess, weaponAttackFormula, type InventoryCategory } from '../shared/weaponRules';
+import { HeroCostumePicker } from './HeroCostumePicker';
 import { MATERIALS } from '../shared/materials';
 import { HeroMedal } from './HudHeraldry';
 import { DockButton, useTableDock } from './TableDock';
@@ -3331,6 +3332,12 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                     </select>
                   </div>
                 </div>
+
+                <HeroCostumePicker key={character.id} hero={character}
+                  map={campaign.maps.find(m=>m.id===campaign.activeMapId)}
+                  onChange={strikeLook=>updateCampaign(prev=>({
+                    ...prev,characters:prev.characters.map(c=>c.id===character.id?{...c,strikeLook}:c)
+                  }))}/>
 
                 {/* GM Theme Song Binding */}
                 {role === 'gm' && (

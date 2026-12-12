@@ -22,12 +22,16 @@ export function foeAppearance(name:string,choice?:StrikeFoe):StrikeFoe {
 
 // A common film must be safe even for a spectator without a hero's special vision.
 // Only the preset travels with the film. Never infer a disguise from the private bestiary name.
+export function visibleForScene(map:TacticalMap,token:TacticalMap['tokens'][number]){
+  if(map.darknessEnabled||token.isHidden||
+     token.hideNameFromPlayers||token.stealthTotal!=null||token.visibleToCharacterIds?.length||
+     token.activeConditionIds?.includes('cond-invisivel'))return false;
+  return !map.fogEnabled||!!map.revealedCells?.includes(Math.floor(token.x)+','+Math.floor(token.y));
+}
+
 export function sharedFoe(map:TacticalMap|undefined,id:string|undefined,monsters:MonsterDef[]=[]):StrikeFoe{
   const token=map?.tokens.find(t=>t.id===id);
-  if(!map||!token||token.type!=='monster'||map.darknessEnabled||token.isHidden||
-     token.hideNameFromPlayers||token.stealthTotal!=null||token.visibleToCharacterIds?.length||
-     token.activeConditionIds?.includes('cond-invisivel'))return 'wraith';
-  if(map.fogEnabled&&!map.revealedCells?.includes(Math.floor(token.x)+','+Math.floor(token.y)))return 'wraith';
+  if(!map||!token||token.type!=='monster'||!visibleForScene(map,token))return 'wraith';
   const monster=monsters.find(m=>m.id===token.referenceId);
   if(monster?.hideNameFromPlayers)return 'wraith';
   return foeAppearance(token.name,monster?.strikeFoe);

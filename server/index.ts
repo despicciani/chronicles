@@ -2404,7 +2404,7 @@ io.on('connection', (socket) => {
     }
   );
 
-  socket.on('roll:send', (entry: RollLogEntry) => {
+  socket.on('roll:send', (entry: RollLogEntry, casterId?: string) => {
     try {
       if (!entry || !entry.id) return;
       const hero = entry.challengeRoll && campaignState.characters.find(c => c.id === entry.challengeRoll?.characterId);
@@ -2431,7 +2431,8 @@ io.on('connection', (socket) => {
         if (critical) setTimeout(() => io.emit('cinematic:blackflash', critical), 680);
         else if(entry.strikeScene && !entry.isCrit && !previous.rollLog.some(r=>r.id===entry.id)){
           const cue=areaStrike(entry.id,entry.strikeScene,entry.damageTotal,entry.formula,entry.damageType,
-            campaignState.maps.find(m=>m.id===campaignState.activeMapId));
+            campaignState.maps.find(m=>m.id===campaignState.activeMapId),campaignState.characters,
+            isSocketGm(socket.id)||campaignState.characters.some(h=>h.id===casterId&&player&&h.ownerPlayerId===player.playerId)?casterId:undefined);
           if(cue)io.emit('cinematic:strong-hit',cue);
         }
       }
@@ -3758,7 +3759,7 @@ io.on('connection', (socket) => {
     if (duel && appliedDuelImpacts.has(duel.id)) return;
     if (!duel || duel.id !== liveDuel?.id || (duel.phase === 'ready-attack' && liveDuel?.phase !== 'ready-attack')) duelClaimed = false;
     const strike = !duel && liveDuel && appliedDuelImpacts.has(liveDuel.id)
-      ? completedStrike(liveDuel,campaignState.maps,campaignState.compendium.items,campaignState.compendium.monsters) : null;
+      ? completedStrike(liveDuel,campaignState.maps,campaignState.compendium.items,campaignState.compendium.monsters,campaignState.characters) : null;
     const pending = pendingImpact?.duelId===liveDuel?.id && !duel ? pendingImpact : undefined;
     pendingImpact=undefined;
     liveDuel = duel;

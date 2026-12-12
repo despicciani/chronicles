@@ -284,9 +284,9 @@
 @media(max-width:500px){.v-themes{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .v-themes button{flex:1;padding:8px 5px;background:#121213}
 .v-gallery button:is([aria-pressed=true],[aria-current=true]){color:#ffe7ae;background:linear-gradient(105deg,#49351e,#241d17);border-color:#d1ae6d}
-.v-setting{align-items:flex-end;flex-wrap:wrap;color:#ccb893;font-size:13px}
-.v-setting label{flex:1;min-width:100px}
-.v-setting select{display:block;margin-top:5px;width:100%;min-width:0}.v-setting label:nth-of-type(3){flex:1.5;min-width:142px}
+.v-setting{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;color:#ccb893;font-size:13px}
+.v-setting label{min-width:0}
+.v-setting select{display:block;margin-top:5px;width:100%;min-width:0}
 .v-setting button{min-height:38px}
 .v-projection aside{border-left:1px solid #bf9a6440;background:#0507084a;padding:14px 9px;max-height:460px;overflow:auto}
 .v-projection aside strong{display:flex;gap:8px;align-items:center;font:600 15px Cinzel,serif;padding:6px;color:#e4c692}
@@ -360,3 +360,6 @@
 .v-blade-themes svg {color:#df996d}
 .v-blade-themes button:nth-child(2) svg {color:#85cbdd}
 .v-blade-themes button:nth-child(3) svg {color:#bfa4e6}
+
+@media(max-width:550px){.v-setting{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.v-setting button{justify-content:center}

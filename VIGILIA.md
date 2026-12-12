@@ -50,7 +50,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1 a 21 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1 a 22 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 22 · Trajes dos heróis
+
+Em **Ficha → Retrato e história → Traje na cutscene**, escolha entre seis trajes e teste espada, arco e raio. Os detalhes acompanham a moldura do token. **Por ataque** preserva os visuais originais.
+
+O traje aparece para a mesa quando o atacante está visível. O Teatro de golpes permite experimentar outros trajes em particular. Selecione um golpe no histórico para restaurar o visual original.
 
 ## Vigília 21 · Adversários na cutscene
 

@@ -24,7 +24,7 @@ export function PixelStrike({cue}:{cue:PixelStrikeCue}){
     return ()=>{window.clearTimeout(timer);cancelAnimationFrame(frame);};
   },[cue]);
   if(done)return null;
-  return <figure className="v-pixel-strike" style={{animationDuration:STRIKE_DURATION+'ms'}} data-foe={cue.foe||'wraith'} data-shot={cue.shot} data-style={cue.ranged?"ranged":"melee"} aria-hidden="true">
+  return <figure className="v-pixel-strike" style={{animationDuration:STRIKE_DURATION+'ms'}} data-look={cue.heroLook||'auto'} data-foe={cue.foe||'wraith'} data-shot={cue.shot} data-style={cue.ranged?"ranged":"melee"} aria-hidden="true">
     <canvas width="224" height="104" ref={ref}/>
     <figcaption>Bom golpe <small>{cue.damage}/{cue.max}</small></figcaption>
   </figure>;

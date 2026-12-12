@@ -1,3 +1,4 @@
+import {validLook} from './strikeHero';
 import { creatureAbility, npcSkillManaCost } from './npcMana';
 import { adjustedDamage, type HitAffinity, type SingleAffinity } from './damageAffinity';
 import { grantClassAbilities } from './classProgression';
@@ -1709,6 +1710,7 @@ export function normalizeHeroCharacter(
     playerName: raw.playerName || 'Aventureiro',
     playerColor: raw.playerColor || raw.tokenColor || '#38bdf8',
     tokenFrameStyle: raw.tokenFrameStyle || 'gold',
+    strikeLook: validLook(raw.strikeLook)?raw.strikeLook:undefined,
     diceSkin: raw.diceSkin || 'gold',
     themeMusicUrl: raw.themeMusicUrl,
     themeMusicTitle: raw.themeMusicTitle,

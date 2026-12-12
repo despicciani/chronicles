@@ -1,3 +1,4 @@
+import {heroCostume} from './strikeHero';
 import {sharedFoe} from './strikeFoe';
 import {strikeSetting} from './strikeSetting';
 import {sceneStyle,type StrikeScene} from './strikeScenes';
@@ -147,7 +148,7 @@ function shotStyle(duel:CombatDuelState,kind:PixelStrikeCue['kind'],item?:ItemDe
   if(kind==='arrow' && !duel.cost?.spell && !/magico|arcano|magia/.test(title))return /\btiro\b/.test(title)?'shot':'bow';
 }
 
-export function completedStrike(duel: CombatDuelState | null, maps?: TacticalMap[], items?: ItemDef[], monsters?:import('./types').MonsterDef[]): PixelStrikeCue | null {
+export function completedStrike(duel: CombatDuelState | null, maps?: TacticalMap[], items?: ItemDef[], monsters?:import('./types').MonsterDef[], heroes?:import('./types').Character[]): PixelStrikeCue | null {
   if (!duel?.damageApplied || !duel.damageTotal ||
       (duel.phase !== 'damage-result' && duel.phase !== 'rolling-damage')) return null;
   const max=strongHitMaximum({...duel,phase:'damage-result'});
@@ -160,23 +161,23 @@ export function completedStrike(duel: CombatDuelState | null, maps?: TacticalMap
     (!duel.isWeaponAttack && kind!=='slash' && kind!=='blood');
   const map=maps?.find(m=>m.id===duel.cost?.mapId)??maps?.find(m=>m.tokens.some(t=>t.id===duel.defenderTokenId));
   return {id:duel.id,damage:duel.damageTotal,max,...(manual??{kind,ranged,...(shot?{shot}:{})}),
-    ...(map?{...strikeSetting(map),foe:sharedFoe(map,duel.defenderTokenId,monsters)}:{})};
+    ...(map?{...strikeSetting(map),...heroCostume(map,heroes,duel.attackerCharacterId,duel.attackerTokenId),foe:sharedFoe(map,duel.defenderTokenId,monsters)}:{})};
 }
 
 // Area and saving-throw powers opt in explicitly. One scene per cast.
 export function areaStrike(id:string,scene:StrikeScene|undefined,damage:number|undefined,
-  formula:string|undefined,damageType:string|undefined,map?:TacticalMap):PixelStrikeCue|null {
+  formula:string|undefined,damageType:string|undefined,map?:TacticalMap,heroes?:import('./types').Character[],casterId?:string):PixelStrikeCue|null {
   const style=sceneStyle(scene);
   if(!style||!damage||typeof formula!=='string')return null;
   const max=strongHitMaximum({phase:'damage-result',hitSuccess:true,isCrit:false,damageTotal:damage,
     damageFormula:formula,damageType});
-  return max?{id,damage,max,...style,...strikeSetting(map)}:null;
+  return max?{id,damage,max,...style,...strikeSetting(map),...heroCostume(map,heroes,casterId)}:null;
 }
 
 export function saveStrike(prompt:import('./types').TacticalSavePrompt,state:import('./types').CampaignState){
   if(prompt.kind!=='aoe'||!prompt.strikeScene||!prompt.targets.some(t=>t.applied&&(t.damageToApply??0)>0))return null;
   const map=state.maps.find(m=>m.id===state.activeMapId);
-  const cue=areaStrike(prompt.id,prompt.strikeScene,prompt.rolledRawDamage,prompt.damageFormula,prompt.damageType,map);
+  const cue=areaStrike(prompt.id,prompt.strikeScene,prompt.rolledRawDamage,prompt.damageFormula,prompt.damageType,map,state.characters,prompt.casterCharacterId);
   if(cue&&prompt.targets.length===1)cue.foe=sharedFoe(map,prompt.targets[0].tokenId,state.compendium.monsters);
   return cue;
 }

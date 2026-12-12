@@ -6,7 +6,8 @@ import {strikePlaces,strikeSetting} from '../src/shared/strikeSetting';
 import {strikeScenes} from '../src/shared/strikeScenes';
 import {SavePromptQueue} from '../src/shared/savePromptQueue';
 import {areaStrike,saveStrike,completedStrike,strongHitMaximum} from '../src/shared/weaponRules';
-import {duelReach} from '../src/shared/rulesEngine';
+import {heroCostume,strikeLooks} from '../src/shared/strikeHero';
+import {duelReach,normalizeHeroCharacter} from '../src/shared/rulesEngine';
 import {rescueStatus} from '../src/shared/rescue';
 import {campaignFixture,tokenFixture} from './fixtures';
 
@@ -160,4 +161,32 @@ test('cutscene foes use public names or explicit presets and never expose restri
   map.darknessEnabled=false;
   monster.hideNameFromPlayers=true;
   assert.equal(appearance(),'wraith');
+});
+
+test('trajes sobrevivem à importação e ao replay sem revelar quem lançou a magia',()=>{
+  const c=campaignFixture(),map=c.maps[0],hero=c.characters[0];
+  map.darknessEnabled=false;
+  map.fogEnabled=false;
+  const actor=tokenFixture('actor',{type:'character',referenceId:hero.id});
+  map.tokens=[actor];
+  const outfit=()=>heroCostume(map,c.characters,hero.id,actor.id);
+  assert.deepEqual(outfit(),{});
+  for(const look of Object.keys(strikeLooks) as (keyof typeof strikeLooks)[]){
+    hero.strikeLook=look;
+    assert.equal(normalizeHeroCharacter(hero,c).strikeLook,look);
+    assert.deepEqual(outfit(),{heroLook:look,heroTrim:'crimson'});
+  }
+  const replay=areaStrike('area','arcane',6,'2d4','Arcano',map,c.characters,hero.id);
+  hero.strikeLook='moon';
+  assert.equal(replay?.heroLook,'rose');
+  assert.equal(JSON.stringify(replay).includes(hero.id),false);
+  assert.deepEqual(heroCostume(map,c.characters,c.characters[1].id,actor.id),{});
+  actor.isHidden=true;
+  assert.deepEqual(outfit(),{});
+  actor.isHidden=false;
+  map.tokens.push({...actor,id:'double'});
+  assert.deepEqual(heroCostume(map,c.characters,hero.id),{});
+  hero.strikeLook='toString' as never;
+  assert.equal(normalizeHeroCharacter(hero,c).strikeLook,undefined);
+  assert.deepEqual(outfit(),{});
 });

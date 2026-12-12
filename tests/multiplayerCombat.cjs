@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.21').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.22').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {planTravel} from './src/shared/partyTravel';window.planTravel=planTravel; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -289,8 +289,10 @@ app.whenReady().then(async () => {
   for(const c of [gm,player,second])assert.equal(await c.run('table.pixelStrike'),null);
   assert.deepEqual(await gm.run(impactCheck),[1,-3,previousPv-3,previousPv-3,1]);
   console.log('PASS simultaneous damage roll: one die result, one Chronicle entry, matching token and sheet HP before and after closing');
+  await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,strikeLook:'stag'}:h),maps:c.maps.map(m=>({...m,fogEnabled:false,darknessEnabled:false}))}))");
+  await until(()=>player.run("table.campaign.characters[1].strikeLook==='stag'"),'caster look saved');
   const beforeHp = await player.run('table.myCharacter.hp');
-  await gm.run("table.startTacticalSavePrompt({kind:'aoe', title:'Concorrência',strikeScene:'iceblade',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:100,damageType:'Contusão',damageFormula:'3',tokens:[table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.find(t=>t.id==='t0')]})");
+  await gm.run("table.startTacticalSavePrompt({kind:'aoe', title:'Concorrência',casterCharacterId:table.campaign.characters[1].id,strikeScene:'iceblade',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:100,damageType:'Contusão',damageFormula:'3',tokens:[table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.find(t=>t.id==='t0')]})");
   await until(()=>player.run("table.activeSavePrompt?.title==='Concorrência'"),'area save');
   await player.run("table.rollSavePromptTarget('t0')");
   await until(()=>player.run('Boolean(table.pendingManualRoll)'), 'save dice');
@@ -302,6 +304,7 @@ app.whenReady().then(async () => {
   await gm.run("table.dismissSavePrompt();table.updateCampaign(c=>({...c,characters:c.characters.map(h=>({...h,mp:6})),combat:{...c.combat,combatants:c.combat.combatants.map(cb=>({...cb,actionAvailable:true,actionsRemaining:1}))}}))");
   for(const client of [gm,player,second]){
     await until(()=>client.run("table.pixelStrike?.kind==='frost' && !table.pixelStrike.ranged && table.pixelStrike.damage===3"),'shared area film');
+    assert.equal(await client.run('table.pixelStrike.heroLook'),'stag');
   }
   console.log('PASS spell with saving throw shares the selected melee ice scene on all three clients');
   await until(()=>player.run('table.myCharacter.mp===6 && table.campaign.combat.combatants[0].actionAvailable'),'ready before stale attack');

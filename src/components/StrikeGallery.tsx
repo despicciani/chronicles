@@ -1,3 +1,4 @@
+import {strikeLooks,validLook} from '../shared/strikeHero';
 import {foeLabels,type StrikeFoe} from '../shared/strikeFoe';
 import {useEffect,useRef,useState} from 'react';
 import {Crosshair, MoveUpRight, Target, Send, Feather, Clapperboard, CloudRain, Flame, History, Pause, Play, RotateCcw, Snowflake, Swords, WandSparkles, X, Zap} from 'lucide-react';
@@ -55,7 +56,7 @@ export function Viewer({cue}:{cue:PixelStrikeCue}){
     if(ctx)paintStrike(ctx,ms,cue);
   },[cue,ms]);
   return <div className="v-screening">
-    <canvas data-foe={cue.foe||'wraith'} width={224} height={104} ref={canvas} aria-label={weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?'Conjurador à distância':'Cavaleiro em investida')}/>
+    <canvas data-look={cue.heroLook||'auto'} data-foe={cue.foe||'wraith'} width={224} height={104} ref={canvas} aria-label={validLook(cue.heroLook)?strikeLooks[cue.heroLook]:weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?'Conjurador à distância':'Cavaleiro em investida')}/>
     <div className="v-transport">
       <button aria-label={playing?'Pausar':ms>=length?'Rever':'Reproduzir'} onClick={()=>{
         if(ms>=length)seek(0);
@@ -105,6 +106,10 @@ export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMa
           </select></label>
           <label>Adversário<select value={sample.foe||'wraith'} onChange={e=>customize({foe:e.target.value as StrikeFoe})}>
             {Object.entries(foeLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+          </select></label>
+          <label>Traje<select value={sample.heroLook??''} onChange={e=>customize({heroLook:validLook(e.target.value)?e.target.value:undefined})}>
+            <option value="">Por ataque</option>
+            {Object.entries(strikeLooks).map(([id,label])=><option key={id} value={id}>{label}</option>)}
           </select></label>
           {map&&<button title={map.name} onClick={()=>customize(strikeSetting(map))}><CloudRain/>Usar mapa</button>}
         </div>

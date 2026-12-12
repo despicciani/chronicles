@@ -53,7 +53,7 @@ export const outfit={
 
 // All sequences meet the defender on the same frame as the magic and melee scenes.
 export function drawShot(style:ShotStyle,t:number,x:number,y:number,dot:Dot,line:Stroke,
-  tween:(a:number,b:number)=>number,accent:string){
+  tween:(a:number,b:number)=>number,accent:string,sleeve?:string){
   const ink='#180f21',gold='#eab363',white='#fff5ce',steel='#aadaed';
   const release=style==='shot'?464:style==='bolt'?387:320;
   const draw=tween(35,release-30), relax=tween(735,1280);
@@ -61,7 +61,7 @@ export function drawShot(style:ShotStyle,t:number,x:number,y:number,dot:Dot,line
   const u=Math.max(0,Math.min(1,(t-release)/(570-release)));
   const hand=x+14,level=y+9+4*(1-draw)+relax*4;
   const arm=(a:number,b:number)=>{
-    line(x+6,y+9,a,b,ink);line(x+6,y+8,a,b-1,outfit[style].s);
+    line(x+6,y+9,a,b,ink);line(x+6,y+8,a,b-1,sleeve??outfit[style].s);
     dot(a-1,b-1,2,2,gold);
   };
   if(style==='bow'){
