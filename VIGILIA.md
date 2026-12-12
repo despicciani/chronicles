@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 38 · Defesa durante o ataque
+
+O mestre e o defensor veem a nova CA, o custo e o saldo do Escudo Arcano. A prévia indica se o golpe vai passar, mesmo com o bônus personalizado. A Esquiva mostra a faixa de dano antes e depois de reduzir à metade, antes de resistências e PV temporários. A primeira decisão válida resolve a reação para a mesa inteira. Deixar passar conserva a reação.
+
 ## Vigília 37 · Nomes no mapa
 
 As placas de turno e alvo dividem o espaço com os vizinhos. Ao aproximar o cursor, o personagem ganha prioridade. Perto do topo, os números de dano e cura passam para baixo da miniatura quando não há espaço acima. A distribuição é local e respeita a visibilidade de cada jogador.

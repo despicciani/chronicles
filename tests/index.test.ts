@@ -30,3 +30,4 @@ import './mapAttack.test';
 import './turnPlan.test';
 import './counterspell.test';
 import './featherFall.test';
+import './duelDefense.test';

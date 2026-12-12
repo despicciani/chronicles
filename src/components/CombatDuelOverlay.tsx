@@ -1,3 +1,4 @@
+import {DuelDefense} from './DuelDefense';
 import { RollMounts } from './RollMounts';
 import { Dices, Flame, Heart, Shield, Sparkles, Star, Swords, X, Zap } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
@@ -475,7 +476,7 @@ export const CombatDuelOverlay: React.FC = () => {
               )}
 
               {isAttackResult && (
-                <div className="space-y-2.5">
+                <div className="duel-outcome space-y-2.5">
                   {activeDuel.attackTotal !== undefined && (
                     <div className="flex items-center justify-center gap-3">
                       <span className="text-sm font-lore">Total do Ataque:</span>
@@ -495,54 +496,15 @@ export const CombatDuelOverlay: React.FC = () => {
                         <div className="inline-flex items-center gap-2 px-4 py-1 rounded-md bg-amber-950/70 border border-amber-400/70 text-amber-200 font-display font-bold text-xs tracking-wider shadow">
                           <Flame className="w-4 h-4 text-amber-400" />
                           {activeDuel.isCrit
-                            ? 'ACERTO CRÍTICO! (Dados de dano dobrados!)'
+                            ? `ACERTO CRÍTICO! (Dados de dano ×${Math.max(2,Math.min(4,Math.floor(activeDuel.critMultiplier||2)))})`
                             : `ACERTOU! Superou a CA ${displayedAc}!`}
                         </div>
                       )}
                       {activeDuel.damageFormula ? (
                         <div className="space-y-2.5">
-                          {/* Defensive Reaction Panel: visible to DEFENDER and GM! */}
                           {hasPendingDefenderReaction && canActAsDefender && (
-                            <div className="rounded-lg p-2.5 bg-[#0e1b2d]/95 border border-[#5ba3e0]/65 space-y-2 max-w-md mx-auto shadow-lg">
-                              <div className="text-[10px] font-display uppercase tracking-widest text-[#8ec8f8] font-bold flex items-center justify-center gap-1.5">
-                                <Zap className="w-3.5 h-3.5 text-amber-300" />
-                                <span>Reação Defensiva Disponível ({displayDefenderName})</span>
-                              </div>
-                              <p className="text-xs text-center text-slate-200">
-                                {displayAttackerName} acertou {displayDefenderName}.
-                                {hasShieldReactionOption && !hideEnemyAc && (activeDuel.attackTotal === undefined || activeDuel.attackTotal < activeDuel.defenderDefense + 5
-                                  ? ' O Escudo Arcano bloquearia este golpe.' : ' Mesmo com Escudo Arcano, este golpe acertaria.')}
-                              </p>
-                              <div className="flex flex-wrap items-center justify-center gap-2">
-                                {hasShieldReactionOption && (
-                                  <button
-                                    type="button"
-                                    onClick={triggerDuelShieldReaction}
-                                    className="px-3.5 py-1.5 rounded text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer bg-[#14253a] hover:bg-[#1b334f] border border-[#5ba3e0] text-[#dcecfb] transition"
-                                  >
-                                    <Shield className="w-3.5 h-3.5 text-[#7cb4e8]" />
-                                    <span>Escudo Arcano</span>
-                                  </button>
-                                )}
-                                {hasUncannyDodgeOption && (
-                                  <button
-                                    type="button"
-                                    onClick={triggerDuelUncannyDodgeReaction}
-                                    className="px-3.5 py-1.5 rounded text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer bg-[#251838] hover:bg-[#33204d] border border-[#a875e8] text-[#ebd9ff] transition"
-                                  >
-                                    <Zap className="w-3.5 h-3.5 text-[#c79cf7]" />
-                                    <span>Esquiva Sobrenatural (½ Dano)</span>
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={dismissDuelReaction}
-                                  className="px-2.5 py-1.5 rounded text-[11px] font-display font-semibold cursor-pointer bg-black/45 hover:bg-black/65 border border-white/15 text-[#c6bcab] transition"
-                                >
-                                  Deixar Passar
-                                </button>
-                              </div>
-                            </div>
+                            <DuelDefense duel={activeDuel} campaign={campaign} name={displayDefenderName}
+                              shield={triggerDuelShieldReaction} dodge={triggerDuelUncannyDodgeReaction} pass={dismissDuelReaction}/>
                           )}
 
                           {/* Notice for attacker while defender decides on Reaction */}
@@ -555,23 +517,13 @@ export const CombatDuelOverlay: React.FC = () => {
                             </div>
                           )}
 
-                          {canRollDuel ? (
-                            <button
-                              type="button"
-                              disabled={hasPendingDefenderReaction}
-                              onClick={rollDuelDamage}
-                              title={
-                                hasPendingDefenderReaction
-                                  ? 'Aguarde o defensor usar Reação ou clicar em "Deixar Passar"'
-                                  : undefined
-                              }
+                          {hasPendingDefenderReaction ? null : canRollDuel ? (
+                            <button type="button" onClick={rollDuelDamage}
                               className="rpg-btn-crimson px-7 py-2.5 rounded text-sm flex items-center gap-2 mx-auto cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                             >
                               <Sparkles className="w-4 h-4" />
                               <span>
-                                {hasPendingDefenderReaction
-                                  ? 'Aguardando Reação Defensiva...'
-                                  : `Rolar ${isHeal ? 'Cura' : 'Dano'} (${formatFormulaForDisplay(activeDuel.damageFormula)})${activeDuel.reactionUncannyDodgeApplied ? ' • ½ Dano' : ''}`}
+                                {`Rolar ${isHeal ? 'Cura' : 'Dano'} (${formatFormulaForDisplay(activeDuel.damageFormula)})${activeDuel.reactionUncannyDodgeApplied ? ' • ½ Dano' : ''}`}
                               </span>
                             </button>
                           ) : (

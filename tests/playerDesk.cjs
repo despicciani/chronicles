@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.37').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.38').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -320,6 +320,48 @@ app.whenReady().then(async () => {
       assert.equal(await c.run('table.pixelStrike'),null);
     }
     console.log('PASS four films in order, no interruption, three clients');
+    return;
+  }
+  if(process.argv.includes('--defense')){
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,conditions:[...c.compendium.conditions.filter(d=>d.id!=='cond-escudo-arcano'),{id:'cond-escudo-arcano',name:'Escudo',modifiers:[{target:'defense',value:12}]}]},characters:c.characters.map((h,i)=>i===1?{...h,ownerPlayerId:'reactor',knownAbilityIds:[],customAbilities:[{id:'barrier',name:'Escudo Arcano',arcaneShieldReaction:true,actionType:'Reação',costMp:3},{id:'dodge',name:'Esquiva Sobrenatural',actionType:'Reação'}]}:h)}))");
+    const other=await open('player','reactor');
+    await until(()=>other.run("table.myCharacter?.mp===6 && table.myCharacter.customAbilities[0]?.id==='barrier'"),'defender ready');
+    await run("Math.random=()=>0.7;{const c=table.campaign,m=c.maps.find(m=>m.id===c.activeMapId),a=c.characters[0];table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Lâmina de Inverno',attackFormula:'1d20+6',damageFormula:'2d6+4',damageType:'Gelo',range:'1m',actionCost:'Padrão',costMp:0,diceSkin:'gold'},m.tokens[1]);}void 0");
+    await until(()=>run("table.activeDuel?.phase==='ready-attack'"),'ready');
+    await run("table.rollDuelAttack()");
+    await until(()=>other.run("document.querySelectorAll('.duel-defense button:enabled').length===3"),'both options');
+    const base=await other.run("table.activeDuel.defenderDefense");
+    const info=await other.run("document.querySelector('.duel-defense').innerText");
+    console.log(info);
+    assert.ok(info.includes(String(base+12))&&info.includes('Bloqueia')&&info.includes('6–16')&&info.includes('3–8'));
+    assert.equal(await run("!!document.querySelector('.duel-defense')"),false);
+    await run("table.dismissDuelReaction();table.rollDuelDamage()");
+    await wait(180);
+    assert.equal(await gm.run("table.activeDuel.defenderReactionDismissed"),false);
+    const clip=await other.run("(()=>{const r=document.querySelector('.duel-defense').getBoundingClientRect();return {x:Math.floor(r.left)-12,y:Math.floor(r.top)-12,width:Math.ceil(r.width)+24,height:Math.ceil(r.height)+24}})()");
+    await other.w.webContents.capturePage();await wait(200);
+    assert.ok(await other.run("Array.from(document.querySelectorAll('.duel-defense button')).every(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})"),'all reactions visible and clickable');
+    fs.writeFileSync('release/previews/duelo38.png',(await other.w.webContents.capturePage()).resize({width:760}).toPNG());
+    fs.writeFileSync('release/previews/defesa38.png',(await other.w.webContents.capturePage(clip)).toPNG());
+    if(process.argv.includes('--dodge')){
+      await other.run("document.querySelector('[data-guard=dodge]').click()");
+      await until(()=>run("table.activeDuel.reactionUncannyDodgeApplied"),'dodge committed');
+      await Promise.all([gm.run('table.rollDuelDamage()'),run('table.rollDuelDamage()')]);
+      for(const client of [gm,player,other]){
+        await until(()=>client.run("table.activeDuel.phase==='damage-result'"),'damage settled');
+        const state=await client.run("(()=>{const d=table.activeDuel;return [d.damageRolledDice.map(die=>die.value),d.damageTotal,table.campaign.characters[1].mp,table.campaign.combatLog.filter(e=>e.id==='defense-'+d.id).length]})()");
+        assert.equal(state[0].length,2);
+        assert.equal(state[1],Math.floor((state[0][0]+state[0][1]+4)/2));
+        assert.equal(state[2],6);
+        assert.equal(state[3],1);
+        console.log('Dodge',state);
+      }
+      console.log('PASS dodge with competing damage rolls on three clients');
+      return;
+    }
+    await Promise.all([gm.run("table.triggerDuelShieldReaction()"),other.run("document.querySelector('[data-guard=shield]').click()")]);
+    for(const client of [gm,player,other])await until(()=>client.run("table.activeDuel.reactionShieldApplied && !table.activeDuel.hitSuccess && table.campaign.characters[1].mp===3 && !table.campaign.combat.combatants[1].reactionAvailable && table.campaign.combatLog.filter(e=>e.id==='defense-'+table.activeDuel.id).length===1"),'shared shield');
+    console.log('PASS edited shield, dodge preview, attacker blocked and simultaneous defense');
     return;
   }
   if(process.argv.includes('--labels')){

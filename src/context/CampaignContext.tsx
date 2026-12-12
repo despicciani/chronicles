@@ -18,6 +18,7 @@ import { prepareMapArrival } from '../shared/mapArrival';
 import { compatibleVersion, TABLE_VERSION, versionMessage } from '../shared/version';
 import { findHelpRecipient, resolveJump } from '../shared/combatManeuvers';
 import { applyXp, eligibleForPartyReward } from '../shared/partyRewards';
+import { applyDuelEffects, decideDefense, defenseOptions, type DefenseChoice } from '../shared/duelDefense';
 import { findShield, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../shared/tacticalSaves';
 import { combatOnMap, switchCombatMap } from '../shared/mapCombat';
 import { SavePromptQueue, upsertSaveHistory } from '../shared/savePromptQueue';
@@ -88,7 +89,7 @@ import {
   resolveDamageWithAffinities,
   resolveElementalSurfaceCombo,
   resolveFormulaVariablesToRaw,
-  formatSigned,
+
   resolveViewedMapId,
   RollAdvantageMode,
   syncCampaignDerivedCharacterStats,
@@ -1086,6 +1087,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     socket.on('duel:updated', (duel: CombatDuelState | null) => {
       if (!mounted) return;
       const previous = activeDuelRef.current;
+      if (duel && previous?.id===duel.id && !previous.defenderReactionDismissed &&
+          duel.defenderReactionDismissed && (duel.reactionShieldApplied||duel.reactionUncannyDodgeApplied) &&
+          !inLobbyRef.current) soundEngine.playSfxPreset('shield');
       if (duel && (duel.id !== previous?.id || duel.phase !== previous.phase) &&
           !inLobbyRef.current && (roleRef.current === 'gm' || hasPlayerCharRef.current)) {
         if (duel.phase === 'rolling-attack' || duel.phase === 'rolling-damage') soundEngine.playSfxPreset('dice');
@@ -5245,16 +5249,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const startDuelEffects = useCallback((duel: CombatDuelState) => {
-    const cost = duel.cost;
-    if (!cost || (!cost.trackedEntry && !duel.requiresConcentration && !cost.effectsToClear?.length)) return;
-    updateCampaign(prev => {
-      const base = duel.attackerCharacterId ? removeTrackedEffectsFromState(prev, duel.attackerCharacterId, cost.effectsToClear) : prev;
-      return {...base, characters: base.characters.map(hero => {
-        if (hero.id !== duel.attackerCharacterId) return hero;
-        const caster = duel.requiresConcentration ? {...hero, concentratingSpell: duel.actionTitle} : hero;
-        return cost.trackedEntry ? upsertTrackedEffectOnCharacter(caster, cost.trackedEntry) : caster;
-      }), combat: duel.requiresConcentration ? {...base.combat, combatants: base.combat.combatants.map(cb => cb.id === cost.combatantId ? {...cb, concentratingSpell: duel.actionTitle} : cb)} : base.combat};
-    });
+    updateCampaign(prev=>applyDuelEffects(prev,duel));
   }, [updateCampaign]);
 
   const commitDuelCost = useCallback(async (duel: CombatDuelState) => {
@@ -7005,62 +7000,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const effectiveIsCrit = Boolean(attackRes.isCrit || (hitSuccess && duel.autoCritOnHit));
 
-      // D&D 5e Defensive Reaction Checks: Escudo Arcano (+5 CA) & Esquiva Sobrenatural (½ Dano)
-      const activeMapForDef =
-        currCampaign.maps.find((m) => m.tokens.some((t) => t.id === duel.defenderTokenId)) ||
-        currCampaign.maps.find((m) => m.id === currCampaign.activeMapId);
-      const defTok = activeMapForDef?.tokens.find((t) => t.id === duel.defenderTokenId);
-      const defChar =
-        defTok?.type === 'character' && defTok.referenceId
-          ? currCampaign.characters.find((c) => c.id === defTok.referenceId)
-          : undefined;
-      const defCb = currCampaign.combat.active
-        ? currCampaign.combat.combatants.find((cb) => cb.tokenId === duel.defenderTokenId)
-        : undefined;
-      const defShieldAbility = findShield(defChar, currCampaign);
-      const defIsIncapacitated = Boolean(
-        defTok && isTokenIncapacitated(defTok, defChar, currCampaign.compendium.conditions)
-      );
-      const defHasReaction = !defCb || defCb.reactionAvailable !== false;
-      const defenderCanShieldReaction = Boolean(
-        hitSuccess &&
-          !attackRes.isCrit &&
-          !duel.reactionShieldApplied && !defChar?.activeConditionIds.includes('cond-escudo-arcano') &&
-          !defIsIncapacitated &&
-          defChar &&
-          !defChar.activeConditionIds.includes('cond-escudo-arcano') &&
-          defShieldAbility &&
-          defHasReaction
-      );
-
-      const defClassDef = defChar
-        ? currCampaign.compendium.classes.find((cl) => cl.id === defChar.classId)
-        : undefined;
-      const isRogue5Plus = Boolean(
-        defChar &&
-          defChar.level >= 5 &&
-          defClassDef &&
-          /ladin|rogue/i.test(`${defClassDef.id} ${defClassDef.name}`)
-      );
-      const hasUncannyDodgeAbility = Boolean(
-        defChar &&
-          (defChar.knownAbilityIds
-            .map((id) => currCampaign.compendium.abilities.find((a) => a.id === id))
-            .some((ab) => ab && /esquiva sobrenatural|uncanny dodge/i.test(ab.name)) ||
-            defChar.customAbilities.some((ab) =>
-              /esquiva sobrenatural|uncanny dodge/i.test(ab.name)
-            ))
-      );
-      const isHealingDuel = duel.damageType?.toLowerCase() === 'cura';
-      const defenderCanUncannyDodge = Boolean(
-        hitSuccess &&
-          !isHealingDuel &&
-          Boolean(duel.damageFormula) &&
-          !defIsIncapacitated &&
-          defChar &&
-          defHasReaction &&
-          (isRogue5Plus || hasUncannyDodgeAbility)
-      );
+      const options=defenseOptions(currCampaign,{...duel,isCrit:effectiveIsCrit,attackTotal:attackRes.total});
+      const defenderCanShieldReaction=!!(hitSuccess&&duel.damageFormula&&options.shield&&!duel.reactionShieldApplied);
+      const defenderCanUncannyDodge=hitSuccess&&options.dodge;
 
       if (hitSuccess && !defenderCanShieldReaction) startDuelEffects(duel);
       const rollingDuel: CombatDuelState = {
@@ -7163,6 +7105,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const rollDuelDamage = useCallback(() => {
     const duel = activeDuelRef.current;
     if (!duel || duel.phase !== 'attack-result' || !duel.hitSuccess || !duel.damageFormula) return;
+    if(!duel.defenderReactionDismissed&&(duel.defenderCanShieldReaction||duel.defenderCanUncannyDodge))return;
     if (socketRef.current) {
       if (socketRef.current.connected) socketRef.current.emit('duel:roll-damage', duel.id);
       return;
@@ -10521,209 +10464,27 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [emitSavePromptState, rollSavePromptTarget, spendHeroInspiration]
   );
 
-  const triggerDuelShieldReaction = useCallback(() => {
-    const duel = activeDuelRef.current;
-    if (!duel || duel.reactionShieldApplied || !duel.defenderCanShieldReaction || duel.isCrit) return;
-    const curr = campaignRef.current;
-    const activeMap =
-      curr.maps.find((m) => m.tokens.some((t) => t.id === duel.defenderTokenId)) ||
-      curr.maps.find((m) => m.id === curr.activeMapId);
-    const defTok = activeMap?.tokens.find((t) => t.id === duel.defenderTokenId);
-    const defChar =
-      defTok?.type === 'character' && defTok.referenceId
-        ? curr.characters.find((c) => c.id === defTok.referenceId)
-        : undefined;
-    const defCb = curr.combat.active
-      ? curr.combat.combatants.find((cb) => cb.tokenId === duel.defenderTokenId)
-      : undefined;
-
-    if (defTok && isTokenIncapacitated(defTok, defChar, curr.compendium.conditions)) {
-      showTacticalAlert(`${duel.defenderName} está incapacitado e não pode usar Reação!`);
+  const chooseDefense=useCallback((choice:DefenseChoice)=>{
+    const duel=activeDuelRef.current;
+    if(!duel)return;
+    const socket=socketRef.current;
+    if(socket){
+      if(!socket.connected)return showTacticalAlert('Aguarde a reconexão para reagir.');
+      socket.emit('duel:defend',duel.id,choice,(accepted:boolean)=>{
+        if(!accepted&&activeDuelRef.current?.id===duel.id&&!activeDuelRef.current.defenderReactionDismissed)
+          showTacticalAlert('A reação já não está disponível.');
+      });
       return;
     }
-    if (defCb && defCb.reactionAvailable === false) {
-      showTacticalAlert(`${duel.defenderName} já gastou a Reação nesta rodada!`);
-      return;
-    }
-
-    const shieldAbility = findShield(defChar, curr);
-    if (!shieldAbility) return;
-    const shield = curr.compendium.conditions.find(c => c.id === 'cond-escudo-arcano');
-    const bonus = shield ? shield.modifiers.filter(m => m.target === 'defense').reduce((sum,m) => sum + m.value,0) : 5;
-    const nextDefense = duel.defenderDefense + bonus;
-    // D&D 5e: Shield blocks Magic Missile / auto-hit spells (attackTotal === undefined) automatically!
-    const stillHits =
-      duel.attackTotal === undefined
-        ? false
-        : duel.isCrit || duel.attackTotal >= nextDefense;
-    if (stillHits && duel.pendingShieldEffects) startDuelEffects(duel);
-    const hasShieldCond = curr.compendium.conditions.some((c) => c.id === 'cond-escudo-arcano');
-
-    updateCampaign((prev) => ({
-      ...prev,
-      characters: prev.characters.map((c) =>
-        defChar && c.id === defChar.id
-          ? {
-              ...c,
-              ...deductCharacterResource(c, shieldAbility.costMp, shieldAbility.costResourceId, prev.compendium.customResources),
-              abilityUsesRemaining: decrementAbilityUse(c, shieldAbility),
-              // D&D 5e: Shield (+5 CA) persists until the start of the caster's next turn
-              activeConditionIds:
-                hasShieldCond && !c.activeConditionIds.includes('cond-escudo-arcano')
-                  ? [...c.activeConditionIds, 'cond-escudo-arcano']
-                  : c.activeConditionIds,
-            }
-          : c
-      ),
-      maps:
-        hasShieldCond && defTok && activeMap
-          ? prev.maps.map((m) =>
-              m.id !== activeMap.id
-                ? m
-                : {
-                    ...m,
-                    tokens: m.tokens.map((t) =>
-                      t.id === defTok.id && !(t.activeConditionIds || []).includes('cond-escudo-arcano')
-                        ? {
-                            ...t,
-                            activeConditionIds: [...(t.activeConditionIds || []), 'cond-escudo-arcano'],
-                          }
-                        : t
-                    ),
-                  }
-            )
-          : prev.maps,
-      combat: prev.combat.active
-        ? {
-            ...prev.combat,
-            combatants: prev.combat.combatants.map((cb) =>
-              cb.tokenId === duel.defenderTokenId ||
-              (defChar && cb.type === 'character' && cb.referenceId === defChar.id)
-                ? {
-                    ...cb,
-                    reactionAvailable: false,
-                    effects: hasShieldCond
-                      ? [
-                          ...cb.effects.filter((ef) => ef.conditionId !== 'cond-escudo-arcano'),
-                          {
-                            id: `eff-shield-${Date.now()}`,
-                            label: 'Escudo Arcano (' + formatSigned(bonus) + ' CA)',
-                            conditionId: 'cond-escudo-arcano',
-                            remainingRounds: 1,
-                            sourceName: duel.defenderName,
-                          },
-                        ]
-                      : cb.effects,
-                  }
-                : cb
-            ),
-          }
-        : prev.combat,
-    }));
-
-    soundEngine.playSfxPreset('shield');
-    pushCombatLog({
-      category: 'spell',
-      actorName: duel.defenderName,
-      actorKind: 'hero',
-      actorColor: duel.defenderColor,
-      summary: stillHits
-        ? `usou Reação: Escudo Arcano (${formatSigned(bonus)} CA até o próximo turno → ${nextDefense}), mas o golpe (${duel.attackTotal}) ainda acertou!`
-        : duel.attackTotal === undefined
-          ? `usou Reação: Escudo Arcano (${formatSigned(bonus)} CA até o próximo turno → ${nextDefense}) e BLOQUEOU o golpe automático!`
-          : `usou Reação: Escudo Arcano (${formatSigned(bonus)} CA até o próximo turno → ${nextDefense}) e BLOQUEOU o golpe (${duel.attackTotal})!`,
-    });
-
-    emitDuelState({
-      ...duel,
-      pendingShieldEffects:false,
-      defenderDefense: nextDefense,
-      hitSuccess: stillHits,
-      reactionShieldApplied: true,
-      defenderCanShieldReaction: false,
-      defenderCanUncannyDodge: false,
-      defenderReactionDismissed: true,
-      situationalModifiers: [
-        ...(duel.situationalModifiers || []),
-        'Escudo Arcano (' + formatSigned(bonus) + ' CA)',
-      ],
-    });
-  }, [emitDuelState, pushCombatLog, showTacticalAlert, updateCampaign]);
-
-  const triggerDuelUncannyDodgeReaction = useCallback(() => {
-    const duel = activeDuelRef.current;
-    if (!duel || duel.reactionUncannyDodgeApplied || !duel.hitSuccess) return;
-    const curr = campaignRef.current;
-    const activeMap =
-      curr.maps.find((m) => m.tokens.some((t) => t.id === duel.defenderTokenId)) ||
-      curr.maps.find((m) => m.id === curr.activeMapId);
-    const defTok = activeMap?.tokens.find((t) => t.id === duel.defenderTokenId);
-    const defChar =
-      defTok?.type === 'character' && defTok.referenceId
-        ? curr.characters.find((c) => c.id === defTok.referenceId)
-        : undefined;
-    const defCb = curr.combat.active
-      ? curr.combat.combatants.find((cb) => cb.tokenId === duel.defenderTokenId)
-      : undefined;
-
-    if (defTok && isTokenIncapacitated(defTok, defChar, curr.compendium.conditions)) {
-      showTacticalAlert(`${duel.defenderName} está incapacitado e não pode usar Reação!`);
-      return;
-    }
-    if (defCb && defCb.reactionAvailable === false) {
-      showTacticalAlert(`${duel.defenderName} já gastou a Reação nesta rodada!`);
-      return;
-    }
-
-    if (curr.combat.active) {
-      updateCampaign((prev) => ({
-        ...prev,
-        combat: {
-          ...prev.combat,
-          combatants: prev.combat.combatants.map((cb) =>
-            cb.tokenId === duel.defenderTokenId ||
-            (defChar && cb.type === 'character' && cb.referenceId === defChar.id)
-              ? { ...cb, reactionAvailable: false }
-              : cb
-          ),
-        },
-      }));
-    }
-
-    soundEngine.playSfxPreset('shield');
-    pushCombatLog({
-      category: 'condition',
-      actorName: duel.defenderName,
-      actorKind: defTok?.type === 'character' ? 'hero' : 'monster',
-      actorColor: duel.defenderColor,
-      summary: 'usou Reação: Esquiva Sobrenatural (dano do ataque reduzido à metade!)',
-    });
-
-    if (duel.pendingShieldEffects) startDuelEffects(duel);
-    emitDuelState({
-      ...duel,
-      pendingShieldEffects:false,
-      reactionUncannyDodgeApplied: true,
-      defenderCanUncannyDodge: false,
-      defenderCanShieldReaction: false,
-      defenderReactionDismissed: true,
-      situationalModifiers: [
-        ...(duel.situationalModifiers || []),
-        'Esquiva Sobrenatural (½ Dano)',
-      ],
-    });
-  }, [emitDuelState, pushCombatLog, showTacticalAlert, updateCampaign]);
-
-  const dismissDuelReaction = useCallback(() => {
-    const duel = activeDuelRef.current;
-    if (!duel) return;
-    if (duel.pendingShieldEffects) startDuelEffects(duel);
-    emitDuelState({
-      ...duel,
-      pendingShieldEffects:false,
-      defenderReactionDismissed: true,
-    });
-  }, [emitDuelState]);
+    const result=decideDefense(campaignRef.current,duel,choice);
+    if(!result)return;
+    updateCampaign(()=>result.campaign);
+    if(choice!=='pass')soundEngine.playSfxPreset('shield');
+    emitDuelState(result.duel);
+  },[emitDuelState,updateCampaign,showTacticalAlert]);
+  const triggerDuelShieldReaction=useCallback(()=>chooseDefense('shield'),[chooseDefense]);
+  const triggerDuelUncannyDodgeReaction=useCallback(()=>chooseDefense('dodge'),[chooseDefense]);
+  const dismissDuelReaction=useCallback(()=>chooseDefense('pass'),[chooseDefense]);
 
   const { setTokenElevation, triggerFallDamageCheck, rollFallDamageNow, useFeatherFallReaction, dismissFallDamagePrompt } = useFallDamage({
     campaign,

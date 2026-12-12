@@ -9,6 +9,7 @@ import { deathSaveCheck } from '../src/shared/deathSaveCheck';
 import { collectTreasure } from '../src/shared/collectTreasure';
 import { expireTokenConditions } from '../src/shared/flight';
 import {counterspellBlock} from '../src/shared/counterspell';
+import {decideDefense,type DefenseChoice} from '../src/shared/duelDefense';
 import {landWithFeather} from '../src/shared/featherFall';
 import { npcMana, npcManaError } from '../src/shared/npcMana';
 import { duelUnavailable } from '../src/shared/duelAvailability';
@@ -3723,6 +3724,26 @@ io.on('connection', (socket) => {
     duelClaimed = socket.id;
     reply(true);
   });
+  socket.on('duel:defend',(id:string,choice:DefenseChoice,reply:(accepted:boolean)=>void)=>{
+    if(typeof reply!=='function')return;
+    const duel=liveDuel;
+    if(!duel||duel.id!==id||appliedDuelImpacts.has(id))return reply(false);
+    const player=connectedPlayers.get(socket.id);
+    const target=campaignState.maps.flatMap(m=>m.tokens).find(t=>t.id===duel.defenderTokenId);
+    if(!isSocketGm(socket.id)&&(!player?.characterId||target?.type!=='character'||
+      target.referenceId!==player.characterId))return reply(false);
+    const result=decideDefense(campaignState,duel,choice);
+    if(!result)return reply(false);
+    liveDuel=result.duel;
+    if(result.campaign!==campaignState){
+      campaignState=syncCampaignDerivedCharacterStats(result.campaign,campaignState);
+      broadcastCampaignUpdated();
+      schedulePersistState(450);
+    }
+    io.emit('duel:updated',liveDuel);
+    reply(true);
+  });
+
   socket.on('duel:roll-damage', (id: string) => {
     const duel = liveDuel;
     if (!duel || duel.id !== id || duel.phase !== 'attack-result' || !duel.hitSuccess || !duel.damageFormula || appliedDuelImpacts.has(id)) return;
@@ -3759,6 +3780,9 @@ io.on('connection', (socket) => {
 
   socket.on('duel:show', (duel: CombatDuelState) => {
     if (!duel?.id || appliedDuelImpacts.has(duel.id)) return;
+    // A late attack reveal from another screen cannot reopen a settled defense.
+    if(liveDuel?.id===duel.id && liveDuel.phase==='attack-result' && liveDuel.defenderReactionDismissed &&
+        duel.phase!=='ready-attack')return void socket.emit('duel:updated',liveDuel);
     // Accept exactly one opening for the head of the queue, even when GM and owner click together.
     const openingReaction = duel.opportunityId && duel.id !== liveDuel?.id;
     if (openingReaction) {
