@@ -151,8 +151,48 @@ class SoundEngine {
     this.setMusicVolume(vol);
   }
 
+  private sceneAudio?: HTMLAudioElement;
+  private scenePlaying = false;
+
+  // Overlay only the music channel. The table timeline, SFX and spatial sounds continue.
+  playScene(url: string, onFailure: () => void) {
+    this.stopScene();
+    const audio = new Audio(url);
+    this.sceneAudio = audio;
+    audio.loop = true;
+    audio.volume = this.muted ? 0 : this.musicVolume;
+    const failed = () => {
+      if (this.sceneAudio !== audio) return;
+      this.stopScene();
+      onFailure();
+    };
+    audio.onerror = failed;
+    audio.onplaying = () => {
+      if (this.sceneAudio !== audio) return;
+      this.scenePlaying = true;
+      if (this.activeAudioEl) this.activeAudioEl.muted = true;
+      if (this.ambientGainNode) this.ambientGainNode.gain.value = 0;
+    };
+    audio.play().catch(failed);
+    return () => { if (this.sceneAudio === audio) this.stopScene(); };
+  }
+
+  private stopScene() {
+    const audio = this.sceneAudio;
+    if (!audio) return;
+    this.sceneAudio = undefined;
+    this.scenePlaying = false;
+    audio.onerror = audio.onplaying = null;
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    if (this.activeAudioEl) this.activeAudioEl.muted = false;
+    if (this.ambientGainNode) this.ambientGainNode.gain.value = this.muted || this.scenePlaying ? 0 : this.musicVolume * 0.22;
+  }
+
   setMusicVolume(vol: number) {
     this.musicVolume = Math.max(0, Math.min(1, vol));
+    if (this.sceneAudio) this.sceneAudio.volume = this.muted ? 0 : this.musicVolume;
     try {
       localStorage.setItem('chronicle_music_vol', String(this.musicVolume));
     } catch {
@@ -162,7 +202,7 @@ class SoundEngine {
       this.activeAudioEl.volume = this.muted ? 0 : this.musicVolume;
     }
     if (this.ambientGainNode) {
-      this.ambientGainNode.gain.value = this.muted ? 0 : this.musicVolume * 0.22;
+      this.ambientGainNode.gain.value = this.muted || this.scenePlaying ? 0 : this.musicVolume * 0.22;
     }
   }
 
@@ -244,6 +284,7 @@ class SoundEngine {
 
   setMuted(muted: boolean) {
     this.muted = muted;
+    if (this.sceneAudio) this.sceneAudio.volume = muted ? 0 : this.musicVolume;
     if (this.mapGain) this.mapGain.gain.value = muted ? 0 : this.mapVolume;
     try {
       localStorage.setItem('chronicle_muted', muted ? '1' : '0');
@@ -256,7 +297,7 @@ class SoundEngine {
       this.activeAudioEl.volume = muted ? 0 : this.musicVolume;
     }
     if (this.ambientGainNode) {
-      this.ambientGainNode.gain.value = muted ? 0 : this.musicVolume * 0.22;
+      this.ambientGainNode.gain.value = muted || this.scenePlaying ? 0 : this.musicVolume * 0.22;
     }
     if (this.sfxMasterGain) {
       this.sfxMasterGain.gain.value = muted ? 0 : 0.55;
@@ -359,6 +400,7 @@ class SoundEngine {
     if (loop) this.stopAmbient();
     const audio = new Audio(url);
     audio.loop = loop ? this.loopEnabled : false;
+    if (loop) audio.muted = this.scenePlaying;
     audio.playbackRate = this.playbackRate;
     audio.volume = this.muted ? 0 : loop ? 0.01 : Math.min(0.75, this.sfxVolume * 0.72);
     audio.onended = () => {
@@ -401,7 +443,7 @@ class SoundEngine {
     this.stopAmbient();
     const ctx = this.getCtx();
     const gain = ctx.createGain();
-    gain.gain.value = this.muted ? 0 : this.musicVolume * 0.22;
+    gain.gain.value = this.muted || this.scenePlaying ? 0 : this.musicVolume * 0.22;
     gain.connect(ctx.destination);
     this.ambientGainNode = gain;
 
@@ -1205,7 +1247,7 @@ class SoundEngine {
           this.activeAudioEl.volume = curVol;
         }
         if (this.ambientGainNode) {
-          this.ambientGainNode.gain.value = curVol * 0.22;
+          this.ambientGainNode.gain.value = this.scenePlaying ? 0 : curVol * 0.22;
         }
         if (step >= steps && this.duckTimer !== null) {
           window.clearInterval(this.duckTimer);

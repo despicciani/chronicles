@@ -1485,10 +1485,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     socket.on('map:ping', (payload: Omit<MapPing, 'id'>) => {
       if (!mounted) return;
       const id = `ping-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      setPings((prev) => [...prev, { ...payload, id }]);
+      setPings((prev) => [...prev.slice(-7), { ...payload, id }]);
       window.setTimeout(() => {
         setPings((prev) => prev.filter((p) => p.id !== id));
-      }, 1250);
+      }, payload.signal ? 5500 : 1250);
     });
 
     socket.on('token:speech', (payload: TokenSpeechEvent) => {
@@ -4026,7 +4026,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const sendPing = useCallback(
-    (mapId: string, x: number, y: number, color: string) => {
+    (mapId: string, x: number, y: number, color: string, signal?:MapPing['signal']) => {
       const ownChar =
         roleRef.current === 'player'
           ? campaignRef.current.characters.find((c) => c.ownerPlayerId === myPlayerId) ||
@@ -4037,13 +4037,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ? campaignRef.current.gmName || 'Mestre'
           : ownChar?.name || myPlayerName || 'Jogador';
       if (socketRef.current?.connected) {
-        socketRef.current.emit('map:ping', { mapId, x, y, color, sender });
+        socketRef.current.emit('map:ping', { mapId, x, y, color, sender, signal });
       } else {
         const id = `ping-${Date.now()}`;
-        setPings((prev) => [...prev, { id, mapId, x, y, color, sender }]);
+        setPings((prev) => [...prev.slice(-7), { id, mapId, x, y, color, sender, signal }]);
         window.setTimeout(() => {
           setPings((prev) => prev.filter((p) => p.id !== id));
-        }, 1250);
+        }, signal ? 5500 : 1250);
       }
     },
     [myPlayerId, myPlayerName]

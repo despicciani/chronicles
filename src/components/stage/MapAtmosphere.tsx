@@ -41,7 +41,7 @@ export function getAtmosphericTintStyle(
 }
 
 export const PRESET_GRADIENTS: Record<TacticalMap['themePreset'], string> = {
-  crypt: 'radial-gradient(circle at 50% 45%, #24283b 0%, #141724 55%, #090b11 100%)',
+  crypt: 'radial-gradient(ellipse at 48% 45%, #33383a 0%, #181f22 58%, #090b0c 100%)',
   tavern: 'radial-gradient(circle at 32% 35%, #653819 0%, #3d200d 55%, #1c0e06 100%)',
   forest: 'radial-gradient(circle at 48% 42%, #1f422b 0%, #112819 55%, #07130c 100%)',
   desert: 'radial-gradient(circle at 60% 30%, #9b6f3f 0%, #634321 55%, #301e0e 100%)',
@@ -56,6 +56,26 @@ export const PRESET_GRADIENTS: Record<TacticalMap['themePreset'], string> = {
   ocean: 'radial-gradient(circle at 50% 50%, #154d63 0%, #0d2f40 58%, #061824 100%)',
   sanctuary: 'radial-gradient(circle at 50% 32%, #4a4337 0%, #2c2721 56%, #141210 100%)',
 };
+
+// A small cached tile keeps grain independent of the full map resolution.
+const grain = 'url("data:image/svg+xml,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><filter id="f" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".065" numOctaves="4" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="linear" slope="2" intercept="-.5"/><feFuncG type="linear" slope="2" intercept="-.5"/><feFuncB type="linear" slope="2" intercept="-.5"/><feFuncA type="linear" slope="0" intercept="1"/></feComponentTransfer></filter><rect width="100%" height="100%" filter="url(#f)"/></svg>'
+) + '")';
+
+const Seal = React.memo(function Seal({size}:{size:number}) {
+  return <svg className="absolute pointer-events-none" style={{left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:size,height:size}}
+    viewBox="-160 -160 320 320" fill="none" stroke="#ddb66b" opacity=".36" aria-hidden="true">
+    <circle r="147" strokeWidth=".6"/><circle r="141" strokeWidth="2" strokeDasharray="1.3 7.929"/>
+    <circle r="132"/><circle r="110" strokeWidth=".6"/>
+    {Array.from({length:8},(_,i)=><g key={i} transform={'rotate('+i*45+')'}>
+      <path d="M0 -121L6 -112 0 -102 -6 -112Z M0 -97L14 -32 0 -14 -14 -32Z M0 -97V-14"/>
+      <path d="M0 -97L14 -32 0 -14Z" fill="#ddbe80" fillOpacity=".18"/>
+      <path d="M7 -107 Q37 -83 47 -114 Q50 -122 54 -129 M10 -101 Q28 -91 33 -95" strokeWidth=".7"/>
+      <path d="M-4 -132L0 -145 4 -132Z" fill="#e9c783"/>
+    </g>)}
+    <circle r="14"/><circle r="9"/><path d="M0 -8L5 0 0 8 -5 0Z" fill="#dfb063"/>
+  </svg>;
+});
 
 export const BiomeFloorOverlay: React.FC<{
   preset: TacticalMap['themePreset'];
@@ -452,13 +472,7 @@ export const BiomeFloorOverlay: React.FC<{
         <rect width="100%" height="100%" fill={`url(#floor-pat-${preset})`} />
 
         {/* Theme-Tailored Architectural Centerpiece Motif */}
-        {(preset === 'crypt' || preset === 'castle' || preset === 'sanctuary') && (
-          <g stroke={preset === 'sanctuary' ? 'rgba(253,224,71,0.22)' : 'rgba(228,186,82,0.15)'} fill="none">
-            <circle cx="50%" cy="50%" r={s * 3.1} strokeWidth="1.8" />
-            <circle cx="50%" cy="50%" r={s * 2.6} strokeWidth="1" strokeDasharray="8 6" />
-            <circle cx="50%" cy="50%" r={s * 1.65} strokeWidth="1.2" />
-          </g>
-        )}
+
         {preset === 'arena' && (
           <g stroke="rgba(232,198,131,0.22)" fill="none">
             <circle cx="50%" cy="50%" r={s * 4.5} strokeWidth="3" />
@@ -487,6 +501,8 @@ export const BiomeFloorOverlay: React.FC<{
         />
       ))}
 
+      <div className="absolute inset-0 pointer-events-none" style={{backgroundImage:grain,mixBlendMode:'overlay',opacity:.34}}/>
+      {['crypt','castle','sanctuary','arena'].includes(preset)&&<Seal size={s*6.6}/>}
       {/* Deep Atmospheric Corner Vignette */}
       <div
         className="absolute inset-0 pointer-events-none"

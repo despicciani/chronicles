@@ -40,7 +40,6 @@ import {
   Layers,
   Tags,
   Lightbulb,
-  Lock,
   Map as MapIcon,
   MapPin,
   MessageSquare,
@@ -69,6 +68,9 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { QuickTest } from './stage/QuickTest';
+import { SignalMenu, SignalBadge, SignalLocator, type SignalPoint } from './stage/Signals';
+import { SceneCues } from './SceneCues';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { openConfirmDialog, openTextPrompt } from '../services/dialogs';
 import { openEntitySheet, openInspectEntity } from '../services/entityWindows';
@@ -246,7 +248,6 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     connectedPlayers,
     setTokenElevation,
     triggerFallDamageCheck,
-    activeSkillCheck, requestSkillCheck,
     dismissDomainExpansion,
     triggerUltimateCutIn,
     switchCharacterForm,
@@ -269,7 +270,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     'autoCameraFocus', 'setAutoCameraFocus',
     'shockwaves', 'cameraFocusSignal', 'broadcastCameraFocus', 'moveTokensLive',
     'setLocallyDraggedTokenIds', 'connectedPlayers', 'setTokenElevation', 'triggerFallDamageCheck',
-    'activeSkillCheck', 'requestSkillCheck', 'dismissDomainExpansion', 'triggerUltimateCutIn', 'switchCharacterForm',
+    'dismissDomainExpansion', 'triggerUltimateCutIn', 'switchCharacterForm',
     'enterRpSpotlight', 'clearRpSpotlight', 'rpSpotlight'
   );
 
@@ -285,6 +286,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       activeMap?.tokens.some((t) => t.id === opportunityPrompt.reactorTokenId)
   );
 
+  const [point,setPoint]=useState<SignalPoint>();
+  useEffect(()=>setPoint(undefined),[viewedMapId]);
   const [tool, setTool] = useState<StageTool>('select');
   const [gmDrawerTab, setGmDrawerTab] = useState<
     'aoe' | 'terrain' | 'secrets' | 'monsters-map' | null
@@ -303,14 +306,6 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   const playerRadarRef = useRef<HTMLDivElement | null>(null);
   const [showQuickCheck, setShowQuickCheck] = useState(false);
   const quickCheckRef = useRef<HTMLDivElement | null>(null);
-  const [quickCheckSkillId, setQuickCheckSkillId] = useState(
-    campaign.compendium.skills[0]?.id || 'percepcao'
-  );
-  const [quickCheckDc, setQuickCheckDc] = useState(14);
-  const [quickCheckTargetMode, setQuickCheckTargetMode] = useState<'all' | 'map' | 'custom'>('map');
-  const [quickCheckHeroIds, setQuickCheckHeroIds] = useState<string[]>([]);
-  const [quickCheckHideDc, setQuickCheckHideDc] = useState(false);
-  const [quickCheckIsGroup, setQuickCheckIsGroup] = useState(false);
   const pendingRadarFocusRef = useRef<{ mapId: string; tokenId: string } | null>(null);
   const [cameraPan, setCameraPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const cameraPanRef = useRef<{ x: number; y: number }>(cameraPan);
@@ -425,18 +420,6 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   >([]);
 
   // Keep dropdown selections synced when compendium items/monsters/skills change
-  useEffect(() => {
-    const skills = campaign.compendium.skills;
-    const attrs = campaign.compendium.attributes;
-    if (
-      quickCheckSkillId &&
-      !skills.some((s) => s.id === quickCheckSkillId) &&
-      !attrs.some((a) => a.id === quickCheckSkillId)
-    ) {
-      setQuickCheckSkillId(skills[0]?.id || attrs[0]?.id || 'percepcao');
-    }
-  }, [campaign.compendium.attributes, campaign.compendium.skills, quickCheckSkillId]);
-
   useEffect(() => {
     const mons = campaign.compendium.monsters;
     if (mons.length > 0 && !mons.some((m) => m.id === spawnMonsterId)) {
@@ -1559,7 +1542,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         role === 'player'
           ? myCharacter?.playerColor || myPlayerColor || '#38bdf8'
           : myPlayerColor || '#d4ad5c';
-      sendPing(activeMap.id, gx, gy, pingColor);
+      if (tool==='ping' && !e.shiftKey) setPoint({mapId:activeMap.id,x:gx,y:gy,left:e.clientX,top:e.clientY,color:pingColor});
+      else sendPing(activeMap.id, gx, gy, pingColor);
       return;
     }
 
@@ -2662,6 +2646,12 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 relative overflow-hidden">
+      {point && point.mapId===activeMap.id && <SignalMenu point={point} close={()=>setPoint(undefined)} send={kind=>{
+        sendPing(point.mapId,point.x,point.y,point.color,kind);
+        setPoint(undefined);setTool('select');
+      }}/>}
+      {pings.filter(p=>p.mapId===activeMap.id).slice(-1).map(p=><SignalLocator key={p.id} ping={p} cell={cellPx}
+        pan={cameraPan} width={totalW} height={totalH} focus={()=>setCameraPan({x:totalW/2-(p.x+.5)*cellPx,y:totalH/2-(p.y+.5)*cellPx})}/>)}
       {/* Subtle atmospheric tabletop edge vignette framing the full-bleed map */}
       <div
         className="fixed inset-0 pointer-events-none z-[5]"
@@ -2757,7 +2747,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
             }`}
             data-tool-label="Marcar"
             aria-pressed={tool === 'ping' && !secretMarkerKind}
-            title="Ping Visual no Mapa (Atalho: Shift + Clique no mapa)"
+            title="Sinais do grupo · clique no mapa para escolher. Shift + clique marca direto."
           >
             <MapPin className="w-4 h-4" />
           </button>
@@ -4161,246 +4151,14 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
           );
         })()}
 
-        {/* GM Quick Skill Check Prompt Button ("Pedir Teste" — Targeted, Hidden DC, Group Check) */}
-        {role === 'gm' && (() => {
-          const mapHeroIds = activeMap.tokens
-            .filter((t) => t.type === 'character' && t.referenceId)
-            .map((t) => t.referenceId!);
-          const triggerQuickCheck = () => {
-            const sk = campaign.compendium.skills.find((s) => s.id === quickCheckSkillId);
-            const at = campaign.compendium.attributes.find((a) => a.id === quickCheckSkillId);
-            const label = sk?.name || at?.name || quickCheckSkillId;
-            let targetIds: string[] | undefined;
-            let scopeLabel = 'Todos';
-            if (quickCheckTargetMode === 'map') {
-              targetIds = mapHeroIds.length > 0 ? mapHeroIds : undefined;
-              scopeLabel = `Mapa Atual (${mapHeroIds.length || campaign.characters.length})`;
-            } else if (quickCheckTargetMode === 'custom') {
-              targetIds = quickCheckHeroIds.length > 0 ? quickCheckHeroIds : undefined;
-              scopeLabel =
-                quickCheckHeroIds.length > 0
-                  ? `${quickCheckHeroIds.length} ${quickCheckHeroIds.length === 1 ? 'Herói' : 'Heróis'}`
-                  : 'Todos';
-            } else {
-              targetIds = campaign.characters.map((c) => c.id);
-              scopeLabel = `Todos (${campaign.characters.length})`;
-            }
-            requestSkillCheck(quickCheckSkillId, label, Math.max(1, quickCheckDc || 10), {
-              targetCharacterIds: targetIds,
-              targetScopeLabel: scopeLabel,
-              hideDc: quickCheckHideDc,
-              isGroupCheck: quickCheckIsGroup,
-            });
-            setShowQuickCheck(false);
-          };
-
-          return (
-            <div ref={quickCheckRef} className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowPlayerRadar(false);
-                  setShowQuickCheck((v) => !v);
-                }}
-                className={`rpg-rail rounded-md h-8 px-2 flex items-center gap-1.5 text-[10px] font-display font-semibold cursor-pointer transition ${
-                  showQuickCheck
-                    ? 'border-[#d4ad5c]/80 text-[#f3dfb7]'
-                    : 'text-[#ece4d5] hover:border-[#d4ad5c]/50'
-                }`}
-                title="Pedir Teste de Perícia, Resistência ou Atributo direto na tela dos jogadores"
-              >
-                <Dices className="w-3.5 h-3.5 text-[#d4ad5c] shrink-0" />
-                <span>Pedir Teste</span>
-              </button>
-
-              {showQuickCheck && (
-                <div className="absolute bottom-10 left-0 w-[330px] max-w-[calc(100vw-24px)] rpg-glass-panel rounded-lg p-3 z-50 shadow-2xl border border-[#d4ad5c]/40 space-y-2.5 text-xs animate-popover">
-                  <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/10">
-                    <div className="flex items-center gap-1.5 text-[11px] font-display font-bold text-[#f0dcb4]">
-                      <Dices className="w-3.5 h-3.5 text-[#d4ad5c]" />
-                      <span>Pedir Teste aos Jogadores</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowQuickCheck(false)}
-                      className="w-6 h-6 rounded flex items-center justify-center text-[#9b9180] hover:text-white hover:bg-white/10 cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {/* Skill / Save / Attribute + DC */}
-                  <div className="space-y-1.5">
-                    <select
-                      value={quickCheckSkillId}
-                      onChange={(e) => setQuickCheckSkillId(e.target.value)}
-                      className="rpg-input w-full py-1.5 text-xs"
-                    >
-                      <optgroup label="Testes de Resistência (Salvaguardas)">
-                        {campaign.compendium.skills
-                          .filter((s) => s.isSavingThrow)
-                          .map((s) => {
-                            const attrShort =
-                              campaign.compendium.attributes.find((a) => a.id === s.defaultAttributeId)
-                                ?.shortName || s.defaultAttributeId.toUpperCase();
-                            return (
-                              <option key={s.id} value={s.id} className="bg-[#11131b]">
-                                {attrShort} • {s.name}
-                              </option>
-                            );
-                          })}
-                      </optgroup>
-                      <optgroup label="Perícias">
-                        {campaign.compendium.skills
-                          .filter((s) => !s.isSavingThrow)
-                          .map((s) => (
-                            <option key={s.id} value={s.id} className="bg-[#11131b]">
-                              {s.name}
-                            </option>
-                          ))}
-                      </optgroup>
-                      <optgroup label="Atributos">
-                        {campaign.compendium.attributes.map((a) => (
-                          <option key={a.id} value={a.id} className="bg-[#11131b]">
-                            {a.name} ({a.shortName})
-                          </option>
-                        ))}
-                      </optgroup>
-                    </select>
-
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-[#b3a896]">CD:</span>
-                      <div className="flex items-center gap-1">
-                        {[10, 12, 15, 18].map((preset) => (
-                          <button
-                            key={preset}
-                            type="button"
-                            onClick={() => setQuickCheckDc(preset)}
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono-dice border cursor-pointer ${
-                              quickCheckDc === preset
-                                ? 'bg-amber-950/80 border-amber-400/70 text-amber-200 font-bold'
-                                : 'bg-black/40 border-white/15 text-[#b3a896] hover:text-white'
-                            }`}
-                          >
-                            {preset}
-                          </button>
-                        ))}
-                        <input
-                          type="number"
-                          min={1}
-                          max={40}
-                          value={quickCheckDc}
-                          onChange={(e) => setQuickCheckDc(Math.max(1, Number(e.target.value) || 10))}
-                          className="rpg-input w-12 py-0.5 text-center font-mono-dice text-xs"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Target Scope */}
-                  <div className="space-y-1.5">
-                    <div className="text-[10px] uppercase tracking-wider font-display text-[#9b9180]">
-                      Quem deve rolar?
-                    </div>
-                    <div className="grid grid-cols-3 gap-1">
-                      {(
-                        [
-                          { id: 'map', label: 'Mapa Atual' },
-                          { id: 'all', label: 'Todos' },
-                          { id: 'custom', label: 'Escolher' },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setQuickCheckTargetMode(opt.id)}
-                          className={`py-1 px-1.5 rounded text-[10px] font-display font-semibold border cursor-pointer transition ${
-                            quickCheckTargetMode === opt.id
-                              ? 'bg-[#241d11] border-[#d4ad5c]/70 text-[#f3dfb7]'
-                              : 'bg-black/35 border-white/10 text-[#a69b88] hover:text-white'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    {quickCheckTargetMode === 'custom' && (
-                      <div className="flex flex-wrap gap-1 pt-0.5 max-h-24 overflow-y-auto">
-                        {campaign.characters.map((ch) => {
-                          const picked = quickCheckHeroIds.includes(ch.id);
-                          return (
-                            <button
-                              key={ch.id}
-                              type="button"
-                              onClick={() =>
-                                setQuickCheckHeroIds((prev) =>
-                                  prev.includes(ch.id)
-                                    ? prev.filter((id) => id !== ch.id)
-                                    : [...prev, ch.id]
-                                )
-                              }
-                              className={`px-2 py-0.5 rounded-full text-[10px] border flex items-center gap-1 cursor-pointer transition ${
-                                picked
-                                  ? 'bg-emerald-950/80 border-emerald-400/65 text-emerald-200 font-semibold'
-                                  : 'bg-black/35 border-white/15 text-[#a69b88]'
-                              }`}
-                            >
-                              <span
-                                className="w-2 h-2 rounded-full"
-                                style={{ backgroundColor: ch.playerColor || ch.tokenColor }}
-                              />
-                              <span className="truncate max-w-[95px]">{ch.name}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Hidden DC & Group Check Toggles */}
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setQuickCheckHideDc((v) => !v)}
-                      className={`py-1.5 px-2 rounded text-[10px] font-display font-semibold border flex items-center justify-center gap-1 cursor-pointer transition ${
-                        quickCheckHideDc
-                          ? 'bg-purple-950/80 border-purple-400/65 text-purple-200'
-                          : 'bg-black/35 border-white/15 text-[#a69b88]'
-                      }`}
-                      title="Quando ligado, só o Mestre vê a CD e quem passou/falhou"
-                    >
-                      <Lock className="w-3 h-3" />
-                      <span>CD Oculta</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setQuickCheckIsGroup((v) => !v)}
-                      className={`py-1.5 px-2 rounded text-[10px] font-display font-semibold border flex items-center justify-center gap-1 cursor-pointer transition ${
-                        quickCheckIsGroup
-                          ? 'bg-emerald-950/80 border-emerald-400/65 text-emerald-200'
-                          : 'bg-black/35 border-white/15 text-[#a69b88]'
-                      }`}
-                      title="Regra D&D 5e: o grupo passa se pelo menos 50% obtiver sucesso"
-                    >
-                      <Users className="w-3 h-3" />
-                      <span>Em Grupo (≥50%)</span>
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={!!activeSkillCheck} onClick={triggerQuickCheck}
-                    className="rpg-btn-primary w-full py-2 rounded-md text-xs font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Dices className="w-3.5 h-3.5" />
-                    <span>{activeSkillCheck ? 'Encerre o teste em andamento' : 'Disparar Teste Agora'}</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          );
-        })()}
+        {role==='gm' && <div ref={quickCheckRef} className="relative">
+          <button type="button" onClick={()=>{setShowPlayerRadar(false);setShowQuickCheck(v=>!v);}}
+            aria-expanded={showQuickCheck} title="Pedir teste de perícia, salvaguarda ou atributo"
+            className="rpg-rail rounded-md h-8 px-2 flex items-center gap-1.5 text-[10px] font-display font-semibold cursor-pointer">
+            <Dices className="w-3.5 h-3.5 text-[#d4ad5c]"/><span>Pedir Teste</span>
+          </button>
+          <QuickTest key={campaign.id} open={showQuickCheck} map={activeMap} selection={selectedHeroes} close={()=>setShowQuickCheck(false)}/>
+        </div>}
 
         <div className="rpg-rail rounded-md h-8 px-1 flex items-center gap-0.5">
           <button
@@ -5045,6 +4803,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       : 'default',
                 }}
               >
+                {role==='gm' && <SceneCues key={campaign.id+'-'+activeMap.id} map={activeMap} cell={cellPx}/>}
                 {/* Clipped Background + Biome + Grid Layer (Keeps popovers & token menus 100% unclipped outside the map!) */}
                 <div
                   className="absolute inset-0 rounded overflow-hidden pointer-events-none"
@@ -6369,7 +6128,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                 const isTorch = tok.lightSource === 'torch';
                 const rainOpacity = rainDampen < 1 && !isPersonalOnly ? 0.65 : 1;
                 const grad = isPersonalOnly
-                  ? 'radial-gradient(circle, rgba(129,140,248,0.16) 0%, rgba(99,102,241,0.08) 55%, transparent 78%)'
+                  ? 'radial-gradient(circle, rgba(170,190,216,0.085) 0%, rgba(125,157,190,0.044) 55%, transparent 78%)'
                   : isTorch
                     ? 'radial-gradient(circle, rgba(251,146,60,0.28) 0%, rgba(245,158,11,0.14) 50%, rgba(217,119,6,0.04) 74%, transparent 100%)'
                     : 'radial-gradient(circle, rgba(253,224,71,0.24) 0%, rgba(250,204,21,0.12) 55%, transparent 82%)';
@@ -6698,7 +6457,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                           : myPlayerColor || '#d4ad5c';
                       const centerGx = tok.x + Math.floor((tok.size || 1) / 2);
                       const centerGy = tok.y + Math.floor((tok.size || 1) / 2);
-                      sendPing(activeMap.id, centerGx, centerGy, pingColor);
+                      if(tool==='ping'&&!e.shiftKey) setPoint({mapId:activeMap.id,x:centerGx,y:centerGy,left:e.clientX,top:e.clientY,color:pingColor});
+                      else sendPing(activeMap.id, centerGx, centerGy, pingColor);
                       return;
                     }
                     if (tool === 'select') {
@@ -10574,7 +10334,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       boxShadow: `0 0 18px ${p.color}99`,
                     }}
                   />
-                  {p.sender && (
+                  {p.signal ? <SignalBadge ping={p} cell={cellPx}/> : p.sender && (
                     <div
                       className="absolute pointer-events-none z-30 map-ping-label px-2 py-0.5 rounded-full text-[10px] font-display font-bold whitespace-nowrap bg-[#0b0d14]/92 border shadow-lg"
                       style={{

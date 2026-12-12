@@ -1629,6 +1629,7 @@ export interface ActiveLootChest {
 }
 
 export interface CampaignState {
+  sceneMemories?: import('./interlude').Memory[];
   storyClocks?: StoryClock[];
   classicRulesRevision?: number;
   lootRevision?: number;

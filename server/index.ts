@@ -77,7 +77,7 @@ import {
   TacticalSavePrompt,
 } from '../src/shared/types';
 
-import { Interlude, type SceneCommand } from '../src/shared/interlude';
+import { Interlude, publicDraft, type SceneCommand, type Memory } from '../src/shared/interlude';
 const interlude = new Interlude();
 const PORT = Number(process.env.PORT || 31371);
 const DISCOVERY_UDP_PORT = Number(process.env.DISCOVERY_UDP_PORT || 31372);
@@ -2231,6 +2231,7 @@ io.on('connection', (socket) => {
 
       campaignState = {
         ...finalNormalized,
+        sceneMemories: campaignState.sceneMemories,
         storyClocks: campaignState.storyClocks?.filter(c=>finalNormalized.maps.some(m=>m.id===c.mapId)),
         skillChallenges: campaignState.skillChallenges,
         rollLog: mergedRollLog,
@@ -3009,6 +3010,12 @@ io.on('connection', (socket) => {
       }
       reqPayload.targetCharacterIds = ids;
     }
+    if(reqPayload.targetCharacterIds!==undefined) {
+      if(!Array.isArray(reqPayload.targetCharacterIds))return;
+      const ids=new Set(reqPayload.targetCharacterIds);
+      reqPayload.targetCharacterIds=campaignState.characters.filter(h=>ids.has(h.id)).map(h=>h.id);
+      if(!reqPayload.targetCharacterIds.length)return;
+    }
     reqPayload.results = [];
     activeSkillCheck = reqPayload;
     broadcastSkillCheck();
@@ -3027,6 +3034,15 @@ io.on('connection', (socket) => {
     }) => {
       if (!resPayload || !activeSkillCheck || activeSkillCheck.id !== resPayload.checkId) return;
       if (!Number.isFinite(resPayload.total) || activeSkillCheck.results.some(r => r.characterId === resPayload.characterId)) return;
+      if(activeSkillCheck.targetCharacterIds && !activeSkillCheck.targetCharacterIds.includes(resPayload.characterId)) return;
+      if(!activeSkillCheck.assignments) {
+        const hero=campaignState.characters.find(h=>h.id===resPayload.characterId);
+        const member=connectedPlayers.get(socket.id);
+        if(!hero || !member || (!isSocketGm(socket.id) && (member.role!=='player' ||
+          (hero.ownerPlayerId ? hero.ownerPlayerId!==member.playerId : member.characterId!==hero.id)))) return;
+        resPayload.characterName=hero.name;
+        resPayload.playerColor=hero.playerColor||hero.tokenColor;
+      }
       const passed = passesRequestedCheck(activeSkillCheck.dc, resPayload.total, resPayload.d20, activeSkillCheck.challengeId);
       if (activeSkillCheck.assignments) {
         const skillId = activeSkillCheck.assignments[resPayload.characterId];
@@ -3532,12 +3548,22 @@ io.on('connection', (socket) => {
     if (typeof reply !== 'function') return;
     const player = connectedPlayers.get(socket.id);
     if (!player || !interlude.apply(command, isSocketGm(socket.id), player.playerId)) return reply(false);
-    if (command.kind === 'reveal' || command.kind === 'open' && !command.draft.options.length) {
+    if (command.kind !== 'vote' && command.kind !== 'close') {
       const scene = interlude.view(player.playerId)!;
       const summary = scene.totals ? scene.options.map((s,i)=>s+' · '+scene.totals![i]).join('  /  ') : scene.text;
       const entry: CombatLogEntry = { id: scene.id, category: 'system', actorName: scene.title,
         actorKind:'system', timestamp:new Date().toISOString(), summary: summary || 'Cena apresentada', detail: scene.text };
-      campaignState = {...campaignState, combatLog:[...(campaignState.combatLog || []).slice(-119),entry]};
+      const memories:Memory[] = (campaignState.sceneMemories || []).filter(m=>m.id!==scene.id).slice(-99);
+      if (command.kind==='advance') {
+        const prior = memories.findIndex(m=>m.id===command.id);
+        if (prior>=0) memories[prior] = {...memories[prior],choice:command.choice,nextTitle:scene.title};
+      }
+      const timestamp = campaignState.sceneMemories?.find(m=>m.id===scene.id)?.timestamp || entry.timestamp;
+      memories.push({...publicDraft(scene),id:scene.id,timestamp,totals:scene.totals});
+      campaignState = {...campaignState, sceneMemories:memories};
+      if (scene.totals || !scene.options.length) {
+        campaignState = {...campaignState, combatLog:[...(campaignState.combatLog || []).slice(-119),entry]};
+      }
       broadcastCampaignUpdated();
       void persistState().catch(console.error);
     }
@@ -4093,8 +4119,17 @@ io.on('connection', (socket) => {
     }
   );
 
-  socket.on('map:ping', (payload: { mapId: string; x: number; y: number; color: string; sender: string }) => {
-    io.emit('map:ping', payload);
+  socket.on('map:ping', (payload: { mapId:string; x:number; y:number; color:string; signal?:string }) => {
+    const player=connectedPlayers.get(socket.id);
+    const map=campaignState.maps.find(m=>m.id===payload?.mapId);
+    if(!player || !map || !Number.isInteger(payload.x) || !Number.isInteger(payload.y) ||
+      payload.x<0 || payload.y<0 || payload.x>=map.gridWidth || payload.y>=map.gridHeight) return;
+    const {x,y,mapId,signal}=payload;
+    if(signal!==undefined&&!['danger','inspect','rally','route'].includes(signal))return;
+    const color=typeof payload.color==='string'&&/^#[a-f0-9]{6}$/i.test(payload.color)?payload.color:'#d4ad5c';
+    const hero=campaignState.characters.find(c=>c.id===player.characterId && c.ownerPlayerId===player.playerId);
+    const sender=isSocketGm(socket.id)?campaignState.gmName||'Mestre':hero?.name||player.playerName;
+    io.emit('map:ping',{mapId,x,y,color,signal,sender});
   });
 
   // Live ephemeral token speech bubbles & quick reactions (zero disk overhead)

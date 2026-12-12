@@ -36,13 +36,24 @@ export async function checkSessionDesk(check: (ok: boolean, label: string) => vo
     const muted = soundEngine.getMuted();
     let starts = 0;
     try {
-      HTMLMediaElement.prototype.play = async () => { starts++; };
+      const audio: HTMLMediaElement[] = [];
+      HTMLMediaElement.prototype.play = async function(this: HTMLMediaElement) { starts++; audio.push(this); };
       HTMLMediaElement.prototype.pause = () => {};
       soundEngine.setMuted(false);
       soundEngine.playCustomUrl('about:blank',true);
       soundEngine.setMuted(true);
       soundEngine.setMuted(false);
       check(starts === 1, 'unmuting leaves a paused audio element paused');
+      const endScene = soundEngine.playScene('about:blank',()=>{});
+      audio[1].dispatchEvent(new Event('playing'));
+      check(audio[0].muted && audio[1].loop, 'scene music loops over the table soundtrack');
+      soundEngine.setMuted(true);
+      check(audio[1].volume===0, 'scene music respects local mute');
+      soundEngine.setMuted(false);
+      soundEngine.playCustomUrl('about:blank',true);
+      check(audio[2].muted, 'a new table track remains silent during a scene');
+      endScene();
+      check(!audio[2].muted && starts===3, 'closing the scene restores the latest table track without restarting it');
     } finally {
       soundEngine.stopAmbient();
       soundEngine.setMuted(muted);

@@ -51,6 +51,7 @@ export interface RestBannerState {
 }
 
 export interface MapPing {
+  signal?: 'danger'|'inspect'|'rally'|'route';
   id: string;
   mapId: string;
   x: number;
@@ -505,7 +506,7 @@ export interface CampaignContextValue {
   }) => void;
   playCharacterTheme: (char: Character) => void;
   announceBoss: (boss: BossBannerState | null) => void;
-  sendPing: (mapId: string, x: number, y: number, color: string) => void;
+  sendPing: (mapId: string, x: number, y: number, color: string, signal?:MapPing['signal']) => void;
   resetCampaign: () => Promise<void>;
   importCampaign: (next: CampaignState) => Promise<void>;
 }
