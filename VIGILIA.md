@@ -50,7 +50,15 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1 a 14 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1 a 15 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 15 · Viagem do grupo
+
+1. No **Atlas**, escolha **Viajar** em um mapa tático. Também dá para abrir **Ctrl+K → Viagem do grupo** ou usar **Trazer Tokens** no destino. Uma cena ilustrada continua disponível para exibição pelo Atlas.
+2. Selecione quem vai. Confira o número de cada herói na prévia. Clique no ponto de chegada ou use as setas com o mapa em foco. **Guardar entrada** salva um ponto nomeado neste computador, por campanha e mapa. As marcas do mestre também podem servir de referência.
+3. A prévia evita fogo, gelo e ácido por padrão. Para enviar alguém ao perigo, desmarque a opção e confira os avisos de superfície. A transferência não rola dano de percurso.
+4. Com **Mostrar o destino a todos**, o grupo inteiro acompanha a câmera do mestre. Com a opção desmarcada, cada jogador segue o mapa do próprio token. O mestre abre o destino nos dois casos.
+5. Confira a origem se houver cópias antigas de uma ficha. Ao confirmar, a miniatura indicada substitui as cópias do viajante nos demais mapas. Quem fica mantém as próprias miniaturas. O servidor confere o grupo e as posições de novo antes de aplicar a viagem inteira. Durante um ataque ou uma salvaguarda, conclua a rolagem primeiro.
 
 ## Vigília 14 · De volta à mesa
 
@@ -138,4 +146,4 @@ Abra **release/previews/bom-golpe.html** no navegador para rever a animação. P
 
 ## Verificação local
 
-Após os builds do cliente e do servidor, execute `node_modules\.bin\electron.cmd tests/vigilia.cjs` para simular o fluxo de cena, mapa, testes e diário com dados temporários. O teste com três clientes está em `tests/multiplayerCombat.cjs`. O fluxo de jogador, plano pessoal, pistas e missões está em `tests/playerDesk.cjs`. Execute `node_modules\.bin\electron.cmd tests/playerDesk.cjs --reconnect` para interromper a rede de um jogador, conferir o retorno e testar o encerramento e a reabertura da sala durante uma queda.
+Teste o Atlas com `node_modules\.bin\electron.cmd tests/vigilia.cjs --travel`. Após os builds do cliente e do servidor, execute `node_modules\.bin\electron.cmd tests/vigilia.cjs` para simular o fluxo de cena, mapa, testes e diário com dados temporários. O teste com três clientes está em `tests/multiplayerCombat.cjs`. O fluxo de jogador, plano pessoal, pistas e missões está em `tests/playerDesk.cjs`. Execute `node_modules\.bin\electron.cmd tests/playerDesk.cjs --reconnect` para interromper a rede de um jogador, conferir o retorno e testar o encerramento e a reabertura da sala durante uma queda.

@@ -1,0 +1,55 @@
+.v-voyage {
+  color:#e9dfca;background:#151b1e;border:1px solid #9c8055;box-shadow:0 20px 70px #000e;
+  padding:0;margin:auto;border-radius:20px 5px;width:min(910px,96vw);max-height:94dvh;
+  font:14px/1.4 var(--font-ui);overflow:auto
+}
+.v-voyage::backdrop{background:#020607bb;backdrop-filter:blur(3px)}
+.v-voyage header,.v-voyage footer,.v-voyage aside>div,.v-voyage section>div:first-child,.v-voyage button,.v-voyage form,.v-voyage label,.v-voyage nav,.v-voyage nav span {display:flex;align-items:center;gap:9px}
+.v-voyage header,.v-voyage footer{padding:16px 22px;background:linear-gradient(110deg,#30281e,#171718 55%);border-bottom:1px solid #665037}
+.v-voyage header>svg,.v-voyage button,.v-voyage aside>div,.v-voyage section>div:first-child {color:#e4be81}
+.v-voyage header small{color:#ceb887;text-transform:uppercase;letter-spacing:.15em;font-size:10px}
+.v-voyage h2{font:600 24px/1.2 var(--font-lore,Georgia,serif);color:#fff2d2}
+.v-voyage header label {margin-left:auto;color:#bcae95}
+.v-voyage select,.v-voyage input:not([type=checkbox]) {color:#eee2ca;background:#101518;padding:7px 9px;border:1px solid #725d40;border-radius:7px 2px;font-size:13px;max-width:min(35vw,310px)}
+.v-voyage button{cursor:pointer;padding:5px;font-size:13px;gap:5px}
+.v-voyage button:hover{color:#fff5ce;background:#ffd9800c}
+.v-voyage :disabled{opacity:.52;cursor:default}
+.v-voyage :focus-visible{outline:2px solid #70d5d0;outline-offset:1px}
+.v-voyage fieldset {display:grid;grid-template-columns:30% 1fr;min-width:0}
+.v-voyage aside,.v-voyage section {padding:16px 20px;min-width:0}
+.v-voyage aside {background:#111618;border-right:1px solid #554a38;max-height:58dvh;overflow:auto}
+.v-voyage aside>div,.v-voyage section>div:first-child {margin-bottom:10px}
+.v-voyage aside>div button,.v-voyage section>div button {margin-left:auto;color:#accfcc}
+.v-voyage .v-passenger {border-top:1px solid #343635;width:100%;gap:10px;text-align:left;color:#b1afa7;padding:12px 3px}
+.v-voyage .v-passenger[aria-pressed=true]{color:#fff0cb}
+.v-passenger b {border:2px solid;width:28px;height:28px;display:grid;place-items:center;border-radius:50%;flex-shrink:0}
+.v-passenger span {min-width:0;overflow-wrap:anywhere;font-size:15px}
+.v-passenger small {display:block;color:#b4ada1;font-size:12px;margin-top:2px}
+.v-passenger svg {margin-left:auto;color:#86c3b8;flex-shrink:0}
+.v-voyage p {font-size:13px;color:#c1b9aa;margin:6px 0;line-height:1.45}
+.v-voyage p.v-voyage-warning{color:#ebbb74}
+.v-voyage p[role=alert]{color:#ffb8a3}
+.v-voyage form {margin-bottom:9px}
+.v-chart{background:repeating-linear-gradient(45deg,#0a1013,#0a1013 5px,#101619 5px,#101619 6px);border:1px solid #665238;display:grid;place-items:center;overflow:hidden;border-radius:10px 2px}
+.v-chart svg {display:block;width:100%;max-height:39dvh;cursor:crosshair}
+.v-voyage nav {flex-wrap:wrap;max-height:84px;overflow:auto}
+.v-voyage nav span {border-bottom:1px solid #957b4b55;gap:0;overflow-wrap:anywhere}
+.v-voyage footer{border-top:1px solid #57492f;border-bottom:0;justify-content:space-between;background:#141515}
+.v-voyage footer input{accent-color:#e2bf88}
+.v-voyage .v-embark {border:1px solid #d3ae66;color:#ffedc2;background:linear-gradient(#574325,#382814);padding:10px 18px;border-radius:10px 3px;white-space:nowrap;font:bold 16px var(--font-lore,Georgia,serif)}
+.v-voyage .v-embark:enabled:hover {background:#695336}
+.atlas-tools button[data-travel]{color:#a9d3cc}
+@media(max-width:760px){
+  .v-voyage fieldset{grid-template-columns:100%}
+  .v-voyage aside{max-height:24dvh}
+  .v-voyage header,.v-voyage footer{flex-wrap:wrap;padding:12px}
+  .v-voyage header label{order:3;width:100%;justify-content:space-between}
+  .v-voyage header button{margin-left:auto}
+  .v-voyage select{max-width:70vw}
+}
+
+.v-chart[data-biome=forest],.v-chart[data-biome=swamp]{--sea:#20332f}
+.v-chart[data-biome=desert],.v-chart[data-biome=tavern]{--sea:#403225}
+.v-chart[data-biome=volcano]{--sea:#422624}
+.v-chart[data-biome=ocean],.v-chart[data-biome=glacier]{--sea:#1c3344}
+.v-voyage .v-ground {font-size:13px;margin:4px 0 8px;color:#efc18d;accent-color:#ccaf73}

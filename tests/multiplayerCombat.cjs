@@ -39,8 +39,8 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.14').then(r=>r.ok).catch(()=>false),'server');
-  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.15').then(r=>r.ok).catch(()=>false),'server');
+  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {planTravel} from './src/shared/partyTravel';window.planTravel=planTravel; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
     await w.loadURL(url+'/api/network-info');
@@ -478,6 +478,21 @@ app.whenReady().then(async () => {
     assert.deepEqual(await user.run("(()=>{const c=table.campaign.combat,t=c.combatants[c.currentTurnIndex];return [c.round,t.tokenId,t.actionsRemaining,t.remainingMoveMeters]})()"),[5,'guard',0,2]);
   }
   console.log('PASS private encounter, atomic deployment, replay protection, concurrent sheet edit and same turn after reveal');
+  const ride=await gm.run("planTravel(table.campaign,'map-floresta',[table.campaign.characters[0].id],{x:9,y:6},'token-map').command");
+  assert.equal(await player.run(sendWave(ride)),false);
+  await player.run("window.prior=structuredClone(table.campaign);void 0");
+  assert.equal(await gm.run(sendWave(ride)),true);
+  assert.equal(await gm.run(sendWave(ride)),false);
+  await until(()=>player.run("table.viewedMapId==='map-floresta' && table.myCharacter.tokenMapId==='map-floresta'"),'follow hero');
+  // Deliver the sheet edit with a snapshot captured before crossing.
+  await player.run("table.updateCampaign(c=>({...window.prior,characters:window.prior.characters.map((h,i)=>i?h:{...h,gold:366})}))");
+  await until(()=>gm.run("table.campaign.characters[0].gold===366"),'sheet edit after crossing');
+  for(const user of [gm,player,second]){
+    await until(()=>user.run("table.campaign.activeMapId==='map-floresta' && table.campaign.characters[0].gold===366"),'reconciled travel');
+    assert.equal(await user.run("table.campaign.maps.flatMap(m=>m.tokens).filter(t=>t.referenceId===table.campaign.characters[0].id).length"),1);
+    assert.equal(await user.run("table.campaign.maps.find(m=>m.id==='map-floresta').tokens.find(t=>t.id==='guard').x"),9);
+  }
+  console.log('PASS travel, conflicting patch and arrival on three clients');
   console.log('PASS concurrent loot claim and selected gold recipients');
   console.log('PASS real multiplayer: cancellation, reconnect snapshot, GM double click, action and mana, remote pass, failed and successful counterspell');
 }).then(()=>finish(0),e=>{console.error(e);finish(1)});

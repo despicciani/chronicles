@@ -2,7 +2,7 @@ import type { CampaignState, MapToken, TacticalMap } from './types';
 import { findNearestFreeGridCell } from './rulesEngine';
 import { revealFogCellsAroundToken } from './mapLighting';
 
-export function prepareMapArrival(dstMap: TacticalMap, movingTokens: MapToken[], campaign: CampaignState, dstAnchor?: {x:number; y:number}) {
+export function prepareMapArrival(dstMap: TacticalMap, movingTokens: MapToken[], campaign: CampaignState, dstAnchor?: {x:number; y:number}, placement = dstMap) {
   const nextDstTokens = [...dstMap.tokens];
   const relocatedTokens: MapToken[] = [];
   for (const [idx, tok] of movingTokens.entries()) {
@@ -16,12 +16,15 @@ export function prepareMapArrival(dstMap: TacticalMap, movingTokens: MapToken[],
     );
     const anchorX = dstAnchor ? dstAnchor.x : Math.min(dstMap.gridWidth - 1, 2 + idx);
     const anchorY = dstAnchor ? dstAnchor.y : Math.min(dstMap.gridHeight - 1, 2);
+    // Use the arriving token's elevation, even when replacing an old copy.
+    const occupancy = nextDstTokens.filter((_,i)=>i!==alreadyIdx);
+    occupancy.push(tok);
     const spawnPos = findNearestFreeGridCell(
-      { ...dstMap, tokens: nextDstTokens },
+      { ...placement, tokens: occupancy },
       anchorX,
       anchorY,
       tok.size,
-      nextDstTokens[alreadyIdx]?.id
+      tok.id
     );
     if (!spawnPos) return null;
     const relocated: MapToken = { ...tok, x: spawnPos.x, y: spawnPos.y };

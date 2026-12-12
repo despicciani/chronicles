@@ -12,6 +12,7 @@ import { checkAbilityUsesRemaining, checkCharacterResource } from '../src/shared
 import { npcMana, npcManaError } from '../src/shared/npcMana';
 import { duelUnavailable } from '../src/shared/duelAvailability';
 import { removeTrackedEffectsFromState } from '../src/shared/trackedEffects';
+import {travelParty} from '../src/shared/partyTravel';
 import {deployGroup} from '../src/shared/encounter';
 import { addLateCombatants } from '../src/shared/lateCombatants';
 import { TABLE_VERSION, compatibleVersion } from '../src/shared/version';
@@ -1871,7 +1872,10 @@ io.on('connection', (socket) => {
     try {
       if (!isSocketGm(socket.id)) throw new Error('Apenas o mestre pode fazer isso.');
       if (cmd?.campaignId !== campaignState.id) throw new Error('A campanha mudou. Abra a mesa novamente.');
-      if (cmd.kind === 'deploy') {
+      if (cmd.kind === 'travel') {
+        if (liveDuel || tacticalSaveQueue.current) throw new Error('Conclua o ataque ou a salvaguarda antes da viagem.');
+        campaignState=travelParty(campaignState,cmd);
+      } else if (cmd.kind === 'deploy') {
         campaignState=deployGroup(campaignState,cmd);
       } else if (cmd.kind === 'clock') {
         const clocks = campaignState.storyClocks || [];
@@ -1973,7 +1977,23 @@ io.on('connection', (socket) => {
       }
       // Never allow a stale patch from a previous campaign to overwrite or pollute the newly loaded campaign!
       if (nextState.id && nextState.id !== campaignState.id) return;
-      if (base && base.mapId !== campaignState.activeMapId && nextState.activeMapId === base.mapId) {
+      // A sheet may still be in flight when the party crosses maps. Rebase only
+      // the edited fields, never restore the old token layout or paused encounter.
+      const crossed = !!base && (nextState.travelRevision || 0) !== (campaignState.travelRevision || 0);
+      if (crossed) {
+        if (!base?.sheets) {
+          socket.emit('campaign:updated', sanitizeCampaignForSocket(campaignState, socket.id));
+          return;
+        }
+        const changed = base.sheets.changed;
+        const heroes = nextState.characters;
+        const lootRevision = nextState.lootRevision;
+        nextState = { ...campaignState, characters:heroes, lootRevision };
+        base = { ...base, compendiumChanged:false, questChanged:false, previousQuests:undefined,
+          sheets:{...base.sheets,changed:Object.fromEntries(Object.entries(changed).map(([id,fields])=>
+            [id,fields.filter(field=>field!=='tokenMapId')]))} };
+      }
+      if (!crossed && base && base.mapId !== campaignState.activeMapId && nextState.activeMapId === base.mapId) {
         socket.emit('campaign:updated', sanitizeCampaignForSocket(campaignState, socket.id));
         return;
       }
@@ -2034,7 +2054,7 @@ io.on('connection', (socket) => {
       let protectedMaps = normalized.maps;
       let protectedCombatants = normalized.combat.combatants;
       let protectedBoss = normalized.activeBoss;
-      let restoredAnyAuthoritative = compendiumReconciled || sheetsDiffer || staleLoot || reconciled !== incomingSafe || incomingSafe.combat !== nextState.combat;
+      let restoredAnyAuthoritative = crossed || compendiumReconciled || sheetsDiffer || staleLoot || reconciled !== incomingSafe || incomingSafe.combat !== nextState.combat;
 
       protectedChars = protectedChars.map(c => {
         const saved = campaignState.characters.find(hero => hero.id === c.id);

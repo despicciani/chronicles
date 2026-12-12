@@ -11313,7 +11313,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               const before=campaignRef.current;
               const error = await socket.timeout(5000).emitWithAck('gm:table-command', { ...command, campaignId: campaignRef.current.id });
               if (error) throw new Error(String(error));
-              if(command.kind==='deploy')pushUndoSnapshot(before,true);
+              if(command.kind==='deploy'||command.kind==='travel')pushUndoSnapshot(before,true);
             } else if (command.kind==='deploy'&&!socket&&!serverUrlRef.current) {
               updateCampaign(prev=>placeGroup(prev,command));
             } else if (command.kind === 'challenge' && !serverUrlRef.current) {
@@ -11325,7 +11325,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               updateCampaign(prev => correctVitality(prev, command.entryId, command.revision, command.amount));
             } else throw new Error('A sala está desconectada.');
           } catch (error) {
-            if(command.kind==='deploy')throw error;
+            if(command.kind==='deploy'||command.kind==='travel')throw error;
             await openAlertDialog(error instanceof Error ? error.message : 'Verifique a conexão e o histórico.', 'Comando da mesa');
           }
         },

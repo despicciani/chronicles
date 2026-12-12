@@ -22,7 +22,7 @@ app.whenReady().then(async () => {
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHRONICLES_DIST_DIR:path.resolve('dist'),PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.pipe(process.stderr);
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.14').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.15').then(r=>r.ok).catch(()=>false),'server');
 
   const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{backgroundThrottling:false}});
   w.webContents.setAudioMuted(true);
@@ -46,8 +46,40 @@ app.whenReady().then(async () => {
   await click('.campaign-volume-actions button');
   await wait(2800);
 
-  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.14').then(r=>r.json());
+  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.15').then(r=>r.json());
   const beforeWave=await snapshot();
+  if(process.argv.includes('--travel')){
+    const travel=async()=>{await click('.atlas-trigger');await click('[data-travel="map-floresta"]');};
+    await travel();
+    await until(()=>run("document.querySelectorAll('.v-passenger').length===4"),'heroes');
+    await click('.v-voyage section>div:first-child button');
+    await run("(()=>{const e=document.querySelector('.v-voyage form input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Portão norte');e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await click('.v-voyage form button');
+    await snap('release/previews/viagem');
+    await click('[aria-label="Fechar viagem"]');
+    assert.equal((await snapshot()).activeMapId,beforeWave.activeMapId);
+    await travel();
+    assert.equal(await run("document.querySelector('.v-voyage nav button').innerText.trim()"),'Portão norte');
+    await run("document.querySelector('.v-chart svg').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))");
+    await until(()=>run("document.querySelector('.v-voyage section').innerText.includes('11, 8')"),'preview moved');
+    await click('.v-voyage nav button');
+    await click('.v-passenger:nth-of-type(2)');
+    assert.equal(await run("document.querySelector('.v-voyage footer input').checked"),false);
+    await click('.v-embark');
+    await until(async()=>(await snapshot()).activeMapId==='map-floresta','arrived');
+    const after=await snapshot();
+    assert.equal(after.maps.find(m=>m.id==='map-cripta').tokens.filter(t=>t.type==='character').length,1);
+    const party=after.maps.find(m=>m.id==='map-floresta').tokens.filter(t=>t.type==='character');
+    assert.equal(party.length,3);
+    assert.ok(party.some(t=>t.x===11 && t.y===7));
+    assert.equal(after.settings.mapViewMode,'token-map');
+    await until(()=>run("!!Array.from(document.querySelectorAll('button')).find(b=>b.innerText.trim()==='Trazer Tokens')"),'bring button');
+    await run("Array.from(document.querySelectorAll('button')).find(b=>b.innerText.trim()==='Trazer Tokens').click()");
+    await click('.v-embark');
+    await until(async()=>(await snapshot()).maps.find(m=>m.id==='map-floresta').tokens.filter(t=>t.type==='character').length===4,'reunited');
+    console.log('PASS Atlas, private bookmark, cancellation, keyboard, partial party crossing and reunion');
+    return;
+  }
   const waveMap=c=>c.maps.find(m=>m.id===beforeWave.activeMapId);
   const originalCount=waveMap(beforeWave).tokens.length;
   await click('.v-open');
@@ -86,7 +118,7 @@ app.whenReady().then(async () => {
   const resultMap=waveMap(await snapshot());
   assert.equal(resultMap.tokens.length,originalCount+4);
   assert.equal(resultMap.tokens.filter(t=>t.id.startsWith('wave-')&&t.isHidden).length,4);
-  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.14&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
+  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.15&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
   console.log('PASS preview, move one, save, reopen and deploy four hidden reinforcements');
   await run("window.dispatchEvent(new Event('vigilia:deploy'))");
   await click('.v-rank-reveal');

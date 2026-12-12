@@ -1,0 +1,79 @@
+import type {CampaignState, TravelCommand, TacticalMap} from './types';
+import {getEffectiveTerrainCells} from './rulesEngine';
+import {prepareMapArrival} from './mapArrival';
+import {switchCombatMap} from './mapCombat';
+import {addLateCombatants} from './lateCombatants';
+
+export function travelers(c:CampaignState, destination:string) {
+  // Older campaigns can have several copies of a hero, including on the destination.
+  const copies=c.maps.flatMap(map=>map.tokens.filter(t=>t.type==='character').map(token=>({map,token})));
+  return c.characters.flatMap(hero=>{
+    const matches=copies.filter(p=>p.token.referenceId===hero.id);
+    const current=matches.find(p=>p.map.id===hero.tokenMapId)
+      ?? matches.find(p=>p.map.id===c.activeMapId) ?? matches[0];
+    return current && current.map.id!==destination ? [{...current,hero,copies:matches.length}] : [];
+  });
+}
+
+function withoutParty(map:TacticalMap, ids:Set<string>) {
+  const tokens=map.tokens.filter(t=>!(t.type==='character' && t.referenceId && ids.has(t.referenceId)));
+  return tokens.length===map.tokens.length ? map : {...map,tokens};
+}
+
+export function planTravel(c:CampaignState,destination:string,heroIds:string[],anchor:TravelCommand['anchor'],view:TravelCommand['view'],avoidHazards=true){
+  const map=c.maps.find(m=>m.id===destination);
+  if(!map || map.mode!=='tactical') throw Error('Escolha um mapa tático.');
+  if(!anchor || !Number.isInteger(anchor.x)||!Number.isInteger(anchor.y)||anchor.x<0||anchor.y<0||
+    anchor.x>=map.gridWidth||anchor.y>=map.gridHeight) throw Error('Escolha uma casa no mapa.');
+  if(view!=='token-map' && view!=='follow-gm') throw Error('Escolha quem acompanha a viagem.');
+  const ids=new Set(heroIds);
+  if(!ids.size)throw Error('Selecione ao menos um herói.');
+  const choices=travelers(c,destination);
+  const party=choices.filter(p=>ids.has(p.hero.id));
+  if(party.length!==heroIds.length || party.length!==ids.size)throw Error('O grupo mudou. Confira os viajantes.');
+  const destinationMap=withoutParty(map,ids);
+  const tokens=party.map(p=>p.token);
+  if(new Set(tokens.map(t=>t.id)).size!==tokens.length || tokens.some(t=>destinationMap.tokens.some(d=>d.id===t.id)))
+    throw Error('Há miniaturas com o mesmo identificador. Confira os mapas.');
+  let placement=destinationMap;
+  if(avoidHazards && map.elementalSurfaces){
+    const terrainCells=getEffectiveTerrainCells(map);
+    const wallMeta={...map.wallMeta};
+    for(const [cell,kind] of Object.entries(map.elementalSurfaces)){
+      if(kind==='water')continue;
+      terrainCells[cell]='wall';
+      delete wallMeta[cell];
+    }
+    // Effective terrain already includes the actual door states.
+    placement={...destinationMap,terrainCells,wallMeta,gmMarkers:map.gmMarkers?.filter(m=>m.kind!=='door')};
+  }
+  const arrival=prepareMapArrival(destinationMap,tokens,c,anchor,placement);
+  if(!arrival)throw Error('Falta espaço para o grupo inteiro. Escolha menos heróis ou outro mapa.');
+  const placed=arrival.tokens.slice(-party.length);
+  const passengers=party.map(({hero,map,token},i)=>({
+    heroId:hero.id,source:map.id,tokenId:token.id,x:placed[i].x,y:placed[i].y,size:token.size
+  }));
+  const command:TravelCommand={kind:'travel',avoidHazards,destination,from:c.activeMapId,revision:c.travelRevision||0,anchor,view,passengers};
+  return {command,arrival,ids,placed,destinationMap};
+}
+
+export function travelParty(c:CampaignState,cmd:TravelCommand){
+  if(cmd.from!==c.activeMapId || cmd.revision!==(c.travelRevision||0) || !Array.isArray(cmd.passengers) ||
+      cmd.passengers.length>c.characters.length) throw Error('A mesa mudou. Confira a viagem.');
+  const {command,arrival,ids}=planTravel(c,cmd.destination,cmd.passengers.map(p=>p.heroId),cmd.anchor,cmd.view,cmd.avoidHazards);
+  if(command.passengers.some((p,i)=>{
+    const seen=cmd.passengers[i];
+    return seen.source!==p.source||seen.tokenId!==p.tokenId||seen.size!==p.size||seen.x!==p.x||seen.y!==p.y||seen.heroId!==p.heroId;
+  }))throw Error('A chegada mudou. Confira as novas posições antes de viajar.');
+  const staying=new Map(travelers(c,cmd.destination).map(p=>[p.hero.id,p.map.id]));
+  const next=switchCombatMap(c,{
+    ...c, travelRevision:(c.travelRevision||0)+1,
+    activeMapId:cmd.destination,
+    settings:{...c.settings,mapViewMode:cmd.view,playerVisibleMapId:cmd.view==='follow-gm'?cmd.destination:
+      c.settings.mapViewMode==='gm-peek'?c.settings.playerVisibleMapId||c.activeMapId:c.activeMapId},
+    characters:c.characters.map(h=>ids.has(h.id)?{...h,tokenMapId:cmd.destination}:
+      staying.has(h.id)?{...h,tokenMapId:staying.get(h.id)}:h),
+    maps:c.maps.map(m=>m.id===cmd.destination?{...m,...arrival}:withoutParty(m,ids))
+  });
+  return addLateCombatants(c,next).next;
+}

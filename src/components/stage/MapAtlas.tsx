@@ -1,4 +1,4 @@
-import { Check, ChevronUp, Compass, Eye, Grid2X2, Image, Pencil, Search, Trash2, X } from 'lucide-react';
+import { Check, ChevronUp, Compass, Footprints, Eye, Grid2X2, Image, Pencil, Search, Trash2, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { MapViewMode, TacticalMap } from '../../shared/types';
 import { searchText } from '../../utils/searchText';
@@ -77,6 +77,9 @@ export function MapAtlas({ maps, current, mode, playerMapId, resolveAssetUrl, se
               {mode === 'gm-peek' && playerMapId === map.id && <span className="atlas-table"><Eye size={12}/> Mesa</span>}
             </button>
               <div className="atlas-tools">
+                {map.mode==='tactical'&&<button type="button" data-travel={map.id} aria-label={'Viajar para '+map.name}
+                  onClick={()=>{dialog.current?.close();window.dispatchEvent(new CustomEvent('vigilia:travel',{detail:map.id}));}}>
+                  <Footprints size={13}/> Viajar</button>}
                 <button type="button" aria-label={'Renomear ' + map.name} onClick={() => { setName(map.name); setAction({ id: map.id, kind: 'rename' }); }}><Pencil size={12}/> Renomear</button>
                 <button type="button" disabled={maps.length < 2} title={maps.length < 2 ? 'A campanha precisa de pelo menos um mapa' : 'Excluir mapa'}
                   aria-label={'Excluir ' + map.name} onClick={() => setAction({ id: map.id, kind: 'remove' })}><Trash2 size={12}/> Excluir</button>

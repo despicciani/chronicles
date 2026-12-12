@@ -1592,7 +1592,19 @@ export interface DeploymentCommand {
   hidden:boolean;
 }
 
+export interface TravelCommand {
+  kind: 'travel';
+  avoidHazards: boolean;
+  destination: string;
+  from: string;
+  revision: number;
+  view: 'follow-gm' | 'token-map';
+  anchor: {x:number; y:number};
+  passengers: Array<{heroId:string; source:string; tokenId:string; x:number; y:number; size:number}>;
+}
+
 export type GmTableCommand =
+  | TravelCommand
   | DeploymentCommand
   | { kind: 'clock'; mapId: string; title: string; steps: number }
   | { kind: 'tick'; id: string; delta: 1 | -1 | 'remove' }
@@ -1662,6 +1674,7 @@ export interface CampaignState {
   storyClocks?: StoryClock[];
   classicRulesRevision?: number;
   lootRevision?: number;
+  travelRevision?: number;
   id: string;
   name: string;
   description: string;

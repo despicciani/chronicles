@@ -4111,13 +4111,9 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
               {otherMapsWithHeroes.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => {
-                    otherMapsWithHeroes.forEach((srcMap) => {
-                      moveTokensToMap(srcMap.id, activeMap.id, 'all-heroes');
-                    });
-                  }}
+                  onClick={() => window.dispatchEvent(new CustomEvent('vigilia:travel',{detail:activeMap.id}))}
                   className="px-1.5 py-0.5 rounded bg-cyan-950/80 border border-cyan-400/55 text-[10px] font-display font-bold text-cyan-200 hover:bg-cyan-900/80 cursor-pointer whitespace-nowrap"
-                  title="Trazer todos os tokens de heróis que estão em outros mapas para este mapa"
+                  title="Escolher heróis e conferir a chegada neste mapa"
                 >
                   Trazer Tokens
                 </button>
