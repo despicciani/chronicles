@@ -26,6 +26,7 @@ import {
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCampaignFields } from '../context/campaign/useCampaign';
+import { searchText } from '../utils/searchText';
 import { computeCharacterStats, maskHiddenNameForRole, maskHiddenNamesInText, } from '../shared/rulesEngine';
 import { CombatLogEntry } from '../shared/types';
 import { FormulaBuilderInput } from './FormulaBuilderInput';
@@ -97,6 +98,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
   );
 
   const [activeTab, setActiveTab] = useState<'combat' | 'dice' | 'chat'>('combat');
+  const [historyQuery,setHistoryQuery] = useState('');
   const [combatFilter, setCombatFilter] = useState<'all' | 'combat' | 'effects'>('all');
   const [rollDifficulty, setRollDifficulty] = useState('');
   const chosenDc = rollDifficulty === '' ? undefined : Number(rollDifficulty);
@@ -156,6 +158,12 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     () =>
       combatEntries.filter((e) => {
         if (e.eventId && e.eventTargetId && groupedEvents.has(e.eventId)) return false;
+        if (historyQuery) {
+          const group = [e,...(groupedEvents.get(e.eventId || '') || [])];
+          const matches = group.some(row => searchText(maskHiddenNamesInText(
+            [row.actorName,row.targetName,row.summary,row.detail].join(' '),role,campaign)).includes(searchText(historyQuery)));
+          if (!matches) return false;
+        }
         if (combatFilter === 'combat') {
           return (
             e.category === 'attack' ||
@@ -176,7 +184,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
         }
         return true;
       }),
-    [combatEntries, combatFilter, groupedEvents]
+    [combatEntries, combatFilter, groupedEvents, historyQuery, role, campaign]
   );
 
   useEffect(() => {
@@ -389,7 +397,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
   if (!open) {
     return (
       <>
-        <div className="fixed top-[54px] right-3 z-25 flex items-center gap-1.5">
+        <div className="v-chronicle-toggle fixed top-[54px] right-3 z-25 flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
@@ -422,7 +430,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
               setActiveTab('combat');
               onOpen();
             }}
-            className="fixed bottom-[94px] right-3 z-20 w-[285px] text-left bg-[#0c0e15]/82 hover:bg-[#11141e]/94 border border-[#b89146]/22 hover:border-[#d4ad5c]/48 rounded-md px-2.5 py-2 space-y-1 transition cursor-pointer backdrop-blur-[4px]"
+            className="v-chronicle-toggle fixed bottom-[94px] right-3 z-20 w-[285px] text-left bg-[#0c0e15]/82 hover:bg-[#11141e]/94 border border-[#b89146]/22 hover:border-[#d4ad5c]/48 rounded-md px-2.5 py-2 space-y-1 transition cursor-pointer backdrop-blur-[4px]"
             title="Abrir Registro Completo na Crônica (Tab)"
           >
             <div className="flex items-center justify-between text-[9px] font-display uppercase tracking-[0.14em] text-[#8c8374]">
@@ -580,16 +588,17 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
               )}
             </div>
 
+            <input type="search" aria-label="Pesquisar na Crônica" className="rpg-input mx-2 my-1 px-2 py-1 text-xs" placeholder="Buscar nome, magia ou acontecimento" value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)}/>
             <div
               ref={combatScrollRef}
               className="flex-1 overflow-y-auto p-3 space-y-1.5 min-h-0 bg-[#090b10]"
             >
               {filteredCombat.length === 0 ? (
                 <div className="text-center italic text-[#6c6457] py-12 font-lore text-sm px-4">
-                  As ações de combate, magias, condições, mortes e XP aparecerão registradas nesta crônica.
+                  {historyQuery ? 'Nenhum acontecimento encontrado.' : 'As ações de combate, magias, condições, mortes e XP aparecerão registradas nesta crônica.'}
                 </div>
               ) : (
-                filteredCombat.slice(-100).map((entry) => (
+                filteredCombat.map((entry) => (
                   <div
                     key={entry.id}
                     className="flex items-start gap-2 px-2.5 py-1.5 rounded bg-[#10131c]/80 border border-[#b89146]/10 hover:border-[#b89146]/25 transition text-[11px] leading-snug"

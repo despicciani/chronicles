@@ -1,5 +1,6 @@
 import { FontSpecimen } from './FontSpecimen';
 import {
+  Compass,
   ArrowLeft,
   BookOpen,
   ChevronDown,
@@ -268,6 +269,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
 
           {/* Lean Navigation: Direct "Ficha" + "Grimório" Dropdown */}
           <nav aria-label="Campanha" className="flex items-center gap-1 shrink-0">
+            <button type="button" className="v-open" title="Vigília · Buscar na mesa (Ctrl+K)" aria-label="Abrir Vigília"
+              onClick={()=>{setShowGrimoireMenu(false); window.dispatchEvent(new Event('vigilia:open'));}}>
+              <Compass size={17}/><span>Vigília</span><kbd>Ctrl K</kbd>
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -1027,7 +1032,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
                 type="text"
                 value={remoteInput}
                 onChange={(e) => setRemoteInput(e.target.value)}
-                placeholder="Ex: http://26.237.199.159:3001 (vazio = local)"
+                placeholder="Ex: http://26.237.199.159:31371 (vazio = local)"
                 className="rpg-input flex-1 font-mono-dice"
               />
               <button

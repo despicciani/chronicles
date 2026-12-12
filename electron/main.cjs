@@ -4,13 +4,16 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 
-const SERVER_PORT = 3001;
+const SERVER_PORT = 31371;
 const ROOT_DIR = path.resolve(__dirname, '..');
 
 let mainWindow = null;
 let serverProc = null;
 
-app.setName('Chronicles');
+app.setName('Chronicles Vigilia');
+const profile = path.join(app.getPath('appData'), 'Chronicles Vigilia');
+fs.mkdirSync(profile, { recursive: true });
+app.setPath('userData', profile);
 
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -103,7 +106,7 @@ async function startBackendServer() {
     if (sameBuild) {
       return;
     }
-    // Existing port 3001 belongs to an older portable build — replace it cleanly!
+    // Existing port 31371 belongs to an older portable build — replace it cleanly!
     const askedGraceful = await requestStaleServerShutdown();
     let freed = askedGraceful ? await waitForPortFree(20) : false;
     if (!freed && existing.pid && process.platform === 'win32') {
@@ -120,7 +123,7 @@ async function startBackendServer() {
     if (!freed) {
       dialog.showErrorBox(
         'Chronicles — Servidor anterior ainda ativo',
-        'Uma instância anterior do Chronicles ainda está ativa na porta 3001 e não pôde ser encerrada automaticamente. Feche todas as janelas anteriores do Chronicles e tente novamente.'
+        'Uma instância anterior do Chronicles ainda está ativa na porta 31371 e não pôde ser encerrada automaticamente. Feche todas as janelas anteriores do Chronicles e tente novamente.'
       );
       return false;
     }
@@ -214,7 +217,7 @@ async function createDesktopWindow() {
   if (!ready) {
     dialog.showErrorBox(
       'Chronicles — Erro ao iniciar servidor local',
-      'Não foi possível iniciar o servidor interno na porta 3001. Verifique se nenhum firewall ou outro programa está bloqueando a porta 3001 e tente novamente.'
+      'Não foi possível iniciar o servidor interno na porta 31371. Verifique se nenhum firewall ou outro programa está bloqueando a porta 31371 e tente novamente.'
     );
     stopBackendServer();
     app.quit();

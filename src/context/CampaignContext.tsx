@@ -347,6 +347,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const executionTimerRef = useRef<number | null>(null);
   const queuedExecutionRef = useRef<ExecutionCinematicEvent | null>(null);
   const launchExecutionLocalRef = useRef<((evt: ExecutionCinematicEvent) => void) | null>(null);
+  const [sceneView, setSceneView] = useState<import('../shared/interlude').SceneView | null>(null);
   const [rpSpotlight, setRpSpotlight] = useState<RpSpotlightState>({ left: null, right: null });
   const rpSpotlightRef = useRef<RpSpotlightState>({ left: null, right: null });
   rpSpotlightRef.current = rpSpotlight;
@@ -832,6 +833,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
     const socket = base ? io(base, socketOpts) : io(socketOpts);
     socketRef.current = socket;
+    setSceneView(null);
+    socket.on('scene:view', view => { if (mounted) setSceneView(view); });
 
     socket.on('connect_error', (error: Error & { data?: { version?: string } }) => {
       if (!mounted || error.message !== 'VERSION_MISMATCH') return;
@@ -11477,6 +11480,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         clearMapBattleScars,
         dismissDomainExpansion,
         switchCharacterForm,
+        sceneView,
+        sceneCommand: async (command: import('../shared/interlude').SceneCommand) => {
+          const socket = socketRef.current;
+          if (!socket?.connected) return false;
+          try { return await socket.timeout(5000).emitWithAck('scene:command', command); }
+          catch { return false; }
+        },
         rpSpotlight,
         enterRpSpotlight,
         clearRpSpotlight,

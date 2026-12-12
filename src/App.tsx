@@ -107,6 +107,8 @@ const HandoutOverlay: React.FC = () => {
   );
 };
 
+import { Vigil } from './components/Vigil';
+
 const TabletopWorkspace: React.FC = () => {
   const [activeModal, setActiveModal] = useState<ActiveModalType>(null);
   const [testRecipients, setTestRecipients] = useState<string[]>();
@@ -191,6 +193,7 @@ const TabletopWorkspace: React.FC = () => {
       </main>
 
       {/* Slim anchored 44px top chrome */}
+      <Vigil key={role} open={setActiveModal} chronicle={()=>setChronicleOpen(true)} blocked={Boolean(activeModal || pendingManualRoll || activeHandout || needsCharacterOnboarding)}/>
       <TopHeader activeModal={activeModal} setActiveModal={setActiveModal} />
 
       {/* Floating Initiative Rail (renders only during active combat) */}

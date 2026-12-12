@@ -88,6 +88,8 @@ export interface SlashVfxEvent {
 }
 
 export interface CampaignContextValue {
+  sceneView: import('../../shared/interlude').SceneView | null;
+  sceneCommand: (command: import('../../shared/interlude').SceneCommand) => Promise<boolean>;
   campaign: CampaignState;
   savedCampaigns: CampaignSummary[];
   refreshSavedCampaigns: () => Promise<void>;

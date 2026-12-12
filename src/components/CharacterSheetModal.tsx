@@ -150,6 +150,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editingAbilityId, setEditingAbilityId] = useState<string | null>(null);
   const [editingCutInAbilityId, setEditingCutInAbilityId] = useState<string | null>(null);
+  const [packQuery,setPackQuery] = useState('');
+  const [onlyEquipped,setOnlyEquipped] = useState(false);
   const [packCategory, setPackCategory] = useState<InventoryCategory | ''>('');
   const [magicOnly, setMagicOnly] = useState(false);
   const [editingAttackId, setEditingAttackId] = useState<string | null>(null);
@@ -489,6 +491,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
 
   const packEntries = character.inventory.flatMap(inv => {
     const item = campaign.compendium.items.find(def => def.id === inv.itemId);
+    if (onlyEquipped && !inv.equipped) return [];
+    if (packQuery && item && !searchText([item.name,item.description,item.damageType].join(' ')).includes(searchText(packQuery))) return [];
     if (!item || (packCategory && inventoryCategory(item) !== packCategory) || (magicOnly && !isMagical(item))) return [];
     return [{ inv, item }];
   });
@@ -2838,7 +2842,10 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
               {startItemDrag => (
 
               <div className="armory-pack-list">
-                <div className="armory-pack-filters flex items-center gap-3 flex-wrap"><label>Categoria <select className="rpg-input" value={packCategory} onChange={e=>setPackCategory(e.target.value as InventoryCategory | '')}>
+                <div className="armory-pack-filters flex items-center gap-3 flex-wrap"><input className="rpg-input min-w-0 flex-1" type="search" placeholder="Nome, efeito ou dano" aria-label="Buscar na mochila" value={packQuery} onChange={e=>setPackQuery(e.target.value)}/>
+                <label className="inline-flex items-center gap-1"><input type="checkbox" checked={onlyEquipped} onChange={e=>setOnlyEquipped(e.target.checked)}/>Equipados</label>
+                {(packQuery || onlyEquipped || magicOnly || packCategory) && <button className="rpg-btn-ghost px-2" onClick={()=>{setPackQuery('');setOnlyEquipped(false);setMagicOnly(false);setPackCategory('');}}>Limpar filtros</button>}
+                <label>Categoria <select className="rpg-input" value={packCategory} onChange={e=>setPackCategory(e.target.value as InventoryCategory | '')}>
                   <option value="">Todas</option>{Object.entries(inventoryCategories).map(([key,label])=><option key={key} value={key}>{label}</option>)}
                 </select></label><label className="inline-flex items-center gap-1"><input type="checkbox" checked={magicOnly} onChange={e=>setMagicOnly(e.target.checked)}/>Mágicos</label></div>
                 {packEntries.length === 0 && <p className="p-2 text-sm">{character.inventory.length ? 'Nenhum item corresponde aos filtros.' : 'Mochila vazia.'}</p>}

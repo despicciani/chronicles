@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.1').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -43,6 +43,29 @@ app.whenReady().then(async () => {
     c.combat={active:true,currentTurnIndex:0,round:1,combatants:m.tokens.map((t,i)=>({...t,id:'cb'+i,tokenId:t.id,effects:[],initiative:20-i,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))};return c;
   })`);
   await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
+  const voter = await open('player','voter');
+  const draft = {art:'abadia',title:'A ponte',text:'Escolham',options:['Cruzar','Esperar']};
+  assert.equal(await player.run("table.sceneCommand({kind:'open',draft:"+JSON.stringify(draft)+"})"),false);
+  assert.equal(await gm.run("table.sceneCommand({kind:'open',draft:"+JSON.stringify(draft)+"})"),true);
+  await until(()=>voter.run("!!table.sceneView"),'scene reaches second player');
+  const vote = index => "table.sceneCommand({kind:'vote',id:table.sceneView.id,index:"+index+"})";
+  assert.deepEqual(await Promise.all([player.run(vote(0)),voter.run(vote(1))]),[true,true]);
+  await until(()=>gm.run('table.sceneView.participation===2 && !table.sceneView.totals'),'votes stay hidden');
+  voter.w.destroy();
+  const returned=await open('player','voter');
+  await until(()=>returned.run('table.sceneView?.mine===1'),'restored choice');
+  await returned.run(vote(0));
+  await gm.run("table.sceneCommand({kind:'reveal',id:table.sceneView.id})");
+  await until(()=>player.run('table.sceneView.totals?.[0]===2'),'results on both clients');
+  assert.equal(await player.run(vote(1)),false);
+  await gm.run("table.sceneCommand({kind:'close',id:table.sceneView.id})");
+  await gm.run("table.runGmCommand({kind:'clock',mapId:table.campaign.activeMapId,title:'Guarda',steps:4})");
+  await until(()=>player.run('table.campaign.storyClocks?.length===1'),'shared clock');
+  await gm.run("table.runGmCommand({kind:'tick',id:table.campaign.storyClocks[0].id,delta:1})");
+  await until(()=>player.run('table.campaign.storyClocks[0].filled===1'),'advance clock');
+  await gm.run("table.runGmCommand({kind:'tick',id:table.campaign.storyClocks[0].id,delta:'remove'})");
+  returned.w.destroy();
+  console.log('PASS private ballots, reconnect, reveal, GM authority and map clock');
   const ready = async (cost, concentration = false) => {
     await player.run(`{const c=table.campaign,m=c.maps.find(m=>m.id===c.activeMapId),a=c.characters[0];table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de magia',attackFormula:'1d20+3',damageFormula:'1d6',damageType:'Fogo',range:'18m',actionCost:'Padrão',costMp:${cost},requiresConcentration:${concentration},diceSkin:'gold'},m.tokens[1])}`);
     await until(()=>gm.run("table.activeDuel?.phase==='ready-attack'"),'ready duel');

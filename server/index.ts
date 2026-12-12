@@ -77,8 +77,10 @@ import {
   TacticalSavePrompt,
 } from '../src/shared/types';
 
-const PORT = Number(process.env.PORT || 3001);
-const DISCOVERY_UDP_PORT = Number(process.env.DISCOVERY_UDP_PORT || 3002);
+import { Interlude, type SceneCommand } from '../src/shared/interlude';
+const interlude = new Interlude();
+const PORT = Number(process.env.PORT || 31371);
+const DISCOVERY_UDP_PORT = Number(process.env.DISCOVERY_UDP_PORT || 31372);
 const DATA_DIR = process.env.CHRONICLES_DATA_DIR
   ? path.resolve(process.env.CHRONICLES_DATA_DIR)
   : path.resolve(process.cwd(), 'server', 'data');
@@ -286,6 +288,8 @@ function broadcastSkillCheck(): void {
 }
 
 function broadcastEphemeralReset(): void {
+  interlude.reset();
+  io.emit('scene:view', null);
   activeSkillCheck = null;
   tacticalSaveQueue = new SavePromptQueue();
   activeRpSpotlight = { left: null, right: null };
@@ -1801,6 +1805,7 @@ io.on('connection', (socket) => {
         characterId: info.characterId,
         characterName: info.characterName,
       });
+      socket.emit('scene:view', interlude.view(info.playerId));
       if (isGmRole && !info.inLobby) {
         for (const [id,cast] of paidSpellEffects) if (!io.sockets.sockets.has(cast.owner)) socket.emit('spell:ready',id);
         gmHostSocketIds.add(socket.id);
@@ -1822,7 +1827,24 @@ io.on('connection', (socket) => {
     try {
       if (!isSocketGm(socket.id)) throw new Error('Apenas o mestre pode fazer isso.');
       if (cmd?.campaignId !== campaignState.id) throw new Error('A campanha mudou. Abra a mesa novamente.');
-      if (cmd.kind === 'challenge') {
+      if (cmd.kind === 'clock') {
+        const clocks = campaignState.storyClocks || [];
+        if (!campaignState.maps.some(m => m.id === cmd.mapId) || typeof cmd.title !== 'string' ||
+            !cmd.title.trim() || cmd.title.length > 48 || ![4,6,8,12].includes(cmd.steps)) throw new Error('Relógio inválido.');
+        if (clocks.some(c => c.mapId === cmd.mapId)) throw new Error('Este mapa já tem um relógio.');
+        const clock = { id: crypto.randomUUID(), title: cmd.title.trim(), mapId: cmd.mapId, steps: cmd.steps, filled: 0 };
+        campaignState = { ...campaignState, storyClocks: [...clocks,clock] };
+      } else if (cmd.kind === 'tick') {
+        const clocks = campaignState.storyClocks || [];
+        const current = clocks.find(c=>c.id===cmd.id);
+        if (!current || ![1,-1,'remove'].includes(cmd.delta)) throw new Error('Relógio indisponível.');
+        if (cmd.delta === 'remove') {
+          campaignState = {...campaignState, storyClocks: clocks.filter(c=>c.id!==cmd.id)};
+        } else {
+          const filled = Math.max(0, Math.min(current.steps,current.filled+cmd.delta));
+          campaignState = {...campaignState, storyClocks: clocks.map(c=>c===current?{...c,filled}:c)};
+        }
+      } else if (cmd.kind === 'challenge') {
         campaignState = applyChallengeCommand(campaignState, cmd);
         if (activeSkillCheck?.challengeId === cmd.id &&
             !campaignState.skillChallenges?.some(c => c.id === cmd.id && c.status === 'active')) {
@@ -2209,6 +2231,7 @@ io.on('connection', (socket) => {
 
       campaignState = {
         ...finalNormalized,
+        storyClocks: campaignState.storyClocks?.filter(c=>finalNormalized.maps.some(m=>m.id===c.mapId)),
         skillChallenges: campaignState.skillChallenges,
         rollLog: mergedRollLog,
         combatLog: mergedCombatLog,
@@ -3505,6 +3528,24 @@ io.on('connection', (socket) => {
   });
 
   // Combat Duel Arena & Initiative Ceremony Broadcasts
+  socket.on('scene:command', (command: SceneCommand, reply: (ok: boolean) => void) => {
+    if (typeof reply !== 'function') return;
+    const player = connectedPlayers.get(socket.id);
+    if (!player || !interlude.apply(command, isSocketGm(socket.id), player.playerId)) return reply(false);
+    if (command.kind === 'reveal' || command.kind === 'open' && !command.draft.options.length) {
+      const scene = interlude.view(player.playerId)!;
+      const summary = scene.totals ? scene.options.map((s,i)=>s+' · '+scene.totals![i]).join('  /  ') : scene.text;
+      const entry: CombatLogEntry = { id: scene.id, category: 'system', actorName: scene.title,
+        actorKind:'system', timestamp:new Date().toISOString(), summary: summary || 'Cena apresentada', detail: scene.text };
+      campaignState = {...campaignState, combatLog:[...(campaignState.combatLog || []).slice(-119),entry]};
+      broadcastCampaignUpdated();
+      void persistState().catch(console.error);
+    }
+    for (const [id, member] of connectedPlayers) {
+      io.sockets.sockets.get(id)?.emit('scene:view', interlude.view(member.playerId));
+    }
+    reply(true);
+  });
   socket.on('npc:spend-mana', (id: string, cost: number, reply: (error: string | null) => void) => {
     if (typeof reply !== 'function') return;
     const controller = connectedPlayers.get(socket.id)?.characterId;

@@ -54,7 +54,7 @@ export function TitleScreen({ scene, index, count, invitation, onMaster, onPlaye
               </svg>
             </div>
             <h1>Chronicles</h1>
-            <p className="sanctum-subtitle">Mesa virtual de RPG · v{TABLE_VERSION}</p>
+            <p className="sanctum-subtitle">Vigília · Edição experimental</p>
             {invitation && <p className="sanctum-invitation">Convite de {invitation.gm}<strong>{invitation.name}</strong></p>}
             <nav aria-label="Entrar na mesa" className="sanctum-menu">
               {!invitation && <button type="button" data-role="master" onClick={onMaster}>

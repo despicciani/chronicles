@@ -1556,7 +1556,17 @@ export interface VitalityRecord {
   tempApplied: number;
 }
 
+export interface StoryClock {
+  id: string;
+  mapId: string;
+  title: string;
+  steps: number;
+  filled: number;
+}
+
 export type GmTableCommand =
+  | { kind: 'clock'; mapId: string; title: string; steps: number }
+  | { kind: 'tick'; id: string; delta: 1 | -1 | 'remove' }
   | { kind: 'quest-complete'; questId: string }
   | SkillChallengeCommand
   | { kind: 'correct'; entryId: string; revision: number; amount: number }
@@ -1619,6 +1629,7 @@ export interface ActiveLootChest {
 }
 
 export interface CampaignState {
+  storyClocks?: StoryClock[];
   classicRulesRevision?: number;
   lootRevision?: number;
   id: string;

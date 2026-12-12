@@ -1,9 +1,9 @@
 {
   "name": "chronicles",
-  "productName": "Chronicles",
+  "productName": "Chronicles Vigilia",
   "description": "Chronicles — Mesa Virtual de RPG",
   "private": true,
-  "version": "3.3.4",
+  "version": "3.3.4-vigilia.1",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
@@ -22,8 +22,8 @@
     "preview": "vite preview"
   },
   "build": {
-    "appId": "com.chronicles.rpgtabletop",
-    "productName": "Chronicles",
+    "appId": "com.chronicles.vigilia",
+    "productName": "Chronicles Vigilia",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -40,7 +40,8 @@
       },
       {
         "from": "dist-server",
-        "to": "server"
+        "to": "server",
+        "filter": ["server.cjs"]
       },
       {
         "from": "node_modules/cloudflared/bin/cloudflared.exe",

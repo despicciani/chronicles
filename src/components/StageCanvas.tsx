@@ -3969,7 +3969,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
           BOTTOM-LEFT COMPACT MAP SWITCHER, VIEW MODE, CAMERA & ZOOM BAR
          ===================================================================== */}
       <div
-        className={`fixed bottom-3 left-3 z-25 flex ${
+        className={`v-map-controls fixed bottom-3 left-3 z-25 flex ${
           role === 'gm' ? 'flex-col items-start' : 'flex-wrap items-center'
         } gap-1.5 pointer-events-auto select-none max-w-[calc(100vw-24px)]`}
       >

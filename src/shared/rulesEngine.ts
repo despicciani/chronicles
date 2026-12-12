@@ -125,14 +125,14 @@ export function pickRandomPlayerColor(): string {
   return PLAYER_COLOR_PALETTE[Math.floor(Math.random() * PLAYER_COLOR_PALETTE.length)];
 }
 
-export function encodeRoomCode(ip: string, port = 3001): string {
+export function encodeRoomCode(ip: string, port = 31371): string {
   const parts = ip.split('.').map((n) => Number(n));
   if (parts.length !== 4 || parts.some((n) => isNaN(n) || n < 0 || n > 255)) {
     return ip;
   }
   const hexIp = parts.map((n) => n.toString(16).padStart(2, '0').toUpperCase()).join('');
   const hexPort = port.toString(16).padStart(4, '0').toUpperCase();
-  return `RUNA-${hexIp.slice(0, 4)}-${hexIp.slice(4, 8)}${port === 3001 ? '' : `-${hexPort}`}`;
+  return `RUNA-${hexIp.slice(0, 4)}-${hexIp.slice(4, 8)}${port === 31371 ? '' : `-${hexPort}`}`;
 }
 
 export function decodeRoomCode(rawCode: string): string | null {
@@ -142,7 +142,7 @@ export function decodeRoomCode(rawCode: string): string | null {
     return trimmed.replace(/\/+$/, '');
   }
   if (/^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(trimmed)) {
-    return trimmed.includes(':') ? `http://${trimmed}` : `http://${trimmed}:3001`;
+    return trimmed.includes(':') ? `http://${trimmed}` : `http://${trimmed}:31371`;
   }
   const upper = trimmed.toUpperCase().replace(/^RUNA-/, '');
   const cleanHex = upper.replace(/[^0-9A-F]/g, '');
@@ -153,7 +153,7 @@ export function decodeRoomCode(rawCode: string): string | null {
       parseInt(cleanHex.slice(4, 6), 16),
       parseInt(cleanHex.slice(6, 8), 16),
     ];
-    const port = cleanHex.length === 12 ? parseInt(cleanHex.slice(8, 12), 16) : 3001;
+    const port = cleanHex.length === 12 ? parseInt(cleanHex.slice(8, 12), 16) : 31371;
     return `http://${octets.join('.')}:${port}`;
   }
   return null;
