@@ -21,8 +21,8 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.3').then(r=>r.ok).catch(()=>false),'server');
-  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {StageCanvas} from './src/components/StageCanvas';window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return window.table.myCharacter&&!window.table.inLobby?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.4').then(r=>r.ok).catch(()=>false),'server');
+  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {StageCanvas} from './src/components/StageCanvas';window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return !window.table.inLobby?React.createElement(React.Fragment,null,React.createElement(StrikeAudience),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
     await w.loadURL(url+'/api/network-info');
@@ -110,7 +110,10 @@ app.whenReady().then(async () => {
   await click('.v-step');
   await until(()=>run("document.querySelector('.v-quests details')?.open"),'tracked objective');
   await click('.v-journey header button');
-  await run("Math.random=()=>0.7;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Lâmina do exílio',attackFormula:'1d20+99',damageFormula:'2d4+6',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])};void 0");
+  const witness=await open('player','witness');
+  const clients=[gm,player,witness];
+  for(const client of clients)await client.run("window.cueIds=[];new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(node=>{if(node.matches?.('.v-strike-stage'))cueIds.push(table.pixelStrike.id)}))).observe(document.body,{childList:true});void 0");
+  await run("Math.random=()=>0.7;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Disparo das estrelas',attackFormula:'1d20+99',damageFormula:'2d4+6',damageType:'Perfuração',range:'Distância (18m)',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])};void 0");
   await until(()=>run("table.activeDuel?.phase==='ready-attack'"),'ready');
   await run('table.rollDuelAttack()');
   await until(()=>run("table.activeDuel?.phase==='attack-result'"),'ordinary hit');
@@ -118,15 +121,25 @@ app.whenReady().then(async () => {
   await gm.run("table.dismissDuelReaction()");
   await wait(280);
   await run('table.rollDuelDamage()');
-  await until(()=>run("!!document.querySelector('.duel-guard .v-pixel-strike')"),'pixel strike in guard');
-  assert.equal(await run("document.querySelector('.v-pixel-strike').offsetWidth<=212 && !table.activeBlackFlash"),true);
+  for(const c of clients){
+    await until(()=>c.run("table.activeDuel?.phase==='damage-result'"),'damage before film');
+    assert.equal(await c.run("!!table.pixelStrike||!!document.querySelector('.v-pixel-strike')"),false);
+  }
+  const duelId=await run("table.activeDuel.id");
+  await Promise.all([gm.run("table.dismissDuel()"),run("table.dismissDuel()")]);
+  for(const c of clients){
+    await until(()=>c.run("!table.activeDuel && document.querySelector('.v-strike-stage .v-pixel-strike')?.dataset.style==='ranged'"),'ranged film after closing');
+    assert.equal(await c.run("table.pixelStrike.id"),duelId);
+    assert.equal(await c.run("document.querySelector('.v-pixel-strike').offsetWidth<=226 && !table.activeBlackFlash"),true);
+  }
   await run("for(const anim of document.querySelector('.v-pixel-strike').getAnimations()){anim.pause();anim.currentTime=650;}void 0");
-  await wait(290);
+  await wait(90);
   const style=await run("(()=>{const el=document.querySelector('.v-pixel-strike');return [getComputedStyle(el).opacity, el.offsetHeight, getComputedStyle(el).clipPath]})()");
   assert.ok(style[0]==='1'&&style[1]>90,JSON.stringify(style));
   await shot('duelo');
   await until(()=>run("!document.querySelector('.v-pixel-strike')"),'mini scene cleared');
-  console.log('PASS non-critical compact strike on confirmed damage');
+  for(const c of clients)assert.deepEqual(await c.run("cueIds"),[duelId]);
+  console.log('PASS ranged strike after simultaneous close, one per GM, player and witness');
   if(fs.existsSync('release/previews/critico.html')){
     const preview=new BrowserWindow({width:1100,height:700,show:false,webPreferences:{backgroundThrottling:false}});
     await preview.loadFile(path.resolve('release/previews/critico.html'));
@@ -134,8 +147,12 @@ app.whenReady().then(async () => {
     for(let i=0;i<2;i++){
       if(i)await view('document.querySelector("button").click()');
       await until(()=>view("!!document.querySelector('.v-pixel-strike')"),'standalone mini scene');
+      assert.equal(await view("document.querySelector('.v-pixel-strike').dataset.style"),i?'melee':'ranged');
       await until(()=>view("!document.querySelector('.v-pixel-strike')"),'replay');
     }
+    await view("document.querySelector('button:last-of-type').click()");
+    await wait(240);
+    assert.equal(await view("document.querySelector('p').textContent.includes('4 de 8')&&!document.querySelector('.v-pixel-strike')"),true);
     preview.destroy();
     console.log('PASS standalone movie and replay');
   }

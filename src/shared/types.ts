@@ -1017,7 +1017,16 @@ export interface DuelCost {
   offensive: boolean;
   spell: boolean;
 }
+export interface PixelStrikeCue {
+  id: string;
+  damage: number;
+  max: number;
+  kind: ProjectileVfxKind;
+  ranged: boolean;
+}
+
 export interface CombatDuelState {
+  rangedStrike?: boolean;
   range?: string;
   pendingShieldEffects?: boolean;
   cost?: DuelCost;

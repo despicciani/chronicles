@@ -1,4 +1,3 @@
-import { PixelStrike } from './PixelStrike';
 import { RollMounts } from './RollMounts';
 import { Dices, Flame, Heart, Shield, Sparkles, Star, Swords, X, Zap } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
@@ -340,7 +339,6 @@ export const CombatDuelOverlay: React.FC = () => {
                 </span>
               </div>
             </div>
-            {isDamageResult && <PixelStrike key={activeDuel.id} duel={activeDuel}/>}
           </div>
 
           {/* Defender + Live Ghost-Drain HP Bar + Hit Recoil */}

@@ -4,6 +4,7 @@ import { Eye, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { CharacterSheetModal } from './components/CharacterSheetModal';
 import { CinematicOverlays } from './components/CinematicOverlays';
+import { StrikeAudience } from './components/StrikeAudience';
 import { CombatDuelOverlay } from './components/CombatDuelOverlay';
 import { CompendiumModal } from './components/CompendiumModal';
 import { DiaryModal } from './components/DiaryModal';
@@ -196,6 +197,7 @@ const TabletopWorkspace: React.FC = () => {
       </main>
 
       {/* Slim anchored 44px top chrome */}
+      <StrikeAudience/>
       <Vigil key={role} open={setActiveModal} chronicle={()=>setChronicleOpen(true)} blocked={Boolean(activeModal || pendingManualRoll || activeHandout || needsCharacterOnboarding)}/>
       <TopHeader activeModal={activeModal} setActiveModal={setActiveModal} />
 

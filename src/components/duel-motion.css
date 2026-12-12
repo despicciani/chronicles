@@ -25,3 +25,7 @@
 .v-pixel-strike small{color:#ffefcc;font:600 12px monospace}
 @keyframes v-pixel-scene{0%{clip-path:inset(48% 0);opacity:0}8%,85%{opacity:1;clip-path:inset(0)}100%{opacity:0;clip-path:inset(20% 0)}}
 @media(prefers-reduced-motion:reduce){.v-pixel-strike{animation:none}}
+
+.v-strike-stage{position:fixed;top:clamp(132px,23vh,235px);left:50%;width:0;height:0;pointer-events:none;z-index:85}
+.v-strike-stage .v-pixel-strike{width:min(224px,44vw);box-shadow:0 4px 16px #0009,0 0 0 2px #171218}
+@media(max-height:650px){.v-strike-stage{top:50%;left:calc(100% - 125px)}}

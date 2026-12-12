@@ -2757,6 +2757,7 @@ export interface TacticalAttackModResult {
   autoCritOnHit: boolean;
   summaryBadges: string[];
   gmOverrideUsed?: 'advantage' | 'disadvantage';
+  isRangedAttack: boolean;
   isRangedInMelee: boolean;
   isFlanking: boolean;
   flankingAttackBonus: number;
@@ -3001,6 +3002,7 @@ export function evaluateTacticalAttackModifiers(params: {
     autoCritOnHit,
     summaryBadges,
     gmOverrideUsed,
+    isRangedAttack,
     isRangedInMelee,
     isFlanking,
     flankingAttackBonus,

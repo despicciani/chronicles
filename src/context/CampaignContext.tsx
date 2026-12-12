@@ -3,7 +3,7 @@ import { collectTreasure } from '../shared/collectTreasure';
 import { duelUnavailable } from '../shared/duelAvailability';
 import { claimLoot, type LootClaim } from '../shared/lootClaims';
 import { validDiceFormula } from '../shared/rulesEngine';
-import { weaponAccess, weaponAttackFormula } from '../shared/weaponRules';
+import { completedStrike, weaponAccess, weaponAttackFormula } from '../shared/weaponRules';
 import { prepareMapArrival } from '../shared/mapArrival';
 import { compatibleVersion, TABLE_VERSION, versionMessage } from '../shared/version';
 import { findHelpRecipient, resolveJump } from '../shared/combatManeuvers';
@@ -95,6 +95,7 @@ import {
   ActiveTrackedAbilityEffect,
   BattleScar,
   BattleScarKind,
+  PixelStrikeCue,
   BlackFlashCinematicEvent,
   BossBannerState,
   CampaignState,
@@ -506,6 +507,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [activeSavePrompt, setActiveSavePrompt] = useState<TacticalSavePrompt | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessageEntry[]>([]);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [pixelStrike,setPixelStrike] = useState<PixelStrikeCue | null>(null);
+  useEffect(()=>{
+    if(!pixelStrike)return;
+    const timer=window.setTimeout(()=>setPixelStrike(null),1700);
+    return ()=>window.clearTimeout(timer);
+  },[pixelStrike]);
   const [activeDuel, setActiveDuel] = useState<CombatDuelState | null>(null);
   const [initiativeCeremony, setInitiativeCeremony] = useState<InitiativeCeremonyState | null>(null);
 
@@ -1032,6 +1039,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }, 4500);
     });
 
+    socket.on('cinematic:strong-hit',(cue:PixelStrikeCue)=>{
+      if(mounted && !inLobbyRef.current)setPixelStrike(cue);
+    });
     socket.on('duel:updated', (duel: CombatDuelState | null) => {
       if (!mounted) return;
       const previous = activeDuelRef.current;
@@ -1653,6 +1663,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const resetLocalEphemeralState = useCallback(() => {
     undoHistoryRef.current = [];
     setUndoCount(0);
+    setPixelStrike(null);
     activeDuelRef.current = null;
     setActiveDuel(null);
     offlineSaveQueue.current = new SavePromptQueue();
@@ -6814,6 +6825,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const duel: CombatDuelState = {
         range: choice.range,
+        rangedStrike: tacticalMods.isRangedAttack,
         weaponItemId: choice.weaponItemId,
         cost: { mapId: activeMap?.id, combatantId: attackerCb?.id, abilityId: matchingAbilityDef?.id,
           effectsToClear: conflict.effectsToClear, trackedEntry, clearOverride: Boolean(tacticalMods.gmOverrideUsed),
@@ -7186,6 +7198,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setTargetTokenId(null);
     if (!duel || lastDispatchedDuelIdRef.current === duel.id) return;
     lastDispatchedDuelIdRef.current = duel.id;
+    if (!socketRef.current) setPixelStrike(completedStrike(duel));
     if (duel.phase === 'ready-attack' && !duel.deferredCostCommitted) return;
 
     const currCampaign = campaignRef.current;
@@ -11506,6 +11519,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         rpSpotlight,
         enterRpSpotlight,
         clearRpSpotlight,
+        pixelStrike,
         activeDuel,
         startCombatDuel,
         rollDuelAttack,

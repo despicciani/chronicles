@@ -11,6 +11,7 @@ import type {
   Character,
   ChatMessageEntry,
   CombatDuelState,
+  PixelStrikeCue,
   CombatLogEntry,
   CombatMvpSummary,
   ConnectedPlayerInfo,
@@ -299,6 +300,7 @@ export interface CampaignContextValue {
   rpSpotlight: RpSpotlightState;
   enterRpSpotlight: (entry: Omit<RpSpotlightEntry, 'id' | 'updatedAt'>) => void;
   clearRpSpotlight: (slot?: 'left' | 'right' | 'all') => void;
+  pixelStrike: PixelStrikeCue | null;
   activeDuel: CombatDuelState | null;
   startCombatDuel: (choice: PendingAttackChoice, defenderToken: MapToken) => void;
   rollDuelAttack: () => void;

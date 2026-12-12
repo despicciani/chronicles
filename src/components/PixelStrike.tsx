@@ -1,7 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import type {CombatDuelState} from '../shared/types';
-import {strongHitMaximum} from '../shared/weaponRules';
-import {searchText} from '../utils/searchText';
+import type {PixelStrikeCue} from '../shared/types';
 import './duel-motion.css';
 
 const knight=[
@@ -24,6 +22,26 @@ const knight=[
   'R..#bb#.#bb#.',
   '..#####.####.',
 ];
+const mage=[
+  '....ss.......',
+  '...sbsb......',
+  '..sb..bs.....',
+  '..b...bss....',
+  '.....bsssb...',
+  '....bssshsb..',
+  '..bbyyyyyyyb.',
+  'bsssssssssssh',
+  '...b###yy#...',
+  '...b#b####...',
+  '..bbyyysb....',
+  '..bsb#bbsbh..',
+  '.bsbb#ybb##..',
+  '.bbbsbyssb...',
+  'bRbsbbybbsb..',
+  'Rbsbbbybbsb..',
+  'bsbyyyyyyybb.',
+  'b#bbb###bbb#.',
+];
 const wraith=[
   '..s......s...',
   '..bs....sb...',
@@ -45,7 +63,7 @@ const wraith=[
   '.####.####...',
 ];
 
-function paint(ctx:CanvasRenderingContext2D,t:number,type:string){
+function paint(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrikeCue){
   const p=(x:number,y:number,w:number,h:number,c:string)=>{
     ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);
   };
@@ -53,9 +71,10 @@ function paint(ctx:CanvasRenderingContext2D,t:number,type:string){
     const n=Math.max(1,Math.ceil(Math.max(Math.abs(u-x),Math.abs(v-y))));
     for(let i=0;i<=n;i++)p(x+(u-x)*i/n,y+(v-y)*i/n,1,1,c);
   };
-  const ice=/gelo|frio/.test(type), fire=/fogo|igneo/.test(type), shock=/eletri|raio/.test(type);
-  const arcane=fire||ice||shock||/necro|radiante|arcano/.test(type);
-  const accent=fire?'#ff6c35':ice?'#70eaff':shock?'#bd8cff':arcane?'#85facc':'#ffbb50';
+  const {ranged,kind}=cue;
+  const ice=kind==='frost', fire=kind==='fireball', shock=kind==='lightning';
+  const accent=fire?'#ff702e':ice?'#74efff':shock?'#c1a1ff':kind==='poison'?'#aadb53':
+    kind==='necrotic'||kind==='curse'?'#ed77ff':kind==='radiant'?'#ffe89d':ranged?'#50e6fc':'#ffbb50';
   const ink='#100d1c',light='#fff4cb';
   const elapsed=t-570;
   const hit=elapsed>=0;
@@ -87,23 +106,49 @@ function paint(ctx:CanvasRenderingContext2D,t:number,type:string){
   for(let i=0;i<23;i++)p((i*43)%110,46+i%5,4,1,'#322337');
   const sprite=(rows:string[],x:number,y:number,enemy:boolean)=>{
     const colors:Record<string,string>={'#':ink,r:enemy?'#582057':'#b63136',R:enemy?'#aa52ad':'#ff7350',b:enemy?'#483b6d':'#545375',s:enemy?'#9583ba':'#95a9c3',h:'#e5feff',y:enemy?'#ff5b5b':'#ffc14c'};
+    if(!enemy&&ranged)Object.assign(colors,{s:'#9c95d9',b:'#453473',y:accent,h:light,R:accent});
     rows.forEach((row,j)=>[...row].forEach((pixel,i)=>{
       if(pixel!=='.')p(x+i,y+j,1,1,enemy&&hit&&elapsed<90?light:colors[pixel]);
     }));
   };
-  const ax=19-3*Math.sin(Math.min(1,t/300)*Math.PI)+charge*(arcane?6:27)-6*recoil;
-  const ay=24-(hit?0:Math.sin(charge*Math.PI)*3);
+  const ax=19-3*Math.sin(Math.min(1,t/300)*Math.PI)+charge*(ranged?3:27)-(ranged?2:6)*recoil;
+  const ay=24-(hit||ranged?0:Math.sin(charge*Math.PI)*3);
   const bx=69+13*recoil;
   const by=24-5*Math.sin(recoil*Math.PI);
-  sprite(knight,ax,ay,false);
+  sprite(ranged?mage:knight,ax,ay,false);
   sprite(wraith,bx,by,true);
   const gripX=ax+10,gripY=ay+11;
-  if(arcane){
-    line(gripX,gripY+5,gripX+3,gripY-12,'#b08355');
-    const x=gripX+3+charge*32;
+  if(ranged){
+    // Wind-up, release and a short trail. Coordinates are in the 112 × 52 scene.
+    const wind=Math.min(1,t/310);
+    const castX=gripX+6,castY=gripY-12;
+    line(gripX-1,gripY+5,castX,castY,'#ae8255');
+    line(gripX-1,gripY+4,castX-1,castY,'#62436c');
+    line(castX-4,castY-3,castX,castY+3,'#ffdc93');
+    line(castX+4,castY-3,castX,castY+3,'#ffdc93');
+    p(castX-1,castY-2,3,3,accent);
     if(!hit){
-      for(let i=0;i<8;i++)p(x-i,gripY-12+i%3,2,2,accent);
-      p(x-2,gripY-13,5,5,accent);p(x-1,gripY-12,3,3,light);
+      if(t<360){
+        for(let i=0;i<14;i++){
+          const a=i*2.4+t/130;
+          const radius=14-wind*10+i%3;
+          p(castX+Math.cos(a)*radius,castY+Math.sin(a)*radius,1,1,i%3?accent:light);
+        }
+      }
+      const u=Math.max(0,Math.min(1,(t-310)/260));
+      for(let i=10;i>=0;i--){
+        const q=Math.max(0,u-i*.045);
+        const x=castX+(73-castX)*q;
+        const y=castY+(30-castY)*q-6*Math.sin(q*Math.PI);
+        const d=i<3?3:i<6?2:1;
+        p(x-1,y-1,d,d,accent);
+        if(i>1)p(x,y+Math.sin(t/65+i)*3,1,1,accent);
+        if(i===0){
+          const r=Math.round(wind*3);
+          p(x-r,y-1,r*2+1,3,accent);p(x-1,y-r,3,2*r+1,accent);
+          p(x-1,y-1,3,3,light);
+        }
+      }
     }
   }else{
     const angle=-1.95+2.08*charge;
@@ -117,6 +162,22 @@ function paint(ctx:CanvasRenderingContext2D,t:number,type:string){
   }
   if(hit&&elapsed<680){
     const k=elapsed/680;
+    if(ranged&&k<.75){
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6;
+        const size=(1-(1-k)**3)*18;
+        const x=72+Math.cos(a)*size,y=29+Math.sin(a)*size;
+        if(fire){
+          const h=1+Math.floor((1-k)*(i%4+2)*3);
+          p(x,Math.min(40,y)-h,2,h,accent);p(x,Math.min(40,y)-2,1,2,light);
+        }else if(ice){
+          line(x,y,x+Math.cos(a)*5,y+Math.sin(a)*5,light);
+          p(x,y,2,2,accent);
+        }else if(!shock){
+          p(x,y,2,2,accent);p(x+1,y,1,1,light);
+        }
+      }
+    }
     if(elapsed<150){
       if(shock){
         line(79,0,68,18,accent);line(68,18,76,17,light);line(76,17,69,32,light);
@@ -135,14 +196,12 @@ function paint(ctx:CanvasRenderingContext2D,t:number,type:string){
   ctx.restore();
 }
 
-export function PixelStrike({duel}:{duel:CombatDuelState}){
-  const max=strongHitMaximum(duel);
+export function PixelStrike({cue}:{cue:PixelStrikeCue}){
   const ref=useRef<HTMLCanvasElement>(null);
   const [done,finish]=useState(false);
-  const type=searchText(duel.damageType||'');
   useEffect(()=>{
     const ctx=ref.current?.getContext('2d');
-    if(!ctx||!max)return;
+    if(!ctx)return;
     const still=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let frame=0,last=-1;
     const start=performance.now();
@@ -150,17 +209,17 @@ export function PixelStrike({duel}:{duel:CombatDuelState}){
       const t=Math.max(0,now-start);
       if(Math.floor(t/42)!==last){
         last=Math.floor(t/42);
-        paint(ctx,still?670:t,type);
+        paint(ctx,still?525:t,cue);
       }
       if(!still&&t<1550)frame=requestAnimationFrame(tick);
     };
     tick(start);
     const timer=window.setTimeout(()=>finish(true),1650);
     return ()=>{window.clearTimeout(timer);cancelAnimationFrame(frame);};
-  },[max,type]);
-  if(!max||done)return null;
-  return <figure className="v-pixel-strike" aria-hidden="true">
+  },[cue]);
+  if(done)return null;
+  return <figure className="v-pixel-strike" data-style={cue.ranged?"ranged":"melee"} aria-hidden="true">
     <canvas width="112" height="52" ref={ref}/>
-    <figcaption>Bom golpe <small>{duel.damageTotal}/{max}</small></figcaption>
+    <figcaption>Bom golpe <small>{cue.damage}/{cue.max}</small></figcaption>
   </figure>;
 }

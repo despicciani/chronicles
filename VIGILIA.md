@@ -40,11 +40,11 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1, 2 e 3 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1, 2, 3 e 4 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
-## Vigília 3 · Bom golpe
+## Vigília 4 · Bom golpe
 
-Após a rolagem de dano de um ataque comum, o escudo de Defesa dá lugar a uma pequena animação de pixel art durante 1,65 s se o resultado superar metade do máximo. Em 2d4 ela aparece com 5, 6, 7 ou 8. Entram os bônus da fórmula. A comparação usa o dano exibido no duelo, antes de resistências e do limite de PV do alvo. Críticos mantêm só o Black Flash. Cura e ataques que erram não ativam a cena.
+Ao concluir um ataque comum, a mesa inteira vê uma pequena animação de pixel art por 1,65 s sobre o mapa se o dano superar metade do máximo. O cavaleiro avança nos golpes de perto. À distância, o conjurador reúne energia e dispara. A animação não captura cliques nem exige confirmação. Em 2d4 ela aparece com 5, 6, 7 ou 8. Entram os bônus da fórmula. A comparação usa o dano exibido no duelo, antes de resistências e do limite de PV do alvo. Críticos mantêm só o Black Flash. Cura e ataques que erram não ativam a cena.
 
 Abra **release/previews/bom-golpe.html** no navegador para rever a animação. Para gerar a prévia após compilar, execute **node tests/previewDuel.cjs**.
 

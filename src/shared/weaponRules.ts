@@ -1,4 +1,5 @@
-import type { Character, ClassDef, Compendium, ItemDef, WeaponClassification } from './types';
+import {detectProjectileKind} from '../utils/projectileKind';
+import type { CombatDuelState, PixelStrikeCue, Character, ClassDef, Compendium, ItemDef, WeaponClassification } from './types';
 import { resolveFormulaVariablesToRaw, resolveItemEquipSlot, type ComputedCharacterStats } from './rulesEngine';
 
 export const inventoryCategories = {
@@ -124,4 +125,17 @@ export function strongHitMaximum(duel: Strike) {
   const bounds=damageBounds(duel.resolvedDamageFormula || duel.damageFormula || '');
   const damage=duel.damageTotal ?? 0;
   return bounds && damage*2>bounds.max && damage<=bounds.max ? bounds.max : null;
+}
+
+// Emit only public animation data, never a character name or a private sheet.
+export function completedStrike(duel: CombatDuelState | null): PixelStrikeCue | null {
+  if (!duel?.damageApplied || !duel.damageTotal ||
+      (duel.phase !== 'damage-result' && duel.phase !== 'rolling-damage')) return null;
+  const max=strongHitMaximum({...duel,phase:'damage-result'});
+  if(!max)return null;
+  const kind=duel.vfxKind || detectProjectileKind({title:duel.actionTitle,damageType:duel.damageType});
+  if(kind==='heal')return null;
+  const ranged=!!duel.rangedStrike || kind==='arrow' ||
+    (!duel.isWeaponAttack && kind!=='slash' && kind!=='blood');
+  return {id:duel.id,damage:duel.damageTotal,max,kind,ranged};
 }

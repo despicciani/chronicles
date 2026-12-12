@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {strongHitMaximum} from '../src/shared/weaponRules';
+import type {CombatDuelState} from '../src/shared/types';
+import {completedStrike,strongHitMaximum} from '../src/shared/weaponRules';
 import {duelReach} from '../src/shared/rulesEngine';
 import {rescueStatus} from '../src/shared/rescue';
 import {campaignFixture,tokenFixture} from './fixtures';
@@ -56,4 +57,18 @@ test('pixel strike is strictly above half of the resolved damage ceiling, never 
   assert.equal(strongHitMaximum({...roll,hitSuccess:false}),null);
   assert.equal(strongHitMaximum({...roll,phase:'rolling-damage'}),null);
   assert.equal(strongHitMaximum({...roll,damageFormula:'1d6+FOR'}),null);
+});
+
+test('completed strikes use the attack style without publishing token or sheet data',()=>{
+  const hit={id:'x',phase:'damage-result',damageApplied:true,hitSuccess:true,damageType:'Corte',
+    actionTitle:'Espada',attackerName:'Oculto',defenderName:'Segredo',damageFormula:'2d4',damageTotal:5,isWeaponAttack:true} as CombatDuelState;
+  assert.deepEqual(completedStrike(hit),{id:'x',damage:5,max:8,kind:'slash',ranged:false});
+  assert.equal(completedStrike({...hit,rangedStrike:true})?.ranged,true);
+  assert.equal(completedStrike({...hit,vfxKind:'arrow'})?.ranged,true);
+  assert.equal(completedStrike({...hit,damageType:'Fogo',isWeaponAttack:false})?.kind,'fireball');
+  assert.equal(completedStrike({...hit,phase:'rolling-damage',rangedStrike:true})?.ranged,true);
+  assert.equal(completedStrike({...hit,phase:'attack-result'}),null);
+  assert.equal(completedStrike({...hit,damageApplied:false}),null);
+  assert.equal(completedStrike({...hit,damageTotal:4}),null);
+  assert.equal(completedStrike({...hit,isCrit:true}),null);
 });
