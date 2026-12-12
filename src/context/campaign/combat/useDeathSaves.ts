@@ -1,14 +1,15 @@
+import { rescueStatus } from '../../../shared/rescue';
 import { deathSaveCheck } from '../../../shared/deathSaveCheck';
 import { useCallback } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import {
   applyBg3ReviveActionPenalty, buildPreviewDiceForFormula, computeCharacterStats,
-  consumeCombatantEconomy, evaluateFormula, evaluateLineOfSightAndCover,
-  getCombatantActionsRemaining, getToken3DDistance, isTokenIncapacitated, resolveViewedMapId,
+  consumeCombatantEconomy, evaluateFormula,
+  getCombatantActionsRemaining, resolveViewedMapId,
   syncCampaignDerivedCharacterStats,
 } from '../../../shared/rulesEngine';
 import type { RollAdvantageMode } from '../../../shared/rulesEngine';
-import type { CampaignState, Character, Combatant, MapToken } from '../../../shared/types';
+import type { CampaignState, Character, Combatant } from '../../../shared/types';
 import { soundEngine } from '../../../utils/soundEngine';
 import type { CombatActions, CombatSession } from './types';
 
@@ -375,90 +376,12 @@ export function useDeathSaves({
       const target = camp.characters.find((c) => c.id === targetCharacterId);
       if (!helper || !target) return;
 
-      if (helper.hp <= 0) {
-        showTacticalAlert(`${helper.name} está caído (0 PV) e não pode socorrer aliados!`);
+      const status = rescueStatus(camp,helper,target,roleRef.current);
+      if (!status.allowed) {
+        showTacticalAlert(status.reason);
         return;
       }
-      if (target.hp > 0) {
-        showTacticalAlert(`${target.name} não precisa de Teste contra a Morte.`);
-        return;
-      }
-      if (target.deathSaves?.dead || (target.deathSaves?.failures || 0) >= 3) {
-        showTacticalAlert(`${target.name} já morreu! Apenas o Mestre pode revivê-lo.`);
-        return;
-      }
-
-      // Search ALL maps for helper & target (supports split-party token-map mode!)
-      let helperMap: CampaignState['maps'][number] | undefined;
-      let helperTok: MapToken | undefined;
-      let targetMap: CampaignState['maps'][number] | undefined;
-      let targetTok: MapToken | undefined;
-      const viewedId = resolveViewedMapId(camp, roleRef.current, helper.id);
-      helperMap = camp.maps.find(m => m.id === viewedId && m.tokens.some(t => t.referenceId === helper.id && t.type === 'character'))
-        ?? camp.maps.find(m => m.tokens.some(t => t.referenceId === helper.id && t.type === 'character'));
-      helperTok = helperMap?.tokens.find(t => t.referenceId === helper.id && t.type === 'character');
-      targetMap = helperMap?.tokens.some(t => t.referenceId === target.id && t.type === 'character') ? helperMap
-        : camp.maps.find(m => m.tokens.some(t => t.referenceId === target.id && t.type === 'character'));
-      targetTok = targetMap?.tokens.find(t => t.referenceId === target.id && t.type === 'character');
-      if (
-        isTokenIncapacitated(
-          helperTok || ({ activeConditionIds: helper.activeConditionIds } as MapToken),
-          helper,
-          camp.compendium.conditions
-        )
-      ) {
-        showTacticalAlert(`${helper.name} está incapacitado e não pode prestar socorro!`);
-        return;
-      }
-
-      const sqMeters = camp.settings.gridSquareMeters || 1.5;
-
-      if (!helperTok || !targetTok) {
-        showTacticalAlert('Coloque os dois heróis no mesmo mapa para prestar socorro.');
-        return;
-      }
-      if (helperMap && targetMap && helperMap.id !== targetMap.id) {
-        showTacticalAlert(`${helper.name} e ${target.name} estão em mapas diferentes!`);
-        return;
-      }
-      const dist3D = getToken3DDistance(helperTok, targetTok, sqMeters);
-      if (dist3D.squares3D > 1) {
-        showTacticalAlert(
-          `Aproxime-se de ${target.name} (${dist3D.meters3D}m — máximo ${sqMeters}m) para prestar socorro!`
-        );
-        return;
-      }
-      if (
-        helperMap &&
-        evaluateLineOfSightAndCover(helperMap, helperTok, targetTok, false).blockedByWall
-      ) {
-        showTacticalAlert(`Uma parede ou porta fechada bloqueia o acesso até ${target.name}!`);
-        return;
-      }
-
-      if (camp.combat.active && helperMap?.id === camp.activeMapId) {
-        const helperCb = camp.combat.combatants.find(
-          (cb) => cb.type === 'character' && cb.referenceId === helper.id
-        );
-        const activeTurn = camp.combat.combatants[camp.combat.currentTurnIndex];
-        if (roleRef.current !== 'gm') {
-          if (!helperCb) {
-            showTacticalAlert(`${helper.name} não está na fila de iniciativa deste combate.`);
-            return;
-          }
-          if (activeTurn && activeTurn.id !== helperCb.id) {
-            showTacticalAlert(
-              `Aguarde seu turno (${activeTurn.name} está agindo) para socorrer ${target.name}.`
-            );
-            return;
-          }
-        }
-        if (helperCb && helperCb.actionAvailable === false) {
-          showTacticalAlert(`${helper.name} já gastou a Ação Padrão neste turno!`);
-          return;
-        }
-      }
-
+      const targetTok=status.target;
       const helperStats = computeCharacterStats(helper, camp);
       const medSkill = camp.compendium.skills.find(
         (s) => s.id === 'per-medicina' || s.name.toLowerCase().includes('medicina')
@@ -529,7 +452,7 @@ export function useDeathSaves({
               }
               return baseRevived;
             }
-            if (prev.combat.active && cb.type === 'character' && cb.referenceId === helper.id) {
+            if (status.inCombat && prev.combat.active && cb.type === 'character' && cb.referenceId === helper.id) {
               return consumeCombatantEconomy(cb, 'Padrão');
             }
             return cb;

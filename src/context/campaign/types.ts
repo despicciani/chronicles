@@ -141,6 +141,7 @@ export interface CampaignContextValue {
   setSecretRoll: (v: boolean) => void;
 
   // Overlays & VFX
+  handoutCount: number;
   activeHandout: HandoutPayload | null;
   dismissHandout: () => void;
   latestRollForOverlay: RollLogEntry | null;

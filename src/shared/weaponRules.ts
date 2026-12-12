@@ -97,9 +97,16 @@ export function damagePreview(attack: { damageFormula?: string; damageType?: str
   const base = resolveFormulaVariablesToRaw(attack.damageFormula ?? '', stats ?? undefined, hero);
   if (!base) return { label: '', formula: '' };
   const formula = [base, ...(includeAttackBonuses && stats?.damageBonusExtra ? [stats.damageBonusExtra] : []), ...(includeAttackBonuses ? stats?.damageDiceBonuses ?? [] : [])].join(' + ');
+  const bounds = damageBounds(formula);
+  if(!bounds) return {label: formula, formula};
+  const {min,max}=bounds;
+  return {label: `${min === max ? min : min + '–' + max} ${attack.damageType || ''}`.trim(), formula};
+}
+
+export function damageBounds(formula: string) {
   const normalized = formula.replace(/\s/g, '').replace(/\+-|-\+/g,'-').replace(/--|\+\+/g,'+');
   let min = 0, max = 0;
-  if (!/^[+-]?(?:\d*d\d+|\d+)(?:[+-](?:\d*d\d+|\d+))*$/i.test(normalized)) return {label: formula, formula};
+  if (!/^[+-]?(?:\d*d\d+|\d+)(?:[+-](?:\d*d\d+|\d+))*$/i.test(normalized)) return null;
   for (const term of normalized.match(/[+-]?[^+-]+/g) ?? []) {
     const sign = term.startsWith('-') ? -1 : 1;
     const [count, sides] = term.replace(/^[+-]/,'').toLowerCase().split('d');
@@ -107,6 +114,14 @@ export function damagePreview(attack: { damageFormula?: string; damageType?: str
     min += sign > 0 ? low : -high;
     max += sign > 0 ? high : -low;
   }
-  min = Math.max(1,min); max = Math.max(1,max);
-  return {label: `${min === max ? min : min + '–' + max} ${attack.damageType || ''}`.trim(), formula};
+  return {min:Math.max(1,min),max:Math.max(1,max)};
+}
+
+type Strike = Pick<import('./types').CombatDuelState, 'phase'|'damageTotal'|'damageType'|'hitSuccess'|'damageFormula'|'resolvedDamageFormula'|'isCrit'>;
+
+export function strongHitMaximum(duel: Strike) {
+  if(duel.phase!=='damage-result'||!duel.hitSuccess||duel.isCrit||duel.damageType?.trim().toLowerCase()==='cura')return null;
+  const bounds=damageBounds(duel.resolvedDamageFormula || duel.damageFormula || '');
+  const damage=duel.damageTotal ?? 0;
+  return bounds && damage*2>bounds.max && damage<=bounds.max ? bounds.max : null;
 }

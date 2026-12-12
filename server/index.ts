@@ -3648,7 +3648,7 @@ io.on('connection', (socket) => {
       rolledDice: result.rolledDice, diceSkin: duel.diceSkin, total, damageTotal: total, damageType: duel.damageType,
       targetName: duel.defenderName, targetTokenId: duel.defenderTokenId, isSecret: false, applied: true};
     campaignState = {...campaignState, rollLog: [entry,...campaignState.rollLog].slice(0,120)};
-    liveDuel = {...duel, damageApplied: true, damageRolledDice: result.rolledDice, damageTotal: total, phase: 'rolling-damage'};
+    liveDuel = {...duel, damageApplied: true, damageRolledDice: result.rolledDice, resolvedDamageFormula: result.resolvedFormula, damageTotal: total, phase: 'rolling-damage'};
     io.emit('duel:updated', liveDuel);
     io.emit('roll:new', entry);
     setTimeout(() => {
@@ -4071,10 +4071,10 @@ io.on('connection', (socket) => {
           continue;
         }
         const info = connectedPlayers.get(sid);
-        const matched =
-          (info?.playerId && targetOwnerIds.has(info.playerId)) ||
-          (info?.characterId && targetCharIds.includes(info.characterId)) ||
-          (targetNameLower &&
+        const matched = targetCharIds.length > 0
+          ? (info?.playerId && targetOwnerIds.has(info.playerId)) ||
+            campaignState.characters.some(c => !c.ownerPlayerId && c.id === info?.characterId && targetCharIds.includes(c.id))
+          : (targetNameLower &&
             ((info?.playerName || '').trim().toLowerCase() === targetNameLower ||
               (info?.characterName || '').trim().toLowerCase() === targetNameLower));
         if (matched) {

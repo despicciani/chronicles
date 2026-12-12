@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.2').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.3').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -49,6 +49,18 @@ app.whenReady().then(async () => {
   await gm.run("table.sendPing(table.campaign.activeMapId,1,1,'#fefefe')");
   await until(()=>voter.run("table.pings.some(p=>!p.signal && p.x===1)"),'classic ping');
   console.log('PASS player signal and quick GM ping');
+  await gm.run("for(const title of ['Selo','Carta'])table.sendHandout({title,text:'segredo',recipientCharacterIds:[table.campaign.characters[0].id]});void 0");
+  await until(()=>player.run('table.handoutCount===2'),'both private letters');
+  assert.equal(await voter.run('table.handoutCount'),0);
+  for (const client of [gm,player]) {
+    await until(()=>client.run('table.handoutCount===2'),'two messages');
+    assert.equal(await client.run('table.activeHandout.title'),'Selo');
+    await client.run('table.dismissHandout()');
+    await until(()=>client.run("table.activeHandout?.title==='Carta'"),'next letter');
+    await client.run('table.dismissHandout()');
+    await until(()=>client.run("!table.activeHandout"),'empty queue');
+  }
+  console.log('PASS targeted clue queue and recipient isolation');
   await gm.run("table.requestSkillCheck(table.campaign.compendium.skills[0].id,'Vigiar',14,{targetCharacterIds:[table.campaign.characters[0].id],hideDc:true})");
   await until(()=>player.run('!!table.activeSkillCheck'),'targeted check');
   assert.equal(await player.run('table.activeSkillCheck.dc'),0);
@@ -199,10 +211,13 @@ app.whenReady().then(async () => {
   await until(()=>player.run('!table.activeDuel'),'closed duel');
   await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,combatants:c.combat.combatants.map(cb=>({...cb,actionsRemaining:1,actionAvailable:true}))}}))");
   await until(()=>player.run('table.campaign.combat.combatants[0].actionAvailable'),'duel action recovered');
-  await player.run("Math.random=()=>0.7;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Golpe simultâneo',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}");
+  await player.run("Math.random=()=>0.99;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Golpe simultâneo',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}");
   await until(()=>player.run("table.activeDuel?.phase==='ready-attack'"),'weapon ready');
   await player.run('table.rollDuelAttack()');
   for (const client of [gm,player]) await until(()=>client.run("table.activeDuel?.phase==='attack-result' && table.activeDuel.hitSuccess"),'weapon hit');
+  for(const client of [gm,player]) await until(()=>client.run('table.activeBlackFlash?.badgeLabel==="20 NATURAL" && table.activeBlackFlash.id===table.activeDuel.criticalRevealId'),'black flash');
+  console.log('PASS natural 20 triggered Black Flash on both clients');
+  await player.run("Math.random=()=>0.7;void 0");
   await gm.run("table.dismissDuelReaction()");
   for (const client of [gm,player]) await until(()=>client.run("table.activeDuel?.defenderReactionDismissed"),'defender passes reaction');
   const duelId=await gm.run('table.activeDuel.id');
@@ -211,6 +226,7 @@ app.whenReady().then(async () => {
   const impactCheck = "(()=>{const c=table.campaign, hits=c.combatLog.filter(e=>e.eventId==="+JSON.stringify(duelId)+" && e.category==='damage');return [hits.length,hits[0]?.vitality?.hpApplied ?? -hits[0]?.actualDamage,c.characters[1].hp,c.maps.flatMap(m=>m.tokens).find(t=>t.id==='t1').hp,c.rollLog.filter(r=>r.id===" + JSON.stringify('damage-roll-'+duelId) + ").length]})()";
   for (const client of [gm,player,second]) {
     await until(()=>client.run("table.activeDuel?.phase==='damage-result'"),'one damage roll settled');
+    assert.equal(await client.run('table.activeDuel.resolvedDamageFormula'),'3');
     assert.deepEqual(await client.run(impactCheck),[1,-3,previousPv-3,previousPv-3,1]);
   }
   await gm.run('table.dismissDuel()');

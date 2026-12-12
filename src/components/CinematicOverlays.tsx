@@ -1305,7 +1305,7 @@ export const CinematicOverlays: React.FC = () => {
 
       {/* 8B. VISCERAL BLACK FLASH (NATURAL 20 CRITICAL IMPACT) */}
       {activeBlackFlash && (
-        <BlackFlashOverlay
+        <BlackFlashOverlay key={activeBlackFlash.id}
           event={{
             ...activeBlackFlash,
             attackerName: maskHiddenNameForRole(activeBlackFlash.attackerName, role, campaign),

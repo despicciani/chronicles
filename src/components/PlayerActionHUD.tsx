@@ -1,3 +1,6 @@
+import { rescueStatus } from '../shared/rescue';
+import { TurnPlan } from './TurnPlan';
+import { Flag } from 'lucide-react';
 import { NpcSkillButton } from './NpcSkillButton';
 import { creatureAbility, npcSkillManaCost } from '../shared/npcMana';
 import { WeaponTrainingWarning } from './WeaponTrainingWarning';
@@ -200,6 +203,8 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
   const [showGmActions, setShowGmActions] = useState(false);
   const [dockFolded, setDockFolded] = useState(false);
   const [actionGroup, setActionGroup] = useState('Todas');
+  const [planned,setPlanned]=useState<string[]>([]);
+  const [costFilter,setCostFilter]=useState<ActionEconomyCost|'all'>('all');
   const [availableOnly, setAvailableOnly] = useState(false);
   const [actionSearch, setActionSearch] = useState('');
   const [playerSheetCollapsed, setPlayerSheetCollapsed] = useState(true);
@@ -463,6 +468,14 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
         )
       : undefined;
 
+  useEffect(()=>{
+    setPlanned([]);
+    setCostFilter('all');
+    setAvailableOnly(false);
+    setActionSearch('');
+    setActionGroup('Todas');
+  },[hero?.id,campaign.id,heroCombatant?.id]);
+
   const activeTurnCombatant = campaign.combat.active
     ? campaign.combat.combatants[campaign.combat.currentTurnIndex]
     : undefined;
@@ -517,6 +530,12 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
 
       if (role !== 'player' || !hero || hero.hp <= 0) return;
 
+      if(e.key.toLowerCase()==='a'&&!e.repeat&&!e.shiftKey&&!document.querySelector('[data-prompt-dialog="true"],dialog[open],[data-settings-menu]')) {
+        e.preventDefault();
+        setDockFolded(false);setShowRestMenu(false);setShowSkillsMenu(false);setShowSceneMenu(false);
+        setShowPlayerActions(v=>!v);
+        return;
+      }
       if (/^[1-9]$/.test(e.key)) {
         const button = playerActionsRef.current?.querySelector<HTMLButtonElement>(`button[data-action-hotkey="${e.key}"]`);
         if (button && !button.disabled && !e.repeat) {
@@ -3783,18 +3802,14 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 <span className="text-[10px] font-display font-bold uppercase tracking-wider text-[#86d9a8]">
                   Aliado Caído
                 </span>
-                {fallenAllies.map((ally) => (
-                  <button
-                    key={ally.id}
-                    type="button"
-                    onClick={() => assistDeathSave(hero.id, ally.id)}
-                    className="rpg-btn-primary px-2.5 py-1 rounded text-[11px] flex items-center gap-1.5 cursor-pointer"
-                    title={`Medicina CD 10 para estabilizar ou dar Vantagem a ${ally.name} (máx 1,5m em combate)`}
-                  >
-                    <Heart className="w-3.5 h-3.5" />
-                    <span>Ajudar {ally.name}</span>
-                  </button>
-                ))}
+                {fallenAllies.map(ally=>{
+                  const status=rescueStatus(campaign,hero,ally,role);
+                  return <button key={ally.id} type="button" disabled={!status.allowed}
+                    onClick={()=>assistDeathSave(hero.id,ally.id)}
+                    className="v-rescue" title={status.allowed?'Medicina CD 10 · sucesso recupera 1 PV':status.reason}>
+                    <Heart/><span>{ally.name}<small>{status.allowed?(status.inCombat?'Socorrer · Ação':'Socorrer · Medicina'):status.reason}</small></span>
+                  </button>;
+                })}
               </div>
             );
           })()}
@@ -3921,6 +3936,9 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 imageUrl?: string;
                 reason?: string;
                 costLabel?: string;
+                economy:ActionEconomyCost;
+                amount?:number;
+                resource?:string;
                 untrained?: boolean;
                 disabled: boolean;
                 selected: boolean;
@@ -3956,7 +3974,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     tooltip: ['Dano: ' + preview.formula, 'Acerto: ' + weaponAttackFormula(atk.attackBonusFormula, stats!, hero, access.untrained), atk.range, atk.notes, access.untrained ? 'Arma sem proficiência: desvantagem no acerto' : undefined].filter(Boolean).join(' • '),
                     icon: <Swords className="w-3.5 h-3.5 text-[#d6575b]" />,
                     imageUrl: atk.imageUrl,
-                    costLabel: 'Ação',
+                    economy:'Padrão', costLabel: 'Ação',
                     untrained: access.untrained,
                     reason: access.blocked || (isDead ? 'Herói caído' : spent && !isSel ? economyReason('Padrão') : undefined),
                     disabled: Boolean(access.blocked) || (spent && !isSel) || isDead,
@@ -3993,7 +4011,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     subtitle: isSel ? 'Cancelar' : preview.label,
                     tooltip: ['Dano: ' + preview.formula, 'Acerto: ' + weaponAttackFormula(wp.attackFormula || '', stats!, hero, access.untrained), wp.range, wp.description, access.untrained ? 'Arma sem proficiência: desvantagem no acerto' : undefined].filter(Boolean).join(' • '),
                     icon: <Swords className="w-3.5 h-3.5 text-[#d4ad5c]" />,
-                    costLabel: 'Ação',
+                    economy:'Padrão', costLabel: 'Ação',
                     untrained: access.untrained,
                     reason: access.blocked || (isDead ? 'Herói caído' : spent && !isSel ? economyReason('Padrão') : undefined),
                     disabled: Boolean(access.blocked) || (spent && !isSel) || isDead,
@@ -4039,6 +4057,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                         : ab.actionType,
                     tooltip: `${ab.name} • ${ab.actionType} • ${ab.description}`,
                     icon: <AbilityIcon ability={ab} />,
+                    economy:cost, amount:ab.costMp, resource:ab.costResourceId,
                     costLabel: costText(cost, ab.costMp, ab.costResourceId),
                     reason: isDead ? 'Herói caído' : isSel ? undefined : !resource.ok ? resource.error : spent ? economyReason(cost) : undefined,
                     disabled: isDead || (!isSel && (spent || !resource.ok)),
@@ -4103,6 +4122,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                           : ab.actionType,
                     tooltip: `${ab.name} • ${ab.actionType} • ${ab.range} • ${ab.description}`,
                     icon: <AbilityIcon ability={ab} />,
+                    economy:cost, amount:ab.costMp, resource:ab.costResourceId,
                     costLabel: costText(cost, ab.costMp, ab.costResourceId),
                     reason: isDead ? 'Herói caído' : isSel ? undefined : outOfUses ? 'Sem usos restantes' : !resource.ok ? resource.error : spent ? economyReason(cost) : undefined,
                     disabled: isDead || (!isSel && (spent || !resource.ok || outOfUses)),
@@ -4159,6 +4179,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     subtitle: isSel ? 'Cancelar' : hitDamage?.label || cond.name,
                     tooltip: `[${cond.name}] ${ab.name} • ${ab.actionType} • ${ab.description}`,
                     icon: <AbilityIcon ability={ab} />,
+                    economy:cost, amount:ab.costMp, resource:ab.costResourceId,
                     costLabel: costText(cost, ab.costMp, ab.costResourceId),
                     reason: isDead ? 'Herói caído' : isSel ? undefined : !resource.ok ? resource.error : spent ? economyReason(cost) : undefined,
                     disabled: isDead || (!isSel && (spent || !resource.ok)),
@@ -4203,7 +4224,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       subtitle: hitDamage?.label || (maxCharges > 0 ? `${chargesRemaining}/${maxCharges}` : itemDef.name),
                       tooltip: `${itemDef.name}: ${ab.name}${maxCharges > 0 ? ` (${chargesRemaining}/${maxCharges} cargas)` : ''}`,
                       icon: <AbilityIcon ability={ab} />,
-                      costLabel: costText(cost),
+                      economy:cost, costLabel: costText(cost),
                       reason: isDead ? 'Herói caído' : outOfCharges ? 'Sem cargas' : isActionSlotSpent(cost) ? economyReason(cost) : undefined,
                       disabled: isActionSlotSpent(cost) || outOfCharges || isDead,
                       selected: false,
@@ -4219,7 +4240,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   subtitle: `×${entry.quantity}`,
                   tooltip: `Consumível (Ação Bônus) • ${def.description}`,
                   icon: <FlaskConical className="w-3.5 h-3.5 text-[#6fd49a]" />,
-                  costLabel: 'Bônus',
+                  economy:'Bônus', costLabel: 'Ação bônus',
                   reason: isDead ? 'Herói caído' : isActionSlotSpent('Bônus') ? economyReason('Bônus') : undefined,
                   disabled: isActionSlotSpent('Bônus') || isDead,
                   selected: false,
@@ -4237,14 +4258,16 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
               const q = searchText(actionSearch);
               const matchesSearch = (text: string) => !q || searchText(text).includes(q);
 
+              const matchSlot=(s:DirectSlot)=>(!availableOnly||!s.disabled) && (costFilter==='all'||s.economy===costFilter)
+                && matchesSearch([s.title,s.subtitle,s.tooltip,s.description,s.costLabel].filter(Boolean).join(' '));
               const attackSlots = allDirectSlots.filter(
-                (s) => s.category === 'attacks' && (!availableOnly || !s.disabled) && matchesSearch(s.title)
+                (s) => s.category === 'attacks' && matchSlot(s)
               );
               const spellSlots = allDirectSlots.filter(
-                (s) => s.category === 'spells' && (!availableOnly || !s.disabled) && matchesSearch(s.title)
+                (s) => s.category === 'spells' && matchSlot(s)
               );
               const itemSlots = allDirectSlots.filter(
-                (s) => s.category === 'items' && (!availableOnly || !s.disabled) && matchesSearch(s.title)
+                (s) => s.category === 'items' && matchSlot(s)
               );
 
               const isRogueCunning = hero.classId === 'classe-ladino' && hero.level >= 2;
@@ -4383,28 +4406,30 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
               ];
               const allManeuverSlots = maneuvers.map((m): DirectSlot => ({
                 key: `maneuver-${m.id}`, title: m.label, category: 'maneuvers', icon: m.icon,
+                economy: m.id==='release-grapple'||m.id==='action-surge'?'Livre':
+                  m.id==='jump'||m.id==='shove'||(isRogueCunning&&['dash','disengage','hide'].includes(m.id))?'Bônus':'Padrão',
                 subtitle: m.sub, tooltip: m.sub, disabled: m.disabled, selected: false,
                 reason: m.disabled ? (!canManeuverTurn ? 'Disponível no seu turno' : 'Indisponível neste turno') : undefined,
                 onClick: () => performCombatManeuver(m.id),
               }));
-              const maneuverSlots = allManeuverSlots.filter(m => (!availableOnly || !m.disabled) && matchesSearch(m.title));
+              const maneuverSlots = allManeuverSlots.filter(matchSlot);
               const pinnableSlots = [...allDirectSlots, ...allManeuverSlots];
               const storedKeys = hero.favoriteActionKeys || [];
-              const favorites = storedKeys.flatMap(key => pinnableSlots.find(slot => slot.key === key) || []).slice(0, 9);
+              const favorites = [...new Set(storedKeys)].flatMap(key => pinnableSlots.find(slot => slot.key === key) || []).slice(0, 9);
               const shortcuts = favorites.length ? favorites : allDirectSlots.filter(slot => slot.hotkey);
               const toggleFavorite = (key: string) => updateCampaign(prev => ({
                 ...prev, characters: prev.characters.map(c => {
                   if (c.id !== hero.id) return c;
-                  const keys = (c.favoriteActionKeys || []).filter(id => pinnableSlots.some(slot => slot.key === id));
+                  const keys = [...new Set(c.favoriteActionKeys || [])].filter(id => pinnableSlots.some(slot => slot.key === id));
                   if (!keys.includes(key) && keys.length >= 9) return c;
                   return { ...c, favoriteActionKeys: keys.includes(key) ? keys.filter(id => id !== key) : [...keys, key] };
                 }),
               }));
 
-              const shortcutNumber = (slot: DirectSlot) => favorites.length ? storedKeys.indexOf(slot.key) + 1 : slot.hotkey;
+              const shortcutNumber = (slot: DirectSlot) => favorites.length ? favorites.indexOf(slot) + 1 : slot.hotkey;
 
 
-              const passiveItems = [...passiveCustomAbilities, ...passiveCompendiumAbilities].filter((ab) => !availableOnly && matchesSearch(ab.name));
+              const passiveItems = [...passiveCustomAbilities, ...passiveCompendiumAbilities].filter((ab) => !availableOnly && costFilter==='all' && matchesSearch(ab.name+' '+(ab.description||'')));
 
               const groupCounts: Record<string, number> = {
                 Ataques: attackSlots.length, Magias: spellSlots.length, Itens: itemSlots.length,
@@ -4438,6 +4463,11 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       {(slot.reason || slot.costLabel) && <small>{slot.reason || slot.costLabel}</small>}
                     </span>
                   </button>
+                  {heroCombatant && <button className="v-flag" type="button" aria-pressed={planned.includes(slot.key)}
+                    disabled={!planned.includes(slot.key)&&planned.length>=3}
+                    title={planned.includes(slot.key)?'Retirar do plano':planned.length>=3?'Plano cheio':'Planejar · sem gastar recursos'}
+                    aria-label={(planned.includes(slot.key)?'Retirar do plano ':'Planejar ')+slot.title}
+                    onClick={()=>setPlanned(current=>current.includes(slot.key)?current.filter(key=>key!==slot.key):[...current,slot.key].slice(0,3))}><Flag size={14}/></button>}
                   <button type="button" className="skill-pin" aria-pressed={favorites.includes(slot)}
                     disabled={!favorites.includes(slot) && favorites.length >= 9}
                     aria-label={`${favorites.includes(slot) ? 'Desafixar' : 'Fixar'} ${slot.title}`}
@@ -4474,7 +4504,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                           : 'rpg-card hover:border-[#d4ad5c]/65 text-[#ece4d5]'
                     }`}
                     aria-expanded={showPlayerActions}
-                    title="Abrir barra de Ações, Magias, Itens e Manobras (atalhos 1–9)"
+                    title="A · Abrir ações, magias, itens e manobras (atalhos 1–9)"
                   >
                     <Swords
                       className={`w-4 h-4 shrink-0 ${
@@ -4482,6 +4512,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       }`}
                     />
                     <span>Ações</span>
+                    {heroCombatant&&planned.length>0&&<span className="v-plan-count" data-active={activeTurnCombatant?.id===heroCombatant.id}><Flag/>{planned.length}</span>}
                     <span
                       className={`font-mono-dice text-[11px] px-1.5 py-0.5 rounded-[3px] leading-none ${
                         showPlayerActions
@@ -4560,13 +4591,15 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                         </button>
                       </div>
 
+                      {heroCombatant&&<TurnPlan hero={hero} campaign={campaign} turn={activeTurnCombatant?.id===heroCombatant.id}
+                        keys={planned} slots={pinnableSlots} change={setPlanned} close={()=>setShowPlayerActions(false)}/>}
                       <div className="relative">
                         <Search className="w-3.5 h-3.5 text-[#8f8574] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
                           value={actionSearch}
                           onChange={(e) => setActionSearch(e.target.value)}
                           aria-label="Pesquisar ações"
-                          placeholder="Pesquisar ataque, habilidade, item ou manobra..."
+                          placeholder="Nome, efeito, dano ou custo…"
                           className="rpg-input w-full pl-8 py-1.5 text-xs"
                         />
                       </div>
@@ -4574,12 +4607,18 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       <div className="hud-action-groups" role="group" aria-label="Categoria de ação">
                         {['Todas', ...Object.keys(groupCounts)].map(group =>
                           <button type="button" key={group} aria-pressed={actionGroup === group}
-                            onClick={() => setActionGroup(group)}>{group}</button>)}
+                            onClick={() => setActionGroup(group)}>{group} · {group==='Todas'?Object.values(groupCounts).reduce((a,b)=>a+b,0):groupCounts[group]}</button>)}
                       </div>
+                      <div className="v-costs">
+                        <select aria-label="Custo de ação" value={costFilter} onChange={e=>setCostFilter(e.target.value as ActionEconomyCost|'all')}>
+                          <option value="all">Todos os custos</option>
+                          {(['Padrão','Bônus','Reação','Movimento','Livre'] as const).map(c=><option key={c} value={c}>{costText(c)}</option>)}
+                        </select>
                       <button type="button" className="dock-availability" aria-pressed={availableOnly}
                         onClick={() => setAvailableOnly((v) => !v)}>
                         <Check aria-hidden="true" /> Só ações disponíveis
                       </button>
+                      </div>
 
                       {matchesGroup('Ataques') && attackSlots.length > 0 && (
                         <div className="space-y-1.5">
@@ -4662,7 +4701,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       {visibleCount === 0 && (
                           <div className="py-4 text-center text-xs text-[#8f8574]">
                             {actionSearch ? `Nenhuma ação encontrada para “${actionSearch}”.` : 'Nenhuma ação disponível com estes filtros.'}
-                            <button type="button" className="hud-reset-filters" onClick={() => { setActionSearch(''); setAvailableOnly(false); setActionGroup('Todas'); }}>Mostrar todas</button>
+                            <button type="button" className="hud-reset-filters" onClick={() => { setActionSearch(''); setAvailableOnly(false); setCostFilter('all'); setActionGroup('Todas'); }}>Mostrar todas</button>
                           </div>
                         )}
                     </div>

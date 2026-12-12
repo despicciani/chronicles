@@ -1,0 +1,27 @@
+@media(prefers-reduced-motion:no-preference){
+.duel-lineup[data-beat] .duelist:last-child{position:relative}
+.duel-lineup[data-beat] .duelist:last-child::after{content:"";pointer-events:none;position:absolute;top:0;left:calc(50% - 39px);width:78px;height:78px;border-radius:50%;border:2px solid currentColor;color:#fcb277;box-shadow:0 0 15px currentColor,inset 0 0 14px currentColor;animation:v-ripple .55s .13s ease-out both}
+.duel-lineup[data-beat=heal] .duelist:last-child::after{color:#8de9b1;animation-direction:reverse;animation-iteration-count:2}
+.duel-lineup[data-beat=block] .duelist:last-child::after{color:#85d9ff}
+.duel-lineup[data-beat=hurt] .duelist:last-child::after{color:#fb7057;animation-name:v-bruise}
+.duel-lineup[data-beat=miss] .duelist:last-child::after{display:none}
+.duel-lineup[data-beat=miss] .duelist:last-child{animation:v-dodge .6s ease-out}
+}
+@keyframes v-ripple{0%{opacity:0;transform:scale(.8)}18%{opacity:.9}100%{transform:scale(1.65);opacity:0}}
+@keyframes v-bruise{0%{opacity:0;transform:scale(.7)}20%{opacity:.8}100%{transform:scale(1.35);opacity:0}}
+@keyframes v-dodge{32%{transform:translateX(19px) rotate(5deg)}}
+
+
+.v-impact-rank{display:inline-flex;align-items:center;gap:9px;font:600 clamp(12px,1.2vw,20px) var(--font-ui);color:#ffe0ba;letter-spacing:.29em;text-shadow:0 1px 7px #000;background:linear-gradient(90deg,transparent,#0c0607 25% 75%,transparent);padding:6px 4vw}
+.v-impact-rank::before,.v-impact-rank::after{content:"";width:5vw;height:1px;background:linear-gradient(90deg,transparent,#fbc79c)}
+.v-impact-rank::after{transform:rotate(180deg)}
+.v-impact-word{font:900 clamp(42px,7vw,122px)/1.2 'Cinzel',serif;letter-spacing:.09em}
+@media(prefers-reduced-motion:no-preference){.v-impact-word{animation:v-strike .45s ease-out both}}
+@keyframes v-strike{0%{transform:scale(1.38) skew(-9deg)}30%{transform:scale(.92)}55%{transform:scale(1.04)}}
+
+.v-pixel-strike{position:absolute;margin:0;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:2;width:min(208px,29vw);background:#100f1a;box-shadow:0 2px 10px #000a,0 0 0 2px #171218;border:1px solid #c9a36c;overflow:hidden;border-radius:8px 2px;animation:v-pixel-scene 1.65s linear both}
+.v-pixel-strike canvas{display:block;width:100%;height:auto;image-rendering:pixelated}
+.v-pixel-strike figcaption{display:flex;align-items:center;justify-content:center;gap:8px;font:600 clamp(10px,1.05vw,14px)/1.6 'Cinzel',serif;text-align:center;color:#ffe1a4;background:linear-gradient(90deg,#110f16,#302322,#110f16)}
+.v-pixel-strike small{color:#ffefcc;font:600 12px monospace}
+@keyframes v-pixel-scene{0%{clip-path:inset(48% 0);opacity:0}8%,85%{opacity:1;clip-path:inset(0)}100%{opacity:0;clip-path:inset(20% 0)}}
+@media(prefers-reduced-motion:reduce){.v-pixel-strike{animation:none}}

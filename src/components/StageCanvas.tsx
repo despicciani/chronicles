@@ -122,6 +122,7 @@ import {
   parseAbilityDuration,
   parseAttackRangeMeters,
   parseAttackRangeSquares,
+  duelReach,
   resolveDragTargetCell,
   validateTeleportDestination,
   traceGridLine,
@@ -2427,10 +2428,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     const caster = activeMap.tokens.find(t => t.id === pendingAttackChoice.attackerTokenId)
       ?? activeMap.tokens.find(t => pendingAttackChoice.attackerCharacterId && t.type === 'character' && t.referenceId === pendingAttackChoice.attackerCharacterId);
     for (const t of getCastAreaTargets(activeMap, campaign.npcs, pendingAttackChoice, aoeAimPos.x, aoeAimPos.y, radius, aoeAimPos.angleDeg, effectiveTerrainForDarkness, effectiveWallMetaForDarkness, 1, campaign.characters)) {
-      const linked = t.type === 'character' ? campaign.characters.find(c => c.id === t.referenceId) : undefined;
-      const footprint = getConditionVisualTransform(linked?.activeConditionIds || t.activeConditionIds || [], campaign).size ?? t.size;
-      const own = Boolean(myCharacter && (linked?.id === myCharacter.id || t.controlledByCharacterId === myCharacter.id));
-      if (!canSeeFootprint(t, footprint, own)) continue;
+      if (!visibleTarget(t)) continue;
       const relation = caster && (caster.id === t.id || areTokensAllied(caster, t, campaign.npcs)) ? 'ally'
         : caster && isTokenHostileTo(caster, t, campaign.npcs) ? 'enemy' : 'neutral';
       areaTargets.set(t.id, relation);
@@ -2443,7 +2441,14 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     const footprint = getConditionVisualTransform(hero?.activeConditionIds || t.activeConditionIds || [], campaign).size ?? t.size;
     return canSeeFootprint(t, footprint, Boolean(myCharacter && (hero?.id === myCharacter.id || t.controlledByCharacterId === myCharacter.id)));
   }).map(t => maskHiddenNameForRole(t.name, role, campaign, t.id)) : [];
-  const targetToken = activeMap.tokens.find((t) => t.id === targetTokenId);
+  function visibleTarget(t:MapToken) {
+    if(role==='gm')return true;
+    if(t.isHidden && !t.visibleToCharacterIds?.includes(myCharacter?.id||''))return false;
+    const linked=t.type==='character'?campaign.characters.find(c=>c.id===t.referenceId):undefined;
+    const size=getConditionVisualTransform(linked?.activeConditionIds||t.activeConditionIds||[],campaign).size??t.size;
+    return canSeeFootprint(t,size,!!myCharacter&&(linked?.id===myCharacter.id||t.controlledByCharacterId===myCharacter.id));
+  }
+  const targetToken = activeMap.tokens.find((t) => t.id === targetTokenId && visibleTarget(t));
   const resolvedMapBg = resolveAssetUrl(activeMap.backgroundUrl);
 
   const activeTurnCombatant = campaign.combat.active
@@ -2452,6 +2457,31 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
 
   // Only a miniature rendered for this viewer can move their camera.
   const turnTokenRef = useRef<HTMLDivElement>(null);
+  const findMyHero=()=>{
+    const miniature=gridRef.current?.querySelector<HTMLElement>('[data-own-hero="yes"]');
+    const viewport=viewportRef.current;
+    const frame=gridRef.current?.parentElement;
+    if(!miniature||!viewport||!frame){showTacticalAlert('Seu herói não está visível neste mapa.');return;}
+    const bounds=miniature.getBoundingClientRect(),view=viewport.getBoundingClientRect();
+    const transform=new DOMMatrixReadOnly(getComputedStyle(frame).transform);
+    setCameraPan({x:Math.round(transform.m41+(view.left+view.right-bounds.left-bounds.right)/2),
+      y:Math.round(transform.m42+(view.top+view.bottom-bounds.top-bounds.bottom)/2)});
+    miniature.getAnimations().filter(a=>a.id==='hero-focus').forEach(a=>a.cancel());
+    miniature.animate([{outlineOffset:'16px',outline:'2px solid #ffe4a200'},
+      {outlineOffset:'6px',outline:'2px solid #ffe4a2',offset:.45},
+      {outlineOffset:'2px',outline:'2px solid #ffe4a200'}],{id:'hero-focus',duration:1450});
+  };
+  useEffect(()=>{
+    if(role!=='player')return;
+    const home=(event:KeyboardEvent)=>{
+      if(event.key!=='Home'||event.repeat||event.ctrlKey||event.shiftKey||event.altKey||event.metaKey||
+        document.querySelector('dialog[open],[data-modal-overlay="true"]')||
+        (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable=true]')))return;
+      event.preventDefault();findMyHero();
+    };
+    window.addEventListener('keydown',home);
+    return ()=>window.removeEventListener('keydown',home);
+  },[role,showTacticalAlert]);
   const turnId = activeTurnCombatant?.id;
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -4214,6 +4244,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         </div>
 
         <div className="rpg-rail rounded-md h-8 px-1 flex items-center gap-0.5">
+          {role==='player'&&myCharacter&&<button title="Localizar meu herói (Home)" className="v-home" onClick={findMyHero}><Crosshair size={15}/>Meu herói</button>}
           <button
             type="button"
             onClick={() => setAutoCameraFocus(!autoCameraFocus)}
@@ -4261,18 +4292,22 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                 : targetToken.type === 'monster' || targetNpc?.disposition === 'Hostil'
                   ? !campaign.settings.showEnemyAcToPlayers
                   : false);
+        const observer=role==='player'&&myCharacter?activeMap.tokens.find(t=>t.type==='character'&&t.referenceId===myCharacter.id&&visibleTarget(t)):undefined;
+        const gap=observer&&targetToken.id!==observer.id?getToken3DDistance(observer,targetToken,sqMeters):undefined;
         const targetDispName =
           role !== 'gm' && isTokenNameHiddenFromPlayers(targetToken, campaign)
             ? '???'
             : targetToken.name;
         return (
-          <div className="fixed bottom-14 left-3 z-20 rpg-rail rounded-md px-3 py-1.5 flex items-center gap-2.5 text-xs">
+          <div className="v-target fixed bottom-14 left-3 z-20 rpg-rail rounded-md px-3 py-1.5 flex items-center gap-2.5 text-xs">
             <Crosshair className="w-3.5 h-3.5 text-[#d6575b] shrink-0" />
             <span className="text-[#d6cec0]">
               Alvo: <strong className="text-[#ece4d5]">{targetDispName}</strong>{' '}
               <span className="font-mono-dice text-[11px] text-[#a69b88]">
                 (CA {hideAc ? '??' : targetToken.defense}
                 {role === 'gm' ? ` • PV ${targetToken.hp}/${targetToken.maxHp}` : ''})
+                {gap&&<span className="v-gap">{gap.squares3D} {gap.squares3D===1?'casa':'casas'} · {gap.meters3D} m
+                  {gap.verticalMeters>0&&' · altura Δ '+gap.verticalMeters+' m'}</span>}
               </span>
             </span>
             <button
@@ -5394,7 +5429,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                           t.referenceId === pendingAttackChoice.attackerCharacterId
                       ));
                   const hovTok = activeMap.tokens.find((t) => t.id === hoveredTokenId);
-                  if (!atkTok || !hovTok || (atkTok.id === hovTok.id && !aimingHeal)) return null;
+                  if (!atkTok || !hovTok || !visibleTarget(hovTok) || (atkTok.id === hovTok.id && !aimingHeal)) return null;
 
                   const x1 = (atkTok.x + atkTok.size / 2) * cellPx;
                   const y1 = (atkTok.y + atkTok.size / 2) * cellPx;
@@ -5405,9 +5440,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                     pendingAttackChoice.range,
                     pendingAttackChoice.actionTitle
                   );
-                  const dist3DInfo = getToken3DDistance(atkTok, hovTok, sqMeters);
-                  const distM = dist3DInfo.meters3D;
-                  const inRange = distM <= maxM + 0.05;
+                  const {distance:dist3DInfo,within:inRange,missing}=duelReach(atkTok,hovTok,pendingAttackChoice,sqMeters);
+                  const distM=dist3DInfo.meters3D;
                   const isRangedSightline =
                     pendingAttackChoice.actionCost !== 'Reação' && maxM > sqMeters + 0.05;
                   const losSightline = evaluateLineOfSightAndCover(
@@ -5504,7 +5538,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                           </span>
                           {losSightline.blockedByWall
                             ? 'Parede bloqueando a mira'
-                            : `${distM}m${dist3DInfo.verticalMeters > 0 ? ` (Δ↑${dist3DInfo.verticalMeters}m)` : ''} · ${inRange ? 'No alcance' : `faltam ${Number((distM - maxM).toFixed(1))} m para alcançar`}`}
+                            : `${distM}m${dist3DInfo.verticalMeters > 0 ? ` (Δ↑${dist3DInfo.verticalMeters}m)` : ''} · ${inRange ? 'No alcance' : `${missing===1?'falta 1 casa':'faltam '+missing+' casas'} para alcançar`}`}
                         </div>
                         {inRange && !losSightline.blockedByWall && combinedBadges.length > 0 && (
                           <div className="flex flex-col items-center gap-0.5">
@@ -6379,16 +6413,10 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                     ))
                 : undefined;
 
-              const pendingMaxMeters = pendingAttackChoice
-                ? parseAttackRangeMeters(pendingAttackChoice.range, pendingAttackChoice.actionTitle)
-                : Infinity;
-              const pendingDist =
-                pendingAttackChoice && pendingAtkToken && pendingAtkToken.id !== tok.id
-                  ? getToken3DDistance(pendingAtkToken, tok, sqMeters).meters3D
-                  : 0;
-              const isOutOfPendingRange =
-                Boolean(pendingAttackChoice && pendingAtkToken && pendingAtkToken.id !== tok.id) &&
-                pendingDist > pendingMaxMeters + 0.05;
+              const reach=pendingAttackChoice && pendingAtkToken && pendingAtkToken.id!==tok.id &&
+                !pendingAttackChoice.aoeShape && !choosingDestination
+                ?duelReach(pendingAtkToken,tok,pendingAttackChoice,sqMeters):undefined;
+              const isOutOfPendingRange=!!reach&&!reach.within;
 
               const removeTokenFromMapAndCombat = () => {
                 updateCampaign((prev) =>
@@ -6624,6 +6652,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       : ''
                   }`}
                   ref={isCurrentTurn ? turnTokenRef : undefined}
+                  data-own-hero={role==='player'&&myCharacter&&tok.type==='character'&&tok.referenceId===myCharacter.id?'yes':undefined}
                   data-area-target={areaTargets.get(tok.id)}
                   data-aiming={Boolean(pendingAttackChoice && !isOutOfPendingRange && (!pendingAtkToken || pendingAtkToken.id !== tok.id))}
                   className={`map-miniature absolute flex flex-col items-center justify-center ${
@@ -6787,7 +6816,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   {/* Out-of-Range Indicator during targeting */}
                   {isOutOfPendingRange && (hoveredTokenId !== tok.id || pendingAttackChoice?.aoeShape || choosingDestination) && (
                     <div className="absolute -bottom-6 px-1.5 py-0.2 rounded bg-red-950/90 border border-red-500/60 text-[9px] text-red-200 whitespace-nowrap pointer-events-none z-25">
-                      Fora ({pendingDist}m)
+                      Fora · +{reach?.missing} {reach?.missing===1?'casa':'casas'}
                     </div>
                   )}
 
@@ -7280,14 +7309,10 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                           </div>
                           <div className="space-y-1 max-h-28 overflow-y-auto">
                             {heroAttacks.map((atk, idx) => {
-                              const maxM = parseAttackRangeMeters(atk.range, atk.actionTitle);
-                              const distInfo =
-                                activeHeroTok && activeHeroTok.id !== tok.id
-                                  ? getToken3DDistance(activeHeroTok, tok, sqMeters).meters3D
-                                  : 0;
-                              const outOfRange =
-                                Boolean(activeHeroTok && activeHeroTok.id !== tok.id) &&
-                                distInfo > maxM + 0.05;
+                              const reach=activeHeroTok?duelReach(activeHeroTok,tok,atk,sqMeters):undefined;
+                              const distInfo=reach?.distance.squares3D||0;
+                              const maxSq=reach?.limit||parseAttackRangeSquares(atk.range,atk.actionTitle,sqMeters);
+                              const outOfRange=!!reach&&!reach.within;
                               const atkTargetDispName =
                                 role !== 'gm' && isTokenNameHiddenFromPlayers(tok, campaign)
                                   ? '???'
@@ -7303,8 +7328,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                                   className="w-full rpg-btn-crimson px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-between gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                   title={
                                     outOfRange
-                                      ? `Fora de alcance: alvo a ${distInfo}m (máx ${maxM}m)`
-                                      : `Atacar ${atkTargetDispName} (${distInfo}m / máx ${maxM}m)`
+                                      ? `Fora de alcance: alvo a ${distInfo} casas (máx. ${maxSq})`
+                                      : `Atacar ${atkTargetDispName} (${distInfo} / ${maxSq} casas)`
                                   }
                                 >
                                   <span className="truncate flex items-center gap-1">
@@ -7313,7 +7338,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                                   </span>
                                   <span className="font-mono-dice text-[10px] opacity-90 shrink-0">
                                     {outOfRange
-                                      ? `${distInfo}m > ${maxM}m`
+                                      ? `${distInfo} > ${maxSq} casas`
                                       : formatFormulaForDisplay(atk.damageFormula || '')}
                                   </span>
                                 </button>

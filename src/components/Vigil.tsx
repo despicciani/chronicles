@@ -5,6 +5,7 @@ import { searchText } from '../utils/searchText';
 import type { ActiveModalType } from './TopHeader';
 import { volumes } from './GrimoireNavigation';
 import { Director, LiveScene } from './Interlude';
+import { FieldBook, QuestCompass } from './FieldBook';
 import { Journey } from './Journey';
 import './vigilia.css';
 
@@ -21,8 +22,9 @@ type Props = { open:(id:ActiveModalType)=>void; chronicle:()=>void; blocked:bool
 export function Vigil({open, chronicle, blocked}: Props) {
   const {campaign,role,sceneView,runGmCommand,updateCampaign,viewedMapId,quickRollFormula,showTacticalAlert} =
     useCampaignFields('campaign','role','sceneView','runGmCommand','updateCampaign','viewedMapId','quickRollFormula','showTacticalAlert');
+  const [objective,setObjective]=useState<string>();
   const [memory,setMemory]=useState<string>();
-  const [mode,setMode] = useState<'index'|'director'|'clock'|'journey'|null>(null);
+  const [mode,setMode] = useState<'index'|'director'|'clock'|'journey'|'evidence'|null>(null);
   const [clockTitle,setClockTitle] = useState('');
   const [steps,setSteps] = useState(6);
   const [focus,setFocus] = useState(false);
@@ -102,8 +104,9 @@ export function Vigil({open, chronicle, blocked}: Props) {
     if (gm && map) list.push({title:clock?'Gerenciar relógio':'Relógio de tensão',hint:'Progresso compartilhado neste mapa',Icon:Hourglass,run:()=>setMode('clock')});
     if (gm) list.push({title:'Direção de cena',hint:'Narração, arte e votação secreta',Icon:Feather,run:()=>setMode('director')});
     if (gm && map) list.push({title:'Lembretes de cena',hint:'Marcar no mapa · só o mestre',Icon:Compass,run:()=>window.dispatchEvent(new Event('vigilia:cues'))});
-    const journal=(id?:string)=>{setMemory(id);setMode('journey');};
+    const journal=(id?:string)=>{setObjective(undefined);setMemory(id);setMode('journey');};
     list.push({title:'Diário da jornada',hint:'Cenas, decisões e missões',Icon:BookOpen,run:()=>journal()});
+    list.push({title:'Minhas pistas',hint:'Arquivo pessoal · anotações e missões',Icon:Feather,run:()=>setMode('evidence')});
     list.push({title:'Ficha do herói',hint:'C',Icon:User,run:()=>open('sheet')},
       {title:'Crônica da mesa',hint:'Tab',Icon:BookOpen,run:chronicle});
     if (!campaign.combat.active) list.push({title:'Contemplar o mapa',hint:'Ocultar painéis · Esc para voltar',Icon:Eye,run:()=>setFocus(true)});
@@ -139,6 +142,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
   }
   const rows=mode==='index'?results():[];
   return <>
+    {!mode && !blocked && !focus && !sceneView && <QuestCompass open={id=>{setMemory(undefined);setObjective(id);setMode('journey');}}/>}
     {clock && !focus && !sceneView && <aside className="v-clock" data-full={clock.filled===clock.steps}>
       <div><Hourglass size={15}/><strong>{clock.title}</strong><small>{clock.filled}/{clock.steps}</small>
       {gm && <>
@@ -154,7 +158,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
     {sceneView && <LiveScene key={sceneView.id} scene={sceneView}/>}
     {mode && <dialog ref={dialog} data-modal-overlay="true" onKeyDown={e=>e.stopPropagation()} className="v-dialog" aria-label="Vigília" onCancel={close}
       onClick={event=>{if(event.target===dialog.current)close();}}>
-      {mode==='journey'?<Journey close={close} initial={memory}/> : mode==='clock' && map && gm ? <section className="v-index">
+      {mode==='evidence'?<FieldBook close={close}/>:mode==='journey'?<Journey objective={objective} close={close} initial={memory}/> : mode==='clock' && map && gm ? <section className="v-index">
         <header><Hourglass/>Relógio de tensão<button onClick={close} aria-label="Fechar"><X/></button></header>
         <div className="v-form" style={{padding:20}}>
           {clock ? <><strong>{clock.title} · {clock.filled}/{clock.steps}</strong>

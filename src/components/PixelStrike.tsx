@@ -1,0 +1,166 @@
+import {useEffect,useRef,useState} from 'react';
+import type {CombatDuelState} from '../shared/types';
+import {strongHitMaximum} from '../shared/weaponRules';
+import {searchText} from '../utils/searchText';
+import './duel-motion.css';
+
+const knight=[
+  '....rrr......',
+  '...rRRrr.....',
+  '..rR..r......',
+  '....#sss#....',
+  '...#shhhss#..',
+  '...#bsshhhh#.',
+  '...#bb#####..',
+  '...#bss#yy#..',
+  '....#bs#s##..',
+  '..#rryyyy#...',
+  '.#rR#hhss##..',
+  '.#r#hssbbs#..',
+  '#rR#bs#ssb#..',
+  '#Rr#bb#yyy#..',
+  'RrR###sb#b#..',
+  'rR.#bs##bs#..',
+  'R..#bb#.#bb#.',
+  '..#####.####.',
+];
+const wraith=[
+  '..s......s...',
+  '..bs....sb...',
+  '..#sb##bs#...',
+  '...#ssbs#....',
+  '..#sbsbbs#...',
+  '.#sbb##bb#...',
+  '.#b#yy##b#...',
+  '..#b###b#....',
+  '..##rrr##....',
+  '.#sbbyssb#...',
+  '.#bsbbbsb#r..',
+  '.#bbb#bb#rr..',
+  '.##bb#bb#rRr.',
+  '..#yyybb#Rr..',
+  '..#bb#bsb#rr.',
+  '..#b#.#bb#..r',
+  '.#bb#.#bb#...',
+  '.####.####...',
+];
+
+function paint(ctx:CanvasRenderingContext2D,t:number,type:string){
+  const p=(x:number,y:number,w:number,h:number,c:string)=>{
+    ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);
+  };
+  const line=(x:number,y:number,u:number,v:number,c:string)=>{
+    const n=Math.max(1,Math.ceil(Math.max(Math.abs(u-x),Math.abs(v-y))));
+    for(let i=0;i<=n;i++)p(x+(u-x)*i/n,y+(v-y)*i/n,1,1,c);
+  };
+  const ice=/gelo|frio/.test(type), fire=/fogo|igneo/.test(type), shock=/eletri|raio/.test(type);
+  const arcane=fire||ice||shock||/necro|radiante|arcano/.test(type);
+  const accent=fire?'#ff6c35':ice?'#70eaff':shock?'#bd8cff':arcane?'#85facc':'#ffbb50';
+  const ink='#100d1c',light='#fff4cb';
+  const elapsed=t-570;
+  const hit=elapsed>=0;
+  const recoil=Math.max(0,Math.min(1,(elapsed-75)/200));
+  const charge=Math.min(1,Math.max(0,(t-275)/280));
+  const shake=hit&&elapsed<160?Math.round(Math.sin(elapsed/15)*2):0;
+  ctx.save();
+  p(0,0,112,52,ink);
+  ctx.translate(shake,0);
+  ['#171831','#232040','#323358','#52405f','#965061'].forEach((c,i)=>p(-3,i*8,118,9,c));
+  for(let i=0;i<25;i++)p((i*47)%111,i*13%28,1,1,Math.sin(t/100+i)>.6?light:'#967997');
+  for(let y=-8;y<=8;y++){
+    const d=Math.round(Math.sqrt(64-y*y));
+    p(58-d,13+y,2*d+1,1,y>3?'#ffb483':'#ffdf9d');
+  }
+  for(let i=0;i<9;i++)p(((i*61+t/100)%138)-23,9+i*17%18,10+i%4*4,1,'#906477');
+  for(let x=-4;x<118;x++){
+    const h=4+Math.round(4*Math.sin(x*.21)+2*Math.cos(x*.32));
+    p(x,33-h,1,13+h,'#342640');
+  }
+  for(const [x,w,h] of [[0,12,27],[10,8,16],[35,9,19],[43,6,13],[66,5,15],[71,7,23],[93,12,11],[103,7,27]]){
+    p(x,40-h,w,h,'#191831');
+    for(let i=0;i<w;i+=3)p(x+i,38-h,2,3,'#191831');
+    for(let j=0;j<h-6;j+=6)p(x+2,44-h+j,1,2,'#eda458');
+  }
+  p(-3,42,119,10,'#100e1b');
+  p(-3,42,119,1,'#d39366');
+  for(let i=0;i<16;i++)p(i*8,43,7,2,i%3?'#614050':'#49364b');
+  for(let i=0;i<23;i++)p((i*43)%110,46+i%5,4,1,'#322337');
+  const sprite=(rows:string[],x:number,y:number,enemy:boolean)=>{
+    const colors:Record<string,string>={'#':ink,r:enemy?'#582057':'#b63136',R:enemy?'#aa52ad':'#ff7350',b:enemy?'#483b6d':'#545375',s:enemy?'#9583ba':'#95a9c3',h:'#e5feff',y:enemy?'#ff5b5b':'#ffc14c'};
+    rows.forEach((row,j)=>[...row].forEach((pixel,i)=>{
+      if(pixel!=='.')p(x+i,y+j,1,1,enemy&&hit&&elapsed<90?light:colors[pixel]);
+    }));
+  };
+  const ax=19-3*Math.sin(Math.min(1,t/300)*Math.PI)+charge*(arcane?6:27)-6*recoil;
+  const ay=24-(hit?0:Math.sin(charge*Math.PI)*3);
+  const bx=69+13*recoil;
+  const by=24-5*Math.sin(recoil*Math.PI);
+  sprite(knight,ax,ay,false);
+  sprite(wraith,bx,by,true);
+  const gripX=ax+10,gripY=ay+11;
+  if(arcane){
+    line(gripX,gripY+5,gripX+3,gripY-12,'#b08355');
+    const x=gripX+3+charge*32;
+    if(!hit){
+      for(let i=0;i<8;i++)p(x-i,gripY-12+i%3,2,2,accent);
+      p(x-2,gripY-13,5,5,accent);p(x-1,gripY-12,3,3,light);
+    }
+  }else{
+    const angle=-1.95+2.08*charge;
+    const tx=gripX+16*Math.cos(angle),ty=gripY+16*Math.sin(angle);
+    line(gripX,gripY,tx,ty,'#96abc9');line(gripX,gripY-1,tx,ty,light);
+    p(gripX-1,gripY-1,3,3,'#efaa4b');
+    if(t>415&&t<700)for(let i=0;i<16;i++){
+      const a=angle-i*.085;
+      p(gripX+16*Math.cos(a),gripY+16*Math.sin(a),2,2,i<7?light:accent);
+    }
+  }
+  if(hit&&elapsed<680){
+    const k=elapsed/680;
+    if(elapsed<150){
+      if(shock){
+        line(79,0,68,18,accent);line(68,18,76,17,light);line(76,17,69,32,light);
+      }
+      line(58,41,81,17,light);line(63,22,78,39,accent);
+      p(67,26,6,7,light);
+    }
+    for(let i=0;i<24;i++){
+      const angle=i*2.4;
+      const d=(1-(1-k)**3)*(9+i%7*4);
+      const x=70+Math.cos(angle)*d,y=29+Math.sin(angle)*d+k*k*17;
+      if(y>43||k>.55+i%6*.08)continue;
+      line(x,y,x-Math.cos(angle)*(1-k)*5,y-Math.sin(angle)*(1-k)*5,i%3?accent:light);
+    }
+  }
+  ctx.restore();
+}
+
+export function PixelStrike({duel}:{duel:CombatDuelState}){
+  const max=strongHitMaximum(duel);
+  const ref=useRef<HTMLCanvasElement>(null);
+  const [done,finish]=useState(false);
+  const type=searchText(duel.damageType||'');
+  useEffect(()=>{
+    const ctx=ref.current?.getContext('2d');
+    if(!ctx||!max)return;
+    const still=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    let frame=0,last=-1;
+    const start=performance.now();
+    const tick=(now:number)=>{
+      const t=Math.max(0,now-start);
+      if(Math.floor(t/42)!==last){
+        last=Math.floor(t/42);
+        paint(ctx,still?670:t,type);
+      }
+      if(!still&&t<1550)frame=requestAnimationFrame(tick);
+    };
+    tick(start);
+    const timer=window.setTimeout(()=>finish(true),1650);
+    return ()=>{window.clearTimeout(timer);cancelAnimationFrame(frame);};
+  },[max,type]);
+  if(!max||done)return null;
+  return <figure className="v-pixel-strike" aria-hidden="true">
+    <canvas width="112" height="52" ref={ref}/>
+    <figcaption>Bom golpe <small>{duel.damageTotal}/{max}</small></figcaption>
+  </figure>;
+}

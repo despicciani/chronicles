@@ -1,3 +1,4 @@
+import { PixelStrike } from './PixelStrike';
 import { RollMounts } from './RollMounts';
 import { Dices, Flame, Heart, Shield, Sparkles, Star, Swords, X, Zap } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
@@ -234,7 +235,9 @@ export const CombatDuelOverlay: React.FC = () => {
         )}
 
         {/* Duelists Row: Attacker (with Lunge) vs CA Shield (with Shards/Block) vs Defender (with Ghost HP) */}
-        <div className="duel-lineup">
+        <div className="duel-lineup" data-beat={isAttackResult
+          ? activeDuel.hitSuccess ? activeDuel.isCrit ? 'critical' : 'hit' : activeDuel.isFumble ? 'miss' : 'block'
+          : isDamageResult ? isHeal ? 'heal' : 'hurt' : undefined}>
           {/* Attacker */}
           <div
             className={`duelist flex flex-col items-center text-center gap-2 ${
@@ -337,6 +340,7 @@ export const CombatDuelOverlay: React.FC = () => {
                 </span>
               </div>
             </div>
+            {isDamageResult && <PixelStrike key={activeDuel.id} duel={activeDuel}/>}
           </div>
 
           {/* Defender + Live Ghost-Drain HP Bar + Hit Recoil */}
@@ -596,7 +600,7 @@ export const CombatDuelOverlay: React.FC = () => {
                     <div className="space-y-2.5">
                       <div className="inline-flex items-center gap-2 px-4 py-1 rounded bg-[#121e2e] border border-[#4a90d9]/55 text-[#c8e1f7] font-display font-bold text-xs tracking-wider">
                         <Shield className="w-4 h-4 text-[#7cb4e8]" />
-                        BLOQUEADO PELA DEFESA (CA {displayedAc})
+                        {activeDuel.isFumble ? 'ERRO CRÍTICO' : 'BLOQUEADO PELA DEFESA'} (CA {displayedAc})
                       </div>
                       {canRollDuel ? (
                         <div className="flex flex-wrap items-center justify-center gap-2">

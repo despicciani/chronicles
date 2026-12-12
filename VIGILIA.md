@@ -40,8 +40,21 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1 e 2 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1, 2 e 3 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 3 · Bom golpe
+
+Após a rolagem de dano de um ataque comum, o escudo de Defesa dá lugar a uma pequena animação de pixel art durante 1,65 s se o resultado superar metade do máximo. Em 2d4 ela aparece com 5, 6, 7 ou 8. Entram os bônus da fórmula. A comparação usa o dano exibido no duelo, antes de resistências e do limite de PV do alvo. Críticos mantêm só o Black Flash. Cura e ataques que erram não ativam a cena.
+
+Abra **release/previews/bom-golpe.html** no navegador para rever a animação. Para gerar a prévia após compilar, execute **node tests/previewDuel.cjs**.
+
+## Vigília 3 · Durante o turno
+
+- **A** abre as ações do herói. Use a bandeira para preparar até três opções enquanto a mesa joga. A soma dos recursos ajuda a comparar custos. Escolher uma opção do plano inicia o uso normal da habilidade. O plano é privado, temporário e não reserva recursos.
+- Use **Home** ou **Meu herói** para voltar à sua miniatura no mapa atual. **Espaço** continua passando o turno.
+- Quando receber várias pistas, avance de uma em uma. Antes de fechar cada uma, use **Guardar nas minhas pistas** se quiser reler. Em **Ctrl+K → Minhas pistas**, vincule uma pista a uma missão e anote deduções. Este arquivo pertence ao perfil local, campanha e herói. As imagens dependem dos arquivos originais no servidor.
+- No diário ou na lista de missões, escolha **Acompanhar no mapa**. Clique no objetivo para abrir a missão correspondente. O lembrete fica oculto durante o combate.
 
 ## Verificação local
 
-Após os builds do cliente e do servidor, execute `node_modules\.bin\electron.cmd tests/vigilia.cjs` para simular o fluxo de cena, mapa, testes e diário com dados temporários. O teste com três clientes está em `tests/multiplayerCombat.cjs`.
+Após os builds do cliente e do servidor, execute `node_modules\.bin\electron.cmd tests/vigilia.cjs` para simular o fluxo de cena, mapa, testes e diário com dados temporários. O teste com três clientes está em `tests/multiplayerCombat.cjs`. O fluxo de jogador, plano pessoal, pistas e missões está em `tests/playerDesk.cjs`.

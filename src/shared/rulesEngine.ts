@@ -2565,6 +2565,18 @@ export function getEffectiveFlankingMode(
   return settings?.enableFlanking === false ? 'off' : 'advantage';
 }
 
+/** One grid rule for the duel, the sightline, and each token menu. */
+export function duelReach(
+  actor: MapToken, target: MapToken,
+  action: {range?:string;actionTitle:string;actionCost?:string},
+  unit:number
+) {
+  const distance=getToken3DDistance(actor,target,unit);
+  const limit=parseAttackRangeSquares(action.range,action.actionTitle,unit);
+  const missing=action.actionCost==='Reação'||actor.id===target.id?0:Math.max(0,distance.squares3D-limit);
+  return {distance,limit,missing,within:missing===0,maxMeters:Math.round(limit*unit*10)/10};
+}
+
 export function getToken3DDistance(
   a: Pick<MapToken, 'x' | 'y' | 'size' | 'elevationMeters'>,
   b: Pick<MapToken, 'x' | 'y' | 'size' | 'elevationMeters'>,

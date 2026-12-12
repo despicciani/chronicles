@@ -22,7 +22,7 @@ app.whenReady().then(async () => {
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHRONICLES_DIST_DIR:path.resolve('dist'),PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.pipe(process.stderr);
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.2').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.3').then(r=>r.ok).catch(()=>false),'server');
 
   const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{backgroundThrottling:false}});
   w.webContents.setAudioMuted(true);
@@ -42,13 +42,8 @@ app.whenReady().then(async () => {
   await w.loadURL(url);
   await w.webContents.insertCSS('.v-live,.v-ballot i {animation:none!important}');
   await click('button[data-role=master]');
-  await wait(400);
-  if(await run("!!document.querySelector('.campaign-volume-actions button')")) await click('.campaign-volume-actions button');
-  else {
-    await click('.archive-tabs button:nth-child(2)');
-    await run("var el=document.querySelector('input[required]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'O Cerco de Valdora');el.dispatchEvent(new Event('input',{bubbles:true}))");
-    await click('button[type=submit]');
-  }
+  await until(()=>run("!!document.querySelector('.campaign-volume-actions button')"),'starter campaign with heroes');
+  await click('.campaign-volume-actions button');
   await wait(2800);
 
   await run("window.sounds=[];window.Audio=class extends Audio {constructor(...args){super(...args);sounds.push(this)}};void 0");

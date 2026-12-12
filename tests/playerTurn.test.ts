@@ -1,0 +1,59 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {strongHitMaximum} from '../src/shared/weaponRules';
+import {duelReach} from '../src/shared/rulesEngine';
+import {rescueStatus} from '../src/shared/rescue';
+import {campaignFixture,tokenFixture} from './fixtures';
+
+test('aim and duel measure the same grid range vertically and diagonally',()=>{
+  const action={actionTitle:'Toque',range:'1,5m'};
+  const a=tokenFixture('a',{x:1,y:1});
+  const b=tokenFixture('b',{x:2,y:2,elevationMeters:1.5});
+  const reach=duelReach(a,b,action,1.5);
+  assert.equal(reach.within,true);
+  assert.ok(reach.distance.meters3D>1.5);
+  assert.equal(duelReach(a,{...b,elevationMeters:3},action,1.5).missing,1);
+  assert.equal(duelReach(a,{...b,x:5},{...action,actionCost:'Reação'},1.5).within,true);
+  assert.equal(duelReach({...a,size:2},{...b,x:3,elevationMeters:0},action,2).within,true);
+});
+
+test('first aid preview follows distance, elevation, incapacitation and available action',()=>{
+  const c=campaignFixture();
+  const [a,b]=c.characters;
+  a.hp=8;b.hp=0;b.deathSaves={successes:0,failures:0};
+  const m=c.maps.find(x=>x.id===c.activeMapId)!;
+  m.terrainCells={};m.wallMeta={};m.gmMarkers=[];
+  c.combat.active=false;
+  const actor=tokenFixture('helper',{type:'character',referenceId:a.id});
+  const ally=tokenFixture('ally',{type:'character',referenceId:b.id,hp:0,x:3});
+  m.tokens=[actor,ally];
+  const allowed=()=>rescueStatus(c,a,b,'player').allowed;
+  assert.ok(allowed());
+  ally.x=6;
+  assert.ok(!allowed());
+  ally.x=3;ally.elevationMeters=10;
+  assert.ok(!allowed());
+  ally.elevationMeters=0;actor.activeConditionIds=['cond-atordoado'];
+  assert.ok(!allowed());
+  actor.activeConditionIds=[];c.combat.active=true;
+  c.combat.combatants=[{...actor,type:'character',tokenId:actor.id,initiative:15,effects:[],speedMeters:9,remainingMoveMeters:9,bonusActionAvailable:true,reactionAvailable:true,actionAvailable:false}];
+  c.combat.currentTurnIndex=0;
+  assert.ok(!allowed());
+  c.combat.combatants[0].actionAvailable=true;
+  assert.ok(allowed());
+  m.tokens=[actor];assert.ok(!allowed());
+});
+
+test('pixel strike is strictly above half of the resolved damage ceiling, never healing or critical',()=>{
+  const roll={phase:'damage-result' as const,hitSuccess:true,isCrit:false,damageFormula:'2d4',damageType:'Corte',damageTotal:5};
+  for(let n=2;n<=8;n++)assert.equal(strongHitMaximum({...roll,damageTotal:n}),n>4?8:null);
+  assert.equal(strongHitMaximum({...roll,damageFormula:'1d6+FOR',resolvedDamageFormula:'1d6+3'}),9);
+  assert.equal(strongHitMaximum({...roll,damageFormula:'1d6+1d4-1'}),9);
+  assert.equal(strongHitMaximum({...roll,damageFormula:'1d8+2'}),null);
+  assert.equal(strongHitMaximum({...roll,damageFormula:'1d8-1d4'}),7);
+  assert.equal(strongHitMaximum({...roll,isCrit:true}),null);
+  assert.equal(strongHitMaximum({...roll,damageType:'Cura'}),null);
+  assert.equal(strongHitMaximum({...roll,hitSuccess:false}),null);
+  assert.equal(strongHitMaximum({...roll,phase:'rolling-damage'}),null);
+  assert.equal(strongHitMaximum({...roll,damageFormula:'1d6+FOR'}),null);
+});

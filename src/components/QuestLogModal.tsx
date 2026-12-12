@@ -1,3 +1,4 @@
+import { FollowQuest } from './FieldBook';
 import { eligibleForPartyReward } from '../shared/partyRewards';
 import {
   CheckCircle2,
@@ -300,6 +301,7 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
                       </div>
                     )}
 
+                    {selected.status === 'active' && <FollowQuest quest={selected}/>}
                     {role === 'gm' ? (
                       <input
                         value={selected.giver || ''}

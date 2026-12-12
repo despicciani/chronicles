@@ -1052,6 +1052,7 @@ export interface CombatDuelState {
   hitSuccess: boolean;
   damageFormula?: string;
   damageType?: string;
+  resolvedDamageFormula?: string;
   damageRolledDice?: RolledDieVisual[];
   damageTotal?: number;
   damageApplied?: boolean;

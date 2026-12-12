@@ -29,8 +29,10 @@ import { ActiveModalType, TopHeader } from './components/TopHeader';
 import { useCampaignFields } from './context/campaign/useCampaign';
 import { CampaignProvider } from './context/CampaignContext';
 
+import { SaveClue } from './components/FieldBook';
+
 const HandoutOverlay: React.FC = () => {
-  const { activeHandout, dismissHandout, resolveAssetUrl } = useCampaignFields('activeHandout', 'dismissHandout', 'resolveAssetUrl');
+  const { activeHandout, handoutCount, dismissHandout, resolveAssetUrl } = useCampaignFields('activeHandout', 'handoutCount', 'dismissHandout', 'resolveAssetUrl');
 
   useEffect(() => {
     if (!activeHandout) return;
@@ -89,15 +91,16 @@ const HandoutOverlay: React.FC = () => {
           </div>
 
           <div className="p-4 space-y-4 bg-[#090b10] max-h-[78vh] overflow-auto">
-            <ClueArtifact key={JSON.stringify([activeHandout.title, activeHandout.imageUrl, activeHandout.text])}
+            <ClueArtifact key={activeHandout.id}
               {...activeHandout} imageUrl={activeHandout.imageUrl ? resolveAssetUrl(activeHandout.imageUrl) : undefined}/>
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center gap-3 justify-between">
+              <SaveClue key={activeHandout.id} clue={activeHandout}/>
               <button
                 type="button"
                 onClick={dismissHandout}
                 className="rpg-btn-primary px-4 py-1.5 rounded text-xs cursor-pointer"
               >
-                Fechar Pista
+                {handoutCount>1?'Próxima pista · '+(handoutCount-1):'Fechar Pista'}
               </button>
             </div>
           </div>

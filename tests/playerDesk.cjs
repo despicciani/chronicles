@@ -1,0 +1,149 @@
+// Run with electron tests/playerDesk.cjs after build and build:server.
+const { app, BrowserWindow } = require('electron');
+const { build } = require('esbuild');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const net = require('node:net');
+const assert = require('node:assert/strict');
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'chronicles-multiplayer-'));
+app.setPath('userData', path.join(temp, 'profile'));
+app.disableHardwareAcceleration();
+app.on('window-all-closed', () => {});
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function until(fn, label) {
+  for (let i = 0; i < 120; i++) { if (await fn()) return; await wait(60); }
+  throw Error('Timeout: ' + label);
+}
+let server;
+app.whenReady().then(async () => {
+  const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
+  const url = 'http://127.0.0.1:' + port;
+  server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.3').then(r=>r.ok).catch(()=>false),'server');
+  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {StageCanvas} from './src/components/StageCanvas';window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return window.table.myCharacter&&!window.table.inLobby?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
+  const open = async (role, id = role) => {
+    const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
+    await w.loadURL(url+'/api/network-info');
+    const run=code=>w.webContents.executeJavaScript(code).catch(error=>{throw new Error(code,{cause:error});});
+    await run("localStorage.setItem('rpg_role',"+JSON.stringify(role)+"); localStorage.setItem('rpg_player_id',"+JSON.stringify(id)+")");
+    w.webContents.setAudioMuted(true);
+    w.webContents.on('console-message',(_,level,message)=>{if(level>=3)console.log(message)});
+    const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
+    await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
+    await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
+    await run(result.outputFiles[0].text);
+    await until(()=>run('Boolean(window.table?.isConnected)'),role+' connected');
+    await run('table.setInLobby(false)');
+    return {run,w};
+  };
+  const gm=await open('gm'); let player=await open('player');
+  await gm.run(`table.updateCampaign(prev=>{
+    const c=fixture();c.id=prev.id;
+    const [a,b]=c.characters; a.ownerPlayerId='player'; a.mp=6; b.mp=6;
+    a.customAbilities=[{id:'moon',name:'Luar',actionType:'Bônus',costMp:4,description:'Iluminar o caminho'},{id:'river',name:'Rio de sombras',actionType:'Padrão',costMp:4,description:'Véu de trevas'}];
+    a.favoriteActionKeys=['slot-missing','slot-qab-moon'];
+    b.customAbilities=[{id:'counterspell',name:'Contramágica',actionType:'Reação',costMp:3}];
+    const m=c.maps.find(x=>x.id===c.activeMapId);
+    m.terrainCells={}; m.wallMeta={}; m.gmMarkers=[];m.tokens=[a,b].map((h,i)=>({id:'t'+i,referenceId:h.id,type:'character',name:h.name,x:2+i,y:2,hp:h.hp,maxHp:h.hp,size:1,faction:i?'enemy':'ally',color:'#fff',activeConditionIds:[]}));
+    c.combat={active:true,currentTurnIndex:0,round:1,combatants:m.tokens.map((t,i)=>({...t,id:'cb'+i,tokenId:t.id,effects:[],initiative:20-i,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))};return c;
+  })`);
+  await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
+
+  const {run,w}=player;
+  fs.mkdirSync('release/previews',{recursive:true});
+  const click=async sel=>{await until(()=>run('!!document.querySelector('+JSON.stringify(sel)+')'),sel);await run('document.querySelector('+JSON.stringify(sel)+').click()');await wait(120);};
+  const shot=async name=>{
+    await w.webContents.capturePage();await wait(300);const image=await w.webContents.capturePage();
+    fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
+  };
+  await click('.v-home');
+  await until(()=>run('!!document.querySelector("[data-own-hero=yes]")'),'miniature');
+  await until(()=>run('Math.abs(document.querySelector("[data-own-hero=yes]").getBoundingClientRect().x+24-innerWidth/2)<15'),'camera');
+  await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'a'}));void 0");
+  await until(()=>run("!!document.querySelector('.v-plan')"),'actions shortcut');
+  console.log(await run("document.querySelector('.hud-action-library').innerText.slice(0,400)"));
+  const before=await run('JSON.stringify([table.myCharacter.mp,table.campaign.combat,table.campaign.rollLog])');
+  await click('[aria-label="Planejar Luar"]');
+  await click('[aria-label="Planejar Rio de sombras"]');
+  await until(()=>run("!!document.querySelector('.v-plan [data-missing=true]')"),'combined resource warning');
+  assert.equal(await run('document.querySelector("[data-action-hotkey]").getAttribute("data-action-hotkey")'),'1');
+  assert.equal(await run('JSON.stringify([table.myCharacter.mp,table.campaign.combat,table.campaign.rollLog])'),before);
+  await shot('plano');
+  await click('.v-plan li:nth-child(2) div button');
+  assert.equal(await run("document.querySelector('.v-plan li button').getAttribute('aria-label')"),'Rio de sombras');
+  await run("var s=document.querySelector('.v-costs select');s.selectedIndex=2;s.dispatchEvent(new Event('change',{bubbles:true}));void 0");
+  await until(()=>run("!document.querySelector('.skill-shelf').innerText.includes('Rio de sombras')"),'bonus filter');
+  await click('.hud-action-library button[title^="Fechar"]');
+  await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,currentTurnIndex:1}}))");
+  await until(()=>run("table.campaign.combat.currentTurnIndex===1"),'next turn');
+  await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'a'}));void 0");
+  await until(()=>run("!!document.querySelector('.v-plan')"),'actions shortcut');
+  await until(()=>run("document.querySelectorAll('.v-plan li>button:disabled').length===2"),'off-turn plan');
+  await click('.hud-action-library button[title^="Fechar"]');
+  await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,active:false},questLog:[{id:'q',status:'active',category:'principal',title:'A última vigília',description:'Encontrar o vigia.',objectives:[{id:'o',text:'Visite o farol',completed:false}]}]}))");
+  await until(()=>run("table.campaign.questLog?.[0]?.id==='q'"),'quest ready');
+  await gm.run("table.sendHandout({title:'Carta do faroleiro',text:'Não acenda a lanterna. Os navios que vê na neblina naufragaram há cem anos.',recipientCharacterIds:[table.campaign.characters[0].id]})");
+  await click('.v-store button');
+  await run("table.dismissHandout()");
+  const book=async i=>{
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true}));void 0");
+    await click('.v-results button:nth-child('+i+')');
+  };
+  await book(2);
+  await until(()=>run("!!document.querySelector('.v-evidence textarea')"),'archive');
+  await run("var field=document.querySelector('.v-evidence textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'O sino tocou três vezes perto das falésias. Perguntar ao barqueiro.');field.dispatchEvent(new Event('input',{bubbles:true}));void 0");
+  await run("var link=document.querySelector('.v-evidence select');link.value='q';link.dispatchEvent(new Event('change',{bubbles:true}));void 0");
+  await click('.v-journey header button');
+  await book(2);
+  await until(()=>run("document.querySelector('.v-evidence textarea')?.value.includes('barqueiro')"),'personal notes restored');
+  assert.equal(await run("document.querySelector('.v-evidence select').value"),'q');
+  assert.equal(await gm.run("JSON.stringify(table.campaign).includes('barqueiro')||JSON.stringify(localStorage).includes('barqueiro')"),false);
+  await shot('pistas');
+  await click('.v-journey header button');
+  await book(1);
+  await click('.v-quests summary');
+  await click('.v-quests button');
+  await click('.v-journey header button');
+  await until(()=>run("document.querySelector('.v-step')?.innerText.includes('1 pista')"),'tracker');
+  await click('.v-step');
+  await until(()=>run("document.querySelector('.v-quests details')?.open"),'tracked objective');
+  await click('.v-journey header button');
+  await run("Math.random=()=>0.7;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Lâmina do exílio',attackFormula:'1d20+99',damageFormula:'2d4+6',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])};void 0");
+  await until(()=>run("table.activeDuel?.phase==='ready-attack'"),'ready');
+  await run('table.rollDuelAttack()');
+  await until(()=>run("table.activeDuel?.phase==='attack-result'"),'ordinary hit');
+  assert.equal(await run("!!document.querySelector('.v-pixel-strike')"),false);
+  await gm.run("table.dismissDuelReaction()");
+  await wait(280);
+  await run('table.rollDuelDamage()');
+  await until(()=>run("!!document.querySelector('.duel-guard .v-pixel-strike')"),'pixel strike in guard');
+  assert.equal(await run("document.querySelector('.v-pixel-strike').offsetWidth<=212 && !table.activeBlackFlash"),true);
+  await run("for(const anim of document.querySelector('.v-pixel-strike').getAnimations()){anim.pause();anim.currentTime=650;}void 0");
+  await wait(290);
+  const style=await run("(()=>{const el=document.querySelector('.v-pixel-strike');return [getComputedStyle(el).opacity, el.offsetHeight, getComputedStyle(el).clipPath]})()");
+  assert.ok(style[0]==='1'&&style[1]>90,JSON.stringify(style));
+  await shot('duelo');
+  await until(()=>run("!document.querySelector('.v-pixel-strike')"),'mini scene cleared');
+  console.log('PASS non-critical compact strike on confirmed damage');
+  if(fs.existsSync('release/previews/critico.html')){
+    const preview=new BrowserWindow({width:1100,height:700,show:false,webPreferences:{backgroundThrottling:false}});
+    await preview.loadFile(path.resolve('release/previews/critico.html'));
+    const view=js=>preview.webContents.executeJavaScript(js);
+    for(let i=0;i<2;i++){
+      if(i)await view('document.querySelector("button").click()');
+      await until(()=>view("!!document.querySelector('.v-pixel-strike')"),'standalone mini scene');
+      await until(()=>view("!document.querySelector('.v-pixel-strike')"),'replay');
+    }
+    preview.destroy();
+    console.log('PASS standalone movie and replay');
+  }
+  console.log('PASS local clue, note privacy, quest link, tracker and deep link');
+  console.log('PASS camera, contiguous shortcut, private plan, no spending, cost filter, off-turn block');
+}).then(()=>finish(0),e=>{console.error(e);finish(1)});
+async function finish(code) {
+  for(const w of BrowserWindow.getAllWindows()) w.destroy();
+  if(server && server.exitCode===null){const exited=new Promise(r=>server.once('exit',r));server.kill();await exited;}
+  app.exit(code);
+}

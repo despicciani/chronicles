@@ -72,7 +72,7 @@ import {
   normalizeHeroCharacter,
   parseAbilityDuration,
   parseAttackRangeMeters,
-  parseAttackRangeSquares,
+  duelReach,
   pickRandomPlayerColor,
   resolveDamageWithAffinities,
   resolveElementalSurfaceCombo,
@@ -315,7 +315,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [targetTokenId, setTargetTokenId] = useState<string | null>(null);
   const [advantageMode, setAdvantageMode] = useState<RollAdvantageMode>('normal');
   const [secretRoll, setSecretRoll] = useState(false);
-  const [activeHandout, setActiveHandout] = useState<HandoutPayload | null>(null);
+  const [handouts, setHandouts] = useState<HandoutPayload[]>([]);
+  const activeHandout = handouts[0] ?? null;
   const [latestRollForOverlay, setLatestRollForOverlay] = useState<RollLogEntry | null>(null);
   const lastShownOverlayRollIdRef = useRef<string | null>(null);
   const [recentRollToasts, setRecentRollToasts] = useState<RollLogEntry[]>([]);
@@ -341,6 +342,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const cutInTimerRef = useRef<number | null>(null);
   const [activeBlackFlash, setActiveBlackFlash] = useState<BlackFlashCinematicEvent | null>(null);
   const blackFlashTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (blackFlashTimerRef.current) window.clearTimeout(blackFlashTimerRef.current);
+  }, []);
   const seenBlackFlashIdsRef = useRef<Set<string>>(new Set());
   const playBlackFlashLocalRef = useRef<((evt: BlackFlashCinematicEvent) => void) | null>(null);
   const [activeExecution, setActiveExecution] = useState<ExecutionCinematicEvent | null>(null);
@@ -432,7 +436,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       setActiveExecution(evt);
       soundEngine.playExecutionSfx(Boolean(evt.isBoss));
-      triggerScreenShake('heavy');
+      if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) triggerScreenShake('heavy');
       const curCamp = campaignRef.current;
       const m =
         curCamp.maps.find((mp) => mp.id === evt.mapId) ||
@@ -693,6 +697,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Locate player's single character STRICTLY by ownerPlayerId (never hijack another player's hero by matching playerName!)
   const myCharacter = campaign.characters.find((c) => c.ownerPlayerId === myPlayerId);
+  useEffect(() => setHandouts([]), [campaign.id, role, myPlayerId, myCharacter?.id, inLobby]);
   const viewedMapId = resolveViewedMapId(campaign, role, myCharacter?.id);
 
   const viewedCampaign = useMemo(() => viewedMapId === campaign.activeMapId ? campaign
@@ -1405,7 +1410,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     );
 
     socket.on('handout:received', (handout: HandoutPayload) => {
-      if (!mounted) return;
+      if (!mounted || inLobbyRef.current) return;
       if (roleRef.current === 'player') {
         const myChar = campaignRef.current.characters.find((c) => c.id === activeCharRef.current);
         if (handout.recipientCharacterIds && handout.recipientCharacterIds.length > 0) {
@@ -1422,7 +1427,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
         }
       }
-      setActiveHandout(handout);
+      setHandouts(prev => prev.some(c => c.id === handout.id) ? prev : [...prev, handout]);
     });
 
     socket.on(
@@ -1662,11 +1667,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setPendingAttackChoice(null);
     setPendingManualRoll(null);
     setTargetTokenId(null);
-    setActiveHandout(null);
+    setHandouts([]);
     setActiveSecretPassage(null);
     setActiveSkillCheck(null);
     setOpportunityQueue([]);
     setActiveCutIn(null);
+    if (blackFlashTimerRef.current) window.clearTimeout(blackFlashTimerRef.current);
     setActiveBlackFlash(null);
     setActiveExecution(null);
     setActiveMvpSummary(null);
@@ -3834,13 +3840,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const sendHandout = useCallback((handout: Omit<HandoutPayload, 'id' | 'sentAt'>) => {
     const payload: HandoutPayload = {
       ...handout,
-      id: `handout-${Date.now()}`,
+      id: `handout-${Date.now()}-${Math.random().toString(36).slice(2)}`,
       sentAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
     };
     if (socketRef.current?.connected) {
       socketRef.current.emit('handout:show', payload);
     } else {
-      setActiveHandout(payload);
+      setHandouts(prev => [...prev, payload]);
     }
   }, []);
 
@@ -4311,7 +4317,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setCampaign(synced);
   }, [resetLocalEphemeralState]);
 
-  const dismissHandout = useCallback(() => setActiveHandout(null), []);
+  const dismissHandout = useCallback(() => setHandouts(prev => prev.slice(1)), []);
   const dismissRollOverlay = useCallback(() => setLatestRollForOverlay(null), []);
   const dismissRollToast = useCallback((id: string) => {
     setRecentRollToasts((prev) => prev.filter((r) => r.id !== id));
@@ -5422,10 +5428,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         attackerToken.id !== defenderToken.id
       ) {
         const sqM = currCampaign.settings.gridSquareMeters || 1.5;
-        const maxSq = parseAttackRangeSquares(choice.range, choice.actionTitle, sqM);
-        const maxRangeMeters = Math.round(maxSq * sqM * 10) / 10;
-        const dist3D = getToken3DDistance(attackerToken, defenderToken, sqM);
-        if (dist3D.squares3D > maxSq) {
+        const {limit:maxSq,maxMeters:maxRangeMeters,distance:dist3D,within}=duelReach(attackerToken,defenderToken,choice,sqM);
+        if (!within) {
           const elevNote =
             dist3D.verticalMeters > 0 ? ` (diferença de altura: ${dist3D.verticalMeters}m)` : '';
           showTacticalAlert(
@@ -7132,6 +7136,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const nextDuel: CombatDuelState = {
       ...duel,
       damageRolledDice: dmgRes.rolledDice,
+      resolvedDamageFormula: dmgRes.resolvedFormula,
       damageTotal: dmgTotal,
       damageApplied: true,
       phase: 'rolling-damage',
@@ -10779,7 +10784,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const playBlackFlashLocal = useCallback(
-    (evt: BlackFlashCinematicEvent) => {
+    (evt: BlackFlashCinematicEvent, duel?: CombatDuelState) => {
       if (!evt || !evt.id) return;
       if (seenBlackFlashIdsRef.current.has(evt.id)) return;
       seenBlackFlashIdsRef.current.add(evt.id);
@@ -10792,13 +10797,23 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         window.clearTimeout(blackFlashTimerRef.current);
         blackFlashTimerRef.current = null;
       }
-      setActiveBlackFlash(evt);
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      const location = campaignRef.current.maps.find(map => map.id === evt.mapId);
+      const obscured = (id?: string) => {
+        if (!duel || roleRef.current==='gm') return false;
+        const t=location?.tokens.find(token=>token.id===id);
+        return !t || t.isHidden || (location?.fogEnabled && !location.revealedCells?.includes(t.x+','+t.y));
+      };
+      setActiveBlackFlash({...evt,
+        attackerName: obscured(duel?.attackerTokenId) ? '???' : evt.attackerName,
+        targetName: obscured(evt.targetTokenId) ? '???' : evt.targetName,
+      });
       try {
         soundEngine.playBlackFlashSfx();
       } catch {
         // Never allow Web Audio restrictions to block the visual Black Flash animation!
       }
-      triggerScreenShake('heavy');
+      if (!reduced) triggerScreenShake('heavy');
       const curCamp = campaignRef.current;
       const m =
         curCamp.maps.find((mp) => mp.id === evt.mapId) ||
@@ -10806,7 +10821,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const tok = evt.targetTokenId
         ? m?.tokens.find((t) => t.id === evt.targetTokenId)
         : undefined;
-      if (tok) {
+      if (tok && !reduced && !obscured(evt.targetTokenId)) {
         const cx = tok.x + (tok.size || 1) / 2;
         const cy = tok.y + (tok.size || 1) / 2;
         triggerShockwave(cx, cy, '#dc2626', 180, m?.id);
@@ -10831,11 +10846,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       attackerColor: activeDuel.attackerColor,
       targetName: activeDuel.defenderName,
       targetTokenId: activeDuel.defenderTokenId,
-      mapId: campaignRef.current.activeMapId,
+      mapId: campaignRef.current.maps.find(m=>m.tokens.some(t=>t.id===activeDuel.defenderTokenId))?.id ?? campaignRef.current.activeMapId,
       badgeLabel: activeDuel.d20Natural === 20 ? '20 NATURAL'
         : activeDuel.autoCritOnHit ? 'CRÍTICO AUTOMÁTICO' : 'ACERTO CRÍTICO',
       createdAt: Date.now(),
-    });
+    }, activeDuel.hitSuccess ? activeDuel : undefined);
   }, [activeDuel, activeCutIn, inLobby, playBlackFlashLocal]);
 
 
@@ -11399,6 +11414,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         secretRoll,
         setSecretRoll,
         activeHandout,
+        handoutCount: handouts.length,
         dismissHandout,
         latestRollForOverlay,
         dismissRollOverlay,

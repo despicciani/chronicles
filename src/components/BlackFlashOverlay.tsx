@@ -30,13 +30,14 @@ export const BlackFlashOverlay: React.FC<BlackFlashOverlayProps> = ({ event, onD
   }, [event.id]);
 
   useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     let rafId = 0;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
     const resize = () => {
       canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
       canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
@@ -126,7 +127,14 @@ export const BlackFlashOverlay: React.FC<BlackFlashOverlayProps> = ({ event, onD
 
     let ringR = 18;
     let lastTs = performance.now();
+    const started=lastTs;
+    let lastFrame=0;
     const tick = (now: number) => {
+      if (now-lastFrame < 1000/40) {rafId=window.requestAnimationFrame(tick);return;}
+      lastFrame=now;
+      const age=now-started;
+      if(age>920) {ctx.clearRect(0,0,w(),h());return;}
+      ctx.globalAlpha=Math.min(1,(920-age)/610);
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
       const step = dt * 60;
@@ -184,7 +192,7 @@ export const BlackFlashOverlay: React.FC<BlackFlashOverlayProps> = ({ event, onD
           continue;
         }
         ctx.save();
-        ctx.globalAlpha = s.alpha;
+        ctx.globalAlpha *= s.alpha;
         ctx.strokeStyle = '#ef4444';
         ctx.lineWidth = s.blackCore ? 5.5 : 2.5;
         ctx.lineCap = 'round';
@@ -213,7 +221,7 @@ export const BlackFlashOverlay: React.FC<BlackFlashOverlayProps> = ({ event, onD
     };
   }, [event.id]);
 
-  const isImpact = phase === 'impact';
+  const isImpact = phase === 'impact' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const isExit = phase === 'exit';
 
   const content = (
@@ -224,7 +232,7 @@ export const BlackFlashOverlay: React.FC<BlackFlashOverlayProps> = ({ event, onD
       style={{
         zIndex: 99999,
         background: isImpact
-          ? 'radial-gradient(circle at 50% 50%, #ffffff 0%, #fee2e2 35%, #090306 100%)'
+          ? 'radial-gradient(ellipse at center, #fff4de 0%, #ff9b7b 11%, #711923 32%, #090306 80%)'
           : 'radial-gradient(circle at 50% 50%, rgba(220,38,38,0.22) 0%, rgba(5,2,4,0.68) 65%, rgba(0,0,0,0.88) 100%)',
       }}
     >
@@ -244,13 +252,13 @@ export const BlackFlashOverlay: React.FC<BlackFlashOverlayProps> = ({ event, onD
         }`}
       >
         <div
-          className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded bg-black/90 border border-red-500/90 text-[10px] sm:text-xs font-display font-black tracking-[0.32em] uppercase text-red-400 shadow-[0_0_24px_rgba(220,38,38,0.85)]"
+          className="v-impact-rank"
         >
           <Zap className="w-3.5 h-3.5 text-red-400 fill-red-500" />
           <span>{event.badgeLabel || '20 NATURAL'}</span>
         </div>
         <h2
-          className="font-chronicle font-black text-4xl sm:text-6xl lg:text-7xl tracking-[0.14em] uppercase mt-1"
+          className="v-impact-word"
           style={{
             color: isImpact ? '#050507' : '#ffffff',
             WebkitTextStroke: isImpact ? '2px #dc2626' : '2px #050507',

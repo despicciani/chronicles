@@ -1,10 +1,19 @@
-import { useState } from 'react';
+import { FollowQuest } from './FieldBook';
+import { useState, useEffect, useRef } from 'react';
 import { BookOpen, Bookmark, Check, Circle, Compass, CornerDownRight, X } from 'lucide-react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { searchText } from '../utils/searchText';
 import { SceneArt } from './Interlude';
 
-export function Journey({close,initial}:{close:()=>void;initial?:string}) {
+export function Journey({close,initial,objective}:{close:()=>void;initial?:string;objective?:string}) {
+  const target=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{
+    const details=target.current;
+    if(!details)return;
+    details.open=true;
+    const frame=requestAnimationFrame(()=>details.scrollIntoView({block:'nearest'}));
+    return ()=>cancelAnimationFrame(frame);
+  },[objective]);
   const {campaign,resolveAssetUrl}=useCampaignFields('campaign','resolveAssetUrl');
   const key='vigilia-bookmarks-'+campaign.id;
   const [marks,setMarks]=useState<string[]>(()=>{
@@ -58,9 +67,9 @@ export function Journey({close,initial}:{close:()=>void;initial?:string}) {
           </div></>:<div className="v-empty"><BookOpen/>{all.length?'Nenhuma cena com esses filtros.':'Sua primeira cena aparecerá aqui quando o mestre a apresentar.'}</div>}
         {quests.length>0 && <section className="v-page-body v-quests">
           <strong><Compass/>Missões em andamento</strong>
-          {quests.map(q=><details key={q.id}>
+          {quests.map(q=><details key={q.id} ref={q.id===objective?target:undefined}>
             <summary>{q.title} {q.objectives?.length>0&&<small>{q.objectives.filter(o=>o.completed).length}/{q.objectives.length}</small>}</summary>
-            <p>{q.description}</p>
+            <p>{q.description}</p><FollowQuest quest={q}/>
             {q.objectives?.map(o=><p className="v-line" key={o.id}>{o.completed?<Check/>:<Circle/>}{o.text}</p>)}
           </details>)}
         </section>}
