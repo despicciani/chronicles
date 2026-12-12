@@ -149,7 +149,7 @@ import {
   UserRole,
 } from '../shared/types';
 import { showSceneEffect, tokenCenter, type SceneEffect } from '../shared/sceneEffects';
-import { detectProjectileKind } from '../utils/projectileKind';
+import { detectProjectileKind, resolveMapAttackVfx } from '../utils/projectileKind';
 import { resolveAbilitySfxPreset, soundEngine } from '../utils/soundEngine';
 import type { FlyingTokenSnapshot } from './campaign/combat/types';
 import { useCombatLifecycle } from './campaign/combat/useCombatLifecycle';
@@ -3704,6 +3704,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       applyConditionId?: string;
       range?: string;
       kind?: ProjectileVfxKind;
+      impactKind?: ProjectileVfxKind;
       isCrit?: boolean;
       outcome?: MapProjectileVfx['outcome'];
       flightMs?: number;
@@ -3749,6 +3750,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             applyConditionId: params.applyConditionId,
             range: params.range,
           }),
+        impactKind: params.impactKind,
         isCrit: params.isCrit,
         outcome: params.outcome,
         targetSize: params.toToken?.size,
@@ -7253,6 +7255,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
 
     const duelFlightMs = 360;
+    const mapAttack = resolveMapAttackVfx(duel);
     // Case 1: Damage / Healing rolled — close modal first, fly projectile across unobstructed map, then apply damage & combo at exact impact!
     if (
       (duel.phase === 'damage-result' || duel.phase === 'rolling-damage') &&
@@ -7277,7 +7280,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             title: duel.actionTitle,
             damageType: duel.damageType,
             applyConditionId: duel.applyConditionId,
-            kind: duel.vfxKind,
+            ...mapAttack,
             isCrit: duel.isCrit,
           });
         }
@@ -7388,7 +7391,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           title: duel.actionTitle,
           damageType: duel.damageType,
           applyConditionId: duel.applyConditionId,
-          kind: duel.vfxKind,
+          ...mapAttack,
           outcome: duel.reactionShieldApplied ? 'block' : 'miss',
           isCrit: false,
         });
@@ -7416,7 +7419,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           title: duel.actionTitle,
           damageType: duel.damageType,
           applyConditionId: duel.applyConditionId,
-          kind: duel.vfxKind,
+          ...mapAttack,
           isCrit: duel.isCrit,
         });
         playSyncedAbilitySfx({

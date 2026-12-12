@@ -1,4 +1,4 @@
-import type { ProjectileVfxKind } from '../shared/types';
+import type { CombatDuelState, MapProjectileVfx, ProjectileVfxKind } from '../shared/types';
 
 export function detectProjectileKind(params: {
   title?: string;
@@ -67,7 +67,7 @@ export function detectProjectileKind(params: {
     title.includes('besta') ||
     title.includes('tiro') ||
     title.includes('disparo') ||
-    (dt.includes('perfur') && (range.includes('dist') || range.includes('m')))
+    (dt.includes('perfur') && (/dist[aâ]ncia|ranged/.test(range) || (!isContact(range) && parseFloat(range.replace(',', '.')) > 3.05)))
   ) {
     return 'arrow';
   }
@@ -75,4 +75,26 @@ export function detectProjectileKind(params: {
     return 'slash';
   }
   return 'arcane';
+}
+
+function isContact(range: string) {
+  return /corpo a corpo|melee|toque|adjacente/i.test(range) && !/dist[aâ]ncia|ranged/i.test(range);
+}
+
+// Keep the attack's trajectory independent of its damage element and cinematic.
+export function resolveMapAttackVfx(duel: Partial<CombatDuelState>): Pick<MapProjectileVfx,'kind'|'impactKind'> {
+  const kind = duel.vfxKind || detectProjectileKind({
+    title: duel.actionTitle, range: duel.range, damageType: duel.damageType,
+    applyConditionId: duel.applyConditionId,
+  });
+  if (kind === 'heal' || kind === 'blessing' || duel.cost?.offensive === false) return { kind };
+  const weapon = duel.isWeaponAttack || duel.weaponItemId;
+  const melee = isContact(duel.range || '') ||
+    (duel.rangedStrike === false && (weapon || !duel.cost?.spell));
+  if (!melee) {
+    return { kind: duel.rangedStrike && kind === 'slash' && !duel.vfxKind ? 'arrow' : kind };
+  }
+  const elemental = kind === 'fireball' || kind === 'frost' || kind === 'lightning' || kind === 'thunder'
+    || kind === 'poison' || kind === 'radiant' || kind === 'necrotic' || kind === 'curse';
+  return elemental ? { kind: 'slash', impactKind: kind } : { kind: 'slash' };
 }

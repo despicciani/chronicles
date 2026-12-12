@@ -201,7 +201,9 @@ export function projectileAnimation(p: MapProjectileVfx, startTime: number): Act
 }
 
 export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim, elapsed: number, cellPx: number) {
-  const { proj, flightMs, impactMs, seed } = anim;
+  const { proj: strike, flightMs, impactMs, seed } = anim;
+  const proj = elapsed >= flightMs && strike.impactKind && !strike.outcome
+    ? { ...strike, kind: strike.impactKind } : strike;
   const pal = KIND_PALETTE[proj.kind] || KIND_PALETTE.arcane;
   const x1 = proj.fromX * cellPx;
   const y1 = proj.fromY * cellPx;

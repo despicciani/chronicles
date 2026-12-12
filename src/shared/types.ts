@@ -1509,6 +1509,7 @@ export type ProjectileVfxKind =
   | 'thunder';
 
 export interface MapProjectileVfx {
+  impactKind?: ProjectileVfxKind;
   targetSize?: number;
   outcome?: 'miss' | 'block';
   flightMs?: number;

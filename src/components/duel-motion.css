@@ -26,6 +26,30 @@
 @keyframes v-pixel-scene{0%{clip-path:inset(48% 0);opacity:0}8%,85%{opacity:1;clip-path:inset(0)}100%{opacity:0;clip-path:inset(20% 0)}}
 @media(prefers-reduced-motion:reduce){.v-pixel-strike{animation:none}}
 
-.v-strike-stage{position:fixed;top:clamp(132px,23vh,235px);left:50%;width:0;height:0;pointer-events:none;z-index:85}
-.v-strike-stage .v-pixel-strike{width:min(224px,44vw);box-shadow:0 4px 16px #0009,0 0 0 2px #171218}
-@media(max-height:650px){.v-strike-stage{top:50%;left:calc(100% - 125px)}}
+/* The film lives in a portal so it never inherits a map transform. */
+div.v-chronicle-toggle { anchor-name: --chronicle-tab }
+.v-strike-stage {
+  --film-right: 12px;
+  position: fixed;
+  right: var(--film-right);
+  top: max(96px, calc(anchor(--chronicle-tab bottom, 86px) + 10px), calc(anchor(--turn-order bottom, 0px) + 8px));
+  width: min(448px, max(368px, 31vw), 62vh, calc(100vw - var(--film-right) - 16px));
+  pointer-events: none;
+  z-index: 85;
+}
+.v-strike-stage .v-pixel-strike {
+  position: relative;
+  inset: auto;
+  transform: none;
+  width: 100%;
+  box-shadow: 0 6px 20px #0009, 0 0 0 2px #171218;
+}
+@media (min-width: 640px) {
+  body:has(.session-chronicle) .v-strike-stage { --film-right: 384px }
+}
+@media (max-width: 639px) {
+  body:has(.session-chronicle) .v-strike-stage { width: min(300px, 44vh, 90vw) }
+  body:has(.v-strike-stage) .table-interior .session-chronicle {
+    top: calc(max(96px, anchor(--turn-order bottom, 0px) + 8px) + min(150px, 22vh, 45vw) + 36px);
+  }
+}
