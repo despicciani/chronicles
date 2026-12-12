@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Crosshair, MoveUpRight, Target, Send, Feather, Clapperboard, CloudRain, Flame, History, Pause, Play, RotateCcw, Snowflake, Swords, WandSparkles, X, Zap} from 'lucide-react';
 import type {PixelStrikeCue,TacticalMap} from '../shared/types';
+import {STRIKE_DURATION as length,STRIKE_STILL} from '../shared/strikeTiming';
 import {paintStrike} from './stage/pixelStage';
 
 const weapons=[
@@ -19,12 +20,12 @@ const styles=[
 ] as const;
 const weather={none:'Céu limpo',rain:'Chuva',mist:'Neblina',embers:'Brasas',snow:'Neve'};
 const hours={none:'Crepúsculo',day:'Dia',dawn:'Alvorada',dusk:'Poente',night:'Noite',toxic:'Miasma',bloodmoon:'Lua de sangue'};
-const length=1650;
+
 const reduced=()=>!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 function Viewer({cue}:{cue:PixelStrikeCue}){
   const canvas=useRef<HTMLCanvasElement>(null);
-  const [ms,setMs]=useState(()=>reduced()?525:0);
+  const [ms,setMs]=useState(()=>reduced()?STRIKE_STILL:0);
   const [speed,setSpeed]=useState(1);
   const [playing,play]=useState(()=>!reduced());
   const clock=useRef(ms);

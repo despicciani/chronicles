@@ -21,7 +21,7 @@ import { mergeEditedValue, mergeSheetChanges } from '../src/shared/sheetPatch';
 import { preserveNewCombatants, switchCombatMap, type CombatPatchBase } from '../src/shared/mapCombat';
 import { SavePromptQueue, upsertSaveHistory, type SavePromptChange } from '../src/shared/savePromptQueue';
 import { criticalCinematic } from '../src/shared/criticalCinematic';
-import { transferParcel, type Parcel } from '../src/shared/parcel';
+import { transferParcel, VAULT_ID, vaultStock, type Parcel } from '../src/shared/parcel';
 import { claimLoot, type LootClaim } from '../src/shared/lootClaims';
 import { applyChallengeCommand, passesRequestedCheck, recordChallengeRoll } from '../src/shared/skillChallenge';
 import { correctVitality } from '../src/shared/vitalityCorrection';
@@ -853,6 +853,7 @@ function normalizeCampaign(c: CampaignState): CampaignState {
 
   const normalized: CampaignState = {
     ...c,
+    groupTreasury: c.groupTreasury || {gold:0,items:[]},
     coverUrl: c.coverUrl || '',
     gmName: c.gmName || 'Mestre',
     updatedAt: c.updatedAt || new Date().toISOString(),
@@ -1873,7 +1874,19 @@ io.on('connection', (socket) => {
     try {
       if (!isSocketGm(socket.id)) throw new Error('Apenas o mestre pode fazer isso.');
       if (cmd?.campaignId !== campaignState.id) throw new Error('A campanha mudou. Abra a mesa novamente.');
-      if (cmd.kind === 'travel') {
+      if (cmd.kind === 'vault-access') {
+        if(typeof cmd.unlocked!=='boolean')throw Error('Escolha um modo de retirada.');
+        const {inventory,gold,revision}=vaultStock(campaignState);
+        campaignState={...campaignState,groupTreasury:{...campaignState.groupTreasury,inventory,gold,revision:revision+1,unlocked:cmd.unlocked}};
+      } else if(cmd.kind==='vault-balance'){
+        const treasury=campaignState.groupTreasury;
+        if(!Number.isSafeInteger(cmd.gold)||cmd.gold<0)throw Error('Informe uma quantia inteira de ouro.');
+        if(cmd.previous!==treasury.gold)throw Error('O saldo mudou. Confira a quantia antes de ajustar.');
+        const entry:CombatLogEntry={id:'treasury-'+crypto.randomUUID(),timestamp:new Date().toISOString(),
+          category:'system',actorName:'Mestre',actorKind:'system',summary:'ajustou o baú de '+treasury.gold+' para '+cmd.gold+' PO'};
+        campaignState={...campaignState,groupTreasury:{...treasury,gold:cmd.gold,revision:(treasury.revision||0)+1},
+          combatLog:[...(campaignState.combatLog||[]),entry].slice(-120)};
+      } else if (cmd.kind === 'travel') {
         if (liveDuel || tacticalSaveQueue.current) throw new Error('Conclua o ataque ou a salvaguarda antes da viagem.');
         campaignState=travelParty(campaignState,cmd);
       } else if (cmd.kind === 'deploy') {
@@ -2021,6 +2034,20 @@ io.on('connection', (socket) => {
         const quests = mergeEditedValue(campaignState.questLog || [], base.previousQuests, nextState.questLog || []) as CampaignState['questLog'];
         compendiumReconciled ||= JSON.stringify(quests) !== JSON.stringify(nextState.questLog);
         nextState = {...nextState, questLog: quests};
+      }
+      // Stock moves only through parcel:send. A sheet or map edit may carry an old copy.
+      const treasury=campaignState.groupTreasury;
+      const items=base?.treasuryChanged && base.previousTreasuryNotes && !crossed
+        ? mergeEditedValue(treasury.items,base.previousTreasuryNotes,nextState.groupTreasury.items) as typeof treasury.items
+        : treasury.items;
+      const groupTreasury={...treasury,items};
+      compendiumReconciled ||= JSON.stringify(nextState.groupTreasury)!==JSON.stringify(groupTreasury);
+      nextState = {...nextState, groupTreasury};
+      const storedIds=new Set(treasury.inventory?.map(i=>i.itemId));
+      const missing=campaignState.compendium.items.filter(i=>storedIds.has(i.id)&&!nextState.compendium.items.some(n=>n.id===i.id));
+      if(missing.length){
+        nextState={...nextState,compendium:{...nextState.compendium,items:[...nextState.compendium.items,...missing]}};
+        compendiumReconciled=true;
       }
       const staleLoot = (nextState.lootRevision || 0) < (campaignState.lootRevision || 0);
       const mergedSheets = base?.sheets && mergeSheetChanges(campaignState.characters, nextState.characters, base.sheets, staleLoot);
@@ -3633,7 +3660,7 @@ io.on('connection', (socket) => {
     const player=connectedPlayers.get(socket.id);
     if(!player||player.inLobby)return reply('Entre na mesa antes de entregar.');
     const gm=isSocketGm(socket.id);
-    if(!gm && (!player.characterId || player.characterId!==parcel?.from))return reply('Você só pode entregar da sua mochila.');
+    if(!gm && (!player.characterId || player.characterId!==(parcel?.from===VAULT_ID?parcel.to:parcel?.from)))return reply('Você só pode entregar da sua mochila.');
     if(liveDuel?.chargedInventoryEntryId && Array.isArray(parcel?.lines) && parcel.lines.some(l=>l?.entry?.id===liveDuel?.chargedInventoryEntryId))
       return reply('Conclua o ataque com o item antes de entregá-lo.');
     try{
@@ -3643,7 +3670,7 @@ io.on('connection', (socket) => {
     broadcastCampaignUpdated();
     const receiver=campaignState.characters.find(h=>h.id===parcel.to);
     for(const [sid,p] of connectedPlayers){
-      if(!p.inLobby && p.playerId===receiver?.ownerPlayerId && p.characterId===receiver.id)
+      if(receiver && !p.inLobby && p.playerId===receiver.ownerPlayerId && p.characterId===receiver.id)
         io.to(sid).emit('parcel:received',{name:receipt.actorName,detail:receipt.detail,heroId:receiver.id});
     }
     void persistState().catch(console.error);

@@ -19,11 +19,11 @@
 @media(prefers-reduced-motion:no-preference){.v-impact-word{animation:v-strike .45s ease-out both}}
 @keyframes v-strike{0%{transform:scale(1.38) skew(-9deg)}30%{transform:scale(.92)}55%{transform:scale(1.04)}}
 
-.v-pixel-strike{position:absolute;margin:0;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:2;width:min(208px,29vw);background:#100f1a;box-shadow:0 2px 10px #000a,0 0 0 2px #171218;border:1px solid #c9a36c;overflow:hidden;border-radius:8px 2px;animation:v-pixel-scene 1.65s linear both}
+.v-pixel-strike{position:absolute;margin:0;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:2;width:min(208px,29vw);background:#100f1a;box-shadow:0 2px 10px #000a,0 0 0 2px #171218;border:1px solid #c9a36c;overflow:hidden;border-radius:8px 2px;animation:v-pixel-scene linear both}
 .v-pixel-strike canvas{display:block;width:100%;height:auto;image-rendering:pixelated}
 .v-pixel-strike figcaption{display:flex;align-items:center;justify-content:center;gap:8px;font:600 clamp(10px,1.05vw,14px)/1.6 'Cinzel',serif;text-align:center;color:#ffe1a4;background:linear-gradient(90deg,#110f16,#302322,#110f16)}
 .v-pixel-strike small{color:#ffefcc;font:600 12px monospace}
-@keyframes v-pixel-scene{0%{clip-path:inset(48% 0);opacity:0}8%,85%{opacity:1;clip-path:inset(0)}100%{opacity:0;clip-path:inset(20% 0)}}
+@keyframes v-pixel-scene{0%{clip-path:inset(48% 0);opacity:0}5%,90%{opacity:1;clip-path:inset(0)}100%{opacity:0;clip-path:inset(20% 0)}}
 @media(prefers-reduced-motion:reduce){.v-pixel-strike{animation:none}}
 
 /* The film lives in a portal so it never inherits a map transform. */

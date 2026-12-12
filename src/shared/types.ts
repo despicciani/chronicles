@@ -1605,6 +1605,8 @@ export interface TravelCommand {
 }
 
 export type GmTableCommand =
+  | {kind:'vault-access'; unlocked:boolean}
+  | {kind:'vault-balance'; gold:number; previous:number}
   | TravelCommand
   | DeploymentCommand
   | { kind: 'clock'; mapId: string; title: string; steps: number }
@@ -1705,6 +1707,9 @@ export interface CampaignState {
   /** Currently expanded Domain / Atmospheric Field on a map (persisted & synced to all players) */
   activeDomain?: ActiveDomainState | null;
   groupTreasury: {
+    inventory?: InventoryEntry[];
+    revision?: number;
+    unlocked?: boolean;
     gold: number;
     items: SharedLootItem[];
   };

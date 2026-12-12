@@ -2471,6 +2471,8 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                               onUploaded={(url) => patch({ imageUrl: url })}
                             />
                             <button
+                              disabled={campaign.groupTreasury.inventory?.some(entry=>entry.itemId===item.id)}
+                              title={campaign.groupTreasury.inventory?.some(entry=>entry.itemId===item.id)?'Retire o item do baú do grupo antes de excluir.':'Excluir'}
                               onClick={() => {
                                 updateCompendium(
                                   'items',

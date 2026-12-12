@@ -2766,6 +2766,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                 <div className="flex flex-wrap items-center gap-3">
                   <button className="rpg-btn-primary px-3 py-1 text-xs" type="button" onClick={()=>deliver(character.id)}>
                     Entregar itens e ouro</button>
+                  <button className="rpg-btn px-3 py-1 text-xs" type="button" onClick={()=>window.dispatchEvent(new CustomEvent('vigilia:delivery',{detail:{from:character.id,vault:true}}))}>
+                    Baú do grupo</button>
                   <span className="text-xs font-semibold">Ouro (PO):</span>
                   {role === 'gm' ? (
                     <input

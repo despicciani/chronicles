@@ -19,6 +19,8 @@ export function publishCampaignSnapshot(
       compendiumChanged: previous.compendium !== state.compendium,
       previousCompendium: previous.compendium !== state.compendium ? previous.compendium : undefined,
       questChanged: previous.questLog !== state.questLog,
+      treasuryChanged: previous.groupTreasury?.items !== state.groupTreasury?.items,
+      previousTreasuryNotes: previous.groupTreasury?.items !== state.groupTreasury?.items ? previous.groupTreasury?.items || [] : undefined,
       previousQuests: previous.questLog !== state.questLog ? previous.questLog || [] : undefined,
       sheets: describeSheetChanges(previous.characters, state.characters),
       mapId: previous.activeMapId,

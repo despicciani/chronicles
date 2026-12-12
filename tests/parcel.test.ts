@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {campaignFixture} from './fixtures';
-import {makeParcel,transferParcel,receiveStock} from '../src/shared/parcel';
+import {vaultStock,VAULT_ID,makeParcel,transferParcel,receiveStock} from '../src/shared/parcel';
 import {mergeSheetChanges,describeSheetChanges} from '../src/shared/sheetPatch';
 
 const actor={gm:false,playerId:'player-one'};
@@ -91,4 +91,37 @@ test('Estoque comum agrupa sem sobrescrever peças equipadas ou anotadas',()=>{
   const entry={...b.inventory[0],id:'new',quantity:5};
   assert.equal(receiveStock(a.inventory,entry).length,4);
   assert.equal(receiveStock(b.inventory,entry)[0].quantity,6);
+});
+
+test('Baú mantém o ouro e as pistas antigas e protege a distribuição',()=>{
+  const {c,a,b}=prepare();
+  c.groupTreasury.gold=20;
+  const deposit=makeParcel(c,a,VAULT_ID,8,{blade:1,vial:2});
+  const saved=transferParcel(c,deposit,actor);
+  const vault=vaultStock(saved);
+  assert.deepEqual(saved.groupTreasury.items,c.groupTreasury.items);
+  assert.deepEqual([vault.gold,saved.characters[0].gold],[28,20]);
+  assert.equal(vault.inventory[0].equipped,false);
+  assert.equal(vault.inventory[0].customNotes,a.inventory[0].customNotes);
+  const withdraw=makeParcel(saved,vault,b.id,7,{[vault.inventory[0].id]:1});
+  assert.throws(()=>transferParcel(saved,withdraw,actor),/controla/);
+  assert.throws(()=>transferParcel(saved,{...withdraw,to:a.id},actor),/mestre/);
+  const distributed=transferParcel(saved,withdraw,{gm:true});
+  assert.equal(distributed.characters[1].gold,13);
+  assert.equal(distributed.groupTreasury.gold,21);
+  assert.equal(distributed.characters[1].inventory.at(-1)?.customNotes,a.inventory[0].customNotes);
+  assert.throws(()=>transferParcel(distributed,withdraw,{gm:true}),/mudou/);
+});
+
+test('Retirada concorrente nunca duplica o último lote e o saldo',()=>{
+  const {c,a}=prepare();
+  const saved=transferParcel(c,makeParcel(c,a,VAULT_ID,10,{wand:1}),actor);
+  saved.groupTreasury.unlocked=true;
+  const vault=vaultStock(saved);
+  const take=()=>makeParcel(saved,vault,a.id,10,{[vault.inventory[0].id]:1});
+  const after=transferParcel(saved,take(),actor);
+  assert.equal(after.characters[0].inventory.at(-1)?.chargesRemaining,0);
+  assert.equal(after.characters[0].gold,a.gold);
+  assert.equal(vaultStock(after).inventory.length,0);
+  assert.throws(()=>transferParcel(after,take(),actor),/mudou/);
 });

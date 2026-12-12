@@ -1,3 +1,4 @@
+import {STRIKE_DURATION} from '../shared/strikeTiming';
 import { npcMana, npcManaError } from '../shared/npcMana';
 import { collectTreasure } from '../shared/collectTreasure';
 import { duelUnavailable } from '../shared/duelAvailability';
@@ -520,7 +521,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [pixelStrike,setPixelStrike] = useState<PixelStrikeCue | null>(null);
   useEffect(()=>{
     if(!pixelStrike)return;
-    const timer=window.setTimeout(()=>setPixelStrike(null),1700);
+    const timer=window.setTimeout(()=>setPixelStrike(null),STRIKE_DURATION+50);
     return ()=>window.clearTimeout(timer);
   },[pixelStrike]);
   const [activeDuel, setActiveDuel] = useState<CombatDuelState | null>(null);
@@ -11334,7 +11335,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               updateCampaign(prev => correctVitality(prev, command.entryId, command.revision, command.amount));
             } else throw new Error('A sala está desconectada.');
           } catch (error) {
-            if(command.kind==='deploy'||command.kind==='travel')throw error;
+            if(command.kind==='deploy'||command.kind==='travel'||command.kind==='vault-balance'||command.kind==='vault-access')throw error;
             await openAlertDialog(error instanceof Error ? error.message : 'Verifique a conexão e o histórico.', 'Comando da mesa');
           }
         },

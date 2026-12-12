@@ -1,3 +1,4 @@
+import {strikePose,STRIKE_IMPACT} from '../../shared/strikeTiming';
 import {drawShot,outfit} from './shotStage';
 import type {PixelStrikeCue} from '../../shared/types';
 
@@ -72,7 +73,8 @@ const wraith=[
   '.####.####...',
 ];
 
-export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrikeCue){
+export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStrikeCue){
+  const t=strikePose(ms);
   // Double resolution retains square pixels while allowing half-step inbetweens.
   const step=(x:number)=>Math.round(x*2)/2;
   const tween=(a:number,b:number)=>{
@@ -99,7 +101,8 @@ export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrik
   const settle=tween(790,1390);
   const thrust=tween(205,332)-settle;
   const crouch=windup-tween(250,430);
-  const shake=hit&&elapsed<160?Math.round(Math.sin(elapsed/15)*2):0;
+  const contact=ms-STRIKE_IMPACT;
+  const shake=hit&&contact<170?step(Math.sin(contact/15)*2*(1-contact/170)):0;
   ctx.save();
   ctx.scale(ctx.canvas.width/112,ctx.canvas.height/52);
   p(0,0,112,52,ink);
@@ -111,7 +114,7 @@ export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrik
   const snow=cue.weather==='snow', wet=cue.weather==='rain';
   const night=['night','bloodmoon','none'].includes(phase);
   for(let i=0;i<5;i++)p(-3,i*8,124,9,sky[i]);
-  if(night)for(let i=0;i<25;i++)p((i*47)%111,i*13%28,1,1,Math.sin(t/100+i)>.6?light:'#967997');
+  if(night)for(let i=0;i<25;i++)p((i*47)%111,i*13%28,1,1,Math.sin(ms/140+i)>.6?light:'#967997');
   const orbit=phase==='dawn'||phase==='dusk'?21:12;
   const radius=phase==='bloodmoon'?11:phase==='day'?6:8;
   for(let y=-radius;y<=radius;y++){
@@ -122,7 +125,7 @@ export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrik
       p(61-shade,orbit+y,2*shade+1,1,sky[1]);
     }
   }
-  for(let i=0;i<9;i++)p(((i*61+t/100)%138)-23,9+i*17%18,10+i%4*4,1,sky[6]);
+  for(let i=0;i<9;i++)p(((i*61+ms/120)%138)-23,9+i*17%18,10+i%4*4,1,sky[6]);
   ctx.translate(step(3*pan),0);
   for(let x=-4;x<118;x++){
     const h=4+Math.round(4*Math.sin(x*.21)+2*Math.cos(x*.32));
@@ -140,7 +143,7 @@ export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrik
   }
   if(cue.weather==='mist'){
     for(let i=0;i<8;i++){
-      const start=(i*37+t/(55+i*4))%190-65;
+      const start=(i*37+ms/(55+i*4))%190-65;
       p(start,21+i*3,54,5,'#bcc9eb36');
       p(start+9,19+i*3,32,2,'#e7e3fe28');
     }
@@ -153,15 +156,15 @@ export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrik
   for(let i=0;i<40;i++){
     const x=i*53%118;
     if(snow){
-      p(x+3*Math.sin(t/320+i),((i*17+t/(20+i%7))%43),1,1,i%3?'#c9dcff':'#ffffff');
+      p(x+3*Math.sin(ms/320+i),((i*17+ms/(20+i%7))%43),1,1,i%3?'#c9dcff':'#ffffff');
     }else if(wet){
-      const y=(i*17+t/(6+i%3))%46;
+      const y=(i*17+ms/(6+i%3))%46;
       const dx=x-y*.2;
       if(y<41)line(dx,y,dx+1,y-3,'#98b9e298');
       else p(dx-1,43+i%5,3,1,'#91d8fb');
     }else if(cue.weather==='embers'){
-      const y=43-((i*23+t/(11+i%5))%46);
-      p(x+Math.sin(i+t/170)*3,y,1,i%3?1:2,i%2?'#ffb14a':'#ea512c');
+      const y=43-((i*23+ms/(11+i%5))%46);
+      p(x+Math.sin(i+ms/170)*3,y,1,i%3?1:2,i%2?'#ffb14a':'#ea512c');
     }
   }
   const sprite=(rows:string[],x:number,y:number,enemy:boolean)=>{
@@ -180,7 +183,7 @@ export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrik
       const phase=charge*9+(i>6?Math.PI:0);
       const stride=foot?run*Math.cos(phase)*3:0;
       const lift=foot?run*Math.min(0,Math.sin(phase))*3:0;
-      const wave=cloth?(j-9)/8*(Math.sin(t/80+j*.52)*2+(enemy?3*recoil:-5*run)):0;
+      const wave=cloth?(j-9)/8*(Math.sin(ms/108+j*.52)*2+(enemy?3*recoil:-5*run)):0;
       const dx=step(lean*(17-j)/17)+step(wave+stride);
       const dy=step((j<14?1:(17-j)/4)*squash+lift);
       p(x+i+dx,y+j+dy,1,1,enemy&&hit&&elapsed<76?light:colors[pixel]);
@@ -188,9 +191,27 @@ export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrik
   };
   const ax=19-3*crouch+charge*(ranged?3:28)-(ranged?2:7)*settle;
   const ay=24-(ranged?0:Math.sin(charge*Math.PI)*3)-Math.sin(settle*Math.PI);
-  const bx=69+14*recoil-2*settle;
+  const landing=tween(904,1120)-tween(1120,1390);
+  const bx=69+14*recoil-2*settle+landing;
   const by=24-6*Math.sin(recoil*Math.PI);
-  for(const x of [ax,bx])p(x-2,42,17,1,'#0c0818');
+  for(const [x,y] of [[ax,ay],[bx,by]]){
+    const lift=Math.max(0,24-y);
+    p(x-2+lift,42,17-Math.round(2*lift),1,'#0c0818');
+  }
+  // Reflected light crosses the stones first, then breaks into ripples in rain.
+  if(hit && contact<490){
+    const travel=1-(1-contact/490)**3;
+    ctx.globalAlpha=.72*(1-travel);
+    for(let j=0;j<4;j++)p(67-12*travel+j*3,42+j*2,9+Math.round(22*travel)-j*3,1,j?accent:light);
+    ctx.globalAlpha=1;
+  }
+  if(landing>0){
+    for(const dir of [-1,1]){
+      const x=88+dir*(6+15*tween(904,1390));
+      p(x,42,Math.ceil(4*landing),1,wet?'#a4d9fe':snow?'#f0fbff':sky[6]);
+      if(wet||snow)p(x-dir*2,42-landing*3,1,1,light);
+    }
+  }
   // Dust travels away from the leading foot, then falls back onto the stone.
   for(let i=0;i<10;i++){
     const u=(t-(i<5?(ranged?310:255):840)-i%5*21)/410;
@@ -230,13 +251,32 @@ export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrik
         }
       }
       const u=Math.max(0,Math.min(1,(t-310)/260));
-      for(let i=10;i>=0;i--){
+      if(shock && u>0){
+        // A branching discharge follows the lead point instead of a round bolt.
+        let x=castX,y=castY;
+        for(let j=1;j<=12;j++){
+          const v=j/12*u;
+          const nx=castX+(73-castX)*v;
+          const ny=castY+(30-castY)*v+Math.sin(Math.PI*v)*Math.sin(j*7.9+Math.floor(ms/55))*4;
+          line(x,y+1,nx,ny+1,accent);line(x,y,nx,ny,light);
+          if(j%4===0)line(x,y,x+4,y+(j===8?5:-5),accent);
+          x=nx;y=ny;
+        }
+      }else if(ice && u>0){
+        const x=castX+(73-castX)*u,y=castY+(30-castY)*u-5*Math.sin(Math.PI*u);
+        const d=9*Math.min(1,u*5),lift=3*Math.cos(Math.PI*u);
+        for(let j=-2;j<=2;j++){
+          line(x-d,y+lift+j,x,y,Math.abs(j)<1?light:accent);
+          line(x-d,y+lift+j,x-d-4,y+lift+1,'#77bfe9');
+        }
+        for(let i=1;i<8;i++)p(x-d-i*1.8,y+lift+Math.sin(i*5+ms/85)*3,1,1,i%2?accent:light);
+      }else for(let i=10;i>=0;i--){
         const q=Math.max(0,u-i*.045);
         const x=castX+(73-castX)*q;
         const y=castY+(30-castY)*q-6*Math.sin(q*Math.PI);
         const d=i<3?3:i<6?2:1;
         p(x-1,y-1,d,d,accent);
-        if(i>1)p(x,y+Math.sin(t/65+i)*3,1,1,accent);
+        if(i>1)p(x,y+Math.sin(t/65+i)*3-(fire?i*.5:0),1,1,fire?'#ffd569':accent);
         if(i===0){
           const r=Math.round(wind*3);
           p(x-r,y-1,r*2+1,3,accent);p(x-1,y-r,3,2*r+1,accent);
@@ -249,9 +289,17 @@ export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrik
     const tx=gripX+16*Math.cos(angle),ty=gripY+16*Math.sin(angle);
     line(gripX,gripY,tx,ty,'#96abc9');line(gripX,gripY-1,tx,ty,light);
     p(gripX-1,gripY-1,3,3,'#efaa4b');
+    // A glint climbs the blade on the draw and fades as the guard returns.
+    for(const [a,b] of [[128,300],[1240,1490]]){
+      if(t<a||t>b)continue;
+      const u=(t-a)/(b-a),d=5+u*11;
+      const x=gripX+d*Math.cos(angle),y=gripY+d*Math.sin(angle)-1;
+      const radius=Math.round(2*Math.sin(Math.PI*u));
+      p(x-radius,y,2*radius+1,1,'#fffae6');p(x,y-radius,1,2*radius+1,'#ffffff');
+    }
     if(t>355&&t<765)for(let i=0;i<16;i++){
       ctx.globalAlpha=(1-i/16)*(tween(355,490)-tween(575,765));
-      for(let d=10;d<16;d++)p(gripX+d*Math.cos(angle-i*.085),gripY+d*Math.sin(angle-i*.085),1,1,'#ffa947');
+      for(let d=10;d<16;d++)p(gripX+d*Math.cos(angle-i*.085),gripY+d*Math.sin(angle-i*.085),1,1,fire||ice||shock?accent:'#ffa947');
       const a=angle-i*.085;
       p(gripX+16*Math.cos(a),gripY+16*Math.sin(a),2,2,i<7?light:accent);
     }
@@ -260,7 +308,7 @@ export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrik
   ctx.globalAlpha=1;
   if(hit&&elapsed<680){
     const k=elapsed/680;
-    if(ranged&&(!shot||fire||ice||shock)&&k<.75){
+    if(((ranged&&!shot)||fire||ice||shock)&&k<.75){
       for(let i=0;i<12;i++){
         const a=i*Math.PI/6;
         const size=(1-(1-k)**3)*18;
@@ -276,7 +324,7 @@ export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrik
         }
       }
     }
-    if(elapsed<150){
+    if(contact<125){
       if(shock){
         line(79,0,68,18,accent);line(68,18,76,17,light);line(76,17,69,32,light);
       }
@@ -289,6 +337,33 @@ export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrik
       const x=70+Math.cos(angle)*d,y=29+Math.sin(angle)*d+k*k*17;
       if(y>43||k>.55+i%6*.08)continue;
       line(x,y,x-Math.cos(angle)*(1-k)*5,y-Math.sin(angle)*(1-k)*5,i%3?accent:light);
+    }
+  }
+  // Residue stays near the landing point, never covering the entire scene.
+  if(contact>300 && contact<1300){
+    const u=(contact-300)/1000;
+    ctx.globalAlpha=Math.min(1,u*5,(1-u)*4);
+    for(let i=0;i<9;i++){
+      const x=76+i*3;
+      if(fire){
+        const flicker=(u*2.5+i*.37)%1;
+        const h=1+Math.round((1-flicker)*(4+i%4));
+        p(x,42-h,2,h,'#d74623');p(x+1,43-h,1,h-1,'#ffb632');
+        p(x+Math.sin(u*12+i)*2,39-flicker*13,1,1,accent);
+      }else if(ice){
+        const h=Math.round((4+i%3*3)*Math.sin(Math.PI*Math.min(1,u*2))*(1-u));
+        if(h>0){line(x,42,x+2,42-h,accent);line(x+1,42,x+3,42-h,light);}
+        p(x,42,2,1,'#a5eeff');
+      }else if(shock){
+        const pulse=Math.floor(u*15);
+        if((pulse+i)%4===0){
+          const y=31+(i*7+pulse)%10;
+          line(x,y,x+3,y-3,accent);line(x+3,y-3,x+2,y+1,light);
+        }
+      }else{
+        const fall=(u+i*.11)%1;
+        if(fall<.8)p(x+fall*5,41-12*(1-fall)**2,1,1,i%3?accent:light);
+      }
     }
   }
   ctx.restore();

@@ -54,6 +54,8 @@ export interface CombatPatchBase {
   compendiumChanged?: boolean;
   previousCompendium?: CampaignState['compendium'];
   questChanged?: boolean;
+  treasuryChanged?: boolean;
+  previousTreasuryNotes?: CampaignState['groupTreasury']['items'];
   previousQuests?: CampaignState['questLog'];
   sheets?: import('./sheetPatch').SheetPatch;
   mapId: string;

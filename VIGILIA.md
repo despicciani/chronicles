@@ -50,7 +50,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1 a 17 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1 a 18 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 18 · Tempo de impacto
+
+Os bons golpes duram 2,26 segundos na mesa e no Teatro de golpes. A arrancada mantém a velocidade, com mais tempo para ler a preparação e a recuperação. O efeito de gelo viaja como uma lasca e o raio se ramifica. O tempo do combate continua independente do filme.
+
+O baú usa o ouro do Tesouro do Grupo no Diário. Abra pela mochila ou por Ctrl+K. Todos podem guardar e ver os itens, incluindo as notas. Inicialmente o mestre distribui e ajusta o saldo. Se ele liberar as retiradas, cada jogador pode levar recursos para a própria ficha. Confira as transações recentes na Crônica.
 
 ## Vigília 17 · Combate no mapa
 
@@ -145,7 +151,7 @@ As opções de efeito, clima e luz servem para experimentar a animação só na 
 
 ## Vigília 4 · Bom golpe
 
-Ao concluir um ataque comum, a mesa inteira vê uma pequena animação de pixel art por 1,65 s sobre o mapa se o dano superar metade do máximo. O cavaleiro avança nos golpes de perto. À distância, o conjurador reúne energia e dispara. A animação não captura cliques nem exige confirmação. Em 2d4 ela aparece com 5, 6, 7 ou 8. Entram os bônus da fórmula. A comparação usa o dano exibido no duelo, antes de resistências e do limite de PV do alvo. Críticos mantêm só o Black Flash. Cura e ataques que erram não ativam a cena.
+Ao concluir um ataque comum, a mesa inteira vê uma pequena animação de pixel art por 2,26 s sobre o mapa se o dano superar metade do máximo. O cavaleiro avança nos golpes de perto. À distância, o conjurador reúne energia e dispara. A animação não captura cliques nem exige confirmação. Em 2d4 ela aparece com 5, 6, 7 ou 8. Entram os bônus da fórmula. A comparação usa o dano exibido no duelo, antes de resistências e do limite de PV do alvo. Críticos mantêm só o Black Flash. Cura e ataques que erram não ativam a cena.
 
 Abra **release/previews/bom-golpe.html** no navegador para rever a animação. Para gerar a prévia após compilar, execute **node tests/previewDuel.cjs**.
 

@@ -74,3 +74,14 @@
 .v-parcel main[data-review=true] .v-parcel-line {padding:10px 0}
 .v-parcel main[data-review=true] .v-parcel-line strong {font:600 17px var(--font-lore,Georgia,serif)}
 .v-parcel main[data-review=true] .v-parcel-gold {font:600 18px var(--font-lore,Georgia,serif)}
+
+.v-parcel-tabs,.v-vault-access {display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:0 18px}
+.v-parcel-tabs {background:#211f1c;border-bottom:1px solid #514737}
+.v-parcel-tabs button {border-bottom:2px solid transparent;color:#beb6a9;padding:10px 6px}
+.v-parcel-tabs button[aria-pressed=true] {border-color:#d3a962;color:#f9e0b5}
+.v-vault-access {background:#142124;color:#b4d6d2;font-size:13px;padding-block:8px}
+.v-vault-access button {margin-left:auto;border:1px solid #526662;border-radius:7px 2px;padding:4px 9px}
+@media(max-width:520px){
+ .v-parcel-tabs {padding:0 6px;justify-content:space-around;gap:3px}
+ .v-parcel-tabs button {padding:8px 1px;gap:4px;font-size:12px}
+}

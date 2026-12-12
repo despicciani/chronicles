@@ -22,6 +22,18 @@ interface DiaryModalProps {
 
 export const DiaryModal: React.FC<DiaryModalProps> = ({ onClose, mode = 'diary' }) => {
   const { campaign, role, updateCampaign } = useCampaignFields('campaign', 'role', 'updateCampaign');
+  const {runGmCommand,myCharacter}=useCampaignFields('runGmCommand','myCharacter');
+  const hero=role==='gm'?campaign.characters[0]:myCharacter;
+  const [balanceError,setBalanceError]=useState('');
+  async function adjustGold(){
+    const previous=campaign.groupTreasury.gold;
+    const next=await openTextPrompt('Novo saldo do baú em PO',String(previous));
+    if(!next?.trim())return;
+    if(!/^\d+$/.test(next.trim())){setBalanceError('Use um número inteiro de PO.');return;}
+    setBalanceError('');
+    try{await runGmCommand({kind:'vault-balance',previous,gold:Number(next)});}
+    catch(err){setBalanceError(err instanceof Error?err.message:'Confira o saldo do baú.');}
+  }
   const [tab, setTab] = useState<'chronicle' | 'npcs' | 'treasury'>(
     mode === 'npcs' ? 'npcs' : 'chronicle'
   );
@@ -866,25 +878,16 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ onClose, mode = 'diary' 
                       Fundo Coletivo do Grupo (Ouro)
                     </div>
                     <div className="flex items-center gap-2 mt-1">
-                      <input
-                        type="number"
-                        min={0}
-                        value={campaign.groupTreasury.gold}
-                        onChange={(e) =>
-                          updateCampaign((p) => ({
-                            ...p,
-                            groupTreasury: {
-                              ...p.groupTreasury,
-                              gold: Math.max(0, Number(e.target.value) || 0),
-                            },
-                          }))
-                        }
-                        className="rpg-input w-28 font-display font-bold text-base"
-                      />
+                      <strong className="font-display text-lg">{campaign.groupTreasury.gold}</strong>
                       <span className="font-bold">PO</span>
+                      {role==='gm'&&<button className="rpg-btn px-2 py-1" onClick={adjustGold}>Ajustar saldo</button>}
                     </div>
                   </div>
                 </div>
+                {hero&&<button className="rpg-btn-primary px-3 py-1.5" onClick={()=>window.dispatchEvent(new CustomEvent('vigilia:delivery',{detail:{from:hero.id,vault:true}}))}>
+                  Abrir baú do grupo · {campaign.groupTreasury.inventory?.reduce((n,i)=>n+i.quantity,0)||0} itens
+                </button>}
+                {balanceError&&<span className="text-amber-200" role="alert">{balanceError}</span>}
                 <button
                   onClick={addSharedLoot}
                   className="rpg-btn-primary px-3 py-1.5 rounded flex items-center gap-1 cursor-pointer"

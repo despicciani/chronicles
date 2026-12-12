@@ -1,3 +1,4 @@
+import {strikePose,STRIKE_IMPACT,STRIKE_DURATION} from '../src/shared/strikeTiming';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {detectProjectileKind, resolveMapAttackVfx} from '../src/utils/projectileKind';
@@ -25,4 +26,12 @@ test('Armas de uso misto respeitam a distância do golpe e cura continua cura',(
   assert.equal(resolveMapAttackVfx({...mixed,rangedStrike:true}).kind,'arrow');
   assert.equal(resolveMapAttackVfx({range:'Toque',damageType:'Cura'}).kind,'heal');
   assert.equal(resolveMapAttackVfx({rangedStrike:true,damageType:'Fogo'}).kind,'fireball');
+});
+
+test('A cena alonga antecipação e recuperação, mantendo a velocidade da investida',()=>{
+  assert.equal(strikePose(STRIKE_IMPACT),570);
+  assert.equal(strikePose(STRIKE_IMPACT-250),320);
+  assert.equal(strikePose(STRIKE_DURATION),1650);
+  assert.equal(strikePose(STRIKE_DURATION+10),1650);
+  for(let t=10;t<STRIKE_DURATION;t+=10)assert.ok(strikePose(t)>strikePose(t-10));
 });

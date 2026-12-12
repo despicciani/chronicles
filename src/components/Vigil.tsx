@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {PackDelivery} from './PackDelivery';
 import {PartyTravel} from './stage/PartyTravel';
-import { Package, MapPin, Clapperboard, Hourglass, Minus, Plus, BookOpen, CloudRain, Compass, Dices, Eye, Feather, Moon, Search, Sparkles, Sun, User, X, type LucideIcon } from 'lucide-react';
+import { Archive, Package, MapPin, Clapperboard, Hourglass, Minus, Plus, BookOpen, CloudRain, Compass, Dices, Eye, Feather, Moon, Search, Sparkles, Sun, User, X, type LucideIcon } from 'lucide-react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { searchText } from '../utils/searchText';
 import type { ActiveModalType } from './TopHeader';
@@ -117,6 +117,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
     const journal=(id?:string)=>{setObjective(undefined);setMemory(id);setMode('journey');};
     const sender=gm?(campaign.characters.find(h=>h.id===activeCharacterId)||campaign.characters[0]):myCharacter;
     if(sender)list.push({title:'Entregar itens e ouro',hint:'Mochila · Transferir e consultar histórico',Icon:Package,run:()=>window.dispatchEvent(new CustomEvent('vigilia:delivery',{detail:{from:sender.id}}))});
+    if(sender)list.push({title:'Baú do grupo',hint:'Guardar e retirar itens e ouro · Histórico',Icon:Archive,run:()=>window.dispatchEvent(new CustomEvent('vigilia:delivery',{detail:{from:sender.id,vault:true}}))});
     list.push({title:'Diário da jornada',hint:'Cenas, decisões e missões',Icon:BookOpen,run:()=>journal()});
     list.push({title:'Minhas pistas',hint:'Arquivo pessoal · anotações e missões',Icon:Feather,run:()=>setMode('evidence')});
     list.push({title:'Teatro de golpes',hint:'Animações · pixel art · rever ataques',Icon:Clapperboard,run:()=>setMode('gallery')});
