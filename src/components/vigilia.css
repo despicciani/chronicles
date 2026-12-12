@@ -371,3 +371,16 @@
 .v-blade-themes button:nth-of-type(3) svg {color:#bfa4e6}
 @media(max-width:550px){.v-setting{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .v-setting button{justify-content:center}
+
+.v-preview-mode,.v-preview-mode>div{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.v-preview-mode{margin-bottom:9px}
+.v-preview-mode>div{margin:auto;padding:0 6px;border-inline:1px solid #a88c565c}
+.v-gallery .v-preview-mode button{font-size:12px;gap:5px;padding:6px 8px;background:none;border-color:transparent;color:#c8bba7}
+.v-preview-mode>button:last-child{margin-left:auto}
+.v-screening canvas[data-practice]{image-rendering:auto}
+@media(max-width:825px){.v-preview-mode>div{order:3;flex-basis:100%;border:none;padding:0}.v-preview-mode>div button{flex:1}}
+
+.v-gallery .v-preview-mode button[aria-pressed=true]{background:#352b20;color:#ffe1a1;border-color:#b99657}
+.v-dialog:has(.v-gallery){scrollbar-width:thin;scrollbar-color:#937344 #111015;overflow-x:hidden}
+.v-dialog .v-gallery{max-width:100%}
+.v-gallery .v-transport button[title="Ir ao impacto"]{width:36px}

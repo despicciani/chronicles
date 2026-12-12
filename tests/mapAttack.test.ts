@@ -68,3 +68,25 @@ test('No filme a ponta da flecha não sobe além da linha de mira',()=>{
     assert.deepEqual(tips,[[39+34*u,33-3*u]]);
   }
 });
+
+import {duelProjectile} from '../src/shared/weaponRules';
+import type {CombatDuelState,ItemDef} from '../src/shared/types';
+
+test('A família da arma prevalece sobre o título e a cena manual, sem expor o item',()=>{
+  const duel={weaponItemId:'item-machado-guerra',actionTitle:'Arco das chamas',
+    isWeaponAttack:true,range:'Corpo a corpo',strikeScene:'bow',damageType:'Fogo'} as CombatDuelState;
+  const item={id:duel.weaponItemId,name:'Segredo do mestre'} as ItemDef;
+  assert.deepEqual(duelProjectile(duel,[item]),{kind:'slash',impactKind:'fireball',melee:'axe'});
+  const ranged={...duel,weaponItemId:'dnd-item-besta-pesada',range:'18m',rangedStrike:true};
+  assert.deepEqual(duelProjectile(ranged,[{...item,id:ranged.weaponItemId}]),{kind:'arrow',impactKind:'fireball',shot:'bolt'});
+  assert.deepEqual(duelProjectile({...ranged,vfxKind:'lightning'},[]),{kind:'lightning'});
+  assert.deepEqual(duelProjectile({...ranged,damageType:'Cura'},[]),{kind:'heal'});
+});
+
+test('A adaga só é lançada no uso à distância',()=>{
+  const duel={weaponItemId:'dnd-item-adaga',actionTitle:'Golpe',range:'Corpo a corpo ou distância',
+    damageType:'Perfurante',isWeaponAttack:true} as CombatDuelState;
+  const items=[{id:duel.weaponItemId}] as ItemDef[];
+  assert.equal(duelProjectile({...duel,rangedStrike:true},items).shot,'throw');
+  assert.equal(duelProjectile({...duel,rangedStrike:false},items).melee,'dagger');
+});

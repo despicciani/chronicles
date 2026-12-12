@@ -1523,6 +1523,8 @@ export type ProjectileVfxKind =
   | 'thunder';
 
 export interface MapProjectileVfx {
+  melee?: PixelStrikeCue['melee'];
+  shot?: ShotStyle;
   impactKind?: ProjectileVfxKind;
   targetSize?: number;
   outcome?: 'miss' | 'block';

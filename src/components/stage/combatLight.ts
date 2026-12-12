@@ -134,7 +134,10 @@ export function metalImpact(c: Pen, t: number, seed: number, block: boolean, arr
   const fade=1-t, travel=1-fade**3;
   light(c,0,0,.52,block?'#91dcff':'#ff9341',fade**4);
   light(c,0,0,.21,'#fff8ca',fade**5);
-  if(block)c.rotate(Math.PI);
+  if(block){
+    c.rotate(Math.PI);
+    c.globalCompositeOperation='source-over';
+  }
   c.globalAlpha=Math.min(1,fade*1.55);
   for(let i=0;i<(arrow?10:16);i++){
     const a=Math.sin(seed+2.4*i)*(block?1.43:arrow?.54:1.07);
@@ -143,7 +146,7 @@ export function metalImpact(c: Pen, t: number, seed: number, block: boolean, arr
     c.save();
     c.translate(Math.cos(a)*d,Math.sin(a)*d);
     c.rotate(a);
-    const w=.009+.012*fade;
+    const w=(.009+.012*fade)*(block?.7:1);
     c.beginPath();
     c.moveTo(0,0);
     c.lineTo(-.04,-w);

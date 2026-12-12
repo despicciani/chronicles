@@ -12,7 +12,7 @@ import {impactOf, type Impact} from '../shared/impact';
 import {changeStage,type StageChange} from '../shared/spotlight';
 import {useVoices} from './campaign/useVoices';
 import {useImpacts} from './campaign/useImpacts';
-import { completedStrike, weaponAccess, weaponAttackFormula } from '../shared/weaponRules';
+import { duelProjectile, completedStrike, weaponAccess, weaponAttackFormula } from '../shared/weaponRules';
 import { prepareMapArrival } from '../shared/mapArrival';
 import { compatibleVersion, TABLE_VERSION, versionMessage } from '../shared/version';
 import { findHelpRecipient, resolveJump } from '../shared/combatManeuvers';
@@ -151,7 +151,7 @@ import {
   UserRole,
 } from '../shared/types';
 import { showSceneEffect, tokenCenter, type SceneEffect } from '../shared/sceneEffects';
-import { detectProjectileKind, resolveMapAttackVfx } from '../utils/projectileKind';
+import { detectProjectileKind } from '../utils/projectileKind';
 import { resolveAbilitySfxPreset, soundEngine } from '../utils/soundEngine';
 import type { FlyingTokenSnapshot } from './campaign/combat/types';
 import { useCombatLifecycle } from './campaign/combat/useCombatLifecycle';
@@ -264,7 +264,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     isGmHostSessionRef.current = next;
     setIsGmHostSessionState(next);
   }, []);
-  const lastDispatchedDuelIdRef = useRef<string | null>(null);
+
   const [connectionId, setConnectionId] = useState('');
   const [recovery, setRecovery] = useState<Recovery | null>(null);
   const deletedHeroIdsRef = useRef<Set<string>>(new Set());
@@ -3708,6 +3708,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       applyConditionId?: string;
       range?: string;
       kind?: ProjectileVfxKind;
+      melee?: MapProjectileVfx['melee'];
+      shot?: MapProjectileVfx['shot'];
       impactKind?: ProjectileVfxKind;
       isCrit?: boolean;
       outcome?: MapProjectileVfx['outcome'];
@@ -3754,6 +3756,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             applyConditionId: params.applyConditionId,
             range: params.range,
           }),
+        melee: params.melee,
+        shot: params.shot,
         impactKind: params.impactKind,
         isCrit: params.isCrit,
         outcome: params.outcome,
@@ -5211,11 +5215,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, []);
 
-  const emitDuelState = useCallback((duel: CombatDuelState | null) => {
+  const emitDuelState = useCallback((duel: CombatDuelState | null, onClosed?:()=>void) => {
+    const previous=activeDuelRef.current;
     activeDuelRef.current = duel;
     setActiveDuel(duel);
     if (socketRef.current?.connected) {
-      socketRef.current.emit('duel:show', duel);
+      if(duel)socketRef.current.emit('duel:show',duel);
+      else if(previous)socketRef.current.emit('duel:close',previous.id,(accepted:boolean)=>{
+        if(accepted)onClosed?.();
+      });
     }
   }, []);
 
@@ -7217,13 +7225,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setActiveDuel(activeDuelRef.current);
   }, []);
 
-  const dismissDuel = useCallback(() => {
-    const duel = activeDuelRef.current;
-
-    emitDuelState(null);
-    setTargetTokenId(null);
-    if (!duel || lastDispatchedDuelIdRef.current === duel.id) return;
-    lastDispatchedDuelIdRef.current = duel.id;
+  const presentDuel = useCallback((duel:CombatDuelState) => {
     if (!socketRef.current) {
       finishImpact(duel.id);
       playStrike(completedStrike(duel,campaignRef.current.maps,campaignRef.current.compendium.items,campaignRef.current.compendium.monsters,campaignRef.current.characters));
@@ -7261,7 +7263,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
 
     const duelFlightMs = 360;
-    const mapAttack = resolveMapAttackVfx(duel);
+    const mapAttack = duelProjectile(duel,currCampaign.compendium.items);
     // Case 1: Damage / Healing rolled — close modal first, fly projectile across unobstructed map, then apply damage & combo at exact impact!
     if (
       (duel.phase === 'damage-result' || duel.phase === 'rolling-damage') &&
@@ -7509,7 +7511,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [
     applyDamage,
-    emitDuelState,
     fireProjectileVfx,
     openManualRoll,
     playSyncedAbilitySfx,
@@ -7518,6 +7519,16 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     triggerElementalComboAtCells,
     triggerSlashVfx,
   ]);
+
+  const dismissDuel = useCallback(() => {
+    const duel=activeDuelRef.current;
+    setTargetTokenId(null);
+    if(!duel)return;
+    // Everyone closes their overlay immediately. Only the first close presents the shared effects.
+    const online=socketRef.current?.connected;
+    emitDuelState(null,()=>presentDuel(duel));
+    if(!online)presentDuel(duel);
+  },[emitDuelState,presentDuel]);
 
   const deleteCharacter = useCallback(
     (characterId: string) => {

@@ -1,9 +1,11 @@
 import {strikeLooks,validLook} from '../shared/strikeHero';
 import {foeLabels,type StrikeFoe} from '../shared/strikeFoe';
-import {useEffect,useRef,useState} from 'react';
+import {paintPractice,practiceAttack,practiceBoard,practiceContact,type PracticeResult} from './stage/practiceMap';
+import {Map as BoardIcon,Film,Repeat,Shield,Wind} from 'lucide-react';
+import {useEffect,useRef,useState,useMemo} from 'react';
 import {Sun,Droplet,Eye,FlaskConical,Skull,AudioLines,Crosshair, MoveUpRight, Target, Send, Feather, Clapperboard, CloudRain, Flame, History, Pause, Play, RotateCcw, Snowflake, Swords, WandSparkles, X, Zap} from 'lucide-react';
 import type {PixelStrikeCue,TacticalMap} from '../shared/types';
-import {STRIKE_DURATION as length,STRIKE_STILL} from '../shared/strikeTiming';
+import {STRIKE_DURATION as length,STRIKE_STILL,STRIKE_IMPACT} from '../shared/strikeTiming';
 import {strikePlaces,strikeSetting} from '../shared/strikeSetting';
 import {meleeScenes,spellScenes,strikeElements,strikeScenes} from '../shared/strikeScenes';
 import {paintStrike} from './stage/pixelStage';
@@ -41,10 +43,15 @@ export function sceneName(cue:PixelStrikeCue){
 
 const reduced=()=>!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-export function Viewer({cue}:{cue:PixelStrikeCue}){
+export function Viewer({cue,practice,loop=false,rate,onRate}:{cue:PixelStrikeCue;practice?:PracticeResult;loop?:boolean;rate?:number;onRate?:(speed:number)=>void}){
+  const anim=useMemo(()=>practice?practiceAttack(cue,practice):null,[practice,cue]);
+  const board=useMemo(()=>practice?practiceBoard(cue.ranged):null,[practice,cue.ranged]);
+  const duration=anim?anim.flightMs+anim.impactMs+140:length;
   const canvas=useRef<HTMLCanvasElement>(null);
-  const [ms,setMs]=useState(()=>reduced()?STRIKE_STILL:0);
-  const [speed,setSpeed]=useState(1);
+  const [ms,setMs]=useState(()=>reduced()?(practice?practiceContact+72:STRIKE_STILL):0);
+  const [localSpeed,setLocalSpeed]=useState(1);
+  const speed=rate??localSpeed;
+  const setSpeed=onRate??setLocalSpeed;
   const [playing,play]=useState(()=>!reduced());
   const clock=useRef(ms);
   function seek(to:number){
@@ -56,37 +63,47 @@ export function Viewer({cue}:{cue:PixelStrikeCue}){
     const start=performance.now(),offset=clock.current;
     let raf=0;
     function tick(now:number){
-      const position=Math.min(length,offset+Math.max(0,now-start)*speed);
-      if(position>=length){seek(length);play(false);return;}
-      if(position-clock.current>=12)seek(position);
+      const elapsed=offset+Math.max(0,now-start)*speed;
+      const position=loop?elapsed%duration:Math.min(duration,elapsed);
+      if(position>=duration){seek(duration);play(false);return;}
+      if(position<clock.current||position-clock.current>=12)seek(position);
       raf=requestAnimationFrame(tick);
     }
     raf=requestAnimationFrame(tick);
     return ()=>cancelAnimationFrame(raf);
-  },[speed,playing]);
+  },[speed,playing,duration,loop]);
   useEffect(()=>{
     const ctx=canvas.current?.getContext('2d');
-    if(ctx)paintStrike(ctx,ms,cue);
-  },[cue,ms]);
+    if(!ctx)return;
+    if(board&&anim)paintPractice(ctx,board,anim,ms);
+    else paintStrike(ctx,ms,cue);
+  },[cue,ms,anim,board]);
   return <div className="v-screening">
-    <canvas data-kind={cue.kind} data-melee={cue.melee} data-look={cue.heroLook||'auto'} data-foe={cue.foe||'wraith'} width={224} height={104} ref={canvas} aria-label={meleeLabel(cue)??(validLook(cue.heroLook)?strikeLooks[cue.heroLook]:weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?sceneName(cue):'Cavaleiro em investida'))}/>
+    {practice?<canvas data-practice={practice} width={672} height={288} ref={canvas}
+      aria-label={sceneName(cue)+' no mapa · '+results[practice][0]}/>:<canvas data-kind={cue.kind} data-melee={cue.melee} data-look={cue.heroLook||'auto'} data-foe={cue.foe||'wraith'} width={224} height={104} ref={canvas} aria-label={meleeLabel(cue)??(validLook(cue.heroLook)?strikeLooks[cue.heroLook]:weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?sceneName(cue):'Cavaleiro em investida'))}/>}
     <div className="v-transport">
-      <button aria-label={playing?'Pausar':ms>=length?'Rever':'Reproduzir'} onClick={()=>{
-        if(ms>=length)seek(0);
+      <button aria-label={playing?'Pausar':ms>=duration?'Rever':'Reproduzir'} onClick={()=>{
+        if(ms>=duration)seek(0);
         play(!playing);
-      }}>{playing?<Pause/>:ms>=length?<RotateCcw/>:<Play/>}</button>
-      <input aria-label="Instante da animação" type="range" min="0" max={length} value={Math.round(ms)}
+      }}>{playing?<Pause/>:ms>=duration?<RotateCcw/>:<Play/>}</button>
+      <input aria-label="Instante da animação" type="range" min="0" max={duration} value={Math.round(ms)}
         onChange={event=>{play(false);seek(Number(event.target.value));}}/>
+      {onRate&&<button title="Ir ao impacto" aria-label="Ir ao impacto" onClick={()=>{play(false);seek(practice?practiceContact+56:STRIKE_IMPACT+38)}}><Crosshair/></button>}
       <button aria-pressed={speed===.4} title="Câmera lenta" onClick={()=>setSpeed(speed===1 ? .4 : 1)}>{speed===1?'1×':'0,4×'}</button>
     </div>
   </div>;
 }
 
+const results={hit:['Acerto',Target],block:['Bloqueio',Shield],miss:['Erro',Wind]} as const;
 export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMap;recent:PixelStrikeCue[]}){
   const [sample,setSample]=useState<PixelStrikeCue>(()=>recent[0]??{
     id:'demo',kind:'arcane',ranged:true,max:8,damage:6,...strikeSetting(map)
   });
   const [revision,revise]=useState(0);
+  const [onBoard,setOnBoard]=useState(false);
+  const [result,setResult]=useState<PracticeResult>('hit');
+  const [loop,setLoop]=useState(false);
+  const [rate,setRate]=useState(1);
   function change(cue:PixelStrikeCue){
     const {kind,ranged,shot,melee}=sample;
     last.current[category(sample)]={kind,ranged,shot,melee};
@@ -106,7 +123,19 @@ export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMa
     <header><Clapperboard/>Teatro de golpes<button aria-label="Fechar" onClick={close}><X/></button></header>
     <div className="v-projection">
       <div>
-        <Viewer key={revision} cue={sample}/>
+        <div className="v-preview-mode" role="group" aria-label="Exibição do golpe">
+          <button data-view="film" aria-pressed={!onBoard} onClick={()=>setOnBoard(false)}><Film/>Cena</button>
+          <button data-view="board" aria-pressed={onBoard} onClick={()=>setOnBoard(true)}><BoardIcon/>Mapa</button>
+          {onBoard&&<div role="group" aria-label="Resultado simulado">
+            {(Object.keys(results) as PracticeResult[]).map(id=>{
+              const [label,Icon]=results[id];
+              return <button key={id} data-outcome={id} aria-pressed={id===result} onClick={()=>{setResult(id);revise(n=>n+1)}}><Icon/>{label}</button>
+            })}
+          </div>}
+          <button aria-label="Repetir automaticamente" title="Repetir automaticamente" aria-pressed={loop}
+            onClick={()=>{if(!loop)revise(n=>n+1);setLoop(!loop)}}><Repeat/></button>
+        </div>
+        <Viewer key={revision+'-'+onBoard} cue={sample} practice={onBoard?result:undefined} loop={loop} rate={rate} onRate={setRate}/>
         <div role="group" aria-label="Tipo de golpe" className="v-schools">
           {categories.map(([key,title,Icon])=><button key={key} data-group={key} aria-pressed={key===current}
             onClick={()=>choose(key)}><Icon/>{title}</button>)}
@@ -141,7 +170,7 @@ export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMa
               <Icon size={14}/>{strikeElements[i][1]}</button>;
           })}
         </div>}
-        <div className="v-setting">
+        {!onBoard&&<div className="v-setting">
           <label>Clima<select value={sample.weather||'none'} onChange={e=>customize({weather:e.target.value as TacticalMap['weather']})}>
             {Object.entries(weather).map(([key,name])=><option key={key} value={key}>{name}</option>)}
           </select></label>
@@ -159,7 +188,7 @@ export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMa
             {Object.entries(strikeLooks).map(([id,label])=><option key={id} value={id}>{label}</option>)}
           </select></label>
           {map&&<button title={map.name} onClick={()=>customize(strikeSetting(map))}><CloudRain/>Usar mapa</button>}
-        </div>
+        </div>}
       </div>
       <aside><strong><History/>Nesta sessão</strong>
         {!recent.length&&<p>Quando um ataque comum superar metade do dano máximo, você poderá rever a cena aqui.</p>}
@@ -169,6 +198,6 @@ export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMa
         </button>)}
       </aside>
     </div>
-    <footer>Prévia só para você · O clima da mesa e os resultados permanecem iguais.</footer>
+    <footer>{onBoard?'Simulação local com peças de treino. A cena do compêndio é independente do efeito no mapa.':'Prévia só para você · O clima da mesa e os resultados permanecem iguais.'}</footer>
   </section>;
 }

@@ -3755,17 +3755,31 @@ io.on('connection', (socket) => {
     },680);
   });
 
-  socket.on('duel:show', (duel: CombatDuelState | null) => {
-    if (duel && appliedDuelImpacts.has(duel.id)) return;
-    if (!duel || duel.id !== liveDuel?.id || (duel.phase === 'ready-attack' && liveDuel?.phase !== 'ready-attack')) duelClaimed = false;
-    const strike = !duel && liveDuel && appliedDuelImpacts.has(liveDuel.id)
-      ? completedStrike(liveDuel,campaignState.maps,campaignState.compendium.items,campaignState.compendium.monsters,campaignState.characters) : null;
-    const pending = pendingImpact?.duelId===liveDuel?.id && !duel ? pendingImpact : undefined;
+  socket.on('duel:show', (duel: CombatDuelState) => {
+    if (!duel?.id || appliedDuelImpacts.has(duel.id)) return;
+    if (duel.id !== liveDuel?.id || (duel.phase === 'ready-attack' && liveDuel.phase !== 'ready-attack')) duelClaimed = false;
     pendingImpact=undefined;
     liveDuel = duel;
     socket.broadcast.emit('duel:updated', duel);
+  });
+
+  socket.on('duel:close', (id:string, reply?:(accepted:boolean)=>void) => {
+    // A late close must not dismiss the next attack or dispatch another round of effects.
+    if (!liveDuel || liveDuel.id!==id) {
+      if(liveDuel)socket.emit('duel:updated',liveDuel);
+      if(typeof reply==='function')reply(false);
+      return;
+    }
+    const strike=appliedDuelImpacts.has(id)
+      ? completedStrike(liveDuel,campaignState.maps,campaignState.compendium.items,campaignState.compendium.monsters,campaignState.characters) : null;
+    const pending=pendingImpact?.duelId===id ? pendingImpact : undefined;
+    pendingImpact=undefined;
+    duelClaimed=false;
+    liveDuel=null;
+    socket.broadcast.emit('duel:updated',null);
     if(pending)sendImpact(pending.impact);
-    if (strike) io.emit('cinematic:strong-hit', strike);
+    if(strike)io.emit('cinematic:strong-hit',strike);
+    if(typeof reply==='function')reply(true);
   });
 
   socket.on('initiative:ceremony', (ceremony: InitiativeCeremonyState | null) => {

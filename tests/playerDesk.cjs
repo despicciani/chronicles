@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.26').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.27').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect');
   const sockets = new Set();
   let offline = false;
@@ -179,7 +179,7 @@ app.whenReady().then(async () => {
       assert.equal(await client.run("table.pixelStrike?.melee"),axe?'axe':undefined);
       assert.equal(await client.run("table.pixelStrike?.foe"),process.argv.includes('--foe')?'dragon':'wraith');
       if(process.argv.includes('--foe'))assert.deepEqual(await client.run("[table.pixelStrike.heroLook,table.pixelStrike.heroTrim]"),['moon','crimson']);
-      assert.deepEqual(await client.run("table.projectileVfx.map(p=>[p.kind,p.impactKind])"),[['slash','fireball']]);
+      assert.deepEqual(await client.run("table.projectileVfx.map(p=>[p.kind,p.impactKind,p.melee??null])"),[['slash','fireball',axe?'axe':null]]);
     }
     await until(()=>run("!!document.querySelector('.v-strike-stage .v-pixel-strike')"),'film');
     const bounds=selector=>run("(()=>{const f=document.querySelector('.v-strike-stage .v-pixel-strike').getBoundingClientRect(),p=document.querySelector('"+selector+"').getBoundingClientRect();return [f.width,innerWidth-f.right,f.top-p.bottom,p.left-f.right,f.bottom-innerHeight]})()");
@@ -436,6 +436,9 @@ app.whenReady().then(async () => {
   for(const c of clients){
     await until(()=>c.run("!table.activeDuel && document.querySelector('.v-strike-stage .v-pixel-strike')?.dataset.style==='ranged'"),'ranged film after closing');
     assert.equal(await c.run("table.pixelStrike.id"),duelId);
+    await until(()=>c.run("table.projectileVfx.some(p=>p.shot==='bow')"),'map bow');
+    await wait(60);
+    assert.deepEqual(await c.run("table.projectileVfx.map(p=>p.shot)"),['bow']);
     assert.equal(await c.run("document.querySelector('.v-pixel-strike').dataset.shot"),"bow");
     assert.deepEqual(await c.run("[table.pixelStrike.weather,table.pixelStrike.timeOfDay,table.pixelStrike.place]"),['embers','bloodmoon','ocean']);
     const [width,flash]=await c.run("[document.querySelector('.v-pixel-strike').offsetWidth,table.activeBlackFlash]");
@@ -499,6 +502,42 @@ app.whenReady().then(async () => {
   }
   assert.equal(frames.size,10);
   await shot('teatro-magias');
+  await click('[data-view=board]');
+  const outcomes=new Set();
+  for(const result of ['hit','miss','block']){
+    await click('[data-outcome='+result+']');
+    await click('.v-gallery [aria-label="Ir ao impacto"]');
+    assert.equal(await run("document.querySelector('.v-gallery canvas').dataset.practice"),result);
+    assert.equal(await run("document.querySelector('.v-gallery input').value"),'416');
+    outcomes.add(await run("document.querySelector('.v-gallery canvas').toDataURL()"));
+  }
+  assert.equal(outcomes.size,3);
+  await click('.v-schools [data-group=melee]');
+  const shapes=new Set();
+  for(const id of ['blade','axe','hammer','thrust','dagger','staff','fist']){
+    await run("(()=>{const s=document.querySelector('.v-blade-themes select');s.value="+JSON.stringify(id)+";s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await wait(60);
+    await click('.v-gallery [aria-label="Ir ao impacto"]');
+    shapes.add(await run("document.querySelector('.v-gallery canvas').toDataURL()"));
+    if(id==='axe')await shot('ensaio-bloqueio');
+  }
+  assert.equal(shapes.size,7);
+  await click('.v-schools [data-group=shot]');
+  const shots=new Set();
+  for(const id of ['bow','bolt','shot','throw','spear']){
+    await click('[data-shot='+id+']');
+    await click('.v-gallery [aria-label="Ir ao impacto"]');
+    shots.add(await run("document.querySelector('.v-gallery canvas').toDataURL()"));
+  }
+  assert.equal(shots.size,5);
+  await click('.v-gallery [aria-label="Repetir automaticamente"]');
+  await wait(1150);
+  assert.ok(await run("!!document.querySelector('.v-gallery [aria-label=Pausar]')"));
+  await click('.v-gallery [aria-label="Repetir automaticamente"]');
+  await click('[data-view=film]');
+  await click('.v-schools [data-group=magic]');
+  for(const c of clients)assert.equal(await c.run("table.projectileVfx.length"),0);
+  console.log('PASS local practice with seven melee silhouettes, five shots, hit, miss, block and loop');
   await click('.v-schools [data-group=melee]');
   assert.equal(await run("document.querySelector('.v-gallery canvas').dataset.melee"),'fist');
   await click('.v-schools [data-group=shot]');

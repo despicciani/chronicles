@@ -2,8 +2,8 @@ import {heroCostume} from './strikeHero';
 import {sharedFoe} from './strikeFoe';
 import {strikeSetting} from './strikeSetting';
 import {sceneStyle,type StrikeScene} from './strikeScenes';
-import {detectProjectileKind} from '../utils/projectileKind';
-import type { TacticalMap, CombatDuelState, PixelStrikeCue, Character, ClassDef, Compendium, ItemDef, WeaponClassification } from './types';
+import {detectProjectileKind,resolveMapAttackVfx} from '../utils/projectileKind';
+import type { TacticalMap, CombatDuelState, MapProjectileVfx, PixelStrikeCue, Character, ClassDef, Compendium, ItemDef, WeaponClassification } from './types';
 import { resolveFormulaVariablesToRaw, resolveItemEquipSlot, type ComputedCharacterStats } from './rulesEngine';
 
 export const inventoryCategories = {
@@ -162,6 +162,20 @@ function shotStyle(duel:CombatDuelState,kind:PixelStrikeCue['kind'],item?:ItemDe
     }
   }
   if(kind==='arrow' && !duel.cost?.spell && !/magico|arcano|magia/.test(title))return /\btiro\b/.test(title)?'shot':'bow';
+}
+
+// Use only the public silhouette. A cinematic override never changes the map attack.
+export function duelProjectile(duel: CombatDuelState, items: ItemDef[]): Pick<MapProjectileVfx,'kind'|'impactKind'|'melee'|'shot'> {
+  const fx=resolveMapAttackVfx(duel);
+  const item=items.find(i=>i.id===duel.weaponItemId);
+  if(fx.kind==='slash')return {...fx,melee:meleeStyle(duel,item)};
+  if(fx.kind==='arrow')return {...fx,shot:shotStyle(duel,fx.kind,item)};
+  if(duel.rangedStrike && (item||duel.isWeaponAttack) && !duel.vfxKind &&
+      fx.kind!=='heal' && fx.kind!=='blessing' && duel.cost?.offensive!==false){
+    const shot=shotStyle(duel,fx.kind,item);
+    if(shot)return {kind:'arrow' as const,shot,impactKind:fx.kind};
+  }
+  return fx;
 }
 
 export function completedStrike(duel: CombatDuelState | null, maps?: TacticalMap[], items?: ItemDef[], monsters?:import('./types').MonsterDef[], heroes?:import('./types').Character[]): PixelStrikeCue | null {

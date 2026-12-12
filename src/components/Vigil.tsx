@@ -121,7 +121,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
     if(sender)list.push({title:'Baú do grupo',hint:'Guardar e retirar itens e ouro · Histórico',Icon:Archive,run:()=>window.dispatchEvent(new CustomEvent('vigilia:delivery',{detail:{from:sender.id,vault:true}}))});
     list.push({title:'Diário da jornada',hint:'Cenas, decisões e missões',Icon:BookOpen,run:()=>journal()});
     list.push({title:'Minhas pistas',hint:'Arquivo pessoal · anotações e missões',Icon:Feather,run:()=>setMode('evidence')});
-    list.push({title:'Teatro de golpes',hint:'Animações · pixel art · rever ataques',Icon:Clapperboard,run:()=>setMode('gallery')});
+    list.push({title:'Teatro de golpes',hint:'Animações · pixel art · mapa de treino · bloqueio · rever ataques',Icon:Clapperboard,run:()=>setMode('gallery')});
     if(gm)list.push({title:'Na última sessão',hint:'Recapitular · preparar resumo do diário',Icon:BookOpen,run:()=>setMode('recap')});
     if(gm&&map)list.push({title:'Viagem do grupo',hint:'Atlas · Trazer tokens e escolher a chegada',Icon:Compass,run:()=>window.dispatchEvent(new Event('vigilia:travel'))});
     if(gm&&map)list.push({title:'Reforços e emboscadas',hint:'Posicionar criaturas · guardar formações neste mapa',Icon:MapPin,run:()=>openDeployment()});

@@ -1,5 +1,6 @@
 import type { MapProjectileVfx, ProjectileVfxKind } from '../../shared/types';
 import { elementalBurst, metalImpact, spellFlight, light } from './combatLight';
+import { meleeFigure, shotFigure } from './strikeSilhouettes';
 import { drawSupportImpact } from './drawSupportImpact';
 export interface ActiveAnim {
   proj: MapProjectileVfx;
@@ -28,36 +29,6 @@ const KIND_PALETTE: Record<
   blood: { core: '#ffe4e6', glow: '#e11d48', trail: '#7f1d1d', accent: '#fb7185' },
   thunder: { core: '#f0f9ff', glow: '#60a5fa', trail: '#1d4ed8', accent: '#e0f2fe' },
 };
-
-// Draw in cell units. The tip is the point of contact, so the blade can recoil from it.
-function drawPassingBlade(ctx: CanvasRenderingContext2D, tip: number, tilt: number) {
-  ctx.save();
-  ctx.translate(tip, 0);
-  ctx.rotate(tilt);
-  ctx.globalCompositeOperation='source-over';
-  ctx.fillStyle='#221b20';
-  ctx.fillRect(-1.12,-.033,.3,.066);
-  ctx.fillStyle='#ddac65';
-  ctx.fillRect(-.88,-.133,.05,.266);
-  ctx.fillRect(-1.14,-.046,.06,.092);
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(-0.22, -0.045);
-  ctx.lineTo(-0.84, -0.018);
-  ctx.lineTo(-0.84, 0.023);
-  ctx.lineTo(-0.22, 0.035);
-  ctx.closePath();
-  ctx.fillStyle = '#859da8';
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(-0.84, 0.023);
-  ctx.lineTo(-0.22, 0.035);
-  ctx.lineTo(0, 0);
-  ctx.strokeStyle = '#f0f5ec';
-  ctx.lineWidth = 0.022;
-  ctx.stroke();
-  ctx.restore();
-}
 
 function drawGuard(ctx: CanvasRenderingContext2D, opacity: number) {
   ctx.save();
@@ -157,7 +128,7 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
   const incoming = Math.atan2(proj.toY - proj.fromY, proj.toX - proj.fromX);
   const side = seed % 2 ? 1 : -1;
   const targetPx = (proj.targetSize || 1) * cellPx;
-  const miss = proj.outcome === 'miss' ? side * targetPx * 0.54 : 0;
+  const miss = proj.outcome === 'miss' ? side * targetPx * 0.72 : 0;
   const stop = proj.outcome === 'block' ? targetPx * 0.45 : 0;
   const x2 = proj.toX * cellPx - Math.sin(incoming) * miss - Math.cos(incoming) * stop;
   const y2 = proj.toY * cellPx + Math.cos(incoming) * miss - Math.sin(incoming) * stop;
@@ -179,33 +150,46 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
     ctx.restore();
   }
 
-  if (proj.kind === 'slash' && proj.outcome) {
-    const flight = Math.min(1, Math.max(0, elapsed / flightMs));
-    const after = Math.max(0, (elapsed - flightMs) / impactMs);
-    const blocked = proj.outcome === 'block';
-    const tip = blocked ? -1.05 * (1 - flight ** 2) - 0.32 * Math.sin(after * Math.PI / 2)
-      : -1.1 + 1.45 * flight + 0.83 * after;
+  // Keep the same silhouette through contact, a glancing miss and a rebound.
+  const recovery=strike.outcome?impactMs:180;
+  const after=Math.max(0,(elapsed-flightMs)/recovery);
+  if (strike.kind==='slash' && after<1) {
+    const flight=Math.min(1,Math.max(0,elapsed/flightMs));
+    const blocked=strike.outcome==='block';
+    const tip=strike.outcome==='miss' ? -1.1+1.45*flight+.83*after :
+      -1.05*(1-flight**2)-(blocked?.56*Math.sin(after*Math.PI/2):.45*after**2);
     ctx.save();
-    ctx.translate(x2, y2);
+    ctx.translate(x2,y2);
     ctx.rotate(incoming);
-    ctx.scale(cellPx, cellPx);
-    ctx.globalAlpha = Math.min(1, flight * 6) * (1 - after ** 1.5);
-    drawPassingBlade(ctx, tip, blocked ? side * 0.48 * after : 0);
-    if (!blocked) {
-      ctx.strokeStyle = '#b7cbd4';
-      ctx.lineWidth = 0.015;
-      for (const offset of [0.09, -0.07]) {
-        ctx.beginPath();
-        ctx.moveTo(tip - 0.94, offset);
-        ctx.lineTo(tip - 0.36 + offset, offset);
-        ctx.stroke();
-      }
+    ctx.scale(cellPx,cellPx);
+    ctx.globalAlpha=Math.min(1,flight*6)*(1-after**1.5);
+    ctx.translate(tip,0);
+    if(blocked)ctx.rotate(side*.48*after);
+    if(!strike.outcome && !after)light(ctx,0,0,.25,'#ffcf8d',.6);
+    ctx.fillStyle=strike.outcome?'#b7cbd4':'#ffda93';
+    if(!after)for(const d of [-1,1]){
+      ctx.beginPath();
+      ctx.moveTo(-.16,d*.085);ctx.lineTo(-.87,d*.085);ctx.lineTo(-.34,d*.102);ctx.fill();
     }
+    meleeFigure(ctx,strike.melee);
     ctx.restore();
-    if (elapsed < flightMs) {
-      ctx.restore();
-      return;
-    }
+    if(elapsed<flightMs){ctx.restore();return;}
+  }
+
+  if(strike.kind==='arrow' && after<1){
+    const t=Math.min(1,Math.max(0,elapsed/flightMs));
+    const advance=t*(.85+.15*t);
+    const offset=strike.outcome==='miss'?after*1.3:strike.outcome==='block'?-after*.38:0;
+    ctx.save();
+    ctx.translate(x1+dx*advance,y1+dy*advance);
+    ctx.rotate(angle);
+    ctx.scale(cellPx,cellPx);
+    ctx.translate(offset,0);
+    if(strike.outcome==='block')ctx.rotate(side*.94*after);
+    ctx.globalAlpha=1-after**1.5;
+    shotFigure(ctx,strike.shot,!!strike.isCrit);
+    ctx.restore();
+    if(elapsed<flightMs){ctx.restore();return;}
   }
 
   if (elapsed < flightMs) {
@@ -268,22 +252,16 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
       ctx.fillStyle = pGrad;
       ctx.fillRect(x2 - pillarW, topY, pillarW * 2, y2 - topY + cellPx * 0.35);
       drawRuneRing(ctx, x2, y2, cellPx * (0.55 + t * 0.35), t * 2.4, pal.glow, 2.2);
-    } else if (proj.kind === 'slash' || proj.kind === 'blood') {
-      ctx.translate(x2,y2);
-      ctx.rotate(incoming);
+    } else if (proj.kind==='blood') {
+      ctx.translate(cx,cy);
+      ctx.rotate(angle);
       ctx.scale(cellPx,cellPx);
-      const tip=-1.1*(1-tRaw**2);
-      ctx.globalAlpha=Math.min(1,tRaw*5);
-      light(ctx,tip,0,.25,proj.kind==='blood'?'#e52a32':'#ffcf8d',.68);
-      for(const d of [-1,1]){
-        ctx.fillStyle=proj.kind==='blood'?'#ef3e44':'#ffda93';
-        ctx.beginPath();
-        ctx.moveTo(tip-.16,d*.075);
-        ctx.lineTo(tip-.95,d*.075);
-        ctx.lineTo(tip-.34,d*.096);
-        ctx.fill();
-      }
-      drawPassingBlade(ctx,tip,0);
+      light(ctx,0,0,.39,'#ea1435',.57);
+      ctx.fillStyle='#ff5973';
+      ctx.beginPath();
+      ctx.moveTo(-.56,0);ctx.quadraticCurveTo(.08,-.23,.09,0);
+      ctx.quadraticCurveTo(.08,.23,-.56,0);ctx.fill();
+      ctx.fillStyle='#fff1c8';ctx.fillRect(-.18,-.024,.21,.036);
     } else if (proj.kind === 'thunder') {
       // Expanding triple sonic rings from caster toward target
       for (let ring = 0; ring < 3; ring++) {
@@ -300,39 +278,6 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
         ctx.shadowBlur = 14;
         ctx.stroke();
       }
-    } else if (proj.kind === 'arrow') {
-      const flight = tRaw * (0.85 + 0.15 * tRaw);
-      ctx.translate(x1+dx*flight,y1+dy*flight);
-      ctx.rotate(angle);
-      const length = Math.min(38, Math.max(9, cellPx * 0.58));
-      ctx.scale(length, length);
-      const wake = ctx.createLinearGradient(-1.75, 0, -0.55, 0);
-      wake.addColorStop(0, 'transparent');
-      wake.addColorStop(1, proj.isCrit ? '#ffdf88' : '#d7ab74');
-      ctx.fillStyle = wake;
-      ctx.beginPath();
-      ctx.moveTo(-1.75, 0);
-      ctx.lineTo(-0.55, -0.045);
-      ctx.lineTo(-0.55, 0.045);
-      ctx.fill();
-      ctx.fillStyle = '#dcb781';
-      ctx.fillRect(-1, -0.035, 0.85, 0.07);
-      ctx.fillStyle = '#eadcc3';
-      for (const sign of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(-0.7, 0);
-        ctx.lineTo(-0.91, sign * 0.12);
-        ctx.lineTo(-1.05, sign * 0.12);
-        ctx.lineTo(-0.95, 0);
-        ctx.fill();
-      }
-      ctx.fillStyle = pal.core;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(-0.24, -0.1);
-      ctx.lineTo(-0.18, 0);
-      ctx.lineTo(-0.24, 0.1);
-      ctx.fill();
     } else if (proj.kind==='fireball'||proj.kind==='frost') {
       const flight=tRaw*(.8+.2*tRaw);
       ctx.translate(x1+dx*flight,y1+dy*flight);
