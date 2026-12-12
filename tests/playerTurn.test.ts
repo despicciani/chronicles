@@ -1,3 +1,4 @@
+import {foeAppearance,sharedFoe} from '../src/shared/strikeFoe';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {CombatDuelState} from '../src/shared/types';
@@ -128,4 +129,35 @@ test('Cenário da cutscene usa o mapa certo sem transmitir o nome, a arte ou os 
   const attack={id:'id',phase:'damage-result',damageApplied:true,hitSuccess:true,damageType:'Corte',cost:{mapId:actual.id},
     defenderTokenId:'shared',damageFormula:'2d4',damageTotal:7,actionTitle:'Corte'} as CombatDuelState;
   assert.equal(completedStrike(attack,[duplicate,actual])?.place,'tavern');
+});
+
+test('cutscene foes use public names or explicit presets and never expose restricted monsters',()=>{
+  const c=campaignFixture(),map=c.maps[0],monster=c.compendium.monsters[0];
+  map.darknessEnabled=false;
+  map.fogEnabled=false;
+  const target=tokenFixture('enemy',{name:'Dragão de Cinzas',referenceId:monster.id});
+  map.tokens=[target];
+  const appearance=()=>sharedFoe(map,target.id,[monster]);
+  assert.equal(appearance(),'dragon');
+  assert.equal(foeAppearance('Esqueleto Guardião #1'),'skeleton');
+  assert.equal(foeAppearance('Orquídea'),'wraith');
+  assert.equal(foeAppearance('Loba','constructor' as never),'wolf');
+  monster.strikeFoe='slime';
+  assert.equal(appearance(),'slime');
+  for(const patch of [{isHidden:true},{hideNameFromPlayers:true},{stealthTotal:0},
+    {activeConditionIds:['cond-invisivel']},{visibleToCharacterIds:['one']}]){
+    map.tokens=[{...target,...patch}];
+    assert.equal(appearance(),'wraith');
+  }
+  map.tokens=[target];
+  map.fogEnabled=true;
+  map.revealedCells=[];
+  assert.equal(appearance(),'wraith');
+  map.revealedCells=['2,2'];
+  assert.equal(appearance(),'slime');
+  map.darknessEnabled=true;
+  assert.equal(appearance(),'wraith');
+  map.darknessEnabled=false;
+  monster.hideNameFromPlayers=true;
+  assert.equal(appearance(),'wraith');
 });

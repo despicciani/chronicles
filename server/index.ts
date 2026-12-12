@@ -3758,7 +3758,7 @@ io.on('connection', (socket) => {
     if (duel && appliedDuelImpacts.has(duel.id)) return;
     if (!duel || duel.id !== liveDuel?.id || (duel.phase === 'ready-attack' && liveDuel?.phase !== 'ready-attack')) duelClaimed = false;
     const strike = !duel && liveDuel && appliedDuelImpacts.has(liveDuel.id)
-      ? completedStrike(liveDuel,campaignState.maps,campaignState.compendium.items) : null;
+      ? completedStrike(liveDuel,campaignState.maps,campaignState.compendium.items,campaignState.compendium.monsters) : null;
     const pending = pendingImpact?.duelId===liveDuel?.id && !duel ? pendingImpact : undefined;
     pendingImpact=undefined;
     liveDuel = duel;

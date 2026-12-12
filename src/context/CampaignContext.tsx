@@ -7231,7 +7231,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     lastDispatchedDuelIdRef.current = duel.id;
     if (!socketRef.current) {
       finishImpact(duel.id);
-      setPixelStrike(completedStrike(duel,campaignRef.current.maps,campaignRef.current.compendium.items));
+      setPixelStrike(completedStrike(duel,campaignRef.current.maps,campaignRef.current.compendium.items,campaignRef.current.compendium.monsters));
     }
     if (duel.phase === 'ready-attack' && !duel.deferredCostCommitted) return;
 

@@ -300,6 +300,7 @@ export interface MonsterAttack {
 }
 
 export interface MonsterDef {
+  strikeFoe?: import('./strikeFoe').StrikeFoe;
   id: string;
   name: string;
   type: string;
@@ -1024,6 +1025,7 @@ export interface DuelCost {
 }
 export type ShotStyle = 'bow' | 'bolt' | 'shot' | 'throw' | 'spear';
 export interface PixelStrikeCue {
+  foe?: import('./strikeFoe').StrikeFoe;
   place?: MapThemePreset;
   shot?: ShotStyle;
   weather?: TacticalMap['weather'];

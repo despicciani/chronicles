@@ -1,3 +1,5 @@
+import {drawOpponent,foeWeight} from './strikeOpponents';
+import {foeLabels} from '../../shared/strikeFoe';
 import {paintLandscape,paintFooting} from './strikeLandscape';
 import {strikePose,STRIKE_IMPACT} from '../../shared/strikeTiming';
 import {drawShot,outfit} from './shotStage';
@@ -198,8 +200,10 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
   const ax=19-3*crouch+charge*(ranged?3:28)-(ranged?2:7)*settle;
   const ay=24-(ranged?0:Math.sin(charge*Math.PI)*3)-Math.sin(settle*Math.PI);
   const landing=tween(904,1120)-tween(1120,1390);
-  const bx=69+14*recoil-2*settle+landing;
-  const by=24-6*Math.sin(recoil*Math.PI);
+  const foe=cue.foe&&Object.hasOwn(foeLabels,cue.foe)?cue.foe:'wraith';
+  const weight=foeWeight(foe);
+  const bx=69+(14*recoil-2*settle+landing)/weight;
+  const by=24-6*Math.sin(recoil*Math.PI)/weight;
   for(const [x,y] of [[ax,ay],[bx,by]]){
     const lift=Math.max(0,24-y);
     p(x-2+lift,42,17-Math.round(2*lift),1,'#0c0818');
@@ -225,7 +229,8 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
     p((i<5?21:85)+(i<5?-1:1)*u*(6+i%5*3),41-4*u*(1-u)*(2+i%4),u<.5?2:1,1,sky[6]);
   }
   sprite(shot?outfit[shot].rows:ranged?mage:knight,ax,ay,false);
-  sprite(wraith,bx,by,true);
+  if(foe==='wraith')sprite(wraith,bx,by,true);
+  else drawOpponent(foe,bx,by,ms,recoil,landing,hit&&elapsed<76,accent,p);
   const gripX=ax+10+(ranged?4*thrust:2*(charge-settle))-2*crouch;
   const gripY=ay+11+(ranged?thrust:-3*Math.sin(charge*Math.PI))+crouch;
   if(shot){

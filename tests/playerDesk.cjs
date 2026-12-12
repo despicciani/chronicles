@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.20').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.21').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect');
   const sockets = new Set();
   let offline = false;
@@ -63,6 +63,11 @@ app.whenReady().then(async () => {
     b.customAbilities=[{id:'counterspell',name:'Contramágica',actionType:'Reação',costMp:3}];
     const m=c.maps.find(x=>x.id===c.activeMapId);
     m.terrainCells={}; m.wallMeta={}; m.gmMarkers=[];m.tokens=[a,b].map((h,i)=>({id:'t'+i,referenceId:h.id,type:'character',name:h.name,x:2+i,y:2,hp:h.hp,maxHp:h.hp,size:1,faction:i?'enemy':'ally',color:'#fff',activeConditionIds:[]}));
+    if(${process.argv.includes('--foe')}){
+      Object.assign(m.tokens[1],{referenceId:'mon-esqueleto',name:'Esqueleto Guardião',type:'monster',hp:22,maxHp:22,defense:15,isHidden:false});
+      c.compendium.monsters.find(m=>m.id==='mon-esqueleto').strikeFoe='dragon';
+      m.darknessEnabled=false;m.fogEnabled=false;
+    }
     c.combat={active:true,currentTurnIndex:0,round:1,combatants:m.tokens.map((t,i)=>({...t,id:'cb'+i,tokenId:t.id,effects:[],initiative:20-i,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))};return c;
   })`);
   await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
@@ -109,6 +114,7 @@ app.whenReady().then(async () => {
     for(const client of [gm,player]){
       await until(()=>client.run("table.projectileVfx.length>0"),'strike');
       assert.equal(await client.run("table.pixelStrike?.shot"),'bow');
+      assert.equal(await client.run("table.pixelStrike?.foe"),process.argv.includes('--foe')?'dragon':'wraith');
       assert.deepEqual(await client.run("table.projectileVfx.map(p=>[p.kind,p.impactKind])"),[['slash','fireball']]);
     }
     await until(()=>run("!!document.querySelector('.v-strike-stage .v-pixel-strike')"),'film');

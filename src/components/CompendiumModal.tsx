@@ -7,6 +7,7 @@ import {formRanks,clearSpaces,expandRoster,getMonsterGridSize} from '../shared/e
 import {eventId} from '../utils/eventId';
 import { EncounterBrief } from './compendium/EncounterBrief';
 import { useReadingScroll, useTableBookmark } from './useTableBookmark';
+import { OpponentPicker } from './compendium/OpponentPicker';
 import { StrikeScenePicker } from './compendium/StrikeScenePicker';
 import { AbilityIcon, AbilityIconPicker } from './AbilityIcon';
 import { grantsShield } from '../shared/tacticalSaves';
@@ -3512,6 +3513,12 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                       </div>
                       <EditorPages>
                         <EditorPage title="Criatura" icon={Skull}>
+                          {canEdit && <OpponentPicker key={item.id} monster={item} map={destination}
+                            onChange={strikeFoe=>updateCampaign(prev=>({
+                              ...prev,compendium:{...prev.compendium,
+                                monsters:prev.compendium.monsters.map(m=>m.id===item.id?{...m,strikeFoe}:m)
+                              }
+                            }))}/>}
                           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                             <div className="col-span-2">
                               <label className="block mb-1">Nome</label>

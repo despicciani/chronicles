@@ -22,7 +22,7 @@ app.whenReady().then(async () => {
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHRONICLES_DIST_DIR:path.resolve('dist'),PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.pipe(process.stderr);
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.20').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.21').then(r=>r.ok).catch(()=>false),'server');
 
   const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{backgroundThrottling:false}});
   w.webContents.setAudioMuted(true);
@@ -51,8 +51,24 @@ app.whenReady().then(async () => {
   await click('.campaign-volume-actions button');
   await wait(2800);
 
-  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.20').then(r=>r.json());
+  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.21').then(r=>r.json());
   const beforeWave=await snapshot();
+  if(process.argv.includes('--foe')){
+    await click('.v-open');
+    await run("Array.from(document.querySelectorAll('.v-results button')).find(e=>e.innerText.includes('Bestiário')).click()");
+    await until(()=>run("!!document.querySelector('#foe-choice')"),'picker');
+    const choose=async id=>{
+      await run("(()=>{const s=document.querySelector('#foe-choice');s.value="+JSON.stringify(id)+";s.dispatchEvent(new Event('change',{bubbles:true}));s.scrollIntoView({block:'center'})})()");
+      await until(async()=>(await snapshot()).compendium.monsters.filter(m=>m.strikeFoe).length===(id?1:0),'stored');
+      assert.deepEqual((await snapshot()).maps,beforeWave.maps);
+    };
+    await choose('dragon');
+    assert.equal(await run("document.querySelector('.strike-picker canvas').dataset.foe"),'dragon');
+    await snap('release/previews/bestiario-cena');
+    await choose('');
+    console.log('PASS Bestiary preview, server persistence and reset without touching tokens');
+    return;
+  }
   if(process.argv.includes('--landscape')){
     await click('[data-tool-label="Cena"]');
     const picker="Array.from(document.querySelectorAll('label')).find(l=>l.textContent.includes('Fundo das cutscenes')).querySelector('select')";
@@ -197,7 +213,7 @@ app.whenReady().then(async () => {
   const resultMap=waveMap(await snapshot());
   assert.equal(resultMap.tokens.length,originalCount+4);
   assert.equal(resultMap.tokens.filter(t=>t.id.startsWith('wave-')&&t.isHidden).length,4);
-  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.20&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
+  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.21&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
   console.log('PASS preview, move one, save, reopen and deploy four hidden reinforcements');
   await run("window.dispatchEvent(new Event('vigilia:deploy'))");
   await click('.v-rank-reveal');

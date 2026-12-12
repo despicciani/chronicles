@@ -1,3 +1,4 @@
+import {foeLabels,type StrikeFoe} from '../shared/strikeFoe';
 import {useEffect,useRef,useState} from 'react';
 import {Crosshair, MoveUpRight, Target, Send, Feather, Clapperboard, CloudRain, Flame, History, Pause, Play, RotateCcw, Snowflake, Swords, WandSparkles, X, Zap} from 'lucide-react';
 import type {PixelStrikeCue,TacticalMap} from '../shared/types';
@@ -54,7 +55,7 @@ export function Viewer({cue}:{cue:PixelStrikeCue}){
     if(ctx)paintStrike(ctx,ms,cue);
   },[cue,ms]);
   return <div className="v-screening">
-    <canvas width={224} height={104} ref={canvas} aria-label={weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?'Conjurador à distância':'Cavaleiro em investida')}/>
+    <canvas data-foe={cue.foe||'wraith'} width={224} height={104} ref={canvas} aria-label={weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?'Conjurador à distância':'Cavaleiro em investida')}/>
     <div className="v-transport">
       <button aria-label={playing?'Pausar':ms>=length?'Rever':'Reproduzir'} onClick={()=>{
         if(ms>=length)seek(0);
@@ -102,13 +103,16 @@ export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMa
           <label>Cenário<select aria-label="Cenário da prévia" value={sample.place||'castle'} onChange={e=>customize({place:e.target.value as TacticalMap['themePreset']})}>
             {Object.entries(strikePlaces).map(([key,name])=><option key={key} value={key}>{name}</option>)}
           </select></label>
+          <label>Adversário<select value={sample.foe||'wraith'} onChange={e=>customize({foe:e.target.value as StrikeFoe})}>
+            {Object.entries(foeLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+          </select></label>
           {map&&<button title={map.name} onClick={()=>customize(strikeSetting(map))}><CloudRain/>Usar mapa</button>}
         </div>
       </div>
       <aside><strong><History/>Nesta sessão</strong>
         {!recent.length&&<p>Quando um ataque comum superar metade do dano máximo, você poderá rever a cena aqui.</p>}
         {recent.map((cue,i)=><button key={cue.id} aria-current={sample.id===cue.id} onClick={()=>change(cue)}>
-          <span>{i===0?'Último golpe':weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?'À distância':blades.find(([,,s])=>s.kind===cue.kind)?.[1]??'Corpo a corpo')}<small>{strikePlaces[cue.place||'castle']}<br/>{hours[cue.timeOfDay||'none']} · {weather[cue.weather||'none']}</small></span>
+          <span>{i===0?'Último golpe':weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?'À distância':blades.find(([,,s])=>s.kind===cue.kind)?.[1]??'Corpo a corpo')}<small>{foeLabels[cue.foe||'wraith']} · {strikePlaces[cue.place||'castle']}<br/>{hours[cue.timeOfDay||'none']} · {weather[cue.weather||'none']}</small></span>
           <b>{cue.damage}/{cue.max}</b>
         </button>)}
       </aside>
