@@ -31,7 +31,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
   },[pixelStrike]);
   const [objective,setObjective]=useState<string>();
   const [memory,setMemory]=useState<string>();
-  const [mode,setMode] = useState<'index'|'director'|'clock'|'journey'|'evidence'|'gallery'|null>(null);
+  const [mode,setMode] = useState<'index'|'director'|'clock'|'journey'|'evidence'|'gallery'|'recap'|null>(null);
   const [clockTitle,setClockTitle] = useState('');
   const [steps,setSteps] = useState(6);
   const [focus,setFocus] = useState(false);
@@ -115,6 +115,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
     list.push({title:'Diário da jornada',hint:'Cenas, decisões e missões',Icon:BookOpen,run:()=>journal()});
     list.push({title:'Minhas pistas',hint:'Arquivo pessoal · anotações e missões',Icon:Feather,run:()=>setMode('evidence')});
     list.push({title:'Teatro de golpes',hint:'Animações · pixel art · rever ataques',Icon:Clapperboard,run:()=>setMode('gallery')});
+    if(gm)list.push({title:'Na última sessão',hint:'Recapitular · preparar resumo do diário',Icon:BookOpen,run:()=>setMode('recap')});
     list.push({title:'Ficha do herói',hint:'C',Icon:User,run:()=>open('sheet')},
       {title:'Crônica da mesa',hint:'Tab',Icon:BookOpen,run:chronicle});
     if (!campaign.combat.active) list.push({title:'Contemplar o mapa',hint:'Ocultar painéis · Esc para voltar',Icon:Eye,run:()=>setFocus(true)});
@@ -166,7 +167,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
     {sceneView && <LiveScene key={sceneView.id} scene={sceneView}/>}
     {mode && <dialog ref={dialog} data-modal-overlay="true" onKeyDown={e=>e.stopPropagation()} className="v-dialog" aria-label="Vigília" onCancel={close}
       onClick={event=>{if(event.target===dialog.current)close();}}>
-      {mode==='gallery'?<StrikeGallery close={close} map={map} recent={reels}/>:mode==='evidence'?<FieldBook close={close}/>:mode==='journey'?<Journey objective={objective} close={close} initial={memory}/> : mode==='clock' && map && gm ? <section className="v-index">
+      {mode==='recap'&&gm?<Journey recap close={close}/>:mode==='gallery'?<StrikeGallery close={close} map={map} recent={reels}/>:mode==='evidence'?<FieldBook close={close}/>:mode==='journey'?<Journey objective={objective} close={close} initial={memory}/> : mode==='clock' && map && gm ? <section className="v-index">
         <header><Hourglass/>Relógio de tensão<button onClick={close} aria-label="Fechar"><X/></button></header>
         <div className="v-form" style={{padding:20}}>
           {clock ? <><strong>{clock.title} · {clock.filled}/{clock.steps}</strong>

@@ -21,12 +21,17 @@ export type SceneDraft = {
   art: keyof typeof backdrops;
   options: string[];
 };
+export type RecapPage = { id:string; text:string };
+export const recapLimit = 12;
 export type SceneCommand =
+  | { kind:'recap'; pages:RecapPage[]; music?:string }
+  | { kind:'turn'; id:string; from:number; direction:-1|1 }
   | { kind: 'open'; draft: SceneDraft }
   | { kind: 'advance'; id:string; draft:SceneDraft; choice?:number }
   | { kind: 'vote'; id: string; index: number }
   | { kind: 'reveal' | 'close'; id: string };
 export type SceneView = SceneDraft & {
+  recap?: { index:number; count:number };
   id: string;
   participation: number;
   mine?: number;
@@ -48,17 +53,47 @@ export function publicDraft(d: SceneDraft): SceneDraft {
 
 export class Interlude {
   private current?: SceneDraft & { id: string };
+  private recap?: { pages:SceneDraft[]; index:number };
   private votes = new Map<string, number>();
   private revealed = false;
 
   reset() {
+    this.recap = undefined;
     this.current = undefined;
     this.votes.clear();
     this.revealed = false;
   }
 
-  apply(command: SceneCommand, gm: boolean, playerId: string) {
+  apply(command: SceneCommand, gm: boolean, playerId: string, archive:Memory[] = []) {
     if (!command || !playerId) return false;
+    if(command.kind==='recap'){
+      if(!gm || this.current || !Array.isArray(command.pages) || !command.pages.length ||
+        command.pages.length>recapLimit || (command.music!==undefined&&!validSceneAsset(command.music,'music'))) return false;
+      const pages:SceneDraft[]=[];
+      const used=new Set<string>();
+      for(const part of command.pages){
+        const memory=archive.find(m=>m.id===part?.id);
+        if(!memory || !part || used.has(part.id) || typeof part.text!=='string' || part.text.length>600 ||
+          !Object.hasOwn(backdrops,memory.art) || typeof memory.title!=='string' || !memory.title.trim()) return false;
+        used.add(part.id);
+        pages.push({title:memory.title,text:part.text.trim(),art:memory.art,
+          image:validSceneAsset(memory.image,'image')?memory.image:undefined,music:command.music,options:[]});
+      }
+      this.recap={pages,index:0};
+      this.current={id:crypto.randomUUID(),...pages[0]};
+      return true;
+    }
+    if(this.recap){
+      if(!gm || !this.current || !('id' in command) || command.id!==this.current.id)return false;
+      if(command.kind==='close'){this.reset();return true;}
+      if(command.kind!=='turn' || command.from!==this.recap.index ||
+          (command.direction!==1 && command.direction!==-1))return false;
+      const next=this.recap.index+command.direction;
+      if(!this.recap.pages[next])return false;
+      this.recap.index=next;
+      this.current={...this.recap.pages[next],id:this.current.id};
+      return true;
+    }
     if (command.kind === 'open' || command.kind === 'advance') {
       if (!gm) return false;
       if (command.kind === 'advance') {
@@ -94,6 +129,7 @@ export class Interlude {
 
   view(playerId: string): SceneView | null {
     if (!this.current) return null;
+    if(this.recap)return {...this.current,participation:0,recap:{index:this.recap.index,count:this.recap.pages.length}};
     const totals = this.revealed ? this.current.options.map(() => 0) : undefined;
     if (totals) for (const index of this.votes.values()) totals[index]++;
     return { ...this.current, participation: this.votes.size, mine: this.votes.get(playerId), totals };

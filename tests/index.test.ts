@@ -17,3 +17,4 @@ import './combatManeuvers.test';
 import './version.test';
 import './playerTurn.test';
 import './impact.test';
+import './recap.test';

@@ -1,3 +1,4 @@
+import { Recap } from './Recap';
 import { FollowQuest } from './FieldBook';
 import { useState, useEffect, useRef } from 'react';
 import { BookOpen, Bookmark, Check, Circle, Compass, CornerDownRight, X } from 'lucide-react';
@@ -5,7 +6,8 @@ import { useCampaignFields } from '../context/campaign/useCampaign';
 import { searchText } from '../utils/searchText';
 import { SceneArt } from './Interlude';
 
-export function Journey({close,initial,objective}:{close:()=>void;initial?:string;objective?:string}) {
+export function Journey({close,initial,objective,recap}:{recap?:boolean;close:()=>void;initial?:string;objective?:string}) {
+  const [editing,compose]=useState(!!recap);
   const target=useRef<HTMLDetailsElement>(null);
   useEffect(()=>{
     const details=target.current;
@@ -14,7 +16,7 @@ export function Journey({close,initial,objective}:{close:()=>void;initial?:strin
     const frame=requestAnimationFrame(()=>details.scrollIntoView({block:'nearest'}));
     return ()=>cancelAnimationFrame(frame);
   },[objective]);
-  const {campaign,resolveAssetUrl}=useCampaignFields('campaign','resolveAssetUrl');
+  const {campaign,resolveAssetUrl,role}=useCampaignFields('campaign','resolveAssetUrl','role');
   const key='vigilia-bookmarks-'+campaign.id;
   const [marks,setMarks]=useState<string[]>(()=>{
     try {
@@ -36,10 +38,12 @@ export function Journey({close,initial,objective}:{close:()=>void;initial?:strin
     setMarks(next);
     try {localStorage.setItem(key,JSON.stringify(next));setError(false);} catch {setError(true);}
   }
+  if(editing&&role==='gm')return <Recap key={campaign.id} close={close} back={()=>compose(false)}/>;
   return <section className="v-journey">
     <header><BookOpen/>Diário da jornada<button aria-label="Fechar" onClick={close}><X/></button></header>
     <div className="v-pages">
       <aside>
+        {role==='gm'&&all.length>0&&<button className="v-recap-start" onClick={()=>compose(true)}><BookOpen/>Preparar resumo</button>}
         <div className="v-line">
           <input placeholder="Cena, fala ou escolha" value={query} aria-label="Pesquisar cenas" onChange={e=>setQuery(e.target.value)}/>
           <button aria-label="Só marcadas" title="Só marcadas neste computador" aria-pressed={pinned} onClick={()=>setPinned(!pinned)}><Bookmark/></button>

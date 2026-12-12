@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MapPin, ArrowRight, LockKeyhole, ImagePlus, Music, Play, Square, Check, Eye, Feather, Minus, Plus, ScrollText, Trash2, X } from 'lucide-react';
+import { MapPin, ArrowLeft, ArrowRight, LockKeyhole, ImagePlus, Music, Play, Square, Check, Eye, Feather, Minus, Plus, ScrollText, Trash2, X } from 'lucide-react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { searchText } from '../utils/searchText';
 import { soundEngine } from '../utils/soundEngine';
@@ -211,11 +211,22 @@ export function LiveScene({ scene }: { scene: SceneView }) {
     setError(!await sceneCommand(kind==='vote'?{kind,id:scene.id,index}:{kind,id:scene.id}));
     setBusy(false);
   }
+  const recap=scene.recap;
+  async function turn(direction:1|-1){
+    if(!recap||busy)return;
+    setBusy(true);
+    setError(!await sceneCommand({kind:'turn',id:scene.id,from:recap.index,direction}));
+    setBusy(false);
+  }
   if (folded) return <button className="v-return" onClick={()=>setFolded(false)}><ScrollText size={15}/>{scene.totals?'Ver resultado':scene.title}</button>;
   return <div className="v-stage" data-modal-overlay="true">
     <section className="v-live" aria-label={scene.title}>
       <button className="v-hide" title="Recolher e voltar ao mapa" onClick={()=>setFolded(true)}><Minus/>Mapa</button>
-      <SceneArt draft={scene}/>
+      {recap?<div className="v-recollection" key={recap.index}>
+        <span>Na última sessão · {recap.index+1} / {recap.count}</span>
+        <SceneArt draft={scene}/>
+        <div aria-hidden="true">{Array.from({length:recap.count},(_,i)=><i key={i} data-lit={i<=recap.index}/>)}</div>
+      </div>:<SceneArt draft={scene}/>}
       {scene.options.length>0 && <div className="v-ballot">
         {scene.options.map((s,i)=><button key={i} disabled={!!scene.totals||role==='gm'||busy||!isConnected} aria-pressed={scene.mine===i}
           onClick={()=>send('vote',i)}>
@@ -223,7 +234,7 @@ export function LiveScene({ scene }: { scene: SceneView }) {
           {scene.mine===i?<Check/>:<b>{['I','II','III','IV'][i]}</b>}<span>{s}</span>{scene.totals && <strong>{scene.totals[i]}</strong>}
         </button>)}
       </div>}
-      {role==='gm' && (script?.note || scripts.length>0) && <details className="v-paths v-private">
+      {role==='gm' && !recap && (script?.note || scripts.length>0) && <details className="v-paths v-private">
         <summary><LockKeyhole/> Bastidores · notas e próxima cena</summary>
         {script?.note && <p>{script.note}</p>}
         {scripts.length>0 && (!scene.options.length || scene.totals) && <>
@@ -256,7 +267,11 @@ export function LiveScene({ scene }: { scene: SceneView }) {
           (scene.totals?'Resultado':role==='gm'?'Votação secreta':scene.mine!==undefined?'Voto registrado · Pode trocar':'Escolha em segredo')+' · '+scene.participation+(scene.participation===1?' voto':' votos'):''}</span>
         {role==='gm' && <>
           {scene.options.length>0 && !scene.totals && <button disabled={busy||!isConnected} className="v-gold" onClick={()=>send('reveal')}>Revelar votos</button>}
-          <button disabled={busy||!isConnected} onClick={()=>send('close')}>Encerrar cena</button>
+          {recap&&<>
+            <button disabled={busy||!isConnected||recap.index===0} onClick={()=>turn(-1)}><ArrowLeft/>Anterior</button>
+            {recap.index+1<recap.count&&<button className="v-gold" disabled={busy||!isConnected} onClick={()=>turn(1)}>Próxima<ArrowRight/></button>}
+          </>}
+          <button disabled={busy||!isConnected} onClick={()=>send('close')}>{recap?'Encerrar resumo':'Encerrar cena'}</button>
         </>}
         {role!=='gm' && (!scene.options.length || scene.totals) && <button onClick={()=>setFolded(true)}>Voltar ao mapa</button>}
       </footer>

@@ -40,7 +40,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1 a 7 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1 a 8 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 8 · Na última sessão
+
+O mestre pode abrir **Ctrl+K → Na última sessão** ou escolher **Preparar resumo** no Diário da jornada. A primeira montagem começa com as três cenas mais recentes. Escolha até 12 cenas no arquivo, retire as que não quiser, mude a ordem e ajuste a legenda de cada uma. Use **Decisão** para recuperar a escolha do grupo ou **Narração** para restaurar o texto original. O rascunho fica neste computador e usa as cenas que ainda estão no diário.
+
+Selecione uma trilha para todo o resumo e clique em **Apresentar a todos**. O mestre conduz as páginas. Quem chegar depois verá a página atual. O botão **Mapa** recolhe a apresentação na tela de quem clicou. Encerrar o resumo restaura a trilha da mesa. Nenhuma cena é duplicada, nenhum voto é reaberto e as legendas editadas ficam separadas da narração original.
 
 ## Vigília 7 · À distância
 

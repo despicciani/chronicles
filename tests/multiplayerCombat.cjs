@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.7').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.8').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -117,6 +117,28 @@ app.whenReady().then(async () => {
   assert.equal(await player.run("table.campaign.sceneMemories.some(m=>'mine' in m || 'note' in m || 'paths' in m)"),false);
   console.log('PASS private scripts, isolated ballots, GM branching and public journey');
   await gm.run("table.sceneCommand({kind:'close',id:table.sceneView.id})");
+  const replay="table.sceneCommand({kind:'recap',pages:table.campaign.sceneMemories.map((m,i)=>({id:m.id,text:i?'Só na segunda':'O caminho da água',note:'Segredo'})),music:'/audio/sob-as-raizes.wav'})";
+  assert.equal(await player.run(replay),false);
+  assert.equal(await gm.run(replay),true);
+  const turn="table.sceneCommand({kind:'turn',id:table.sceneView.id,from:0,direction:1})";
+  for(const c of [gm,player,returned]){
+    await until(()=>c.run("table.sceneView?.recap?.index===0"),'first page');
+    assert.equal(await c.run("JSON.stringify(table.sceneView).includes('Só na segunda')||'note' in table.sceneView||!!table.sceneView.options.length"),false);
+  }
+  assert.equal(await player.run(turn),false);
+  assert.equal(await player.run(vote(0)),false);
+  assert.equal(await gm.run(advance),false);
+  assert.equal(await gm.run(turn),true);
+  assert.equal(await gm.run(turn),false);
+  await until(()=>returned.run("table.sceneView?.text==='Só na segunda'"),'second page');
+  const guest=await open('player','late-reader');
+  await until(()=>guest.run("table.sceneView?.recap?.index===1"),'recap on join');
+  guest.w.destroy();
+  assert.equal(await gm.run(turn.replace("from:0,direction:1","from:1,direction:-1")),true);
+  await gm.run("table.sceneCommand({kind:'close',id:table.sceneView.id})");
+  await until(()=>player.run("!table.sceneView"),'recap closed');
+  assert.equal(await player.run('table.campaign.sceneMemories.length'),2);
+  console.log('PASS recap privacy, late arrival, shared pages and journal integrity');
   await gm.run("table.runGmCommand({kind:'clock',mapId:table.campaign.activeMapId,title:'Guarda',steps:4})");
   await until(()=>player.run('table.campaign.storyClocks?.length===1'),'shared clock');
   await gm.run("table.runGmCommand({kind:'tick',id:table.campaign.storyClocks[0].id,delta:1})");

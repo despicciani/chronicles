@@ -3563,8 +3563,8 @@ io.on('connection', (socket) => {
   socket.on('scene:command', (command: SceneCommand, reply: (ok: boolean) => void) => {
     if (typeof reply !== 'function') return;
     const player = connectedPlayers.get(socket.id);
-    if (!player || !interlude.apply(command, isSocketGm(socket.id), player.playerId)) return reply(false);
-    if (command.kind !== 'vote' && command.kind !== 'close') {
+    if (!player || !interlude.apply(command, isSocketGm(socket.id), player.playerId, campaignState.sceneMemories)) return reply(false);
+    if (command.kind === 'open' || command.kind === 'advance' || command.kind === 'reveal') {
       const scene = interlude.view(player.playerId)!;
       const summary = scene.totals ? scene.options.map((s,i)=>s+' · '+scene.totals![i]).join('  /  ') : scene.text;
       const entry: CombatLogEntry = { id: scene.id, category: 'system', actorName: scene.title,
