@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.40').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.41').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -47,7 +47,7 @@ app.whenReady().then(async () => {
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
     if(!process.argv.includes('--damage-type'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
-    if(process.argv.includes('--heal-detail')||process.argv.includes('--fate'))await run('window.healTest=true;window.csTest=true');
+    if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if(process.argv.includes('--fall-panel'))await run('window.fallTest=true');
     if(process.argv.includes('--counter-panel')||process.argv.includes('--heal-detail'))await run('window.csTest=true');
     if(process.argv.includes('--turn-guard')||process.argv.includes('--outcomes'))await run('window.turnTest=true');
@@ -321,6 +321,42 @@ app.whenReady().then(async () => {
       assert.equal(await c.run('table.pixelStrike'),null);
     }
     console.log('PASS four films in order, no interruption, three clients');
+    return;
+  }
+  if(process.argv.includes('--rescue')){
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,hp:0,ownerPlayerId:'fallen',deathSaves:{successes:1,failures:2}}:h),combat:{...c.combat,combatants:c.combat.combatants.map((b,i)=>i?{...b,hp:0}:b)}}))");
+    const other=await open('player','fallen');
+    await until(()=>other.run("table.myCharacter?.hp===0"),'fallen ally');
+    const capture=async(selector,name)=>{
+      await w.webContents.capturePage();await wait(160);
+      const box=await run("(()=>{const r=document.querySelector("+JSON.stringify(selector)+").getBoundingClientRect();return {x:Math.floor(r.x)-6,y:Math.floor(r.y)-6,width:Math.ceil(r.width)+12,height:Math.ceil(r.height)+12}})()");
+      fs.writeFileSync('release/previews/'+name+'.png',(await w.webContents.capturePage(box)).toPNG());
+    };
+    const button='.aid-dock button:enabled';
+    await until(()=>run("!!document.querySelector('.aid-dock button:enabled')"),'aid enabled');
+    await capture('.aid-dock','socorro41');
+    await click(button);
+    await until(()=>run("!!table.pendingManualRoll?.rescue"),'medicine die');
+    await capture('.roll-veil .roll-chamber','medicina41');
+    await click('.roll-close');
+    assert.equal(await run("table.campaign.combat.combatants[0].actionsRemaining"),1);
+    await click(button);
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t1'?{...t,x:7}:t)}))}))");
+    await until(()=>run("!table.pendingManualRoll && document.querySelector('.aid-dock button')?.disabled"),'ally moved');
+    assert.equal(await gm.run("table.campaign.combat.combatants[0].actionsRemaining"),1);
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t1'?{...t,x:3}:t)}))}))");
+    await click(button);
+    await gm.run("table.assistDeathSave(table.campaign.characters[0].id,table.campaign.characters[1].id)");
+    await until(()=>gm.run("!!table.pendingManualRoll?.rescue"),'GM pending');
+    await Promise.all([gm.run("table.executeManualRoll()"),run("table.executeManualRoll()")]);
+    const state="(()=>{const c=table.campaign,t=c.characters[1],r=c.rollLog.filter(e=>e.rescued!==undefined);return [r.length,c.combatLog.filter(e=>e.id.startsWith('aid-')).length,c.combat.combatants[0].actionsRemaining,t.hp,!!t.deathSaves.assistedBy,r[0]?.rescued]})()";
+    for(const client of [gm,player,other]){
+      await until(()=>client.run(state+"[0]===1"),'shared rescue');
+      const values=await client.run(state);
+      assert.deepEqual(values,[1,1,0,values[5]?1:0,!values[5],values[5]]);
+    }
+    assert.ok(await other.run("!!document.querySelector('.aid-toast')"));
+    console.log('PASS rescue cancel, range change and concurrent GM / player rescue');
     return;
   }
   if(process.argv.includes('--fate')){

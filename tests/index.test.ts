@@ -32,3 +32,4 @@ import './counterspell.test';
 import './featherFall.test';
 import './duelDefense.test';
 import './deathSave.test';
+import './rescue.test';

@@ -1,3 +1,4 @@
+import {RescueButton} from './Rescue';
 import './stage/map-labels.css';
 import {DeploymentLayer} from './stage/DeploymentLayer';
 import {useNameplates} from './stage/useNameplates';
@@ -7277,28 +7278,9 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         </div>
                       )}
 
-                      {/* Ally Help Action for Fallen Hero Token */}
-                      {role === 'player' &&
-                        linkedChar &&
-                        linkedChar.hp <= 0 &&
-                        myCharacter &&
-                        myCharacter.id !== linkedChar.id &&
-                        myCharacter.hp > 0 &&
-                        !linkedChar.deathSaves?.dead &&
-                        (linkedChar.deathSaves?.failures || 0) < 3 &&
-                        !linkedChar.deathSaves?.stabilized && (
-                          <button
-                            onClick={() => {
-                              setSelectedTokenId(null);
-                              assistDeathSave(myCharacter.id, linkedChar.id);
-                            }}
-                            className="w-full rpg-btn-primary px-2.5 py-1.5 rounded-lg text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
-                            title="Prestar socorro (Medicina CD 10) para estabilizar ou conceder Vantagem"
-                          >
-                            <Heart className="w-3.5 h-3.5 text-red-200" />
-                            <span>Ajudar no Teste de Morte</span>
-                          </button>
-                        )}
+                      {role==='player'&&linkedChar&&myCharacter&&myCharacter.hp>0&&
+                        <RescueButton compact campaign={campaign} hero={myCharacter} ally={linkedChar}
+                          assist={(a,b)=>{setSelectedTokenId(null);assistDeathSave(a,b)}}/>}
 
                       {/* Player-Controlled Summon / Familiar Attacks */}
                       {role === 'player' &&

@@ -5,6 +5,7 @@ import {audience,visibleMessage} from '../src/shared/chat';
 import {hideImpactNumbers, impactOf, type Impact} from '../src/shared/impact';
 import { completedStrike, areaStrike, saveStrike } from '../src/shared/weaponRules';
 import { completeQuest } from '../src/shared/partyRewards';
+import {resolveRescue,type RescuePlan} from '../src/shared/rescue';
 import { deathSaveCheck,deathRoll } from '../src/shared/deathSaveCheck';
 import { collectTreasure } from '../src/shared/collectTreasure';
 import { expireTokenConditions } from '../src/shared/flight';
@@ -3981,6 +3982,26 @@ io.on('connection', (socket) => {
   });
 
   // Authoritative Death Save Sync (Player rolls & GM manual pip adjustments)
+  socket.on('rescue:roll',(request:Pick<RescuePlan,'helperId'|'targetId'|'key'>,reply:(ok:boolean)=>void)=>{
+    if(typeof reply!=='function')return;
+    const player=connectedPlayers.get(socket.id);
+    const gm=isSocketGm(socket.id);
+    if(!request||!player||(!gm&&player.characterId!==request.helperId))return reply(false);
+    const id=crypto.randomUUID();
+    const result=resolveRescue(campaignState,request,gm?'gm':'player',id,1+Math.floor(Math.random()*20));
+    if(!result)return reply(false);
+    const entry:RollLogEntry={...result.log,id,rollerPlayerId:player.playerId,timestamp:new Date().toLocaleTimeString('pt-BR')};
+    campaignState={...result.campaign,rollLog:[entry,...campaignState.rollLog].slice(0,120)};
+    if(entry.rescued&&result.tokenId)io.emit('vfx:slash',{tokenId:result.tokenId,kind:'heal'});
+    recentDeathSaveAuthority.set(request.targetId,{socketId:socket.id,at:Date.now()});
+    broadcastCampaignUpdated();
+    io.emit('roll:new',entry);
+    const critical=criticalCinematic(entry,campaignState.activeMapId);
+    if(critical)setTimeout(()=>io.emit('cinematic:blackflash',critical),680);
+    schedulePersistState(450);
+    reply(true);
+  });
+
   socket.on(
     'character:deathSave',
     async (payload: {

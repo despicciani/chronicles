@@ -1,3 +1,4 @@
+import {RescuePreview} from './Rescue';
 import {FatePreview,FateVerdict} from './Fate';
 import {HeartPulse} from 'lucide-react';
 import {healingResult} from '../shared/duelImpact';
@@ -431,6 +432,7 @@ export const PolyhedralDiceOverlay: React.FC = () => {
         <RollMounts/>
           <header><span className="roll-owner"><i style={{background:roll.rollerColor || '#bf985e'}}/>{maskHiddenNameForRole(roll.rollerName,role,campaign)}</span>
             <h2>{pendingManualRoll?.deathCheck||log?.deathResult?'Teste contra a morte':areaTitle ? areaTitle[1] : title}</h2>
+            {pendingManualRoll?.rescue&&<RescuePreview plan={pendingManualRoll.rescue}/> }
             {pendingManualRoll?.deathCheck&&<FatePreview check={pendingManualRoll.deathCheck}/>}
             {tray&&<div className="v-roll-info" data-secret={tray.secret}>
               {tray.secret?'Somente o mestre':'Visível à mesa'}{tray.source?' · Ficha de '+tray.source:''}
@@ -475,6 +477,7 @@ export const PolyhedralDiceOverlay: React.FC = () => {
                     Aceitar a falha
                   </button>
                 </div>}
+                {log.rescued!==undefined&&<p className="aid-result">{log.rescued?'Aliado de volta com 1 PV':'Vantagem no próximo teste contra a morte'}</p>}
                 {log.deathResult&&<FateVerdict result={log.deathResult}/>}
                 {log.isCrit && <b>{log.isAttackRoll ? 'Acerto crítico natural' : '20 natural'}</b>}{log.isFumble && log.d20Natural === 1 && <b>1 natural</b>}
                 {healing?<p className="roll-healing">

@@ -1,0 +1,29 @@
+.aid-dock{display:flex;gap:8px;align-items:center;max-width:100%;margin:0 auto 8px;
+  padding:5px 8px;border:1px solid #99785a;border-radius:16px 4px;color:#f3dcad;
+  background:linear-gradient(110deg,#1a2928,#181619 62%);box-shadow:0 4px 14px #0008}
+.aid-dock header,.aid-option,.aid-danger,.aid-preview div,.aid-preview span{display:flex;align-items:center;gap:7px}
+.aid-dock header{padding-inline:6px;font:600 14px var(--font-display,Georgia,serif)}
+.aid-dock>div{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;overflow:auto;max-height:150px}
+.aid-option{min-width:0;border:1px solid #79998c85;border-radius:13px 3px;background:#17302bb0;
+  color:#c5f1d7;padding:5px 9px;text-align:left;cursor:pointer;font:600 14px var(--font-display,Georgia,serif)}
+.aid-option>span{min-width:0;overflow-wrap:anywhere}
+.aid-option:hover:enabled,.aid-option:focus-visible{background:#27463e;border-color:#98d4af}
+.aid-option:disabled{background:#241f1e;border-color:#72594b;color:#d6b49c;cursor:default}
+.aid-option small{display:block;font:500 11px/1.4 var(--font-ui);color:#d7d0be}
+.aid-option[data-compact=true]{flex:1;justify-content:center;font-size:12px}
+.aid-dock svg,.aid-option>svg,.aid-preview svg{width:17px;height:17px;stroke-width:1.6;flex:none}
+.aid-danger{color:#d9b5a7;font:600 12px var(--font-ui);white-space:nowrap;gap:3px}
+.aid-danger[data-urgent=true]{color:#ff9384}
+.aid-preview{font:500 13px/1.35 var(--font-ui);text-align:left;max-width:385px;margin:12px auto 0;color:#e3d6c3}
+.aid-preview div{padding:4px 6px}
+.aid-preview div:first-child{color:#e9d3a4;font-size:15px}
+.aid-preview div:nth-child(2){border-block:1px solid #a18c6055;margin:3px 0 5px}
+.aid-preview strong,.aid-preview span{margin-left:auto}
+.aid-preview strong,.aid-preview div:nth-child(3) :is(svg,b),.aid-dock header svg{color:#acdfc4}
+.aid-preview div:nth-child(2) span{color:#f4ad9d}
+.aid-preview div:last-child :is(svg,b){color:#d0c0ed}
+.aid-preview b{min-width:61px}
+@media(max-width:650px){.aid-dock header{display:none}.aid-preview div{flex-wrap:wrap}}
+
+.roll-chamber:has(.aid-preview) h2{font-size:clamp(23px,3.25vw,29px)}
+.roll-verdict .aid-result{color:#b4e6cc;font:600 15px var(--font-display,Georgia,serif)}

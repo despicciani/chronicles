@@ -1,4 +1,5 @@
-import { rescueStatus } from '../../../shared/rescue';
+import {eventId} from '../../../utils/eventId';
+import { rescuePlan,rescueStatus,resolveRescue } from '../../../shared/rescue';
 import { deathSaveCheck,deathRoll } from '../../../shared/deathSaveCheck';
 import { useCallback } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
@@ -233,131 +234,44 @@ export function useDeathSaves({
     [campaignRef, roleRef, setCampaign, socketRef, updateCampaign]
   );
 
-  const assistDeathSave = useCallback(
-    (helperCharacterId: string, targetCharacterId: string) => {
-      if (helperCharacterId === targetCharacterId) {
-        showTacticalAlert('Você não pode prestar socorro a si mesmo!');
-        return;
+  const assistDeathSave=useCallback((helperId:string,targetId:string)=>{
+    const c=campaignRef.current,role=roleRef.current;
+    const helper=c.characters.find(h=>h.id===helperId);
+    const plan=rescuePlan(c,helperId,targetId,role);
+    if(!helper||!plan){
+      const target=c.characters.find(h=>h.id===targetId);
+      const reason=helper&&target&&rescueStatus(c,helper,target,role);
+      showTacticalAlert(reason&&!reason.allowed?reason.reason:'Socorro indisponível.');
+      return;
+    }
+    openManualRoll({
+      rescue:plan,difficulty:10,title:'Socorrer '+plan.targetName,formula:plan.formula,
+      displayFormula:plan.formula,previewDice:buildPreviewDiceForFormula('1d20','normal'),
+      rollerName:helper.name,rollerColor:helper.playerColor||helper.tokenColor,diceSkin:helper.diceSkin||'emerald',
+      allowAdvantageToggle:false,advantageMode:'normal',
+      onExecute:()=>{
+        const socket=socketRef.current;
+        const stale=()=>showTacticalAlert('A situação mudou. Esta tentativa não gastou uma ação.');
+        if(socket){
+          if(!socket.connected){showTacticalAlert('Aguarde a reconexão para prestar socorro.');return;}
+          socket.timeout(5000).emit('rescue:roll',{helperId,targetId,key:plan.key},(error:Error|null,ok:boolean)=>{
+            if(error)showTacticalAlert('Confira o resultado na Crônica antes de repetir o socorro.');
+            else if(!ok)stale();
+          });
+          return;
+        }
+        const result=resolveRescue(campaignRef.current,plan,role,eventId('rescue'),1+Math.floor(Math.random()*20));
+        if(!result){stale();return;}
+        updateCampaign(()=>result.campaign);
+        sendRoll(result.log);
+        if(result.log.rescued){
+          soundEngine.playSfxPreset('heal');
+          const token=c.maps.find(m=>m.id===c.activeMapId)?.tokens.find(t=>t.type==='character'&&t.referenceId===targetId);
+          if(token)triggerSlashVfx(token.id,'heal');
+        }
       }
-      const camp = campaignRef.current;
-      const helper = camp.characters.find((c) => c.id === helperCharacterId);
-      const target = camp.characters.find((c) => c.id === targetCharacterId);
-      if (!helper || !target) return;
-
-      const status = rescueStatus(camp,helper,target,roleRef.current);
-      if (!status.allowed) {
-        showTacticalAlert(status.reason);
-        return;
-      }
-      const targetTok=status.target;
-      const helperStats = computeCharacterStats(helper, camp);
-      const medSkill = camp.compendium.skills.find(
-        (s) => s.id === 'per-medicina' || s.name.toLowerCase().includes('medicina')
-      );
-      const medBonus =
-        (medSkill ? helperStats.skills[medSkill.id]?.total : undefined) ??
-        helperStats.attributes['sab']?.mod ??
-        0;
-
-      const res = evaluateFormula(`1d20 + ${medBonus}`, helperStats, helper);
-      const isCritWake = res.d20Natural === 20;
-      const stabilizedNow = !isCritWake && !res.isFumble && res.total >= 10;
-      const revivedWithOneHp = isCritWake || stabilizedNow;
-
-      updateCampaign((prev) => ({
-        ...prev,
-        characters: prev.characters.map((c) => {
-          if (c.id !== target.id) return c;
-          if (revivedWithOneHp) {
-            return {
-              ...c,
-              hp: 1,
-              activeConditionIds: c.activeConditionIds.filter((cid) => cid !== 'cond-inconsciente'),
-              deathSaves: {
-                successes: 0,
-                failures: 0,
-                stabilized: false,
-                dead: false,
-                assistedBy: undefined,
-              },
-            };
-          }
-          return {
-            ...c,
-            deathSaves: {
-              ...(c.deathSaves || { successes: 0, failures: 0 }),
-              assistedBy: helper.name,
-            },
-          };
-        }),
-        maps: revivedWithOneHp
-          ? prev.maps.map((m) => ({
-              ...m,
-              tokens: m.tokens.map((t) =>
-                t.type === 'character' && t.referenceId === target.id
-                  ? {
-                      ...t,
-                      hp: 1,
-                      activeConditionIds: (t.activeConditionIds || []).filter(
-                        (cid) => cid !== 'cond-inconsciente'
-                      ),
-                    }
-                  : t
-              ),
-            }))
-          : prev.maps,
-        combat: {
-          ...prev.combat,
-          combatants: prev.combat.combatants.map((cb) => {
-            if (revivedWithOneHp && cb.type === 'character' && cb.referenceId === target.id) {
-              const baseRevived = { ...cb, hp: 1 };
-              if (prev.combat.active) {
-                const activeTurnCb = prev.combat.combatants[prev.combat.currentTurnIndex];
-                return applyBg3ReviveActionPenalty(
-                  baseRevived,
-                  Boolean(activeTurnCb && activeTurnCb.id === cb.id)
-                );
-              }
-              return baseRevived;
-            }
-            if (status.inCombat && prev.combat.active && cb.type === 'character' && cb.referenceId === helper.id) {
-              return consumeCombatantEconomy(cb, 'Padrão');
-            }
-            return cb;
-          }),
-        },
-      }));
-
-      if (revivedWithOneHp) {
-        soundEngine.playSfxPreset('heal');
-        if (targetTok) triggerSlashVfx(targetTok.id, 'heal');
-      }
-
-      sendRoll({
-        rollerName: helper.name,
-        rollerRole: roleRef.current,
-        rollerColor: helper.playerColor || helper.tokenColor,
-        diceSkin: helper.diceSkin || 'emerald',
-        title: `Socorro (Medicina) → ${target.name}`,
-        formula: res.resolvedFormula,
-        individualRolls: res.individualRolls,
-        rolledDice: res.rolledDice,
-        d20Natural: res.d20Natural,
-        total: res.total,
-        difficulty: 10,
-        checkPassed: revivedWithOneHp,
-        isCrit: isCritWake,
-        isFumble: res.isFumble,
-        isSecret: false,
-        details: isCritWake
-          ? `20 NATURAL! ${helper.name} reanimou ${target.name} com 1 PV!`
-          : stabilizedNow
-            ? `SUCESSO (${res.total} vs CD 10)! ${helper.name} socorreu ${target.name}, que renasceu com 1 PV!`
-            : `Medicina ${res.total} vs CD 10 — ${target.name} ainda sangra, mas recebe VANTAGEM (2d20) no próximo Teste contra a Morte graças a ${helper.name}!`,
-      });
-    },
-    [campaignRef, roleRef, sendRoll, showTacticalAlert, triggerSlashVfx, updateCampaign]
-  );
+    });
+  },[campaignRef,roleRef,socketRef,openManualRoll,showTacticalAlert,updateCampaign,sendRoll,triggerSlashVfx]);
 
   const gmResolveDeathSave = useCallback(
     (

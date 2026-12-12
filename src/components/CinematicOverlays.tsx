@@ -791,8 +791,9 @@ export const CinematicOverlays: React.FC = () => {
                   >
                     {entry.total}
                   </div>
+                  {entry.rescued!==undefined&&<div className="aid-toast text-xs text-emerald-200">{entry.rescued?'Voltou com 1 PV':'Ganhou vantagem'}</div>}
                   {entry.deathResult&&<div className="fate-toast text-xs text-amber-100">{fateLabels[entry.deathResult.outcome]}</div>}
-                  {!entry.deathResult&&entry.checkPassed !== undefined && <strong className={entry.checkPassed ? 'text-emerald-200' : 'text-red-200'}>
+                  {entry.rescued===undefined&&!entry.deathResult&&entry.checkPassed !== undefined && <strong className={entry.checkPassed ? 'text-emerald-200' : 'text-red-200'}>
                     {entry.checkPassed ? 'Passou' : 'Falhou'} · CD {entry.difficulty}
                   </strong>}
                   {entry.damageTotal !== undefined && entry.damageTotal > 0 && (

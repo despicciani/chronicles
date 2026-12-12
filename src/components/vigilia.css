@@ -213,19 +213,19 @@
 
 .v-plan {border:1px solid #746244;border-radius:11px 3px;padding:9px 12px;background:linear-gradient(105deg,#30271e,#121316);font:13px var(--font-ui);color:#dccba8}
 .v-plan[data-turn=true] {border-color:#9cb794;background:linear-gradient(105deg,#1e3029,#151718)}
-.v-plan svg,.v-plan-count svg,.v-rescue svg {flex:none;width:14px;height:14px}
-.v-plan header,.v-plan footer,.v-plan button,.v-plan-count,.v-rescue,.v-home,.v-costs,.v-plan footer span {display:flex;align-items:center;gap:6px}
+.v-plan svg,.v-plan-count svg {flex:none;width:14px;height:14px}
+.v-plan header,.v-plan footer,.v-plan button,.v-plan-count,.v-home,.v-costs,.v-plan footer span {display:flex;align-items:center;gap:6px}
 .v-plan header {font:600 15px 'Cinzel',serif;color:#f1ddb6}
 .v-plan header span {font:12px var(--font-ui);color:#bbab89}
 .v-plan header button,.v-plan footer span {margin-left:auto;color:#b9ad98;font:12px var(--font-ui)}
-.v-plan button,.v-flag,.v-home,.v-rescue {cursor:pointer}
+.v-plan button,.v-flag,.v-home {cursor:pointer}
 .v-plan button:disabled {opacity:.6;cursor:default}
 .v-plan p,.v-plan footer {margin-top:5px;font-size:12px}
 .v-plan ol {display:flex;flex-wrap:wrap;gap:6px;margin:7px 0}
 .v-plan li {flex:1 1 145px;display:flex;border:1px solid #947c4766;background:#080b0e88;border-radius:4px 10px;overflow:hidden;min-width:0}
 .v-plan li>button {text-align:left;flex:1;padding:6px;min-width:0;overflow-wrap:anywhere}
 .v-plan li>button span {min-width:0}
-.v-plan li small,.v-rescue small {font-size:11px;display:block;color:#c9c2b3}
+.v-plan li small {font-size:11px;display:block;color:#c9c2b3}
 .v-plan li div {display:flex;flex-direction:column;justify-content:center}
 .v-plan li div button {padding:5px}
 .v-plan button:hover:not(:disabled),.v-home:hover {background:#b5914633;color:#f9e9b4}
@@ -268,9 +268,7 @@
 .v-flag:disabled {opacity:.3;cursor:default}
 .v-costs {justify-content:space-between;flex-wrap:wrap}
 .v-costs select {background:#17191b;color:#e8cf9d;font-size:13px;border:1px solid #99764d77;padding:5px 9px;border-radius:6px}
-.v-rescue,.v-home {padding:5px 8px;color:#ecd6aa;font:13px var(--font-ui);border-radius:6px}
-.v-rescue {background:#254132;color:#cef1d6;text-align:left}
-.v-rescue:disabled {background:#211a17;color:#d5b7aa;cursor:default}
+.v-home {padding:5px 8px;color:#ecd6aa;font:13px var(--font-ui);border-radius:6px}
 
 .v-target.rpg-rail {bottom:calc(107px + var(--v-dock-height,70px));left:72px;max-width:min(360px,48vw);border-radius:10px 3px;border-color:#aa8056}
 .table-interior:has(.v-target) .v-clock {bottom:calc(177px + var(--v-dock-height,70px))}

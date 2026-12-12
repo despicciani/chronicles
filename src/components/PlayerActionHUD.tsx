@@ -1,6 +1,6 @@
 import {FateDock} from './Fate';
 import {deathSaveCheck} from '../shared/deathSaveCheck';
-import { rescueStatus } from '../shared/rescue';
+import { RescueButton,RescueDock } from './Rescue';
 import {OpportunityPanel} from './OpportunityPanel';
 import { TurnPlan, PlanShortcuts } from './TurnPlan';
 import {createPortal} from 'react-dom';
@@ -3569,34 +3569,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
           <div ref={planHost} className="v-plan-host"/>
           {hero.hp<=0&&<FateDock hero={hero} campaign={campaign} roll={rollDeathSave}/>}
 
-          {/* Ally Rescue Strip */}
-          {hero.hp > 0 && (() => {
-            const fallenAllies = campaign.characters.filter(
-              (c) =>
-                c.id !== hero.id &&
-                c.hp <= 0 &&
-                !c.deathSaves?.dead &&
-                (c.deathSaves?.failures || 0) < 3 &&
-                !c.deathSaves?.stabilized &&
-                (c.deathSaves?.successes || 0) < 3
-            );
-            if (fallenAllies.length === 0) return null;
-            return (
-              <div className="rpg-glass-panel rounded-md px-3 py-1.5 flex flex-wrap items-center justify-center gap-2 border-[#2f8556]/60">
-                <span className="text-[10px] font-display font-bold uppercase tracking-wider text-[#86d9a8]">
-                  Aliado Caído
-                </span>
-                {fallenAllies.map(ally=>{
-                  const status=rescueStatus(campaign,hero,ally,role);
-                  return <button key={ally.id} type="button" disabled={!status.allowed}
-                    onClick={()=>assistDeathSave(hero.id,ally.id)}
-                    className="v-rescue" title={status.allowed?'Medicina CD 10 · sucesso recupera 1 PV':status.reason}>
-                    <Heart/><span>{ally.name}<small>{status.allowed?(status.inCombat?'Socorrer · Ação':'Socorrer · Medicina'):status.reason}</small></span>
-                  </button>;
-                })}
-              </div>
-            );
-          })()}
+          {hero.hp>0&&<RescueDock campaign={campaign} hero={hero} assist={assistDeathSave}/>}
 
           {/* GM Next-Attack Advantage/Disadvantage Banner */}
           {hero.nextAttackRollOverride && (
@@ -5357,16 +5330,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                               <span>Inspecionar</span>
                             </button>
                           )}
-                          {canAssistAlly && (
-                            <button
-                              type="button"
-                              onClick={() => assistDeathSave(hero.id, ally.id)}
-                              className="flex-1 rpg-btn-primary py-1 px-2 rounded text-[11px] flex items-center justify-center gap-1 cursor-pointer"
-                            >
-                              <Heart className="w-3 h-3" />
-                              <span>Socorrer</span>
-                            </button>
-                          )}
+                          {canAssistAlly&&<RescueButton compact campaign={campaign} hero={hero} ally={ally} assist={assistDeathSave}/>}
                         </div>
                       )}
                     </div>

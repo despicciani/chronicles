@@ -1,3 +1,4 @@
+import {RescueButton} from './Rescue';
 import {FateButton} from './Fate';
 import { grantsCounterspell } from '../shared/counterspell';
 import { WeaponTrainingWarning } from './WeaponTrainingWarning';
@@ -661,15 +662,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                 {!isCharDead&&!isCharStabilized&&(role==='gm'||myCharacter?.id===character.id)&&
                   <FateButton hero={character} campaign={campaign} gm={role==='gm'} roll={handleDeathSaveRoll}/>}
 
-                {canAllyAssist && myCharacter && (
-                  <button
-                    onClick={() => assistDeathSave(myCharacter.id, character.id)}
-                    className="rpg-btn-primary px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Heart className="w-4 h-4" />
-                    <span>Ajudar (Medicina CD 10)</span>
-                  </button>
-                )}
+                {canAllyAssist&&myCharacter&&<RescueButton compact campaign={campaign}
+                  hero={myCharacter} ally={character} assist={assistDeathSave}/>}
 
                 {role === 'gm' && (
                   <div className="flex items-center gap-1.5">

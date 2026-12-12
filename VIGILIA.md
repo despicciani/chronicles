@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 41 · Socorro
+
+A barra prioriza aliados com mais falhas contra a morte. A ficha, o grupo e o menu do token também abrem o teste de Medicina. Confira a chance de sucesso e o custo antes de rolar. Cancelar não gasta ação. O sucesso recupera 1 PV, e a falha concede vantagem no próximo teste contra a morte. Uma mudança de alcance, turno ou condição pode cancelar a prévia. A primeira confirmação válida resolve a tentativa na mesa inteira.
+
 ## Vigília 40 · Testes contra a morte
 
 A barra, a ficha e os dados consultam a mesma regra de turno. O teste mostra o efeito de cada faixa do d20 considerando as marcas atuais e o que o mestre configurou para o terceiro sucesso. A vantagem de socorro vale para um teste. A janela fecha se o herói for curado ou a situação mudar. O mestre ainda pode rolar fora da vez do personagem. A mesa registra uma única rolagem aceita junto com a atualização do herói.

@@ -158,6 +158,7 @@ import { resolveAbilitySfxPreset, soundEngine } from '../utils/soundEngine';
 import type { FlyingTokenSnapshot } from './campaign/combat/types';
 import { useCombatLifecycle } from './campaign/combat/useCombatLifecycle';
 import { useCounterspell, type CheckAndTriggerCounterspell } from './campaign/combat/useCounterspell';
+import {rescuePlan} from '../shared/rescue';
 import {deathSaveCheck} from '../shared/deathSaveCheck';
 import { useDeathSaves } from './campaign/combat/useDeathSaves';
 import { useFallDamage } from './campaign/combat/useFallDamage';
@@ -350,6 +351,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const fallDamagePromptRef = useRef<FallDamagePrompt | null>(null);
   fallDamagePromptRef.current = fallDamagePrompt;
   useEffect(()=>{
+    const rescue=pendingManualRoll?.rescue;
+    if(rescue&&rescuePlan(campaign,rescue.helperId,rescue.targetId,role)?.key!==rescue.key)
+      setPendingManualRoll(p=>p?.id===pendingManualRoll.id?null:p);
     const check=pendingManualRoll?.deathCheck;
     if(!check)return;
     const hero=campaign.characters.find(h=>h.id===check.characterId);
@@ -1066,8 +1070,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }, 720);
 
       const isMyRoll = Boolean(entry.rollerPlayerId && entry.rollerPlayerId === myPlayerId);
+      if(entry.rescued)window.setTimeout(()=>soundEngine.playSfxPreset('heal'),650);
       if (isMyRoll) {
-        if(entry.deathResult)soundEngine.playSfxPreset('dice');
+        if(entry.deathResult||entry.rescued!==undefined)soundEngine.playSfxPreset('dice');
         if (activeDuelRef.current && !entry.saveDecision) return;
         if (
           entry.rolledDice &&

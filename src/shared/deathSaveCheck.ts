@@ -19,7 +19,7 @@ export function deathSaveCheck(campaign: CampaignState, hero: Character,gm=false
     !gm&&actor&&active?.id!==actor.id?'Aguarde seu turno':undefined;
   const key=JSON.stringify([campaign.id,campaign.activeMapId,hero.id,actor?.id,actor&&combat.round,
     actor&&active?.id,Boolean(actor?.deathSaveRolledThisTurn),hero.hp,successes,failures,dead,stable,
-    saves?.assistedBy||'',Boolean(campaign.settings.stabilizeOnThirdSave)]);
+    saves?.assistedBy||'',saves?.assistanceId,Boolean(campaign.settings.stabilizeOnThirdSave)]);
   return {key,actor,blocked,dead,stable,successes,failures};
 }
 
