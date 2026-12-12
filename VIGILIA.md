@@ -40,7 +40,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1 a 5 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1 a 6 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 6 · Impactos no mapa
+
+O escudo azul indica PV temporários. No impacto, o token separa os PV gastos da parte absorvida pelo escudo. O pulso verde marca a cura efetiva. Uma cura de 10 num herói com apenas 2 PV faltando aparece como +2 PV no mapa e na Crônica. O valor rolado continua na rolagem.
+
+Em duelos, a alteração de PV é imediata e o aviso no mapa acompanha o impacto após fechar a janela. Até três avisos recentes se empilham por token. O aviso de um token oculto é reservado ao mestre. Ao ocultar os PV, os demais veem apenas “Impacto” ou “Cura” nesse aviso.
 
 ## Vigília 5 · Teatro de golpes
 

@@ -1,3 +1,4 @@
+import {hideImpactNumbers, impactOf, type Impact} from '../src/shared/impact';
 import { completedStrike } from '../src/shared/weaponRules';
 import { completeQuest } from '../src/shared/partyRewards';
 import { deathSaveCheck } from '../src/shared/deathSaveCheck';
@@ -101,6 +102,18 @@ let opportunityQueue: OpportunityAttackPrompt[] = [];
 let spellOwner = '';
 const paidSpellEffects = new Map<string,{owner:string; effect:NonNullable<CounterspellPrompt['paidEffect']>}>();
 let liveDuel: CombatDuelState | null = null;
+let pendingImpact:{duelId:string;impact:Impact}|undefined;
+function sendImpact(impact:Impact){
+  const tok=campaignState.maps.flatMap(m=>m.tokens).find(t=>t.id===impact.tokenId);
+  const template=tok?.type==='monster'?campaignState.compendium.monsters.find(m=>m.id===tok.referenceId)
+    :tok?.type==='npc'?campaignState.npcs.find(n=>n.id===tok.referenceId):undefined;
+  const conceal=tok?.hideHpFromPlayers ?? template?.hideHpFromPlayers;
+  for(const [sid,client] of io.sockets.sockets){
+    const gm=isSocketGm(sid);
+    if(tok?.isHidden&&!gm)continue;
+    client.emit('floating:vfx',conceal&&!gm?hideImpactNumbers(impact):impact);
+  }
+}
 let duelClaimed: string | false = false;
 let counterspellClaimed: string | false = false;
 let liveCounterspell: CounterspellPrompt | null = null;
@@ -309,6 +322,7 @@ function broadcastEphemeralReset(): void {
   io.emit('request:list', []);
   io.emit('spotlight:updated', activeRpSpotlight);
   io.emit('pointer:bulk', []);
+  pendingImpact=undefined;
   liveDuel = null;
   duelClaimed = false;
   liveCounterspell = null;
@@ -2407,12 +2421,7 @@ io.on('connection', (socket) => {
         targetChar && (targetChar.deathSaves?.dead || (targetChar.deathSaves?.failures ?? 0) >= 3)
       );
       if (isHeal && isTargetPermanentlyDead) {
-        io.emit('floating:vfx', {
-          tokenId: targetTokenId,
-          amount: 0,
-          isHeal: false,
-          note: 'Morto (requer ressurreição)',
-        });
+        sendImpact({tokenId:targetTokenId,amount:0,isHeal:true,state:'dead'});
         return;
       }
 
@@ -2730,30 +2739,31 @@ io.on('connection', (socket) => {
 
       if (targetChar) targetName = targetChar.name;
       const isTargetHidden = Boolean(foundToken?.isHidden);
+      const maxHpForLog = targetChar
+        ? Math.max(1, computeCharacterStats(targetChar, campaignState).maxHp)
+        : Math.max(1, foundToken?.maxHp ?? 1);
+      const prevHpForLog = targetChar ? targetChar.hp : foundToken?.hp ?? 0;
+      const nextHpForLog = Math.max(0, Math.min(maxHpForLog, prevHpForLog + delta));
+      const healed = Math.max(0,nextHpForLog-prevHpForLog);
       const sysLog: RollLogEntry = {
         id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
         rollerName: 'Combate',
         rollerRole: 'gm',
         title: isHeal ? `Cura Aplicada em ${targetName}` : `Dano Aplicado em ${targetName}`,
-        formula: isHeal ? `+${effectiveAmount} PV` : `-${effectiveAmount} PV`,
+        formula: isHeal ? `+${healed} PV` : `-${effectiveAmount} PV`,
         individualRolls: [],
-        total: effectiveAmount,
+        total: isHeal ? healed : effectiveAmount,
         damageType,
         isSecret: isTargetHidden,
         details: isHeal
-          ? `${targetName} recuperou ${effectiveAmount} Pontos de Vida.`
+          ? `${targetName} recuperou ${healed} Pontos de Vida.`
           : affinityNote
             ? `${targetName} sofreu ${effectiveAmount} de dano (${affinityNote}; bruto ${Math.abs(amount)}).`
             : `${targetName} sofreu ${effectiveAmount} de dano${damageType ? ` (${damageType})` : ''}.`,
       };
 
       const isConditionOnlyZeroAmount = Boolean(applyConditionId && amount === 0 && !isHeal);
-      const maxHpForLog = targetChar
-        ? Math.max(1, computeCharacterStats(targetChar, campaignState).maxHp)
-        : Math.max(1, foundToken?.maxHp ?? 1);
-      const prevHpForLog = targetChar ? targetChar.hp : foundToken?.hp ?? 0;
-      const nextHpForLog = Math.max(0, Math.min(maxHpForLog, prevHpForLog + delta));
       const actorKindForLog: 'hero' | 'monster' | 'npc' =
         targetChar || foundToken?.type === 'character'
           ? 'hero'
@@ -2779,7 +2789,7 @@ io.on('connection', (socket) => {
                   hpApplied: nextHpForLog - prevHpForLog, tempApplied: -tempHpAbsorbed },
                 detail: !isHeal ? describeDamage(amount, damageType, effectiveAmount, affinityModifier, tempHpAbsorbed, prevHpForLog - nextHpForLog) : undefined,
                 summary: isHeal
-                  ? `recuperou +${effectiveAmount} PV`
+                  ? `recuperou +${healed} PV`
                   : `sofreu -${effectiveAmount} de dano${damageType ? ` (${damageType})` : ''}${affinityNote ? ` (${affinityNote})` : ''}`,
               },
             ];
@@ -2890,19 +2900,10 @@ io.on('connection', (socket) => {
 
       // Broadcast immediately before async debounced disk persist to prevent combat race conditions!
       if (!isConditionOnlyZeroAmount) {
-        const vfxPayload = {
-          tokenId: targetTokenId,
-          amount: effectiveAmount,
-          isHeal: Boolean(isHeal),
-          note: affinityNote,
-        };
-        if (isTargetHidden) {
-          for (const [sid, s] of io.sockets.sockets) {
-            if (isSocketGm(sid)) s.emit('floating:vfx', vfxPayload);
-          }
-        } else {
-          io.emit('floating:vfx', vfxPayload);
-        }
+        const impact=impactOf(targetTokenId,prevHpForLog,nextHpForLog,Boolean(isHeal),tempHpAbsorbed,affinity,affinityModifier);
+        if(payload.duelImpactId && payload.duelImpactId===liveDuel?.id){
+          pendingImpact={duelId:payload.duelImpactId,impact:{...impact,afterDuel:true}};
+        }else sendImpact(impact);
       }
       broadcastCampaignUpdated();
       schedulePersistState(450);
@@ -3664,8 +3665,11 @@ io.on('connection', (socket) => {
     if (!duel || duel.id !== liveDuel?.id || (duel.phase === 'ready-attack' && liveDuel?.phase !== 'ready-attack')) duelClaimed = false;
     const strike = !duel && liveDuel && appliedDuelImpacts.has(liveDuel.id)
       ? completedStrike(liveDuel,campaignState.maps) : null;
+    const pending = pendingImpact?.duelId===liveDuel?.id && !duel ? pendingImpact : undefined;
+    pendingImpact=undefined;
     liveDuel = duel;
     socket.broadcast.emit('duel:updated', duel);
+    if(pending)sendImpact(pending.impact);
     if (strike) io.emit('cinematic:strong-hit', strike);
   });
 

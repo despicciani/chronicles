@@ -1,0 +1,22 @@
+.v-temp,.v-contact,.v-impact-list{position:absolute;pointer-events:none;user-select:none}
+.v-temp{bottom:3%;left:-9%;display:flex;align-items:center;gap:1px;border-radius:6px 2px;background:#0a1824;color:#b7eeff;padding:1px 3px;border:1px solid #73b3d2;z-index:22;font:700 10px/1.15 var(--font-ui);box-shadow:0 2px 3px #0009}
+.v-temp svg{width:9px;height:10px;fill:#5085a4}
+.v-contact{inset:-10%;z-index:25;animation:v-bloom .78s ease-out both}
+.v-contact[data-tone=quiet]{display:none}
+.v-contact svg{stroke:currentColor;filter:drop-shadow(0 0 3px #73c8ff)}
+.v-contact i{display:block;position:absolute;inset:3%;border-radius:50%;border:2px solid currentColor;box-shadow:inset 0 0 10px currentColor,0 0 8px currentColor}
+.v-contact b{position:absolute;top:50%;font:bold 15px/1 var(--font-ui);text-shadow:0 0 4px #153e26;animation:v-rise .5s ease-out both}
+:is(.v-contact,.v-impact-value)[data-tone=guard]{color:#9cddff}
+:is(.v-contact,.v-impact-value)[data-tone=heal]{color:#94efb0}
+:is(.v-contact,.v-impact-value)[data-tone=hit],.v-impact-value strong[data-wounded=true]{color:#ff9b84}
+.v-impact-value[data-tone=quiet]{color:#dfd4c5}
+.v-impact-list{bottom:calc(100% + 20px);z-index:34;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:3px;align-items:center}
+.v-impact-value{min-width:max-content;text-align:center;background:linear-gradient(130deg,#171519fa,#0e1016f7);border:1px solid currentColor;box-shadow:0 2px 6px #0009;border-radius:9px 3px;padding:3px 7px;animation:v-impact-value 2.1s ease-out both}
+.v-impact-value strong{display:flex;align-items:center;justify-content:center;gap:4px;font:700 14px/1.15 var(--font-ui)}
+.v-impact-value svg{width:13px;height:13px}
+.v-impact-value span,.v-impact-value small{display:block;font:600 11px/1.2 var(--font-ui);margin-top:2px}
+.v-impact-value small{color:#e9d5af;max-width:158px;white-space:normal}
+@keyframes v-bloom{0%{transform:scale(.68);opacity:0}20%{opacity:1}65%{opacity:.8}100%{opacity:0;transform:scale(1.32)}}
+@keyframes v-rise{from{transform:translateY(12px);opacity:0}30%{opacity:1}to{transform:translateY(-25px);opacity:0}}
+@keyframes v-impact-value{0%{opacity:0;transform:translateY(10px) scale(.8)}10%{opacity:1;transform:scale(1.05)}20%,77%{opacity:1;transform:scale(1)}100%{opacity:0;transform:translateY(-10px)}}
+@media(prefers-reduced-motion:reduce){.v-contact{display:none}.v-impact-value{animation:none}}

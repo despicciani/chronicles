@@ -68,13 +68,7 @@ export interface NetworkAddress {
   roomCode: string;
 }
 
-export interface FloatingCombatVfx {
-  id: string;
-  tokenId: string;
-  amount: number;
-  isHeal: boolean;
-  note?: string;
-}
+export type FloatingCombatVfx = import('../../shared/impact').Impact & {id:string};
 
 export interface ThemeMusicBanner {
   id: string;

@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.5').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.6').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {StageCanvas} from './src/components/StageCanvas';window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return !window.table.inLobby?React.createElement(React.Fragment,null,React.createElement(StrikeAudience),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -125,6 +125,7 @@ app.whenReady().then(async () => {
   await run('table.rollDuelDamage()');
   for(const c of clients){
     await until(()=>c.run("table.activeDuel?.phase==='damage-result'"),'damage before film');
+    assert.equal(await c.run("table.floatingVfx.some(v=>v.tokenId==='t1')"),false);
     assert.equal(await c.run("!!table.pixelStrike||!!document.querySelector('.v-pixel-strike')"),false);
   }
   const duelId=await run("table.activeDuel.id");
@@ -140,6 +141,10 @@ app.whenReady().then(async () => {
   const style=await run("(()=>{const el=document.querySelector('.v-pixel-strike');return [getComputedStyle(el).opacity, el.offsetHeight, getComputedStyle(el).clipPath]})()");
   assert.ok(style[0]==='1'&&style[1]>90,JSON.stringify(style));
   await shot('duelo');
+  for(const c of clients){
+    await until(()=>c.run("table.floatingVfx.some(v=>v.tokenId==='t1'&&v.afterDuel)"),'delayed hit');
+    assert.equal(await c.run("table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel).length"),1);
+  }
   await until(()=>run("!document.querySelector('.v-pixel-strike')"),'mini scene cleared');
   for(const c of clients)assert.deepEqual(await c.run("cueIds"),[duelId]);
   console.log('PASS ranged strike after simultaneous close, one per GM, player and witness');
@@ -161,6 +166,35 @@ app.whenReady().then(async () => {
   for(const c of clients)assert.deepEqual(await c.run("cueIds"),[duelId]);
   await click('.v-gallery header button');
   console.log('PASS map climate, private scrub, variant and replay without new effects or state changes');
+  await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,tempHp:6}),maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t1'?{...t,x:7}:t)}))}))");
+  await until(()=>run("!!document.querySelector('.v-temp')"),'ward badge');
+  await gm.run("table.applyDamage('t0',99,true);void 0");
+  await wait(230);
+  const maximum=await run('table.myCharacter.hp');
+  await until(()=>run("table.floatingVfx.length===0"),'previous captions cleared');
+  await gm.run("table.applyDamage('t0',3,false);void 0");
+  await until(()=>run("table.myCharacter.tempHp===3 && document.querySelector('.v-impact-list')?.textContent.includes('Absorvido')"),'full shield');
+  assert.equal(await run('table.myCharacter.hp'),maximum);
+  await gm.run("table.applyDamage('t0',5,false);table.applyDamage('t1',3,true);void 0");
+  await until(()=>run("document.querySelector('.v-impact-list')?.textContent.includes('−2 PV')"),'partial shield');
+  await shot('protecao');
+  assert.equal(await run('table.myCharacter.hp'),maximum-2);
+  await gm.run("table.applyDamage('t0',10,true);void 0");
+  for(const c of clients){
+    await until(()=>c.run("table.floatingVfx.some(v=>v.tokenId==='t0'&&v.amount===2&&v.isHeal)"),'capped heal visible');
+    await until(()=>c.run("table.campaign.combatLog.at(-1)?.summary.includes('+2 PV')"),'actual heal in log');
+  }
+  assert.equal(await run('table.myCharacter.hp'),maximum);
+  console.log('PASS delayed shared impact, full and partial ward, capped heal and matching Chronicle');
+  await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,tokens:[...m.tokens,{...m.tokens[1],id:'masked',type:'monster',referenceId:c.compendium.monsters[0].id,x:9,hp:20,maxHp:20,hideHpFromPlayers:true},{...m.tokens[1],id:'ghost',type:'monster',referenceId:c.compendium.monsters[0].id,x:10,hp:20,maxHp:20,isHidden:true}]} )}))");
+  await until(()=>run("table.campaign.maps.some(m=>m.tokens.some(t=>t.id==='masked'))"),'hidden hp target');
+  await gm.run("table.applyDamage('ghost',5);table.applyDamage('masked',7);void 0");
+  await until(()=>gm.run("table.floatingVfx.some(v=>v.tokenId==='ghost'&&v.amount===5)&&table.floatingVfx.some(v=>v.tokenId==='masked'&&v.amount===7)"),'GM exact impact values');
+  for(const c of [player,witness]){
+    await until(()=>c.run("table.floatingVfx.some(v=>v.tokenId==='masked'&&v.state==='hidden'&&v.amount===0)"),'private HP amounts hidden');
+    assert.equal(await c.run("table.floatingVfx.some(v=>v.tokenId==='ghost')"),false);
+  }
+  console.log('PASS protected impact numbers and invisible token suppression');
   if(fs.existsSync('release/previews/critico.html')){
     const preview=new BrowserWindow({width:1100,height:700,show:false,webPreferences:{backgroundThrottling:false}});
     await preview.loadFile(path.resolve('release/previews/critico.html'));

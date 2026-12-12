@@ -3,6 +3,8 @@ import { collectTreasure } from '../shared/collectTreasure';
 import { duelUnavailable } from '../shared/duelAvailability';
 import { claimLoot, type LootClaim } from '../shared/lootClaims';
 import { validDiceFormula } from '../shared/rulesEngine';
+import {impactOf, type Impact} from '../shared/impact';
+import {useImpacts} from './campaign/useImpacts';
 import { completedStrike, weaponAccess, weaponAttackFormula } from '../shared/weaponRules';
 import { prepareMapArrival } from '../shared/mapArrival';
 import { compatibleVersion, TABLE_VERSION, versionMessage } from '../shared/version';
@@ -150,7 +152,6 @@ import { useDeathSaves } from './campaign/combat/useDeathSaves';
 import { useFallDamage } from './campaign/combat/useFallDamage';
 import type {
   CampaignContextValue,
-  FloatingCombatVfx,
   MapPing,
   NetworkAddress,
   RestBannerState,
@@ -371,7 +372,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     approved: boolean;
   } | null>(null);
   const [activeReward, setActiveReward] = useState<CardRewardNotification | null>(null);
-  const [floatingVfx, setFloatingVfx] = useState<FloatingCombatVfx[]>([]);
+  const {floatingVfx,showImpact,stageImpact,finishImpact,resetImpacts}=useImpacts();
   const [slashVfx, setSlashVfx] = useState<SlashVfxEvent[]>([]);
   const [projectileVfx, setProjectileVfx] = useState<MapProjectileVfx[]>([]);
   const [screenShakeActive, setScreenShakeActive] = useState(false);
@@ -1251,17 +1252,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     );
 
-    socket.on(
-      'floating:vfx',
-      (vfx: { tokenId: string; amount: number; isHeal: boolean; note?: string }) => {
-        if (!mounted) return;
-        const id = `fvfx-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
-        setFloatingVfx((prev) => [...prev, { ...vfx, id }]);
-        window.setTimeout(() => {
-          setFloatingVfx((prev) => prev.filter((x) => x.id !== id));
-        }, 2100);
-      }
-    );
+    socket.on('floating:vfx',(impact:Impact)=>{
+      if(mounted && !inLobbyRef.current)showImpact(impact);
+    });
 
     socket.on('rest:banner', (banner: RestBannerState) => {
       if (!mounted || !banner?.id) return;
@@ -1664,6 +1657,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     undoHistoryRef.current = [];
     setUndoCount(0);
     setPixelStrike(null);
+    resetImpacts();
     activeDuelRef.current = null;
     setActiveDuel(null);
     offlineSaveQueue.current = new SavePromptQueue();
@@ -3240,6 +3234,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           char && (char.deathSaves?.dead || (char.deathSaves?.failures ?? 0) >= 3)
         );
         if (isHeal && isTargetPermanentlyDead) {
+          stageImpact({tokenId:targetTokenIdParam,amount:0,isHeal:true,state:'dead'});
           return;
         }
         let affinity: VitalityRecord['affinity'] = 'normal';
@@ -3272,6 +3267,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           dmgAfterTemp = finalAmt - tempAbsorbed;
         }
         const delta = isHeal ? finalAmt : -dmgAfterTemp;
+        if ((char || tok) && !(applyConditionId && !amount && !isHeal)) {
+          const previous = char?.hp ?? tok!.hp;
+          const max = Math.max(1,char ? computeCharacterStats(char,curr).maxHp : tok!.maxHp);
+          const next = Math.max(0,Math.min(max,previous+delta));
+          stageImpact(impactOf(targetTokenIdParam,previous,next,isHeal,tempAbsorbed,affinity,modifier),options?.duelImpactId);
+        }
         const condDef = applyConditionId
           ? curr.compendium.conditions.find((c) => c.id === applyConditionId)
           : undefined;
@@ -3484,6 +3485,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             };
           });
 
+          const previousHp = char?.hp ?? tok?.hp ?? 0;
+          const appliedHp = (char ? nextChars.find(c=>c.id===char.id)?.hp
+            : nextMaps.flatMap(m=>m.tokens).find(t=>t.id===tok?.id)?.hp) ?? previousHp;
+          const hpChange = appliedHp - previousHp;
           return {
             ...working,
             characters: nextChars,
@@ -3499,8 +3504,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   vitality: { characterId: char?.id, tokenId: tok?.id, amount: Math.abs(amount), revision: 0, affinity,
                     hpBefore: char?.hp ?? tok!.hp, maxHpBefore: char ? computeCharacterStats(char, working).maxHp : tok!.maxHp,
                     tempBefore: char?.tempHp || 0, tempApplied: -tempAbsorbed,
-                    hpApplied: (char ? nextChars.find(c => c.id === char.id)!.hp : nextMaps.flatMap(m => m.tokens).find(t => t.id === tok!.id)!.hp) - (char?.hp ?? tok!.hp) },
-                  summary: isHeal ? `recuperou +${finalAmt} PV` : `perdeu ${Math.min(char?.hp ?? tok?.hp ?? 0, dmgAfterTemp)} PV`,
+                    hpApplied: hpChange },
+                  summary: isHeal ? `recuperou +${Math.max(0,hpChange)} PV` : `perdeu ${Math.min(char?.hp ?? tok?.hp ?? 0, dmgAfterTemp)} PV`,
                   detail: isHeal ? undefined : describeDamage(amount, damageType, finalAmt, modifier, tempAbsorbed, Math.min(char?.hp ?? tok?.hp ?? 0, dmgAfterTemp)),
                 }]
               : working.combatLog,
@@ -7198,7 +7203,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setTargetTokenId(null);
     if (!duel || lastDispatchedDuelIdRef.current === duel.id) return;
     lastDispatchedDuelIdRef.current = duel.id;
-    if (!socketRef.current) setPixelStrike(completedStrike(duel,campaignRef.current.maps));
+    if (!socketRef.current) {
+      finishImpact(duel.id);
+      setPixelStrike(completedStrike(duel,campaignRef.current.maps));
+    }
     if (duel.phase === 'ready-attack' && !duel.deferredCostCommitted) return;
 
     const currCampaign = campaignRef.current;

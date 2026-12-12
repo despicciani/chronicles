@@ -1,3 +1,4 @@
+import { TokenImpacts } from './stage/TokenImpacts';
 import { weaponAccess } from '../shared/weaponRules';
 import { MapAtlas } from './stage/MapAtlas';
 import { removeMap, renameMap } from '../shared/mapManagement';
@@ -6335,7 +6336,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
 
               const tokPx = effectiveTokSize * cellPx;
               const hpPct = Math.max(0, Math.min(100, (tok.hp / Math.max(1, tok.maxHp)) * 100));
-              const tokenVfx = floatingVfx.filter((v) => v.tokenId === tok.id);
+              const tokenVfx = floatingVfx.filter((v) => v.tokenId === tok.id || v.tokenId === linkedChar?.id);
               const tokenSlashes = slashVfx.filter((s) => s.tokenId === tok.id);
               const missed = tokenSlashes.some((s) => s.kind === 'miss');
 
@@ -6677,6 +6678,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                     height: tokPx,
                     zIndex: isMenuOpen
                       ? 40
+                      : tokenVfx.length ? 24
                       : canReactToMove ? 22
                       : activeMap.darknessEnabled
                         ? isTarget || isCurrentTurn
@@ -7004,6 +7006,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                     const definitions = campaign.compendium.conditions;
                     const conditions = new Set([...(linkedChar?.activeConditionIds || []), ...(tok.activeConditionIds || [])]);
                     const rows: string[] = [];
+                    if (linkedChar?.tempHp) rows.push(linkedChar.tempHp + " PV temporários");
                     const timed = new Set<string>();
                     for (const effect of cb?.effects || []) {
                       const id = effect.conditionId || definitions.find(c => c.name.toLowerCase() === effect.label.toLowerCase())?.id;
@@ -7076,24 +7079,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   {effectiveCondIds.includes('cond-caido') && <span className="token-prone-mark" aria-label="Caído"/>}
                   {(tok.elevationMeters || 0) > 0 && <span className="token-flight-shadow" aria-label="Em voo"/>}
 
-                  {/* Floating Combat Damage/Heal Numbers */}
-                  {tokenVfx.map((v) => (
-                    <div
-                      key={v.id}
-                      className={`absolute -top-7 left-1/2 flex flex-col items-center pointer-events-none animate-floating-combat ${
-                        v.isHeal ? 'text-emerald-400' : v.amount === 0 ? 'text-slate-300' : 'text-red-500'
-                      }`}
-                    >
-                      <span className="font-chronicle font-black text-lg leading-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
-                        {v.isHeal ? `+${v.amount}` : v.amount === 0 ? 'IMUNE' : `-${v.amount}`}
-                      </span>
-                      {v.note && (
-                        <span className="px-1.5 py-0.2 mt-0.5 rounded bg-black/85 border border-amber-400/50 text-[8px] font-display font-bold text-amber-200 whitespace-nowrap">
-                          {v.note}
-                        </span>
-                      )}
-                    </div>
-                  ))}
+                  <TokenImpacts hits={tokenVfx} temp={Math.max(0,linkedChar?.tempHp||0)}/>
 
                   {/* Token Floating Context Action Menu (Unclipped + Auto-Flip Above/Below & Left/Right!) */}
                   {isMenuOpen && !draggingTokenId && (() => {
