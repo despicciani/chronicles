@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.42').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.43').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -51,7 +51,7 @@ app.whenReady().then(async () => {
     if(process.argv.includes('--rescue')&&role==='gm')await run('window.watchMap=true');
     if(process.argv.includes('--fall-panel'))await run('window.fallTest=true');
     if(process.argv.includes('--counter-panel')||process.argv.includes('--heal-detail'))await run('window.csTest=true');
-    if(process.argv.includes('--turn-guard')||process.argv.includes('--outcomes'))await run('window.turnTest=true');
+    if(process.argv.includes('--cluster')||process.argv.includes('--turn-guard')||process.argv.includes('--outcomes'))await run('window.turnTest=true');
     if(reconnect && role==='gm')await run('window.gmRoster=true');
     if(process.argv.includes('--melee')||process.argv.includes('--area-scene')||process.argv.includes('--outcomes'))await run("window.testCombat=true;window.drawer=false");
     await run(result.outputFiles[0].text);
@@ -532,6 +532,25 @@ app.whenReady().then(async () => {
     await until(()=>run("document.querySelector('[data-voice-anchor=t0]').style.top==='0px' && "+separated),'upper edge');
     assert.ok(await run("document.querySelectorAll('.v-impact-figure').length===2 && Array.from(document.querySelectorAll('.v-impact-figure')).every(e=>e.getBoundingClientRect().top>e.closest('.map-miniature').getBoundingClientRect().bottom)"));
     console.log('PASS neighbour names, turn, hits and top edge');
+    return;
+  }
+  if(process.argv.includes('--cluster')){
+    await gm.run(`table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,darknessEnabled:false,fogEnabled:false,
+      tokens:Array.from({length:6},(_,i)=>({...m.tokens[i%2],x:9+i%3,y:5+Math.floor(i/3),id:'t'+i,
+        ...(i<2?{}:{name:['Ossário','Vulto','Runa','Lobo'][i-2],referenceId:'mon-esqueleto',type:'monster',hp:30,maxHp:30,faction:'enemy',isHidden:false})}))})}))`);
+    await until(()=>run("document.querySelectorAll('.map-miniature').length===6"),'six visible tokens');
+    await wait(500);
+    await gm.run("for(let i=0;i<6;i++)table.applyDamage('t'+i,10+i,false);void 0");
+    await until(()=>run("document.querySelectorAll('.v-impact-value').length===6"),'six impacts');
+    await wait(220);
+    const rects=await run("Array.from(document.querySelectorAll('.v-impact-value,.map-label,.map-miniature,.initiative-rail,.hud-dock-shell'),e=>{const {left,right,top,bottom}=e.getBoundingClientRect();return {left,right,top,bottom,hit:e.matches('.v-impact-value'),name:e.classList[0]}})");
+    await shot('impactos43',120);
+    const crop=await w.webContents.capturePage({x:420,y:200,width:470,height:300});
+    fs.writeFileSync('release/previews/grupo43.png',crop.toPNG());
+    for(const a of rects.filter(b=>b.hit))for(const b of rects)if(a!==b)
+      assert.ok(a.left>=b.right||a.right<=b.left||a.bottom<=b.top||a.top>=b.bottom,JSON.stringify({a,b}));
+    assert.ok(await run("(()=>{const token=document.querySelector('[data-voice-anchor=t2]'),value=token.querySelector('.v-impact-list[data-leader] .v-impact-value');if(!value)return false;const t=token.getBoundingClientRect(),v=value.getBoundingClientRect();return v.left>t.right&&v.top<t.bottom&&v.bottom>t.top&&value.textContent.includes('−12')})()"),'upper right target keeps its own side indicator');
+    console.log('PASS six simultaneous damage figures clear of tokens, labels and HUD');
     return;
   }
   if(process.argv.includes('--damage-type')){

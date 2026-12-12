@@ -1,6 +1,9 @@
 import {useLayoutEffect,type RefObject} from 'react'
+import {placeImpacts} from './impactLayout'
 import {placeNames} from './nameplateLayout'
 
+
+const chromeSelector='.initiative-rail,.table-masthead,.hud-dock-shell'
 
 // Measure only mounted labels. Fog, private names and the GM's visibility
 // preference have already been applied before this point.
@@ -22,6 +25,12 @@ function arrange(grid:HTMLElement,viewport:HTMLElement){
       half:Math.max(0,...lanes.map(l=>l.offsetWidth/2))}
   })
   const placed=placeNames(plates,bounds)
+  const hud=plates.some(p=>p.impact)?Array.from(document.querySelectorAll(chromeSelector),node=>{
+    const rect=node.getBoundingClientRect()
+    return {left:rect.left-origin.left-grid.clientLeft,right:rect.right-origin.left-grid.clientLeft,
+      top:rect.top-origin.top-grid.clientTop,bottom:rect.bottom-origin.top-grid.clientTop}
+  }):[]
+  const impacts=placeImpacts(plates,placed,bounds,hud)
   for(const p of plates){
     const pos=placed.get(p.id)
     const dx=pos?pos.left+p.width/2-p.x:0
@@ -31,11 +40,27 @@ function arrange(grid:HTMLElement,viewport:HTMLElement){
     p.label.dataset.below=String(dy>=0)
     if(!p.impact)continue
     p.impact.style.setProperty('--impact-lift',p.lift+'px')
-    const base=Math.min(-21,dy-4)
-    const below=p.y+base-p.rise<bounds.top
-    const y=below?p.size+16+(dy>0?dy+p.height-p.size:0)+p.rise:base
-    const x=Math.max(bounds.left+p.half,Math.min(p.x,bounds.right-p.half))
-    p.impact.style.translate=(x-p.x)+'px '+(y+21)+'px'
+    const spot=impacts.get(p.id)
+    if(!spot){
+      p.impact.style.removeProperty('translate')
+      p.impact.removeAttribute('data-leader')
+      continue
+    }
+    const dxValue=spot.x-p.x,dyValue=spot.y-p.y
+    p.impact.style.translate=dxValue+'px '+(dyValue+21)+'px'
+    const start=spot.side?3-p.rise/2:spot.below?-p.rise:0
+    const end=spot.side?p.size/2:spot.below?p.size+5:-4
+    const vertical=end-dyValue-start
+    const inset=spot.side?Math.sign(dxValue)*(p.half+2):0
+    const length=Math.hypot(dxValue-inset,vertical)-(spot.side?p.size/2:0)
+    const guide=spot.side||length>50||Math.abs(dxValue)>p.size*.35
+    p.impact.toggleAttribute('data-leader',guide)
+    if(guide){
+      p.impact.style.setProperty('--lead-left',-inset+'px')
+      p.impact.style.setProperty('--lead-start',start+'px')
+      p.impact.style.setProperty('--lead-length',length+'px')
+      p.impact.style.setProperty('--lead-turn',Math.atan2(dxValue,vertical)+'rad')
+    }
   }
 }
 
@@ -50,6 +75,7 @@ export function useNameplates(grid:RefObject<HTMLDivElement>,viewport:RefObject<
       positions.disconnect()
       sizes.disconnect()
       sizes.observe(view)
+      if(el.querySelector('.v-impact-list'))document.querySelectorAll(chromeSelector).forEach(node=>sizes.observe(node))
       positions.observe(frame,{attributeFilter:['style']})
       el.querySelectorAll('.map-label,.v-impact-lane').forEach(node=>{
         sizes.observe(node)

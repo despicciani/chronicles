@@ -51,3 +51,37 @@ test('Nomes no canto ficam dentro da tela, embaixo das miniaturas e sem colisão
   assert.ok(a.left>=0&&b.left+115<=300&&a.top>51&&b.top>51);
   assert.ok(Math.abs(a.top-b.top)>16||b.left>a.left+115);
 });
+
+import {placeImpacts} from '../src/components/stage/impactLayout';
+
+test('Resultados simultâneos respeitam nomes, miniaturas, iniciativa e ações',()=>{
+  const view={left:0,right:820,top:0,bottom:490};
+  const hud=[{left:180,right:630,top:38,bottom:128},{left:30,right:790,top:414,bottom:490}];
+  const row=Array.from({length:8},(_,i)=>({id:String(i),x:315+i%4*38,y:210+Math.floor(i/4)*38,size:38,
+    width:85,height:14,priority:i===2?4:0,half:26,rise:i===2?88:54}));
+  const labels=placeNames(row,view);
+  const spots=placeImpacts(row,labels,view,hud);
+  assert.equal(spots.size,row.length);
+  const obstacles=[...hud];
+  for(const p of row){
+    const pos=labels.get(p.id)!;
+    obstacles.push({left:p.x-19,right:p.x+19,top:p.y,bottom:p.y+38},
+      {...pos,right:pos.left+p.width,bottom:pos.top+p.height});
+  }
+  for(const p of row){
+    const {x,y}=spots.get(p.id)!;
+    const rect={left:x-p.half,right:x+p.half,top:y-p.rise,bottom:y+6};
+    assert.ok(rect.left>=0&&rect.right<=820&&rect.top>=0&&rect.bottom<=490);
+    for(const b of obstacles)assert.ok(rect.left>=b.right||rect.right<=b.left||rect.bottom<=b.top||rect.top>=b.bottom,
+      JSON.stringify({id:p.id,rect,b}));
+    obstacles.push(rect);
+  }
+});
+test('O valor troca de lado no topo e ignora miniaturas fora da tela',()=>{
+  const bounds={left:-140,right:220,top:-210,bottom:140};
+  const row=[-125,250].map(x=>({x,id:String(x),y:-200,width:0,height:0,priority:1,size:40,half:29,rise:60}));
+  const spots=placeImpacts(row,new Map(),bounds);
+  assert.equal(spots.size,1);
+  const spot=spots.get('-125')!;
+  assert.ok(spot.below&&spot.x>=-111&&spot.y-60>=-160);
+});

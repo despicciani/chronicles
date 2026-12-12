@@ -64,3 +64,9 @@
   .v-impact-value,.v-impact-value .v-impact-filigree{animation:none}
   .v-impact-lane{transition:none}
 }
+
+.v-impact-list[data-leader]::before{
+  content:"";position:absolute;left:var(--lead-left);top:var(--lead-start);width:1px;height:var(--lead-length);
+  background:linear-gradient(#eed3a044,#fff0ccad 65%,#efd995);transform-origin:top center;
+  transform:rotate(var(--lead-turn));filter:drop-shadow(0 1px 1px #08060b);z-index:-1
+}
