@@ -2,6 +2,16 @@
 
 Abra o Chronicles.exe desta pasta. Para voltar à v3.3.4, feche a Vigília e abra o executável original. A edição experimental guarda os dados em `%APPDATA%\Chronicles Vigilia` e usa as portas 31371 e 31372. Todos na mesa precisam da mesma edição. Os dados de uma edição não são sincronizados com a outra.
 
+## Primeiros cinco minutos
+
+| Para experimentar | Onde abrir | O que observar |
+| --- | --- | --- |
+| Animações sem gastar recursos | Ctrl+K → Teatro de golpes | Compare arco, tiro e magia. Arraste a barra para rever o impacto. |
+| Conversa no mapa | Menu do token → Falar e reagir | Envie duas frases seguidas e um alerta. O número ao lado do nome mostra a fila. |
+| Planejamento do jogador | A → bandeira de uma ação | Marque uma segunda opção e compare o custo total. |
+| Investigação | Ctrl+K → Minhas pistas | Guarde uma pista recebida, vincule a uma missão e anote uma hipótese. |
+| Continuação de campanha | Ctrl+K → Na última sessão | Depois de encerrar cenas, monte uma recapitulação para os jogadores. |
+
 ## Uma cena para experimentar
 
 1. Entre como mestre, abra uma mesa e convide os jogadores. Pressione **Ctrl+K** ou clique em **Vigília**.
@@ -40,7 +50,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1 a 10 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1 a 11 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 11 · Vozes no mapa
+
+Abra o menu de um token e escolha **Falar e reagir**. Como mestre, clique duas vezes no mesmo token para abrir o menu. Como jogador, clique no seu herói. Enter envia, Shift+Enter pula uma linha. A fala de até 140 caracteres aparece apenas no mapa. Para registrar a frase também no chat, use **/falar**.
+
+Cada personagem pode manter uma fala e um gesto ao mesmo tempo. O número ao lado do nome indica quantas frases estão na fila. O balão mantém a fala atual e até cinco frases seguintes, dando preferência às mais recentes. A leitura de frases longas ganha tempo extra. Um novo gesto substitui o anterior. O mestre pode falar por qualquer token. Os jogadores só podem falar pelos próprios heróis.
 
 ## Vigília 10 · Conversas da mesa
 

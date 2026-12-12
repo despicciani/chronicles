@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.10').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.11').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {StageCanvas} from './src/components/StageCanvas';window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return !window.table.inLobby?React.createElement(React.Fragment,null,React.createElement(StrikeAudience),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),window.chatTest&&React.createElement(RightSidebar,{open:true}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -201,6 +201,32 @@ app.whenReady().then(async () => {
     assert.equal(await c.run("table.floatingVfx.some(v=>v.tokenId==='ghost')"),false);
   }
   console.log('PASS protected impact numbers and invisible token suppression');
+  await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t1'?{...t,x:3}:t.id==='masked'?{...t,hideNameFromPlayers:true}:t)}))}))");
+  await until(()=>run("table.campaign.maps.some(m=>m.tokens.some(t=>t.id==='t1'&&t.x===3))&&!table.floatingVfx.length"),'nearby heroes');
+  const speak=(id,fields)=>"table.emitTokenSpeech({mapId:table.campaign.activeMapId,tokenId:'"+id+"',speakerName:'fake',color:'#fff',..."+JSON.stringify(fields)+"})";
+  await run(speak('t1',{text:'indevido'}));
+  await gm.run(speak('ghost',{text:'oculto'}));
+  await gm.run(speak('masked',{text:'Quem vem lá?'}));
+  for(const viewer of [player,witness]){
+    await until(()=>viewer.run("Object.values(table.tokenSpeeches).some(e=>e.tokenId==='masked'&&e.speakerName==='???')"),'masked name');
+    assert.equal(await viewer.run("Object.values(table.tokenSpeeches).some(e=>e.text==='indevido'||e.tokenId==='ghost')"),false);
+  }
+  await run("document.querySelector('[data-own-hero=yes]').dispatchEvent(new MouseEvent('mouseup',{button:0,bubbles:true}))");
+  await click('details:has(.v-speak)>summary');
+  await run("(()=>{const e=document.querySelector('.v-speak textarea');e.scrollIntoView({block:'center'});Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'Ouvi passos na escada.');e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+  await until(()=>run("!!document.querySelector('.v-speak footer button:enabled')"),'composer ready');
+  await shot('falar');
+  await run("document.querySelector('.v-speak textarea').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))");
+  await until(()=>witness.run("Object.values(table.tokenSpeeches).some(e=>e.text==='Ouvi passos na escada.')"),'token composer');
+  await run(speak('t0',{text:'Apague a tocha.'}));
+  await run(speak('t0',{reaction:'alert'}));
+  await gm.run(speak('t1',{text:'Eu cubro a porta.'}));
+  await until(()=>run("document.querySelectorAll('.v-voice').length===4&&document.querySelector('[data-speaking=t0] small')?.innerText==='+1'&&!!document.querySelector('.v-gesture')"),'four simultaneous bubbles');
+  await shot('falas');
+  assert.ok(await run("document.querySelector('[data-voice-anchor=t0]>[data-context-name]').getBoundingClientRect().right<document.querySelector('[data-voice-anchor=t1]>[data-context-name]').getBoundingClientRect().left"));
+  assert.ok(await run("Array.from(document.querySelectorAll('.v-voice')).map(e=>e.getBoundingClientRect()).every((a,i,list)=>a.left>=0&&a.right<=innerWidth&&a.top>=0&&a.bottom<=innerHeight&&list.every((b,j)=>i===j||a.bottom<=b.top||a.right<=b.left||a.top>=b.bottom||a.left>=b.right))"));
+  await until(()=>run("document.querySelector('[data-speaking=t0] p')?.innerText==='Apague a tocha.'"),'next line');
+  console.log('PASS simultaneous speech, reactions, ownership and hidden speakers');
   await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,concentratingSpell:'Voo',inspirationPoints:0})}))");
   await until(()=>run("table.myCharacter.concentratingSpell==='Voo'"),'concentration');
   await gm.run("table.applyDamage('t0',2,false,undefined,'Fogo');void 0");

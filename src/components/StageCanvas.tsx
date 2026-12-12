@@ -1,3 +1,5 @@
+import {useNameplates} from './stage/useNameplates';
+import { VoiceLayer, VoiceControls } from './stage/VoiceLayer';
 import { TokenImpacts } from './stage/TokenImpacts';
 import { weaponAccess } from '../shared/weaponRules';
 import { MapAtlas } from './stage/MapAtlas';
@@ -37,15 +39,12 @@ import {
   FlaskConical,
   Footprints,
   Heart,
-  HelpCircle,
   Layers,
   Tags,
   Lightbulb,
   Map as MapIcon,
   MapPin,
-  MessageSquare,
   Moon,
-  MoreHorizontal,
   MousePointer,
   Navigation,
   Package,
@@ -56,7 +55,6 @@ import {
   RotateCw,
   Ruler,
   Shield,
-  Skull,
   Snowflake,
   Sparkles,
   Square,
@@ -141,7 +139,6 @@ import {
   PendingAttackChoice,
   TacticalMap,
   TerrainCellKind,
-  TokenSpeechEvent,
   WallCellMeta,
   WallCellShape,
 } from '../shared/types';
@@ -585,6 +582,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
+  useNameplates(gridRef,activeMap?.id);
   const lastPointerEmitRef = useRef<number>(0);
   const didDragTokenRef = useRef<boolean>(false);
 
@@ -4781,6 +4779,12 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         }`}
         style={{ backgroundColor: 'var(--canvas-bg)' }}
       >
+          {Object.keys(tokenSpeeches).length>0&&<VoiceLayer lines={Object.values(tokenSpeeches).flatMap(line=>{
+            if(line.mapId!==activeMap.id)return [];
+            const who=activeMap.tokens.find(t=>t.id===line.tokenId);
+            if(!who||!visibleTarget(who))return [];
+            return [{...line,speakerName:role!=='gm'&&isTokenNameHiddenFromPlayers(who,campaign)?'???':maskHiddenNameForRole(line.speakerName,role,campaign,who.id)}];
+          })}/>}
           {/* Sculpted Brass & Obsidian Tabletop Rim (Coordinate numbers removed for clean full-map framing) */}
           <div
             onMouseDown={(e) => {
@@ -6653,6 +6657,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       : ''
                   }`}
                   ref={isCurrentTurn ? turnTokenRef : undefined}
+                  data-voice-anchor={tok.id}
                   data-own-hero={role==='player'&&myCharacter&&tok.type==='character'&&tok.referenceId===myCharacter.id?'yes':undefined}
                   data-area-target={areaTargets.get(tok.id)}
                   data-aiming={Boolean(pendingAttackChoice && !isOutOfPendingRange && (!pendingAtkToken || pendingAtkToken.id !== tok.id))}
@@ -6694,94 +6699,6 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         : 'left 0.2s cubic-bezier(0.16, 1, 0.3, 1), top 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
                   }}
                 >
-                  {/* Floating RP Speech Bubble or Quick Reaction above Token */}
-                  {(() => {
-                    const speech = tokenSpeeches[tok.id];
-                    if (!speech || speech.mapId !== activeMap.id) return null;
-                    if (speech.reaction && !speech.text) {
-                      const reactionVisual: Record<
-                        NonNullable<TokenSpeechEvent['reaction']>,
-                        { icon: React.ReactNode; bg: string; border: string }
-                      > = {
-                        alert: {
-                          icon: <AlertTriangle className="w-4 h-4 text-amber-300" />,
-                          bg: 'rgba(42, 27, 8, 0.94)',
-                          border: '#f59e0b',
-                        },
-                        question: {
-                          icon: <HelpCircle className="w-4 h-4 text-sky-300" />,
-                          bg: 'rgba(12, 28, 46, 0.94)',
-                          border: '#38bdf8',
-                        },
-                        thinking: {
-                          icon: <MoreHorizontal className="w-4 h-4 text-slate-200" />,
-                          bg: 'rgba(18, 22, 34, 0.94)',
-                          border: '#94a3b8',
-                        },
-                        combat: {
-                          icon: <Swords className="w-4 h-4 text-red-300" />,
-                          bg: 'rgba(48, 12, 16, 0.94)',
-                          border: '#ef4444',
-                        },
-                        skull: {
-                          icon: <Skull className="w-4 h-4 text-purple-200" />,
-                          bg: 'rgba(30, 14, 42, 0.94)',
-                          border: '#a855f7',
-                        },
-                        heart: {
-                          icon: <Heart className="w-4 h-4 text-emerald-300" />,
-                          bg: 'rgba(10, 38, 26, 0.94)',
-                          border: '#22c55e',
-                        },
-                      };
-                      const rv = reactionVisual[speech.reaction];
-                      return (
-                        <div
-                          key={speech.id}
-                          className="absolute left-1/2 -top-10 z-45 pointer-events-none animate-speech-bubble"
-                        >
-                          <div
-                            className="w-8 h-8 rounded-md flex items-center justify-center shadow-[0_8px_22px_rgba(0,0,0,0.88)] border"
-                            style={{ backgroundColor: rv.bg, borderColor: rv.border }}
-                          >
-                            {rv.icon}
-                          </div>
-                        </div>
-                      );
-                    }
-                    if (!speech.text) return null;
-                    return (
-                      <div
-                        key={speech.id}
-                        className="absolute left-1/2 bottom-full mb-5 z-45 pointer-events-none animate-speech-bubble w-max max-w-[215px]"
-                      >
-                        <div
-                          className="relative rounded-md px-2.5 py-1.5 bg-[#0c0e16]/95 border shadow-[0_14px_34px_rgba(0,0,0,0.92)] text-center"
-                          style={{
-                            borderColor: speech.color || '#d4ad5c',
-                            boxShadow: `0 12px 30px rgba(0,0,0,0.9), inset 0 0 0 1px rgba(255,226,150,0.12)`,
-                          }}
-                        >
-                          <div
-                            className="text-[9px] font-display font-bold uppercase tracking-wider truncate"
-                            style={{ color: speech.color || '#e8c683' }}
-                          >
-                            {role !== 'gm' && isTokenNameHiddenFromPlayers(tok, campaign)
-                              ? '???'
-                              : maskHiddenNameForRole(speech.speakerName, role, campaign, tok.id)}
-                          </div>
-                          <div className="font-lore italic text-[12px] leading-snug text-[#f2eadb] break-words">
-                            “{speech.text}”
-                          </div>
-                          <div
-                            className="absolute left-1/2 -bottom-1.5 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-[#0c0e16] border-r border-b"
-                            style={{ borderColor: speech.color || '#d4ad5c' }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })()}
-
                   {/* Elliptical Miniature Ground Shadow */}
                   <div
                     className="absolute bottom-[4%] w-[78%] h-[22%] rounded-full bg-black/75 blur-[3px] pointer-events-none"
@@ -7734,82 +7651,13 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         );
                       })()}
 
-                      {/* Quick RP Speech Bubble & Token Reactions (GM on any token, Player on own hero token) */}
-                      {(role === 'gm' ||
-                        (tok.type === 'character' &&
-                          myCharacter &&
-                          tok.referenceId === myCharacter.id)) && (
-                        <div
-                          className="space-y-1.5 border-b pb-2"
-                          style={{ borderColor: 'var(--border-subtle)' }}
-                        >
-                          <div className="text-[10px] uppercase tracking-wider text-amber-300/90 font-display font-bold">
-                            Fala RP &amp; Reações no Token
-                          </div>
-                          <div className="flex items-center gap-1">
-                            {(
-                              [
-                                { id: 'alert', label: 'Alerta (!)', icon: <AlertTriangle className="w-3.5 h-3.5 text-amber-300" /> },
-                                { id: 'question', label: 'Dúvida (?)', icon: <HelpCircle className="w-3.5 h-3.5 text-sky-300" /> },
-                                { id: 'thinking', label: 'Pensando (...)', icon: <MoreHorizontal className="w-3.5 h-3.5 text-slate-200" /> },
-                                { id: 'combat', label: 'Desafio / Combate', icon: <Swords className="w-3.5 h-3.5 text-red-300" /> },
-                                { id: 'skull', label: 'Perigo / Caveira', icon: <Skull className="w-3.5 h-3.5 text-purple-200" /> },
-                                { id: 'heart', label: 'Apoio / Vida', icon: <Heart className="w-3.5 h-3.5 text-emerald-300" /> },
-                              ] as const
-                            ).map((rx) => (
-                              <button
-                                key={rx.id}
-                                type="button"
-                                onClick={() => {
-                                  emitTokenSpeech({
-                                    mapId: activeMap.id,
-                                    tokenId: tok.id,
-                                    speakerName: linkedChar?.name || tok.name,
-                                    color: tokenColor,
-                                    reaction: rx.id,
-                                  });
-                                  setSelectedTokenId(null);
-                                }}
-                                className="rpg-card flex-1 py-1 rounded flex items-center justify-center hover:border-amber-400/65 cursor-pointer transition"
-                                title={rx.label}
-                              >
-                                {rx.icon}
-                              </button>
-                            ))}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              setSelectedTokenId(null);
-                              const spoken = await openTextPrompt(
-                                'Falar no Mapa (Balão RP)',
-                                '',
-                                {
-                                  description: `Digite a fala para aparecer em balão acima de ${linkedChar?.name || tok.name}:`,
-                                  placeholder: 'Ex: Cuidado! Ouvi passos atrás da porta...',
-                                  confirmLabel: 'Falar',
-                                }
-                              );
-                              if (spoken && spoken.trim()) {
-                                emitTokenSpeech({
-                                  mapId: activeMap.id,
-                                  tokenId: tok.id,
-                                  speakerName: linkedChar?.name || tok.name,
-                                  color: tokenColor,
-                                  text: spoken.trim().slice(0, 140),
-                                });
-                              }
-                            }}
-                            className="w-full rpg-card px-2.5 py-1 rounded text-[11px] font-display font-semibold text-[#e8c683] hover:border-[#d4ad5c]/70 flex items-center justify-center gap-1.5 cursor-pointer"
-                          >
-                            <MessageSquare className="w-3.5 h-3.5 text-[#d4ad5c]" />
-                            <span>Falar com Balão no Token</span>
-                          </button>
-                        </div>
-                      )}
-
                         </div>
                       </details>
+                      {(role==='gm'||(tok.type==='character'&&myCharacter&&tok.referenceId===myCharacter.id))&&
+                        <VoiceControls key={tok.id} name={linkedChar?.name||tok.name} send={fields=>{
+                          emitTokenSpeech({mapId:activeMap.id,tokenId:tok.id,speakerName:linkedChar?.name||tok.name,color:tokenColor,...fields});
+                          setSelectedTokenId(null);
+                        }}/>}
                       <details className="token-command-group">
                         <summary>Luz e furtividade</summary>
                         <div className="space-y-2">

@@ -541,15 +541,6 @@ select.rpg-input option {
   animation: pingLabelFade 1.2s ease-out 1 forwards;
 }
 
-@keyframes speechBubbleUnfurl {
-  0% { opacity: 0; transform: translate(-50%, 8px) scale(0.9); }
-  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
-}
-
-.animate-speech-bubble {
-  animation: speechBubbleUnfurl 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
 @keyframes magicInkFade {
   0% { opacity: 0.96; }
   78% { opacity: 0.92; }

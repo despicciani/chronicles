@@ -7,6 +7,7 @@ import {audience,planMessage,visibleMessage} from '../shared/chat';
 import { forecast } from '../shared/rollForecast';
 import { validDiceFormula } from '../shared/rulesEngine';
 import {impactOf, type Impact} from '../shared/impact';
+import {useVoices} from './campaign/useVoices';
 import {useImpacts} from './campaign/useImpacts';
 import { completedStrike, weaponAccess, weaponAttackFormula } from '../shared/weaponRules';
 import { prepareMapArrival } from '../shared/mapArrival';
@@ -331,7 +332,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [activeRestBanner, setActiveRestBanner] = useState<RestBannerState | null>(null);
   const dismissRestBanner = useCallback(() => setActiveRestBanner(null), []);
   const [pings, setPings] = useState<MapPing[]>([]);
-  const [tokenSpeeches, setTokenSpeeches] = useState<Record<string, TokenSpeechEvent>>({});
+  const {tokenSpeeches,speak}=useVoices(campaign.id,inLobby);
   const [tempDrawings, setTempDrawings] = useState<MapDrawingStroke[]>([]);
   const [activePointers, setActivePointers] = useState<Record<string, MapPointerState>>({});
   const [activeSkillCheck, setActiveSkillCheck] = useState<SkillCheckRequest | null>(null);
@@ -1488,16 +1489,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     socket.on('token:speech', (payload: TokenSpeechEvent) => {
       if (!mounted || !payload?.id || !payload?.tokenId) return;
-      setTokenSpeeches((prev) => ({ ...prev, [payload.tokenId]: payload }));
-      const ttl = payload.text ? 6500 : 3500;
-      window.setTimeout(() => {
-        setTokenSpeeches((prev) => {
-          if (prev[payload.tokenId]?.id !== payload.id) return prev;
-          const next = { ...prev };
-          delete next[payload.tokenId];
-          return next;
-        });
-      }, ttl);
+      if(!inLobbyRef.current)speak(payload);
     });
 
     socket.on('map:draw', (stroke: MapDrawingStroke) => {
@@ -4068,24 +4060,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const emitTokenSpeech = useCallback((payload: Omit<TokenSpeechEvent, 'id' | 'createdAt'>) => {
     const full: TokenSpeechEvent = {
       ...payload,
-      id: `sp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: newEventId('sp'),
       createdAt: Date.now(),
     };
     if (socketRef.current?.connected) {
       socketRef.current.emit('token:speech', full);
     } else {
-      setTokenSpeeches((prev) => ({ ...prev, [full.tokenId]: full }));
-      const ttl = full.text ? 6500 : 3500;
-      window.setTimeout(() => {
-        setTokenSpeeches((prev) => {
-          if (prev[full.tokenId]?.id !== full.id) return prev;
-          const next = { ...prev };
-          delete next[full.tokenId];
-          return next;
-        });
-      }, ttl);
+      speak(full);
     }
-  }, []);
+  }, [speak]);
 
   const emitTempDrawing = useCallback((stroke: Omit<MapDrawingStroke, 'id' | 'createdAt'>) => {
     if (!stroke.mapId || !stroke.points || stroke.points.length < 2) return;
@@ -9035,11 +9018,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // Trigger floating RP Speech Bubble on map token when /falar was used or GM spoke as NPC/Monster
       if (!isWhisper && triggerSpeechBubble && text) {
         const curr = campaignRef.current;
-        let speechMap =
+        const mapsByPriority=[...curr.maps].sort((a,b)=>Number(b.id===curr.activeMapId)-Number(a.id===curr.activeMapId));
+        const speechMap =
           (override?.tokenId &&
-            curr.maps.find((m) => m.tokens.some((t) => t.id === override.tokenId))) ||
+            mapsByPriority.find((m) => m.tokens.some((t) => t.id === override.tokenId))) ||
           (activeChar &&
-            curr.maps.find((m) =>
+            mapsByPriority.find((m) =>
               m.tokens.some((t) => t.type === 'character' && t.referenceId === activeChar.id)
             )) ||
           curr.maps.find((m) => m.id === curr.activeMapId) ||

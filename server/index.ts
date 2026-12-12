@@ -1,3 +1,5 @@
+import {reactions} from '../src/shared/speech';
+import type {TokenSpeechEvent} from '../src/shared/types';
 import {audience,visibleMessage} from '../src/shared/chat';
 import {hideImpactNumbers, impactOf, type Impact} from '../src/shared/impact';
 import { completedStrike } from '../src/shared/weaponRules';
@@ -4106,8 +4108,26 @@ io.on('connection', (socket) => {
   });
 
   // Live ephemeral token speech bubbles & quick reactions (zero disk overhead)
-  socket.on('token:speech', (payload: unknown) => {
-    io.emit('token:speech', payload);
+  socket.on('token:speech', (payload: TokenSpeechEvent) => {
+    const actor=connectedPlayers.get(socket.id);
+    const map=campaignState.maps.find(m=>m.id===payload?.mapId);
+    const token=map?.tokens.find(t=>t.id===payload?.tokenId);
+    if(!actor||!token||!map)return;
+    const hero=token.type==='character'?campaignState.characters.find(c=>c.id===token.referenceId):undefined;
+    if(!isSocketGm(socket.id)&&hero?.ownerPlayerId!==actor.playerId)return;
+    const text=typeof payload.text==='string'?payload.text.trim().slice(0,140):undefined;
+    const reaction=payload.reaction&&reactions.includes(payload.reaction)?payload.reaction:undefined;
+    if(!text&&!reaction)return;
+    const line:TokenSpeechEvent={id:crypto.randomUUID(),mapId:map.id,tokenId:token.id,createdAt:Date.now(),
+      speakerName:hero?.name||token.name,color:hero?.playerColor||token.color||'#dfbd86',
+      text,reaction:text?undefined:reaction};
+    const masked=isTokenNameHiddenFromPlayers(token,campaignState);
+    for(const [id,viewer] of connectedPlayers){
+      const gm=isSocketGm(id);
+      if(token.isHidden&&!gm&&!campaignState.characters.some(h=>h.ownerPlayerId===viewer.playerId&&
+        (token.visibleToCharacterIds||[]).includes(h.id)))continue;
+      io.sockets.sockets.get(id)?.emit('token:speech',!gm&&masked?{...line,speakerName:'???'}:line);
+    }
   });
 
   // Live ephemeral tactical map drawings ("Tinta Mágica", auto-fades after ~8s)

@@ -1,3 +1,4 @@
+import './speech.test';
 import './architecture.test';
 import './campaign.test';
 import './combatLifecycle.test';

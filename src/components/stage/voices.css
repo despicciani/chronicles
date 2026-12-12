@@ -1,0 +1,25 @@
+.v-voices{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index:25;isolation:isolate}
+.v-voice{position:absolute;top:0;left:0;width:max-content;max-width:min(255px,90%);visibility:hidden}
+.v-voice>i{height:1px;background:linear-gradient(90deg,#d7b477,var(--accent));transform-origin:left;position:absolute;z-index:-1}
+.v-voice>i:after{content:"";display:block;margin-left:auto;width:5px;height:5px;transform:translateY(-2px) rotate(45deg);background:var(--accent);box-shadow:0 0 5px var(--accent)}
+.v-line-card,.v-gesture{position:relative;filter:drop-shadow(0 4px 5px #0009);background:linear-gradient(155deg,#292423,#111116 73%);border:1px solid #96794e;box-shadow:inset 0 0 0 2px #131113,inset 0 0 0 3px #d4b27829}
+.v-line-card{border-radius:15px 3px;padding:9px 15px 10px}
+.v-line-card strong{display:flex;align-items:center;gap:7px;font:600 12px/1.35 'Cinzel',serif;color:color-mix(in srgb,var(--accent),#fff4d6 58%);overflow-wrap:anywhere}
+.v-line-card strong:before{content:"";width:6px;height:6px;flex:none;transform:rotate(45deg);background:var(--accent);border:1px solid #ffefc976}
+.v-line-card small{margin-left:auto;font:600 11px var(--font-ui);color:#dfbf86}
+.v-line-card p{font:16px/1.27 'Alegreya',Georgia,serif;color:#f3e7d1;overflow-wrap:anywhere;white-space:pre-line;margin-top:3px;text-wrap:pretty}
+.v-gesture{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;color:var(--accent);border-color:var(--accent)}
+.v-gesture svg{width:19px;height:19px}
+@media(prefers-reduced-motion:no-preference){
+.v-line-card,.v-gesture{animation:v-speaking .26s cubic-bezier(.19,.81,.29,1.22) both}
+@keyframes v-speaking{from{opacity:0;transform:translateY(4px) scale(.91)}to{opacity:1;transform:none}}
+}
+.v-speak{display:grid;gap:6px;padding:6px 0}
+.v-speak>div,.v-speak footer{display:flex;align-items:center;justify-content:space-between;gap:3px}
+.v-speak button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:30px;flex:1;border-radius:8px;border:1px solid #90795455;background:#0c0d1280;cursor:pointer}
+.v-speak button:disabled{opacity:.42;cursor:default}
+.v-speak button:enabled:hover{border-color:currentColor;background:#423628}
+.v-speak textarea{resize:vertical;min-height:46px;background:#090a0e;color:#fff1d4;font:14px/1.3 Georgia,serif;padding:7px 9px;border-radius:8px;border:1px solid #94744d85;width:100%}
+.v-speak textarea:focus{outline:1px solid #c39b5c}
+.v-speak footer{color:#bcb1a0;font-size:10px}
+.v-speak footer button{flex:none;padding:0 10px;color:#f6d79d;font-size:12px}
