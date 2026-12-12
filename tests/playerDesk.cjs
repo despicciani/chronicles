@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.38').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.39').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -36,7 +36,7 @@ app.whenReady().then(async () => {
     front.pipe(back).pipe(front);
   });
   if (reconnect) await new Promise(resolve=>bridge.listen(0,'127.0.0.1',resolve));
-  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {TopHeader} from './src/components/TopHeader';import {SessionLink} from './src/components/SessionLink'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {DialogueStage} from './src/components/stage/DialogueStage';import {FallPanel} from './src/components/FallPanel';import {CounterspellPanel} from './src/components/CounterspellPanel';import {PolyhedralDiceOverlay} from './src/components/PolyhedralDiceOverlay';import {InitiativeBar} from './src/components/InitiativeBar'; import {StageCanvas} from './src/components/StageCanvas';import {makeParcel,vaultStock} from './src/shared/parcel';window.vaultStock=vaultStock;window.makeParcel=makeParcel;window.fixture=campaignFixture; function Probe(){window.table=useCampaign();if(window.delayed){const hits=table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel);if(hits.length)window.delayed.push([hits.length,!!table.activeDuel,hits[0].id])}return !window.table.inLobby?React.createElement(React.Fragment,null,window.fallTest&&React.createElement(FallPanel),window.csTest&&React.createElement(CounterspellPanel),window.csTest&&React.createElement(PolyhedralDiceOverlay),window.turnTest&&React.createElement(InitiativeBar),window.gmRoster&&React.createElement(TopHeader,{activeModal:null,setActiveModal:()=>{}}),React.createElement(SessionLink,{onChronicle:()=>window.opened=true}),React.createElement(StrikeAudience),React.createElement(DialogueStage),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),(window.chatTest||window.testCombat)&&React.createElement(RightSidebar,{open:window.chatTest||window.drawer,onOpen:()=>{window.drawer=true;table.setSecretRoll(true)}}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
+  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {TopHeader} from './src/components/TopHeader';import {SessionLink} from './src/components/SessionLink'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {DialogueStage} from './src/components/stage/DialogueStage';import {CinematicOverlays} from './src/components/CinematicOverlays';import {FallPanel} from './src/components/FallPanel';import {CounterspellPanel} from './src/components/CounterspellPanel';import {PolyhedralDiceOverlay} from './src/components/PolyhedralDiceOverlay';import {InitiativeBar} from './src/components/InitiativeBar'; import {StageCanvas} from './src/components/StageCanvas';import {makeParcel,vaultStock} from './src/shared/parcel';window.vaultStock=vaultStock;window.makeParcel=makeParcel;window.fixture=campaignFixture; function Probe(){window.table=useCampaign();if(window.delayed){const hits=table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel);if(hits.length)window.delayed.push([hits.length,!!table.activeDuel,hits[0].id])}return !window.table.inLobby?React.createElement(React.Fragment,null,window.healTest&&React.createElement(CinematicOverlays),window.fallTest&&React.createElement(FallPanel),window.csTest&&React.createElement(CounterspellPanel),window.csTest&&React.createElement(PolyhedralDiceOverlay),window.turnTest&&React.createElement(InitiativeBar),window.gmRoster&&React.createElement(TopHeader,{activeModal:null,setActiveModal:()=>{}}),React.createElement(SessionLink,{onChronicle:()=>window.opened=true}),React.createElement(StrikeAudience),React.createElement(DialogueStage),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),(window.chatTest||window.testCombat)&&React.createElement(RightSidebar,{open:window.chatTest||window.drawer,onOpen:()=>{window.drawer=true;table.setSecretRoll(true)}}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
     await w.loadURL((reconnect && role==='player' ? 'http://127.0.0.1:'+bridge.address().port : url)+'/api/network-info');
@@ -47,8 +47,9 @@ app.whenReady().then(async () => {
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
     if(!process.argv.includes('--damage-type'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
+    if(process.argv.includes('--heal-detail'))await run('window.healTest=true');
     if(process.argv.includes('--fall-panel'))await run('window.fallTest=true');
-    if(process.argv.includes('--counter-panel'))await run('window.csTest=true');
+    if(process.argv.includes('--counter-panel')||process.argv.includes('--heal-detail'))await run('window.csTest=true');
     if(process.argv.includes('--turn-guard')||process.argv.includes('--outcomes'))await run('window.turnTest=true');
     if(reconnect && role==='gm')await run('window.gmRoster=true');
     if(process.argv.includes('--melee')||process.argv.includes('--area-scene')||process.argv.includes('--outcomes'))await run("window.testCombat=true;window.drawer=false");
@@ -322,6 +323,33 @@ app.whenReady().then(async () => {
     console.log('PASS four films in order, no interruption, three clients');
     return;
   }
+  if(process.argv.includes('--heal-detail')){
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,ownerPlayerId:'reactor',customAbilities:[],knownAbilityIds:[]}:h)}))");
+    const other=await open('player','reactor');
+    await until(()=>other.run("table.myCharacter?.mp===6"),'target ready');
+    const hp=await run("table.campaign.characters[1].hp");
+    await gm.run("table.applyDamage('t1',2,false);void 0");
+    await until(()=>run("table.campaign.characters[1].hp==="+(hp-2)),'target injured');
+    await run("Math.random=()=>0.7;{const c=table.campaign,m=c.maps.find(m=>m.id===c.activeMapId),a=c.characters[0];table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Toque da Alvorada',damageFormula:'1d8+3',damageType:'Cura',range:'1m',actionCost:'Padrão',costMp:0,diceSkin:'emerald'},m.tokens[1]);}void 0");
+    for(const client of [player,other]){
+      if(client===other){
+        await until(()=>other.run("document.querySelector('.toast-healing')?.innerText==='+2 PV'"),'effective heal toast');
+        assert.equal(await other.run("!!document.querySelector('.roll-healing')"),false);
+        assert.equal(await other.run("table.myCharacter.hp"),hp);
+        continue;
+      }
+      await until(()=>client.run("!!document.querySelector('.roll-healing')"),'heal visible');
+      const text=await client.run("document.querySelector('.roll-healing').innerText");
+      console.log(text);
+      assert.ok(text.includes('+2 PV')&&text.includes('7 de cura excedente'));
+      assert.equal(await client.run("table.campaign.characters[1].hp"),hp);
+    }
+    await w.webContents.capturePage();await wait(100);
+    const clip=await run("(()=>{const r=document.querySelector('.roll-record').getBoundingClientRect();return {x:Math.floor(r.x)-12,y:Math.floor(r.y)-12,width:Math.ceil(r.width)+24,height:Math.ceil(r.height)+24}})()");
+    fs.writeFileSync('release/previews/cura39.png',(await w.webContents.capturePage(clip)).toPNG());
+    console.log('PASS capped heal receipt');
+    return;
+  }
   if(process.argv.includes('--defense')){
     await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,conditions:[...c.compendium.conditions.filter(d=>d.id!=='cond-escudo-arcano'),{id:'cond-escudo-arcano',name:'Escudo',modifiers:[{target:'defense',value:12}]}]},characters:c.characters.map((h,i)=>i===1?{...h,ownerPlayerId:'reactor',knownAbilityIds:[],customAbilities:[{id:'barrier',name:'Escudo Arcano',arcaneShieldReaction:true,actionType:'Reação',costMp:3},{id:'dodge',name:'Esquiva Sobrenatural',actionType:'Reação'}]}:h)}))");
     const other=await open('player','reactor');
@@ -343,6 +371,10 @@ app.whenReady().then(async () => {
     assert.ok(await other.run("Array.from(document.querySelectorAll('.duel-defense button')).every(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})"),'all reactions visible and clickable');
     fs.writeFileSync('release/previews/duelo38.png',(await other.w.webContents.capturePage()).resize({width:760}).toPNG());
     fs.writeFileSync('release/previews/defesa38.png',(await other.w.webContents.capturePage(clip)).toPNG());
+    if(process.argv.includes('--impact-detail')){
+      await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,tempHp:1,damageResistances:['Gelo']}:h)}))");
+      await until(()=>other.run('table.myCharacter.tempHp===1'),'ward acquired');
+    }
     if(process.argv.includes('--dodge')){
       await other.run("document.querySelector('[data-guard=dodge]').click()");
       await until(()=>run("table.activeDuel.reactionUncannyDodgeApplied"),'dodge committed');
@@ -355,6 +387,35 @@ app.whenReady().then(async () => {
         assert.equal(state[2],6);
         assert.equal(state[3],1);
         console.log('Dodge',state);
+      }
+      if(process.argv.includes('--impact-detail')){
+        const net=await gm.run("table.campaign.combatLog.find(e=>e.eventId===table.activeDuel.id&&e.vitality).vitality");
+        const loss=-net.hpApplied;
+        assert.equal(net.affinity,'resistant');
+        assert.equal(loss,Math.floor(net.amount/2)-1);
+        for(const c of [other,player]){
+          const rows=await c.run("Array.from(document.querySelectorAll('.duel-impact dd'),e=>e.innerText)");
+          assert.deepEqual(rows,[String(await c.run("table.activeDuel.preDodgeTotal")),String(net.amount),String(Math.floor(net.amount/2)),'−1']);
+          assert.equal(await c.run("document.querySelector('.duel-net strong').innerText"),(loss?'−':'')+loss+' PV');
+          assert.equal(await c.run("table.campaign.combatLog.some(e=>!!e.vitality)"),false);
+        }
+        const capture=async file=>{
+          await w.webContents.capturePage();await wait(180);
+          const bounds=await run("(()=>{const r=document.querySelector('.duel-tray').getBoundingClientRect();return {x:Math.floor(r.x)-5,y:Math.floor(r.y)-5,width:Math.ceil(r.width)+10,height:Math.ceil(r.height)+10}})()");
+          fs.writeFileSync('release/previews/'+file+'.png',(await w.webContents.capturePage(bounds)).toPNG());
+        };
+        await capture('impacto39');
+        const previous=await run("document.querySelector('.duel-impact').innerText");
+        const hp=await run("table.campaign.characters[1].hp");
+        await gm.run("table.applyDamage('t1',2,false);void 0");
+        await until(()=>run("table.campaign.characters[1].hp==="+(hp-2)),'another hit');
+        assert.equal(await run("document.querySelector('.duel-impact').innerText"),previous);
+        await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t1'?{...t,hideHpFromPlayers:true}:t)}))}))");
+        await until(()=>run("document.querySelector('.duel-impact')?.dataset.tone==='neutral'"),'hide hp');
+        assert.equal(await run("document.querySelectorAll('.duel-impact dd').length"),0);
+        assert.equal(await run("table.campaign.combatLog.some(e=>e.eventTargetId==='t1'&&e.publicImpact)"),false);
+        assert.ok(await run("document.querySelector('.duelist:last-child').innerText.includes('PV ??')"));
+        console.log('PASS receipt and hidden values');
       }
       console.log('PASS dodge with competing damage rolls on three clients');
       return;

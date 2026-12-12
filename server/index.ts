@@ -3768,7 +3768,7 @@ io.on('connection', (socket) => {
       rolledDice: result.rolledDice, diceSkin: duel.diceSkin, total, damageTotal: total, damageType: duel.damageType,
       targetName: duel.defenderName, targetTokenId: duel.defenderTokenId, isSecret: false, applied: true};
     campaignState = {...campaignState, rollLog: [entry,...campaignState.rollLog].slice(0,120)};
-    liveDuel = {...duel, damageApplied: true, damageRolledDice: result.rolledDice, resolvedDamageFormula: result.resolvedFormula, damageTotal: total, phase: 'rolling-damage'};
+    liveDuel = {...duel, damageApplied: true, preDodgeTotal:duel.reactionUncannyDodgeApplied?Math.max(1,result.total):undefined, damageRolledDice: result.rolledDice, resolvedDamageFormula: result.resolvedFormula, damageTotal: total, phase: 'rolling-damage'};
     io.emit('duel:updated', liveDuel);
     io.emit('roll:new', entry);
     setTimeout(() => {

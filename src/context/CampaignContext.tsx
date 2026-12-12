@@ -3023,6 +3023,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const allRolledDice: RolledDieVisual[] = [...(attackRes?.rolledDice || [])];
 
           let dmgTotal: number | undefined;
+          let healEventId:string|undefined;
           let dmgDetails = '';
           if (cleanDamageFormula) {
             const isHealing = damageType?.toLowerCase() === 'cura';
@@ -3038,8 +3039,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             // Apply self-healing directly when using Pessoal healing skills or healing potions!
             if (isHealing && isSelfRange && dmgTotal > 0) {
               const healTargetId = targetTokIdForSelf || char.id;
+              healEventId=newEventId('heal');
               window.setTimeout(() => {
-                applyDamage(healTargetId, dmgTotal!, true, undefined, 'Cura', undefined, undefined, false, {healerCharacterId:char.id});
+                applyDamage(healTargetId, dmgTotal!, true, undefined, 'Cura', undefined, undefined, false, {eventId:healEventId,healerCharacterId:char.id});
                 if (targetTokIdForSelf) triggerSlashVfx(targetTokIdForSelf, 'heal');
               }, 60);
             }
@@ -3085,13 +3087,14 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             damageTotal: dmgTotal,
             damageType,
             targetName: targetToken?.name,
-            targetTokenId: targetToken?.id,
+            targetTokenId: healEventId?(targetTokIdForSelf||char.id):targetToken?.id,
+            applied:healEventId?true:undefined,
             targetDefense: targetToken?.defense,
             hitStatus,
             isAttackRoll: Boolean(attackRes),
             isSecret: roleRef.current === 'gm' && secretRoll,
             details: detailsParts.join(' • ') || 'Habilidade ativada.',
-          });
+          },true,undefined,healEventId);
         };
 
         const activeFormula = cleanAttackFormula || cleanDamageFormula;
@@ -6723,6 +6726,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
 
           const executeDirectHealEffect = () => {
+            const healEventId=newEventId('heal');
             const healRoll = evaluateFormula(healFormula, stats, char);
             const healAmount = Math.max(1, healRoll.total);
             window.setTimeout(() => {
@@ -6733,7 +6737,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 undefined,
                 'Cura',
                 choice.applyConditionId,
-                choice.conditionDurationRounds, false, {healerCharacterId:choice.attackerCharacterId}
+                choice.conditionDurationRounds, false, {eventId:healEventId,healerCharacterId:choice.attackerCharacterId}
               );
               triggerSlashVfx(defenderToken.id, 'heal');
             }, 80);
@@ -6771,7 +6775,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               details: `Cura garantida (sem teste de CA): +${healAmount} PV • ${healRoll.details}`,
               isCrit: false,
               isFumble: false,
-            });
+            },true,undefined,healEventId);
           };
 
           if (!paid && isSpellAction && attackerToken && activeMap) {
@@ -7148,6 +7152,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const nextDuel: CombatDuelState = {
       ...duel,
       damageRolledDice: dmgRes.rolledDice,
+      preDodgeTotal:duel.reactionUncannyDodgeApplied?rawDmgTotal:undefined,
       resolvedDamageFormula: dmgRes.resolvedFormula,
       damageTotal: dmgTotal,
       damageApplied: true,

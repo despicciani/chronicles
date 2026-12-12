@@ -57,3 +57,42 @@ test('O histórico público preserva os números autorizados e exclui as fichas 
   assert.equal(hidden.summary,'sofreu dano');
   assert.equal(state.combatLog![1].vitality?.hpBefore,10);
 });
+
+import {duelImpact} from '../src/shared/duelImpact';
+const strike={id:'impact',defenderTokenId:'target',preDodgeTotal:17,damageTotal:8,damageType:'Fogo'};
+const receipt:CombatLogEntry={id:'fire',eventId:'impact',eventTargetId:'target',category:'damage',
+  timestamp:'',actorKind:'hero',actorName:'A',summary:'',actualDamage:4,
+  vitality:{amount:8,revision:0,affinity:'resistant',hpBefore:5,maxHpBefore:10,tempBefore:3,hpApplied:-1,tempApplied:-3}};
+
+test('Resultado usa apenas o alvo e o acontecimento certos, mesmo após outro dano e uma correção',()=>{
+  const rows=[{...receipt,eventTargetId:'other',actualDamage:8},{...receipt,eventId:'outro'},receipt];
+  const result=duelImpact(strike,rows,false);
+  assert.deepEqual(result.steps.map(s=>s.value),[17,8,4,-3]);
+  assert.equal(result.hp,-1);
+  const edited={...receipt,actualDamage:3,vitality:{...receipt.vitality!,amount:6,revision:1,hpApplied:0}};
+  const fixed=duelImpact(strike,[{...receipt,correctionOf:'fire'},edited],false);
+  assert.deepEqual(fixed.steps.map(s=>s.value),[17,8,6,3,-3]);
+  assert.equal(fixed.hp,0);
+});
+
+test('A tela pública recebe a conta sem a ficha e remove o detalhamento quando o mestre oculta os PV',()=>{
+  const t={id:'target',type:'character',hideHpFromPlayers:false};
+  const c={maps:[{tokens:[t]}],combatLog:[receipt]} as unknown as CampaignState;
+  const shown:CombatLogEntry[]=playerHistory(c)!;
+  assert.deepEqual(shown[0].publicImpact,{amount:8,hpApplied:-1,tempApplied:-3,affinity:'resistant'});
+  assert.deepEqual(duelImpact(strike,shown,false),duelImpact(strike,[receipt],false));
+  t.hideHpFromPlayers=true;
+  const masked:CombatLogEntry[]=playerHistory(c)!;
+  assert.equal(masked[0].publicImpact,undefined);
+  assert.equal(duelImpact(strike,shown,true).hp,undefined);
+  assert.deepEqual(duelImpact(strike,shown,true).steps,[]);
+});
+
+test('Excesso, imunidade e absorção total têm resultados distintos',()=>{
+  const update=(hpApplied:number,tempApplied:number,actualDamage:number)=>duelImpact(strike,[
+    {...receipt,actualDamage,vitality:{...receipt.vitality!,hpApplied,tempApplied,affinity:actualDamage?'normal':'immune'}}],false);
+  assert.equal(update(-2,-3,8).steps.at(-1)?.value,3);
+  assert.equal(update(0,0,0).immune,true);
+  assert.equal(update(0,-8,8).ward,8);
+  assert.equal(update(0,-8,8).immune,false);
+});

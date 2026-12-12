@@ -1,3 +1,6 @@
+import {DuelImpact} from './DuelImpact';
+import {duelImpact} from '../shared/duelImpact';
+import {concealHealth} from '../shared/combatOutcome';
 import {DuelDefense} from './DuelDefense';
 import { RollMounts } from './RollMounts';
 import { Dices, Flame, Heart, Shield, Sparkles, Star, Swords, X, Zap } from 'lucide-react';
@@ -133,8 +136,6 @@ export const CombatDuelOverlay: React.FC = () => {
       ? '???'
       : maskHiddenNameForRole(activeDuel.defenderName, role, campaign, activeDuel.defenderTokenId);
   const currentDefenderHp = liveDefenderToken ? liveDefenderToken.hp : activeDuel.defenderHpBefore;
-  const vitality = campaign.combatLog?.find(e => e.eventId === activeDuel.id && e.vitality)?.vitality;
-  const hpChange = vitality?.hpApplied ?? (currentDefenderHp - activeDuel.defenderHpBefore);
   const isHeal = activeDuel.damageType?.toLowerCase() === 'cura';
   const isDefenderMonster =
     activeDuel.defenderType === 'monster' || liveDefenderToken?.type === 'monster';
@@ -166,13 +167,11 @@ export const CombatDuelOverlay: React.FC = () => {
       : isDefenderNpc && defenderNpcDef?.hideHpFromPlayers !== undefined
         ? defenderNpcDef.hideHpFromPlayers
         : defenderMonsterDef?.hideHpFromPlayers;
-  const hideExactEnemyHp =
-    role !== 'gm' &&
-    (isDefenderMonster || isDefenderNpc) &&
-    (explicitHideHp !== undefined
-      ? explicitHideHp
-      : isDefenderMonster || (isDefenderNpc && defenderNpcDef?.disposition === 'Hostil'));
-  const hideEnemyWoundStatus = role !== 'gm' && (isDefenderMonster || isDefenderNpc) && explicitHideHp === true;
+  const hideEnemyWoundStatus=concealHealth(liveDefenderToken,campaign,role==='gm');
+  const hideExactEnemyHp = hideEnemyWoundStatus || (role !== 'gm' && explicitHideHp===undefined &&
+    (isDefenderMonster || (isDefenderNpc && defenderNpcDef?.disposition === 'Hostil')));
+  const impact=duelImpact(activeDuel,campaign.combatLog,hideExactEnemyHp);
+  const hpChange=impact.hp;
 
   return (
     <div
@@ -346,7 +345,7 @@ export const CombatDuelOverlay: React.FC = () => {
           {/* Defender + Live Ghost-Drain HP Bar + Hit Recoil */}
           <div
             className={`duelist flex flex-col items-center text-center gap-2 ${
-              isDamageResult && !isHeal && (activeDuel.damageTotal || 0) > 0
+              isDamageResult && !isHeal && (hpChange===undefined || hpChange<0)
                 ? 'animate-defender-recoil'
                 : ''
             }`}
@@ -370,11 +369,6 @@ export const CombatDuelOverlay: React.FC = () => {
                       <span className={hideEnemyWoundStatus ? 'text-slate-400' : wound.colorClass}>
                         {hideEnemyWoundStatus ? 'PV ??' : wound.label}
                       </span>
-                      {isDamageResult && activeDuel.damageTotal !== undefined && (
-                        <span className={`font-mono-dice ${isHeal ? 'text-emerald-400' : 'text-red-400'}`}>
-                          ({hpChange > 0 ? '+' : ''}{hpChange} PV)
-                        </span>
-                      )}
                     </div>
                   );
                 })()
@@ -391,7 +385,7 @@ export const CombatDuelOverlay: React.FC = () => {
                     <span>
                       PV {currentDefenderHp} / {activeDuel.defenderMaxHp}
                     </span>
-                    {isDamageResult && activeDuel.damageTotal !== undefined && (
+                    {isDamageResult && hpChange !== undefined && (
                       <span className={isHeal ? 'text-emerald-400' : 'text-red-400'}>
                         ({hpChange > 0 ? '+' : ''}{hpChange} PV)
                       </span>
@@ -609,18 +603,12 @@ export const CombatDuelOverlay: React.FC = () => {
                 ))}
               </div>
               </div>
-              <div className="roll-equation"><span aria-hidden="true"/><code>{formatFormulaForDisplay(activeDuel.damageFormula || '')}</code><span aria-hidden="true"/></div>
+              <div className="roll-equation"><span aria-hidden="true"/><code>{formatFormulaForDisplay(activeDuel.resolvedDamageFormula || activeDuel.damageFormula || '')}</code><span aria-hidden="true"/></div>
 
+              {isDamageRolling&&<div className="duel-receipt font-display text-amber-100" role="status">Rolando…</div>}
               {isDamageResult && (
-                <div className="space-y-2.5 animate-ui-enter">
-                  <div className={`duel-damage-total font-chronicle font-black text-3xl drop-shadow ${isHeal ? 'text-[#6fd49a]' : 'text-[#e0585c]'}`}>
-                    {isHeal
-                      ? `+${activeDuel.damageTotal} PV de Cura`
-                      : `-${activeDuel.damageTotal} de Dano (${activeDuel.damageType || 'Físico'})`}
-                  </div>
-                  <div className="text-xs text-[#a69b88]">
-                    Resultado aplicado em {displayDefenderName}. Conclua para ver a animação no mapa.
-                  </div>
+                <div className="duel-receipt space-y-2.5 animate-ui-enter">
+                  <DuelImpact impact={impact}/>
                   {canRollDuel ? (
                     <button
                       type="button"

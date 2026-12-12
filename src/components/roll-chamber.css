@@ -66,3 +66,7 @@
   .chronicle-event[open] > ul { animation: chronicle-unfold 180ms ease-out; }
   @keyframes chronicle-unfold { from { opacity: .45; transform: translateY(-3px); } }
 }
+
+.roll-verdict .roll-healing{display:flex;gap:7px;align-items:center;justify-content:center;flex-wrap:wrap;
+  color:#a9e7c4;font-weight:600;border-top:1px solid #90825c75;padding-top:9px}
+.roll-healing span{border-left:1px solid #93856477;padding-left:8px;color:#d5c4a7;font-size:12px}

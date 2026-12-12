@@ -1,3 +1,5 @@
+import {HeartPulse} from 'lucide-react';
+import {healingResult} from '../shared/duelImpact';
 import {forecast,oddsText} from '../shared/rollForecast';
 import { RollMounts } from './RollMounts';
 import { MATERIALS } from '../shared/materials';
@@ -394,6 +396,7 @@ export const PolyhedralDiceOverlay: React.FC = () => {
       ? buildPreviewDiceForFormula(pendingManualRoll.formula, chosenManualMode)
       : pendingManualRoll.previewDice
     : log!.rolledDice!;
+  const healing=healingResult(log,campaign,role==='gm');
   const defenseId = pendingManualRoll?.defenseTargetId || (log?.hitStatus ? log.targetTokenId : undefined);
   const defender = defenseId && campaign.maps.flatMap(map => map.tokens).find(token => token.id === defenseId);
   const defense = log?.hitStatus ? log.targetDefense : defender ? defender.defense : undefined;
@@ -470,7 +473,10 @@ export const PolyhedralDiceOverlay: React.FC = () => {
                   </button>
                 </div>}
                 {log.isCrit && <b>{log.isAttackRoll ? 'Acerto crítico natural' : '20 natural'}</b>}{log.isFumble && log.d20Natural === 1 && <b>1 natural</b>}
-                {log.damageTotal !== undefined && <p>{log.damageType?.toLowerCase()==='cura' ? '+' : ''}{log.damageTotal} · {log.damageType || 'Dano'}</p>}
+                {healing?<p className="roll-healing">
+                  <HeartPulse size={16}/>{healing.hp>0?'+'+healing.hp+' PV recuperados':'Sem cura efetiva'}
+                  {healing.excess>0&&<span>{healing.excess} de cura excedente</span>}
+                </p>:log.damageTotal !== undefined && <p>{log.damageType?.toLowerCase()==='cura' ? '+' : ''}{log.damageTotal} · {log.damageType || 'Dano'}</p>}
                 {log.targetName && log.hitStatus && <p>Alvo · {maskHiddenNameForRole(log.targetName,role,campaign,log.targetTokenId)}</p>}
               </>}
             </div>}

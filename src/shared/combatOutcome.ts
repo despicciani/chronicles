@@ -39,13 +39,19 @@ export function concealHealth(token:MapToken|undefined,campaign:CampaignState,gm
     :token.type==='npc'?campaign.npcs.find(n=>n.id===token.referenceId)?.hideHpFromPlayers:false)??false;
 }
 
+export function impactSummary(v:NonNullable<CombatLogEntry['vitality']>):NonNullable<CombatLogEntry['publicImpact']>{
+  const portions=typeof v.affinity==='string'?[v.affinity]:v.affinity.portions.map(p=>p.affinity);
+  return {amount:v.amount,hpApplied:v.hpApplied,tempApplied:v.tempApplied,
+    affinity:portions.length&&portions.every(p=>p===portions[0])?portions[0]:'mixed'};
+}
+
 // Give players the change, never the original HP snapshot or correction metadata.
 export function playerHistory(state:CampaignState){
   if(!state.combatLog?.length)return state.combatLog;
   const tokens=new Map(state.maps.flatMap(m=>m.tokens.map(t=>[t.id,t] as const)));
   const hidden=(id:string)=>concealHealth(tokens.get(id),state,false);
   return state.combatLog.map(row=>{
-    const {vitality,publicLoss,...entry}=row;
+    const {vitality,publicLoss,publicImpact,...entry}=row;
     if(entry.saveResults)entry.saveResults=entry.saveResults.map(t=>hidden(t.tokenId)?{...t,damageToApply:0}:t);
     if(entry.category!=='damage'&&entry.category!=='heal')return entry;
     const id=entry.eventTargetId||vitality?.tokenId;
@@ -53,8 +59,9 @@ export function playerHistory(state:CampaignState){
       delete entry.detail;
       delete entry.actualDamage;
       entry.summary=entry.correctionOf?'teve os PV corrigidos':entry.category==='heal'?'recebeu cura':'sofreu dano';
-    }else if(id&&entry.eventId&&entry.category==='damage'&&vitality){
-      return {...entry,publicLoss:lossOf(row)};
+    }else if(id&&entry.eventId&&vitality){
+      const summary={...entry,publicImpact:impactSummary(vitality)};
+      return entry.category==='heal'?summary:{...summary,publicLoss:lossOf(row)};
     }
     return entry;
   });

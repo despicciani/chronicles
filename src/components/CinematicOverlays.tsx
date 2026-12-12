@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import {healingResult} from '../shared/duelImpact';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import {
   buildPreviewDiceForFormula,
@@ -740,6 +741,7 @@ export const CinematicOverlays: React.FC = () => {
       {recentRollToasts.length > 0 && (
         <div className="fixed top-[92px] right-3 z-[32] w-[264px] space-y-1.5 pointer-events-none">
           {recentRollToasts.map((entry) => {
+            const healing=healingResult(entry,campaign,role==='gm');
             const accent = entry.rollerColor || '#d4ad5c';
             return (
               <div
@@ -792,11 +794,10 @@ export const CinematicOverlays: React.FC = () => {
                     {entry.checkPassed ? 'Passou' : 'Falhou'} · CD {entry.difficulty}
                   </strong>}
                   {entry.damageTotal !== undefined && entry.damageTotal > 0 && (
-                    <div className="text-[9px] font-mono-dice text-red-300 leading-tight mt-0.5">
-                      {entry.damageType?.toLowerCase() === 'cura'
-                        ? `+${entry.damageTotal} PV`
-                        : `${entry.damageTotal} dano`}
-                    </div>
+                    entry.damageType?.toLowerCase()==='cura'
+                      ?<div className="toast-healing text-xs text-emerald-200 mt-1">{healing?
+                        (healing.hp>0?'+'+healing.hp+' PV':'Sem cura efetiva'):'Cura rolada'}</div>
+                      :<div className="text-xs font-mono-dice text-red-300 mt-1">{entry.damageTotal} dano</div>
                   )}
                 </div>
               </div>
