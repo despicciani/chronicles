@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.36').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.37').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -322,6 +322,22 @@ app.whenReady().then(async () => {
     console.log('PASS four films in order, no interruption, three clients');
     return;
   }
+  if(process.argv.includes('--labels')){
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,darknessEnabled:false,fogEnabled:false}))}))");
+    const separated="(()=>{const [a,b]=Array.from(document.querySelectorAll('.map-label'),l=>l.getBoundingClientRect());return !!b&&a.width>0&&b.width>0&&(a.right<=b.left||a.bottom<=b.top||b.bottom<=a.top)})()";
+    await until(()=>run(separated),'turn and neighbour labels');
+    await gm.run("table.applyDamage('t0',7,false);table.applyDamage('t1',12,false);void 0");
+    await until(()=>run("document.querySelectorAll('.v-impact-figure').length===2"),'parallel impacts');
+    const clip=await run("(()=>{const r=document.querySelector('[data-voice-anchor=t0]').getBoundingClientRect();return {x:Math.floor(r.x)-210,y:Math.floor(r.y)-114,width:520,height:224}})()");
+    await w.webContents.capturePage();
+    await wait(330);
+    fs.writeFileSync('release/previews/placas37.png',(await w.webContents.capturePage(clip)).toPNG());
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>({...t,y:0}))}))}))");
+    await until(()=>run("document.querySelector('[data-voice-anchor=t0]').style.top==='0px' && "+separated),'upper edge');
+    assert.ok(await run("document.querySelectorAll('.v-impact-figure').length===2 && Array.from(document.querySelectorAll('.v-impact-figure')).every(e=>e.getBoundingClientRect().top>e.closest('.map-miniature').getBoundingClientRect().bottom)"));
+    console.log('PASS neighbour names, turn, hits and top edge');
+    return;
+  }
   if(process.argv.includes('--damage-type')){
     await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,tempHp:3}),maps:c.maps.map(m=>({...m,darknessEnabled:false,fogEnabled:false,tokens:m.tokens.map(t=>t.id==='t1'?{...t,x:6}:t)}))}))");
     await until(()=>run("table.myCharacter.tempHp===3"),'ward ready');
@@ -339,6 +355,7 @@ app.whenReady().then(async () => {
     assert.ok(lanes[0][1]<=lanes[1][0],JSON.stringify(lanes));
     await w.webContents.capturePage();
     await wait(250);
+    assert.ok(await run("(()=>{const [a,b]=Array.from(document.querySelectorAll('.map-label'),l=>l.getBoundingClientRect());return a.right<=b.left||a.bottom<=b.top||b.bottom<=a.top})()"),'labels separated during movement');
     await shot('dano-mesa',350);
     await until(()=>run("document.querySelectorAll('.v-impact-value').length===0"),'impacts expire');
     assert.ok(await run('!!table.myCharacter'));

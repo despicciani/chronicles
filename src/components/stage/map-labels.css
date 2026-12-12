@@ -1,0 +1,15 @@
+.map-miniature>.map-label{
+  top:0;z-index:23;width:max-content;max-width:min(320px,72vw);padding:1px 6px;
+  font-size:10px;line-height:1.2;letter-spacing:.015em;border-radius:6px 2px;
+  background:linear-gradient(#221e1af5,#0f1016f5);box-shadow:0 1px 3px #080609ae;
+}
+.map-label .miniature-name{overflow:hidden;text-overflow:ellipsis}
+.map-label::after{
+  content:"";position:absolute;left:var(--pin,50%);bottom:-3px;
+  width:4px;height:4px;transform:translateX(-50%) rotate(45deg);
+  background:#bda579;box-shadow:1px 1px 1px #151210
+}
+.map-label[data-below=true]::after{top:-3px;bottom:auto}
+.map-label:has(.mini-turn){color:#fae5b3;background:linear-gradient(#392c1d,#191512);border-color:#d8b46e!important}
+.map-label:has(.mini-target)::after{background:#93d2e5}
+.map-miniature [data-subdued=true].map-label{opacity:.82}

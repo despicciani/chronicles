@@ -1,3 +1,4 @@
+import './stage/map-labels.css';
 import {DeploymentLayer} from './stage/DeploymentLayer';
 import {useNameplates} from './stage/useNameplates';
 import { VoiceLayer, VoiceControls } from './stage/VoiceLayer';
@@ -591,7 +592,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
-  useNameplates(gridRef,activeMap?.id);
+  useNameplates(gridRef,viewportRef,activeMap?.id);
   const lastPointerEmitRef = useRef<number>(0);
   const didDragTokenRef = useRef<boolean>(false);
   const { recovery } = useCampaignFields('recovery');
@@ -6968,8 +6969,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                     return rows.length > 0 && <div className="token-effects">{rows.map((row, i) => <span key={i}>{row}</span>)}</div>;
                   })()}
                   {/* Carved Brass Nameplate */}
-                  <div data-context-name={role === 'gm' && !alwaysShowNames && !isCurrentTurn && !isTarget && !isMenuOpen && hoveredTokenId !== tok.id && !selectedTokenIds.includes(tok.id)} data-subdued={campaign.combat.active && role !== 'gm' && !isCurrentTurn && !isTarget && !isMenuOpen && hoveredTokenId !== tok.id && !isOwnControlledTok}
-                    className="absolute -top-4 px-1.5 py-0.2 rounded-xs bg-[#0b0d14]/95 text-amber-100 text-[9px] font-display font-bold tracking-wide whitespace-nowrap pointer-events-none border shadow-md flex items-center gap-1"
+                  <div data-rank={hoveredTokenId===tok.id?5:isTarget?4:isCurrentTurn?3:isOwnControlledTok?2:0} data-context-name={role === 'gm' && !alwaysShowNames && !isCurrentTurn && !isTarget && !isMenuOpen && hoveredTokenId !== tok.id && !selectedTokenIds.includes(tok.id)} data-subdued={campaign.combat.active && role !== 'gm' && !isCurrentTurn && !isTarget && !isMenuOpen && hoveredTokenId !== tok.id && !isOwnControlledTok}
+                    className="map-label absolute px-1.5 py-0.2 rounded-xs bg-[#0b0d14]/95 text-amber-100 text-[9px] font-display font-bold tracking-wide whitespace-nowrap pointer-events-none border shadow-md flex items-center gap-1"
                     style={{ borderColor: `${tokenColor}88` }}
                   >
                     {isCurrentTurn && <span className="mini-state mini-turn"><Swords /> Turno</span>}

@@ -1,69 +1,90 @@
-import {useLayoutEffect,type RefObject} from 'react';
+import {useLayoutEffect,type RefObject} from 'react'
+import {placeNames} from './nameplateLayout'
 
-type Plate={x:number;y:number;w:number;h:number};
-export function arrangeNames(plates:Plate[]){
-  const result=plates.map(()=>({dx:0,dy:0}));
-  const rows=new Map<number,number[]>();
-  plates.forEach(({y,w},i)=>{
-    if(!w)return;
-    if(!rows.has(y))rows.set(y,[]);
-    rows.get(y)!.push(i);
-  });
-  for(const ids of rows.values()){
-    ids.sort((a,b)=>plates[a].x-plates[b].x);
-    const step=Math.max(...ids.map(i=>plates[i].h))+3;
-    const ends:number[]=[];
-    for(let k=0;k<ids.length;k++){
-      const i=ids[k],a=plates[i],b=plates[ids[k+1]];
-      // Keep the join between two neighbours over the gap between the bases.
-      const pair=b&&b.x>a.x&&b.x-a.x<(a.w+b.w)/2+5;
-      const mid=pair?(a.x+b.x)/2:0;
-      const x=pair?Math.min(a.x-a.w/2,mid-a.w-3):a.x-a.w/2;
-      let lane=ends.findIndex(end=>end+4<=x);
-      if(lane<0)lane=ends.length;
-      result[i]={dx:Math.round(x+a.w/2-a.x),dy:-lane*step};
-      ends[lane]=x+a.w;
-      if(pair){
-        const left=Math.max(b.x-b.w/2,mid+3);
-        result[ids[++k]]={dx:Math.round(left+b.w/2-b.x),dy:-lane*step};
-        ends[lane]=left+b.w;
-      }
-    }
+
+// Measure only mounted labels. Fog, private names and the GM's visibility
+// preference have already been applied before this point.
+function arrange(grid:HTMLElement,viewport:HTMLElement){
+  const view=viewport.getBoundingClientRect(), origin=grid.getBoundingClientRect()
+  const left=view.left-origin.left-grid.clientLeft+5, top=view.top-origin.top-grid.clientTop+5
+  const bounds={left,top,right:left+view.width-10,bottom:top+view.height-10}
+  const plates=Array.from(grid.querySelectorAll<HTMLElement>('.map-miniature > .map-label'),label=>{
+    const token=label.parentElement!
+    const rect=token.getBoundingClientRect(), size=rect.width
+    const impact=token.querySelector<HTMLElement>(':scope > .v-impact-list')
+    const lanes=Array.from(impact?.children??[]) as HTMLElement[]
+    return {label,id:token.dataset.voiceAnchor!,size,priority:Number(label.dataset.rank),
+      x:rect.left+size/2-origin.left-grid.clientLeft,y:rect.top-origin.top-grid.clientTop,
+      width:label.offsetWidth,height:label.offsetHeight,impact,
+      rise:lanes.reduce((sum,l)=>sum+l.offsetHeight,0)+24,
+      half:Math.max(0,...lanes.map(l=>l.offsetWidth/2))}
+  })
+  const placed=placeNames(plates,bounds)
+  for(const p of plates){
+    const pos=placed.get(p.id)
+    const dx=pos?pos.left+p.width/2-p.x:0
+    const dy=pos?pos.top-p.y:-p.height-2
+    p.label.style.translate=dx+'px '+dy+'px'
+    p.label.style.setProperty('--pin',Math.max(4,Math.min(p.width-4,p.width/2-dx))+'px')
+    p.label.dataset.below=String(dy>=0)
+    if(!p.impact)continue
+    const base=Math.min(-21,dy-4)
+    const below=p.y+base-p.rise<bounds.top
+    const y=below?p.size+16+(dy>0?dy+p.height-p.size:0)+p.rise:base
+    const x=Math.max(bounds.left+p.half,Math.min(p.x,bounds.right-p.half))
+    p.impact.style.translate=(x-p.x)+'px '+(y+21)+'px'
   }
-  return result;
 }
 
-export function useNameplates(grid:RefObject<HTMLDivElement>,scene:string|undefined){
+export function useNameplates(grid:RefObject<HTMLDivElement>,viewport:RefObject<HTMLDivElement>,scene?:string){
   useLayoutEffect(()=>{
-    const host=grid.current;
-    if(!host)return;
-    const arrange=()=>{
-      const labels=Array.from(host.querySelectorAll<HTMLElement>('[data-voice-anchor]>[data-context-name]'));
-      const shifts=arrangeNames(labels.map(label=>{
-        const {left,top,width}=label.parentElement!.style;
-        return {x:parseFloat(left)+parseFloat(width)/2,y:parseFloat(top),w:label.offsetWidth,h:label.offsetHeight};
-      }));
-      labels.forEach((label,i)=>{
-        const {dx,dy}=shifts[i];
-        label.style.translate=dx+'px '+dy+'px';
-      });
-    };
-    const sizes=new ResizeObserver(arrange);
-    const positions=new MutationObserver(arrange);
+    const el=grid.current,view=viewport.current,frame=el?.parentElement
+    if(!el||!view||!frame)return
+    const draw=()=>arrange(el,view)
+    const sizes=new ResizeObserver(draw)
+    const positions=new MutationObserver(draw)
     const watch=()=>{
-      positions.disconnect();
-      sizes.disconnect();
-      for(const label of host.querySelectorAll<HTMLElement>('[data-voice-anchor]>[data-context-name]')){
-        sizes.observe(label);
-        positions.observe(label.parentElement!,{attributeFilter:['style']});
-      }
-      arrange();
-    };
+      positions.disconnect()
+      sizes.disconnect()
+      sizes.observe(view)
+      positions.observe(frame,{attributeFilter:['style']})
+      el.querySelectorAll('.map-label,.v-impact-lane').forEach(node=>{
+        sizes.observe(node)
+        if(node.matches('.map-label')){
+          positions.observe(node.parentElement!,{attributeFilter:['style']})
+          positions.observe(node,{attributeFilter:['data-rank']})
+        }
+      })
+      draw()
+    }
     const roster=new MutationObserver(records=>{
-      if(records.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n instanceof HTMLElement&&n.hasAttribute('data-voice-anchor'))))watch();
-    });
-    roster.observe(host,{childList:true,subtree:true});
-    watch();
-    return ()=>{roster.disconnect();sizes.disconnect();positions.disconnect();};
-  },[grid,scene]);
+      if(records.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>
+        n instanceof HTMLElement && n.matches('.map-miniature,.v-impact-list,.v-impact-lane'))))watch()
+    })
+    roster.observe(el,{subtree:true,childList:true})
+    // Camera and miniature transitions also move between React updates.
+    const moving=new Set<Animation>()
+    let tick=0
+    const follow=()=>{
+      draw()
+      for(const a of moving)if(a.playState!=='running')moving.delete(a)
+      tick=moving.size?requestAnimationFrame(follow):0
+    }
+    const track=(event:TransitionEvent)=>{
+      const target=event.target
+      if(!(target instanceof HTMLElement) || (target!==frame&&!target.matches('.map-miniature')))return
+      if(!['left','top','transform','scale'].includes(event.propertyName))return
+      for(const a of target.getAnimations())if(a instanceof CSSTransition)moving.add(a)
+      if(!tick)tick=requestAnimationFrame(follow)
+    }
+    frame.addEventListener('transitionrun',track)
+    watch()
+    return ()=>{
+      sizes.disconnect()
+      positions.disconnect()
+      roster.disconnect()
+      frame.removeEventListener('transitionrun',track)
+      cancelAnimationFrame(tick)
+    }
+  },[grid,viewport,scene])
 }

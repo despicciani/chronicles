@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 37 · Nomes no mapa
+
+As placas de turno e alvo dividem o espaço com os vizinhos. Ao aproximar o cursor, o personagem ganha prioridade. Perto do topo, os números de dano e cura passam para baixo da miniatura quando não há espaço acima. A distribuição é local e respeita a visibilidade de cada jogador.
+
 ## Vigília 36 · Queda Suave
 
 O painel mostra a altura, a faixa de dano antes de reduções e quantas quedas ainda aguardam resolução. O mestre vê as opções de resgate e pode conceder **Pouso seguro**. Cada jogador pode gastar a própria reação. Se um aliado amparar a queda enquanto o dado está aberto, a rolagem pendente é cancelada. O limite de 18 m é medido até a posição no ar. O próprio herói pode reagir mesmo em quedas mais altas.
