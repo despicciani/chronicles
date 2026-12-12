@@ -35,3 +35,36 @@ test('A cena alonga antecipação e recuperação, mantendo a velocidade da inve
   assert.equal(strikePose(STRIKE_DURATION+10),1650);
   for(let t=10;t<STRIKE_DURATION;t+=10)assert.ok(strikePose(t)>strikePose(t-10));
 });
+
+import {paintProjectile,projectileAnimation} from '../src/components/stage/projectileFrames';
+import {drawShot} from '../src/components/stage/shotStage';
+
+test('Flecha, fogo e gelo seguem a reta do atacante ao alvo em qualquer direção',()=>{
+  for(const kind of ['arrow','fireball','frost'] as const){
+    for(const [dx,dy] of [[4,0],[0,-4],[-3,2],[1,5]]){
+      const anim=projectileAnimation({id:'teste',mapId:'map',kind,fromX:5,fromY:5,toX:5+dx,toY:5+dy},0);
+      let previous=-1;
+      for(const f of [0,.2,.5,.75,.99]){
+        const points:number[][]=[];
+        const pen=new Proxy({translate:(x:number,y:number)=>points.push([x,y])},{
+          get(target,key){return Reflect.get(target,key)??(()=>({addColorStop(){}}));}
+        });
+        paintProjectile(pen as unknown as CanvasRenderingContext2D,anim,anim.flightMs*f,64);
+        const [x,y]=points[0].map(v=>v/64-5);
+        assert.ok(Math.abs(x*dy-y*dx)<1e-6);
+        const progress=(x*dx+y*dy)/(dx*dx+dy*dy);
+        assert.ok(progress>previous&&progress<=1);
+        previous=progress;
+      }
+    }
+  }
+});
+
+test('No filme a ponta da flecha não sobe além da linha de mira',()=>{
+  for(const t of [320,347,425,499,569]){
+    const u=(t-320)/250;
+    const tips:number[][]=[];
+    drawShot('bow',t,22,24,(x,y,w,h)=>{if(w===2&&h===3)tips.push([x+1,y+1])},()=>{},(a,b)=>Math.min(1,Math.max(0,(t-a)/(b-a))),'#fff');
+    assert.deepEqual(tips,[[39+34*u,33-3*u]]);
+  }
+});

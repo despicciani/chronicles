@@ -6904,12 +6904,12 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       className="absolute inset-[-12px] pointer-events-none flex items-center justify-center z-30"
                     >
                       {s.kind === 'hit' && <svg viewBox="0 0 100 100" className="token-contact">
-                        <path d="M18 76 Q37 45 74 19 L43 51 Z" fill="#ffe1a0" stroke="#ad5037" strokeWidth="2" />
+                        <circle cx="50" cy="50" r="36" fill="#ffd59122" stroke="#ffd198" strokeWidth="2" strokeDasharray="19 38" />
                       </svg>}
                       {s.kind === 'miss' && <span className="token-miss">Errou</span>}
                       {s.kind === 'block' && <span className="token-miss token-block-caption">Bloqueou</span>}
                       {s.kind === 'heal' && (
-                        <div className="w-full h-full rounded-full border-4 border-emerald-400 animate-impact-ripple" />
+                        <div className="w-[76%] h-[76%] rounded-full shadow-[inset_0_-12px_16px_#67ebac88] animate-impact-ripple" />
                       )}
                     </div>
                   ))}

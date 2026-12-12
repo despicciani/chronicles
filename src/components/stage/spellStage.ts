@@ -49,7 +49,7 @@ export function castSpell(kind:School,t:number,x:number,y:number,p:Dot,line:Line
   const level=(v:number)=>y+(30-y)*v;
   if(kind==='radiant'){
     const a=clamp(u*1.75);
-    const cx=at(a),cy=y+(8-y)*a-sin(a*PI)*6;
+    const cx=at(a),cy=y+(8-y)*a;
     for(let i=0;i<5;i++)spark(p,cx-i*2,cy+sin(i+t/60)*2,1,c);
     spark(p,cx,cy,charge*4,c);
     if(a===1){
@@ -59,14 +59,14 @@ export function castSpell(kind:School,t:number,x:number,y:number,p:Dot,line:Line
     }
   }else if(kind==='poison'){
     for(let i=7;i>=0;i--){
-      const v=clamp(u-i*.044),cx=at(v),cy=level(v)-sin(v*PI)*12;
+      const v=clamp(u-i*.044),cx=at(v),cy=level(v);
       const r=i?1:round(1+2*charge);
       const yy=cy+(i?i*.55*sin(t/52+i):0);
       p(cx-r,yy-r+1,2*r+1,2*r-1,'#63b83f');
       p(cx-r+1,yy-r,2*r-1,2*r+1,c);p(cx-1,yy-1,1,1,ivory);
     }
   }else if(kind==='necrotic'){
-    const cx=at(u),cy=level(u)-5*sin(PI*u);
+    const cx=at(u),cy=level(u);
     for(let i=1;i<15;i++)for(const dir of [-1,1]){
       p(cx-i,cy+dir*(2+2*sin(i/3+t/48)),1,2,i%3?'#7847c5':c);
     }
@@ -74,7 +74,7 @@ export function castSpell(kind:School,t:number,x:number,y:number,p:Dot,line:Line
       if(ch!=='.')p(cx-4+i,cy-4+j,1,1,ch==='w'?ivory:ch==='#'?ink:c);
     }));
   }else if(kind==='curse'){
-    const cx=at(u),cy=level(u)-sin(u*PI)*6;
+    const cx=at(u),cy=level(u);
     oval(p,cx,cy,10,7,c,t/100,.35);oval(p,cx,cy,10,7,c,t/100+PI,.35);
     eye(p,cx,cy,charge,c);
   }else if(kind==='thunder'){
@@ -85,12 +85,11 @@ export function castSpell(kind:School,t:number,x:number,y:number,p:Dot,line:Line
     }
   }else{
     for(let i=0;i<3;i++){
-      const a=i*2*PI/3;
+      const lane=i-1;
       for(let j=7;j>=0;j--){
         const v=clamp(u-j*.025);
         const r=(1-v)*charge*8;
-        const angle=a+t/55-j*.24;
-        const cx=at(v)+cos(angle)*r*.6,cy=level(v)+sin(angle)*r;
+        const cx=at(v),cy=level(v)+lane*r;
         p(cx,cy,j?1:2,j<3?2:1,j>4?'#81193d':c);
         if(!j)p(cx,cy,1,1,ivory);
       }

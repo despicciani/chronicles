@@ -77,9 +77,9 @@ export function drawShot(style:ShotStyle,t:number,x:number,y:number,dot:Dot,line
     line(hand-4-8*d,level,x+3-4*d,level+2,ink);
     if(t<570){
       const tail=hand-4-8*d;
-      const tip=tail+15+(73-tail-15)*u;
-      const h=level-7*Math.sin(Math.PI*u)-3*u;
-      const end=h+4*Math.cos(Math.PI*u)*u;
+      const tip=t<release?tail+15:hand+3+(73-hand-3)*u;
+      const h=level-3*u;
+      const end=h+u;
       line(tip-14,end,tip,h,white);
       dot(tip-14,end-1,3,2,'#fb9253');dot(tip-1,h-1,2,3,steel);
       if(u>0)line(tip-20,end,tip-15,end,accent);
@@ -107,24 +107,24 @@ export function drawShot(style:ShotStyle,t:number,x:number,y:number,dot:Dot,line
         line(a+4,b,a+1,b+side*5,gold);line(a+1,b+side*5,a-4+snap*6,b,steel);
       }
       if(t<570){
-        const tip=a+7+(72-a-7)*u;
-        line(tip-10,b-1-u*2,tip,b-1-u*2,white);dot(tip-1,b-2-u*2,2,3,accent);
+        const tip=hand+7+(72-hand-7)*u;
+        line(tip-10,level-1-u*2,tip,level-1-u*2,white);dot(tip-1,level-2-u*2,2,3,accent);
       }
     }
   }else{
     const spear=style==='spear';
-    const reach=tween(206,347);
+    const reach=tween(206,release);
     const a=x+10-10*draw+16*reach-6*relax;
     const b=y+8-10*draw+10*reach+4*relax;
     arm(a,b);
     if(t<570){
-      const cx=a+(72-a)*u,cy=b+(31-b)*u-9*Math.sin(Math.PI*u);
-      const angle=spear?-.32+.88*u:-2+u*14;
+      const cx=a+(72-a)*u,cy=b+(31-b)*u;
+      const angle=spear?Math.atan2(31-b,72-a):-2+u*14;
       const dx=Math.cos(angle),dy=Math.sin(angle),len=spear?10:6;
       line(cx-dx*len,cy-dy*len,cx+dx*len,cy+dy*len,spear?gold:steel);
       line(cx,cy-1,cx+dx*len,cy+dy*len-1,white);
       line(cx-2*dy,cy+2*dx,cx+2*dy,cy-2*dx,gold);
-      if(u>0)for(let i=1;i<6;i++)dot(cx-i*2,cy+i*(1-2*u),1,1,accent);
+      if(u>0)for(let i=1;i<6;i++)dot(cx-i*2,cy+2*i*(b-31)/(72-a),1,1,accent);
     }
   }
 }

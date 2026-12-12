@@ -443,7 +443,7 @@
 .token-miss { margin-left:45%; color:#e4eff3; background:#141a20eb; border:1px solid #8296a4; padding:1px 5px; border-radius:5px; font-size:10px; }
 .token-block-caption { margin:0; position:absolute; top:82%; color:#ffe5b3; border-color:#93744b; background:#211d18f2; }
 .token-evade { animation:token-evade .32s ease-out; }
-@keyframes token-contact { 0% { opacity:1; } 65% { opacity:.95; } 100% { opacity:0; } }
+@keyframes token-contact { 0% { opacity:0; transform:scale(.84); } 12% { opacity:1; transform:scale(1); } 100% { opacity:0; transform:scale(1.24); } }
 @keyframes token-evade { 28% { transform:translateX(13%); } }
 @media(prefers-reduced-motion:reduce) { .token-evade,.token-contact { animation:none; } }
 

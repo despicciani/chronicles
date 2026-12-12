@@ -104,10 +104,10 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
   const hit=elapsed>=0;
   const recoil=tween(630,925);
   const windup=tween(20,255);
-  const charge=tween(235,570);
+  const charge=ranged?tween(185,310):tween(235,570);
   const settle=tween(790,1390);
-  const thrust=tween(205,332)-settle;
-  const crouch=windup-tween(250,430);
+  const thrust=tween(205,310)-settle;
+  const crouch=ranged?tween(20,185)-tween(185,310):windup-tween(250,430);
   const contact=ms-STRIKE_IMPACT;
   const shake=hit&&contact<170?step(Math.sin(contact/15)*2*(1-contact/170)):0;
   ctx.save();
@@ -206,7 +206,7 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
   const melee=ranged?undefined:cue.melee;
   const [dx,dy]=meleeStep(melee,tween);
   const ax=19+dx-3*crouch+charge*(ranged?3:28)-(ranged?2:7)*settle;
-  const ay=24+dy-(ranged?0:Math.sin(charge*Math.PI)*3)-Math.sin(settle*Math.PI);
+  const ay=24+dy-Math.sin(settle*Math.PI);
   const landing=tween(904,1120)-tween(1120,1390);
   const foe=cue.foe&&Object.hasOwn(foeLabels,cue.foe)?cue.foe:'wraith';
   const weight=foeWeight(foe);
@@ -239,16 +239,15 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
   sprite(suit?.rows??(shot?outfit[shot].rows:ranged?mage:knight),ax,ay,false);
   if(foe==='wraith')sprite(wraith,bx,by,true);
   else drawOpponent(foe,bx,by,ms,recoil,landing,hit&&elapsed<76,accent,p);
-  const gripX=ax+10+(ranged?4*thrust:2*(charge-settle))-2*crouch;
-  const gripY=ay+11+(ranged?thrust:-3*Math.sin(charge*Math.PI))+crouch;
   if(shot){
     drawShot(shot,t,ax,ay,p,line,tween,accent,suit?.colors.s);
-  }else if(melee){
-    drawMelee(melee,t,ax,ay,p,line,tween,accent,suit?.colors.s);
+  }else if(!ranged){
+    drawMelee(melee??'blade',t,ax,ay,p,line,tween,accent,suit?.colors.s);
   }else{
-  line(ax+8,ay+11,gripX,gripY,ink);
-  line(ax+8,ay+10,gripX,gripY-1,suit?.colors.h??(ranged?'#aa96df':'#e1eaff'));
-  if(ranged){
+    const gripX=ax+10+4*thrust-2*crouch;
+    const gripY=ay+11+thrust+crouch;
+    line(ax+8,ay+11,gripX,gripY,ink);
+    line(ax+8,ay+10,gripX,gripY-1,suit?.colors.h??'#aa96df');
     const wind=Math.min(1,t/310);
     const castX=gripX+4-6*crouch+6*thrust,castY=gripY-13+5*thrust;
     if(t<480){
@@ -285,8 +284,8 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
           x=nx;y=ny;
         }
       }else if(ice && u>0){
-        const x=castX+(73-castX)*u,y=castY+(30-castY)*u-5*Math.sin(Math.PI*u);
-        const d=9*Math.min(1,u*5),lift=3*Math.cos(Math.PI*u);
+        const x=castX+(73-castX)*u,y=castY+(30-castY)*u;
+        const d=9*Math.min(1,u*5),lift=d*(castY-30)/(73-castX);
         for(let j=-2;j<=2;j++){
           line(x-d,y+lift+j,x,y,Math.abs(j)<1?light:accent);
           line(x-d,y+lift+j,x-d-4,y+lift+1,'#77bfe9');
@@ -295,7 +294,7 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
       }else for(let i=10;i>=0;i--){
         const q=Math.max(0,u-i*.045);
         const x=castX+(73-castX)*q;
-        const y=castY+(30-castY)*q-6*Math.sin(q*Math.PI);
+        const y=castY+(30-castY)*q;
         const d=i<3?3:i<6?2:1;
         p(x-1,y-1,d,d,accent);
         if(i>1)p(x,y+Math.sin(t/65+i)*3-(fire?i*.5:0),1,1,fire?'#ffd569':accent);
@@ -306,26 +305,6 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
         }
       }
     }
-  }else{
-    const angle=-1.17-1.5*windup+2.77*tween(353,573)+.62*tween(580,750)-1.89*settle;
-    const tx=gripX+16*Math.cos(angle),ty=gripY+16*Math.sin(angle);
-    line(gripX,gripY,tx,ty,'#96abc9');line(gripX,gripY-1,tx,ty,light);
-    p(gripX-1,gripY-1,3,3,'#efaa4b');
-    // A glint climbs the blade on the draw and fades as the guard returns.
-    for(const [a,b] of [[128,300],[1240,1490]]){
-      if(t<a||t>b)continue;
-      const u=(t-a)/(b-a),d=5+u*11;
-      const x=gripX+d*Math.cos(angle),y=gripY+d*Math.sin(angle)-1;
-      const radius=Math.round(2*Math.sin(Math.PI*u));
-      p(x-radius,y,2*radius+1,1,'#fffae6');p(x,y-radius,1,2*radius+1,'#ffffff');
-    }
-    if(t>355&&t<765)for(let i=0;i<16;i++){
-      ctx.globalAlpha=(1-i/16)*(tween(355,490)-tween(575,765));
-      for(let d=10;d<16;d++)p(gripX+d*Math.cos(angle-i*.085),gripY+d*Math.sin(angle-i*.085),1,1,fire||ice||shock||school?accent:'#ffa947');
-      const a=angle-i*.085;
-      p(gripX+16*Math.cos(a),gripY+16*Math.sin(a),2,2,i<7?light:accent);
-    }
-  }
   }
   ctx.globalAlpha=1;
   if(school){

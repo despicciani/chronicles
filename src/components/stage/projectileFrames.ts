@@ -1,4 +1,5 @@
 import type { MapProjectileVfx, ProjectileVfxKind } from '../../shared/types';
+import { elementalBurst, metalImpact, spellFlight, light } from './combatLight';
 import { drawSupportImpact } from './drawSupportImpact';
 export interface ActiveAnim {
   proj: MapProjectileVfx;
@@ -33,6 +34,12 @@ function drawPassingBlade(ctx: CanvasRenderingContext2D, tip: number, tilt: numb
   ctx.save();
   ctx.translate(tip, 0);
   ctx.rotate(tilt);
+  ctx.globalCompositeOperation='source-over';
+  ctx.fillStyle='#221b20';
+  ctx.fillRect(-1.12,-.033,.3,.066);
+  ctx.fillStyle='#ddac65';
+  ctx.fillRect(-.88,-.133,.05,.266);
+  ctx.fillRect(-1.14,-.046,.06,.092);
   ctx.beginPath();
   ctx.moveTo(0, 0);
   ctx.lineTo(-0.22, -0.045);
@@ -74,7 +81,16 @@ function drawGuard(ctx: CanvasRenderingContext2D, opacity: number) {
   ctx.lineWidth = 0.025;
   ctx.stroke();
   ctx.beginPath();
-  ctx.arc(0, -0.035, 0.055, 0, Math.PI * 2);
+  ctx.moveTo(-.14,-.195);ctx.lineTo(0,-.24);ctx.lineTo(.14,-.195);
+  ctx.quadraticCurveTo(.15,.07,0,.22);
+  ctx.quadraticCurveTo(-.15,.07,-.14,-.195);
+  ctx.lineWidth=.011;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0,-.214);ctx.lineTo(.031,-.073);ctx.lineTo(.123,-.05);
+  ctx.lineTo(.031,-.022);ctx.lineTo(0,.17);ctx.lineTo(-.031,-.022);
+  ctx.lineTo(-.123,-.05);ctx.lineTo(-.031,-.073);
+  ctx.closePath();
   ctx.fillStyle = '#ddc391';
   ctx.fill();
   ctx.restore();
@@ -114,75 +130,6 @@ function drawRuneRing(
   }
   ctx.restore();
 }
-
-function drawElementalImpact(ctx: CanvasRenderingContext2D, kind: 'fireball' | 'frost' | 'lightning',
-  x: number, y: number, cell: number, progress: number, seed: number, critical: boolean) {
-  ctx.translate(x, y);
-  const size = cell * (critical ? 1.55 : 1);
-  ctx.scale(size, size);
-  const spread = 1 - (1 - progress) ** 3;
-  const fade = 1 - progress;
-  const palette = KIND_PALETTE[kind];
-  ctx.globalAlpha = fade;
-  if (kind === 'fireball') {
-    // The front expands first; the hot pockets then separate and rise.
-    for (let i = 0; i < 9; i++) {
-      const a = seed + i * 2.4;
-      const cx = Math.cos(a) * spread * (0.30 + i % 3 * 0.14);
-      const cy = Math.sin(a) * spread * 0.45 - progress * progress * (0.3 + i % 4 * 0.14);
-      const r = (0.14 + 0.24 * Math.sin(Math.PI * progress) + (i % 3) * 0.035);
-      const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-      glow.addColorStop(0, progress < 0.3 ? '#fff4c4' : '#ffac38');
-      glow.addColorStop(0.38, '#ff6820');
-      glow.addColorStop(1, 'rgba(180,42,8,0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
-    }
-    ctx.fillStyle = '#ffcf75';
-    for (let i = 0; i < 12; i++) {
-      const a = i * 2.4 + seed;
-      ctx.fillRect(Math.cos(a) * spread * .86, Math.sin(a) * spread * .58 - progress * .84, .025, .06);
-    }
-  } else if (kind === 'frost') {
-    // Faceted splinters scatter outwards, turn in flight and fall.
-    for (let i = 0; i < 10; i++) {
-      const a = seed + i * Math.PI / 5;
-      const travel = spread * (.48 + (i % 3) * .19);
-      ctx.save();
-      ctx.translate(Math.cos(a) * travel, Math.sin(a) * travel + progress ** 2 * .32);
-      ctx.rotate(a + progress * ((i % 3) - 1));
-      const tip = (.14 + (i % 4) * .055) * (1 - progress * .4);
-      ctx.fillStyle = '#83c9f4';
-      ctx.beginPath();
-      ctx.moveTo(-tip * .5, 0); ctx.lineTo(0, -.055); ctx.lineTo(tip, 0); ctx.lineTo(0, .04);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#e6ffff';
-      ctx.beginPath(); ctx.moveTo(-tip * .5, 0); ctx.lineTo(0, -.055); ctx.lineTo(tip, 0); ctx.fill();
-      ctx.restore();
-    }
-  } else {
-    // One discharge, then a shorter afterglow along the same broken branches.
-    ctx.globalAlpha = fade * (progress < .24 ? 1 : .56);
-    ctx.lineJoin = 'bevel';
-    for (let i = 0; i < 6; i++) {
-      const a = seed + i * Math.PI / 3;
-      ctx.save(); ctx.rotate(a);
-      const reach = (.45 + (i % 3) * .16) * (.6 + spread * .4);
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(reach * .32, -.09); ctx.lineTo(reach * .42, .07);
-      ctx.lineTo(reach * .74, -.025); ctx.lineTo(reach, .04);
-      ctx.moveTo(reach * .42, .07); ctx.lineTo(reach * .54, .18); ctx.lineTo(reach * .64, .16);
-      ctx.lineWidth = .057 * fade; ctx.strokeStyle = palette.glow; ctx.stroke();
-      ctx.lineWidth = .018 * fade; ctx.strokeStyle = palette.core; ctx.stroke();
-      ctx.restore();
-    }
-  }
-  if (critical) {
-    ctx.globalAlpha = fade * .8;
-    ctx.strokeStyle = '#f4d58e'; ctx.lineWidth = .025;
-    ctx.beginPath(); ctx.arc(0, 0, .12 + spread * .85, 0, Math.PI * 2); ctx.stroke();
-  }
-}
-
 
 export function projectileAnimation(p: MapProjectileVfx, startTime: number): ActiveAnim {
   const isInstant =
@@ -263,19 +210,19 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
 
   if (elapsed < flightMs) {
     const tRaw = Math.max(0, Math.min(1, elapsed / flightMs));
-    const t = 1 - Math.pow(1 - tRaw, 2.2);
+    const t = tRaw * (.86 + .14*tRaw);
     const cx = x1 + dx * t;
     const cy = y1 + dy * t;
 
     if (proj.kind === 'lightning') {
       // Double-forked branching lightning bolt!
-      const segs = 10;
+      const segs = Math.max(5,Math.min(40,Math.ceil(Math.hypot(dx,dy)/cellPx*4)));
       const perpX = -Math.sin(angle);
       const perpY = Math.cos(angle);
       const pts: Array<{ x: number; y: number }> = [{ x: x1, y: y1 }];
       for (let i = 1; i < segs; i++) {
         const f = i / segs;
-        const jitter = Math.sin(i * 19.7 + elapsed * 0.055 + seed) * 0.72 * cellPx * 0.48;
+        const jitter = Math.sin(i * 2.71 + i*i*.84 + Math.floor(elapsed/58) + seed) * cellPx * .095;
         pts.push({ x: x1 + dx * f + perpX * jitter, y: y1 + dy * f + perpY * jitter });
       }
       pts.push({ x: x2, y: y2 });
@@ -283,17 +230,17 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
       ctx.beginPath();
       pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
       ctx.strokeStyle = pal.glow;
-      ctx.lineWidth = proj.isCrit ? 7 : 4.5;
+      ctx.lineWidth = cellPx*(proj.isCrit ? .081 : .048);
       ctx.shadowColor = pal.glow;
       ctx.shadowBlur = 22;
       ctx.stroke();
 
       ctx.strokeStyle = pal.core;
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = cellPx*.023;
       ctx.stroke();
 
       // Two branching side forks
-      [3, 6].forEach((bIdx, k) => {
+      [Math.floor(segs*.34), Math.floor(segs*.68)].forEach((bIdx, k) => {
         const base = pts[bIdx];
         if (!base) return;
         const side = k % 2 === 0 ? 1 : -1;
@@ -301,7 +248,8 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
         const by = base.y + dy * 0.14 + perpY * side * cellPx * 0.55;
         ctx.beginPath();
         ctx.moveTo(base.x, base.y);
-        ctx.lineTo((base.x + bx) / 2 + perpX * side * 8, (base.y + by) / 2);
+        ctx.lineTo((base.x+bx)/2 + Math.cos(angle)*cellPx*.10, (base.y+by)/2 + Math.sin(angle)*cellPx*.10);
+        ctx.lineTo((base.x+bx)/2 + perpX*side*cellPx*.06, (base.y+by)/2 + perpY*side*cellPx*.06);
         ctx.lineTo(bx, by);
         ctx.strokeStyle = pal.accent;
         ctx.lineWidth = 1.6;
@@ -321,40 +269,21 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
       ctx.fillRect(x2 - pillarW, topY, pillarW * 2, y2 - topY + cellPx * 0.35);
       drawRuneRing(ctx, x2, y2, cellPx * (0.55 + t * 0.35), t * 2.4, pal.glow, 2.2);
     } else if (proj.kind === 'slash' || proj.kind === 'blood') {
-      // Sweep a tapered crescent across the portrait, trailing the leading edge.
-      ctx.save();
-      ctx.translate(x2, y2);
-      ctx.rotate(incoming + side * 0.54);
-      ctx.scale(cellPx, cellPx * side);
-      const swing = tRaw * tRaw * (3 - 2 * tRaw);
-      const head = -0.78 + 1.56 * swing;
-      const tail = Math.max(-0.8, head - 0.82 * Math.sin(Math.PI * tRaw) - 0.09);
-      const bladeY = (x: number) => proj.kind === 'blood' ? 0.65 * x * x - 0.16 : 0;
-      const mid = (tail + head) / 2;
-      const controlY = 2 * bladeY(mid) - (bladeY(head) + bladeY(tail)) / 2;
-      ctx.beginPath();
-      ctx.moveTo(tail, bladeY(tail));
-      ctx.quadraticCurveTo(mid, controlY, head, bladeY(head));
-      if (proj.kind === 'blood') {
-        ctx.quadraticCurveTo(mid, controlY + (proj.isCrit ? 0.26 : 0.18), tail, bladeY(tail));
-      } else {
-        ctx.lineTo(head - (head - tail) * 0.22, proj.isCrit ? 0.10 : 0.065);
-        ctx.lineTo(tail, 0);
+      ctx.translate(x2,y2);
+      ctx.rotate(incoming);
+      ctx.scale(cellPx,cellPx);
+      const tip=-1.1*(1-tRaw**2);
+      ctx.globalAlpha=Math.min(1,tRaw*5);
+      light(ctx,tip,0,.25,proj.kind==='blood'?'#e52a32':'#ffcf8d',.68);
+      for(const d of [-1,1]){
+        ctx.fillStyle=proj.kind==='blood'?'#ef3e44':'#ffda93';
+        ctx.beginPath();
+        ctx.moveTo(tip-.16,d*.075);
+        ctx.lineTo(tip-.95,d*.075);
+        ctx.lineTo(tip-.34,d*.096);
+        ctx.fill();
       }
-      ctx.fillStyle = pal.glow;
-      ctx.shadowColor = pal.glow;
-      ctx.shadowBlur = 8;
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(tail, bladeY(tail));
-      ctx.quadraticCurveTo(mid, controlY, head, bladeY(head));
-      ctx.strokeStyle = pal.core;
-      ctx.lineWidth = 0.035;
-      ctx.stroke();
-      ctx.restore();
-      if (proj.kind === 'blood') {
-        drawRuneRing(ctx, x2, y2, cellPx * (0.48 + t * 0.28), -t * 3, pal.glow, 1.8);
-      }
+      drawPassingBlade(ctx,tip,0);
     } else if (proj.kind === 'thunder') {
       // Expanding triple sonic rings from caster toward target
       for (let ring = 0; ring < 3; ring++) {
@@ -372,12 +301,9 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
         ctx.stroke();
       }
     } else if (proj.kind === 'arrow') {
-      const arc = Math.min(cellPx * 0.65, Math.hypot(dx, dy) * 0.085);
       const flight = tRaw * (0.85 + 0.15 * tRaw);
-      const px = x1 + dx * flight;
-      const py = y1 + dy * flight - 4 * arc * flight * (1 - flight);
-      ctx.translate(px, py);
-      ctx.rotate(Math.atan2(dy - 4 * arc * (1 - 2 * flight), dx));
+      ctx.translate(x1+dx*flight,y1+dy*flight);
+      ctx.rotate(angle);
       const length = Math.min(38, Math.max(9, cellPx * 0.58));
       ctx.scale(length, length);
       const wake = ctx.createLinearGradient(-1.75, 0, -0.55, 0);
@@ -407,8 +333,14 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
       ctx.lineTo(-0.18, 0);
       ctx.lineTo(-0.24, 0.1);
       ctx.fill();
+    } else if (proj.kind==='fireball'||proj.kind==='frost') {
+      const flight=tRaw*(.8+.2*tRaw);
+      ctx.translate(x1+dx*flight,y1+dy*flight);
+      ctx.rotate(angle);
+      const size=cellPx*(proj.isCrit?1.23:1);
+      ctx.scale(size,size);
+      spellFlight(ctx,proj.kind==='fireball',elapsed,seed,Math.hypot(dx,dy)*flight/size);
     } else {
-      // Fireball / Frost / Arcane / Poison / Necrotic / Heal / Blessing / Curse comet projectile
       const tailT = Math.max(0, t - 0.38);
       const tx = x1 + dx * tailT;
       const ty = y1 + dy * tailT;
@@ -421,14 +353,14 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
       ctx.moveTo(tx, ty);
       ctx.lineTo(cx, cy);
       ctx.strokeStyle = trailGrad;
-      ctx.lineWidth = proj.kind === 'fireball' ? (proj.isCrit ? 14 : 10) : proj.isCrit ? 11 : 7.5;
+      ctx.lineWidth = cellPx*(proj.isCrit?.14:.08);
       ctx.lineCap = 'round';
       ctx.shadowColor = pal.glow;
       ctx.shadowBlur = 20;
       ctx.stroke();
 
       // Spiral / ember trail particles
-      const pCount = proj.kind === 'fireball' ? 9 : 6;
+      const pCount = 6;
       for (let s = 0; s < pCount; s++) {
         const st = Math.max(0, t - s * 0.045);
         const wobble = proj.kind === 'necrotic' || proj.kind === 'heal' ? 11 : 7.5;
@@ -441,7 +373,7 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
       }
 
       // Bright multi-layered core orb
-      const orbR = proj.kind === 'fireball' ? 12.5 : proj.isCrit ? 11 : 8;
+      const orbR = cellPx*(proj.isCrit?.14:.09);
       const orbGrad = ctx.createRadialGradient(cx, cy, 1, cx, cy, orbR * 2.4);
       orbGrad.addColorStop(0, pal.core);
       orbGrad.addColorStop(0.4, pal.glow);
@@ -457,136 +389,62 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
       const progress = (elapsed - flightMs) / impactMs;
       ctx.translate(x2, y2);
       ctx.rotate(incoming);
-      ctx.globalAlpha = (1 - progress) ** 2;
-      ctx.strokeStyle = '#cce9ff';
-      ctx.lineWidth = Math.max(1, cellPx * 0.035);
-      ctx.lineCap = 'round';
-      for (let i = -2; i <= 2; i++) {
-        const direction = Math.PI + i * 0.51;
-        const reach = (0.1 + progress * 0.5) * cellPx;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(direction) * reach * 0.45, Math.sin(direction) * reach * 0.45);
-        ctx.lineTo(Math.cos(direction) * reach, Math.sin(direction) * reach);
-        ctx.stroke();
-      }
+      ctx.scale(cellPx,cellPx);
+      metalImpact(ctx,progress,seed,true,false);
     }
   } else if (proj.kind === 'heal' || proj.kind === 'blessing' || proj.kind === 'poison') {
     drawSupportImpact(ctx, proj.kind, x2, y2, targetPx, incoming, (elapsed - flightMs) / impactMs, !!proj.isCrit);
   } else if (proj.kind === 'fireball' || proj.kind === 'frost' || proj.kind === 'lightning') {
-    drawElementalImpact(ctx, proj.kind, x2, y2, cellPx, (elapsed - flightMs) / impactMs, seed, Boolean(proj.isCrit));
-  } else if (!proj.isCrit && (proj.kind === 'arrow' || proj.kind === 'slash')) {
-    const progress = (elapsed - flightMs) / impactMs;
-    const spread = 1 - (1 - progress) ** 3;
-    ctx.translate(x2, y2);
+    ctx.translate(x2,y2);
+    const size=cellPx*(proj.isCrit?1.35:1);
+    ctx.scale(size,size);
+    elementalBurst(ctx,proj.kind,(elapsed-flightMs)/impactMs,seed);
+  } else if (proj.kind==='arrow'||proj.kind==='slash'||proj.kind==='blood') {
+    ctx.translate(x2,y2);
     ctx.rotate(angle);
-    ctx.globalAlpha = (1 - progress) ** 2;
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 7; i++) {
-      const direction = (i - 3) * 0.38 + 0.12 * Math.sin(seed + i);
-      const distance = cellPx * (0.06 + spread * (0.32 + 0.18 * (i % 3)));
-      const tail = distance * (0.3 + 0.55 * progress);
-      ctx.strokeStyle = i % 2 ? pal.core : pal.accent;
-      ctx.lineWidth = Math.max(1, cellPx * 0.04 * (1 - progress));
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(direction) * tail, Math.sin(direction) * tail);
-      ctx.lineTo(Math.cos(direction) * distance, Math.sin(direction) * distance);
-      ctx.stroke();
-    }
+    const size=cellPx*(proj.isCrit?1.45:1);
+    ctx.scale(size,size);
+    metalImpact(ctx,(elapsed-flightMs)/impactMs,seed,false,proj.kind==='arrow');
   } else {
-    // =====================================================
-    // AAA IMPACT CHOREOGRAPHY (Element-specific + Crit Nova!)
-    // =====================================================
-    const it = Math.max(0, Math.min(1, (elapsed - flightMs) / impactMs));
-    const ease = 1 - Math.pow(1 - it, 3);
-    const alpha = Math.max(0, 1 - it);
-    const baseScale =
-      proj.isCrit
-        ? 2.05
-        : proj.kind === 'thunder'
-          ? 1.65
-          : proj.kind === 'radiant' || proj.kind === 'necrotic' || proj.kind === 'blood'
-            ? 1.4
-            : 1.15;
-    const maxR = baseScale * cellPx;
-    const r = 8 + ease * maxR;
-
-    // Primary Shockwave Ring
-    ctx.globalAlpha = alpha * 0.92;
-    ctx.beginPath();
-    ctx.arc(x2, y2, r, 0, Math.PI * 2);
-    ctx.strokeStyle = proj.isCrit ? '#fde047' : pal.glow;
-    ctx.lineWidth = Math.max(1.5, (proj.isCrit ? 6.5 : 4) * (1 - it));
-    ctx.shadowColor = proj.isCrit ? '#f59e0b' : pal.glow;
-    ctx.shadowBlur = proj.isCrit ? 28 : 16;
-    ctx.stroke();
-
-    // Secondary delayed ring on Fireball, Thunder, Radiant, or Critical Hits
-    if ((proj.isCrit || proj.kind === 'thunder' || proj.kind === 'radiant') && it > 0.12) {
-      const it2 = Math.min(1, (it - 0.12) / 0.88);
-      ctx.globalAlpha = Math.max(0, 1 - it2) * 0.72;
-      ctx.beginPath();
-      ctx.arc(x2, y2, 6 + (1 - Math.pow(1 - it2, 3)) * maxR * 0.78, 0, Math.PI * 2);
-      ctx.strokeStyle = proj.isCrit ? '#fef08a' : pal.accent;
-      ctx.lineWidth = Math.max(1, 3 * (1 - it2));
-      ctx.stroke();
-    }
-
-    // Rotating Runic Ring for Arcane / Blessing / Radiant / Curse / Necrotic / Blood
-    if (
-      proj.kind === 'arcane' ||
-      proj.kind === 'radiant' ||
-      proj.kind === 'curse' ||
-      proj.kind === 'necrotic' ||
-      proj.kind === 'blood'
-    ) {
-      ctx.globalAlpha = alpha * 0.85;
-      const rotDir = proj.kind === 'curse' || proj.kind === 'necrotic' ? -1 : 1;
-      drawRuneRing(ctx, x2, y2, r * 0.68, rotDir * it * 2.8, pal.accent, 1.8);
-    }
-
-    // Inner Core Flash
-    if (it < 0.5) {
-      const flashAlpha = (1 - it / 0.5) * 0.78;
-      const fg = ctx.createRadialGradient(x2, y2, 2, x2, y2, r * 0.9);
-      fg.addColorStop(0, proj.isCrit ? '#fef9c3' : pal.core);
-      fg.addColorStop(0.45, proj.isCrit ? '#f59e0b' : pal.glow);
-      fg.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.globalAlpha = flashAlpha;
-      ctx.beginPath();
-      ctx.arc(x2, y2, r * 0.9, 0, Math.PI * 2);
-      ctx.fillStyle = fg;
-      ctx.fill();
-    }
-
-    // Double golden shockwave ring on Critical Hits
-    if (proj.isCrit && it < 0.8) {
-      const critR = r * (0.5 + it * 1.15);
-      ctx.globalAlpha = (1 - it / 0.8) * 0.85;
-      ctx.strokeStyle = '#f4de9e';
-      ctx.lineWidth = Math.max(1, 3.2 * (1 - it));
-      ctx.beginPath();
-      ctx.arc(x2, y2, critR, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Velocity-stretched directional ember/spark streaks
-    const sparkCount = proj.isCrit ? 26 : 12;
-    ctx.globalAlpha = alpha;
-    for (let i = 0; i < sparkCount; i++) {
-      const a = (i / sparkCount) * Math.PI * 2 + seed * 0.1 + (proj.isCrit ? it * 0.45 : 0);
-      const dist = r * (0.45 + ((i * 7) % 5) * 0.15);
-      const tailLen = Math.max(4, (proj.isCrit ? 14 : 9) * (1 - it * 0.72));
-      const sx = x2 + Math.cos(a) * dist;
-      const sy = y2 + Math.sin(a) * dist;
-      const tx = sx - Math.cos(a) * tailLen;
-      const ty = sy - Math.sin(a) * tailLen;
-      ctx.strokeStyle = proj.isCrit && i % 2 === 0 ? '#f7e6bd' : i % 3 === 0 ? pal.accent : pal.glow;
-      ctx.lineWidth = Math.max(1.2, (proj.isCrit ? 3.2 : 2.2) * (1 - it * 0.75));
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(sx, sy);
-      ctx.stroke();
+    const t=(elapsed-flightMs)/impactMs;
+    const fade=1-t;
+    const scale=cellPx*(proj.isCrit?1.36:1);
+    const dark=proj.kind==='curse'||proj.kind==='necrotic';
+    ctx.translate(x2,y2);
+    ctx.scale(scale,scale);
+    light(ctx,0,0,.86,pal.glow,fade**2);
+    light(ctx,0,0,.39,pal.core,fade**4);
+    ctx.globalAlpha=Math.min(1,fade*1.5);
+    if(proj.kind==='thunder'){
+      for(let i=0;i<3;i++){
+        const u=t-i*.12;
+        if(u<0)continue;
+        ctx.globalAlpha=(1-u)**2;
+        ctx.strokeStyle=i===0?pal.core:pal.glow;
+        ctx.lineWidth=.047*(1-u);
+        ctx.beginPath();
+        ctx.ellipse(0,.18,.18+1.12*(1-(1-u)**3),.18+.45*u,0,0,Math.PI*2);
+        ctx.stroke();
+      }
+    }else if(proj.kind==='radiant'){
+      for(let i=-3;i<=3;i++){
+        const x=i*.147;
+        const y=.35-t*(.72+.2*Math.cos(i*4));
+        ctx.fillStyle=i%2?pal.accent:pal.core;
+        ctx.beginPath();ctx.moveTo(x,y-.85*fade);ctx.lineTo(x+.025,y);
+        ctx.lineTo(x,y+.16);ctx.lineTo(x-.025,y);ctx.fill();
+      }
+    }else{
+      const radius=dark?.38+.53*fade**3:.34+.44*(1-fade**3);
+      drawRuneRing(ctx,0,0,radius,(dark?-1:1)*t*.78,pal.accent,.017);
+      if(dark)ctx.globalCompositeOperation='source-over';
+      for(let i=0;i<9;i++){
+        ctx.rotate(2.4);
+        ctx.fillStyle=i%2?pal.core:pal.glow;
+        ctx.beginPath();
+        ctx.moveTo(radius-.13,0);ctx.lineTo(radius,.037);
+        ctx.lineTo(radius+.17,0);ctx.lineTo(radius,-.037);ctx.fill();
+      }
     }
   }
 
