@@ -1,9 +1,12 @@
+import {chronicleReplays} from '../shared/strikeReels';
+import {ChronicleReplay} from './ChronicleReplay';
+import {sceneName} from './StrikeGallery';
 import {audience,planMessage} from '../shared/chat';
 import './chat.css';
 import { TokenPortrait } from './TokenPortrait';
 import { openAlertDialog, openTextPrompt } from '../services/dialogs';
 import {
-  CheckCircle2,
+  ArrowDown, Clapperboard, CheckCircle2,
   Dices,
   Pencil,
   EyeOff,
@@ -86,15 +89,21 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     sendChatMessage,
     markChatRead,
     serverUrl,
-    resolveAssetUrl,
+    resolveAssetUrl, strikeReels,
   } = useCampaignFields(
     'campaign', 'role', 'myPlayerId', 'myCharacter', 'connectedPlayers',
     'applyDamage', 'updateCampaign', 'runGmCommand', 'chatMessages', 'unreadChatCount', 'sendChatMessage',
-    'markChatRead', 'serverUrl', 'resolveAssetUrl'
+    'markChatRead', 'serverUrl', 'resolveAssetUrl', 'strikeReels'
   );
 
   const [activeTab, setActiveTab] = useState<'combat' | 'dice' | 'chat'>('combat');
   const [historyQuery,setHistoryQuery] = useState('');
+  const [onlyFilms,filterFilms]=useState(false);
+  const [watching,watch]=useState<string>();
+  const [newer,setNewer]=useState(false);
+  const lastBottom=useRef(0);
+  useEffect(()=>{watch(undefined);filterFilms(false);setHistoryQuery('');},[campaign.id,role,myPlayerId]);
+  useEffect(()=>{if(!open||activeTab!=='combat')watch(undefined);},[open,activeTab]);
   const [combatFilter, setCombatFilter] = useState<'all' | 'combat' | 'effects'>('all');
   const [chatInput, setChatInput] = useState('');
   const [chatRecipient, setChatRecipient] = useState<string>('');
@@ -159,14 +168,19 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     }
     return groups;
   }, [combatEntries]);
+  const clips=useMemo(()=>chronicleReplays(combatEntries,strikeReels||[]),[combatEntries,strikeReels]);
   const filteredCombat = useMemo(
     () =>
       combatEntries.filter((e) => {
         if (e.eventId && e.eventTargetId && groupedEvents.has(e.eventId)) return false;
+        const film=clips.get(e.id);
+        if(onlyFilms&&!film)return false;
         if (historyQuery) {
           const group = [e,...(groupedEvents.get(e.eventId || '') || [])];
           const matches = group.some(row => searchText(maskHiddenNamesInText(
-            [row.actorName,row.targetName,row.summary,row.detail].join(' '),role,campaign)).includes(searchText(historyQuery)));
+            [row.actorName,row.targetName,row.summary,row.detail,film&&sceneName(film),
+              ...(row.saveResults||row.eventTargets||[]).map(target=>maskHiddenNameForRole(target.name,role,campaign,target.tokenId))
+            ].join(' '),role,campaign)).includes(searchText(historyQuery)));
           if (!matches) return false;
         }
         if (combatFilter === 'combat') {
@@ -189,7 +203,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
         }
         return true;
       }),
-    [combatEntries, combatFilter, groupedEvents, historyQuery, role, campaign]
+    [combatEntries, combatFilter, groupedEvents, historyQuery, role, campaign,clips,onlyFilms]
   );
 
   useEffect(() => {
@@ -201,11 +215,35 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     chatEndRef.current?.scrollIntoView({block:'nearest'});
   }, [open, activeTab, chatMessages.at(-1)?.id, markChatRead, onlyWhispers, chatSearch]);
 
-  useEffect(() => {
-    if (open && activeTab === 'combat' && combatScrollRef.current) {
-      combatScrollRef.current.scrollTop = combatScrollRef.current.scrollHeight;
+  const latest=filteredCombat.at(-1)?.id;
+  const goToLatest=()=>{
+    const list=combatScrollRef.current;
+    if(list){
+      list.scrollTop=list.scrollHeight;
+      lastBottom.current=list.scrollTop;
     }
-  }, [open, activeTab, filteredCombat.length]);
+    setNewer(false);
+  };
+  const viewKey=JSON.stringify([open,activeTab,combatFilter,onlyFilms,historyQuery]);
+  const previousView=useRef('');
+  useEffect(()=>{
+    const changed=previousView.current!==viewKey;
+    previousView.current=viewKey;
+    if(!open||activeTab!=='combat')return;
+    if(changed){
+      watch(undefined);
+      goToLatest();
+    }else{
+      const list=combatScrollRef.current;
+      // A new log row can arrive before the browser dispatches the scroll event.
+      const reading=list&&lastBottom.current-list.scrollTop>24;
+      if(reading||watching)setNewer(!!latest);
+      else goToLatest();
+    }
+  },[viewKey,latest]);
+  useEffect(()=>{
+    if(watching&&!filteredCombat.some(e=>e.id===watching&&clips.has(e.id)))watch(undefined);
+  },[watching,filteredCombat,clips]);
 
   const recipientOptions=useMemo(()=>audience(connectedPlayers,campaign.characters,myPlayerId,role==='gm',campaign.gmName),
     [connectedPlayers,campaign.characters,campaign.gmName,myPlayerId,role]);
@@ -549,14 +587,23 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
               )}
             </div>
 
-            <input type="search" aria-label="Pesquisar na Crônica" className="rpg-input mx-2 my-1 px-2 py-1 text-xs" placeholder="Buscar nome, magia ou acontecimento" value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)}/>
+            <div className="chronicle-search">
+              <input type="search" aria-label="Pesquisar na Crônica" className="rpg-input px-2 py-1 text-xs" placeholder="Buscar nome, magia ou golpe" value={historyQuery} onChange={e=>setHistoryQuery(e.target.value)}/>
+              <button type="button" aria-pressed={onlyFilms} onClick={()=>filterFilms(!onlyFilms)}
+                title="Mostrar só acontecimentos com cenas desta sessão"><Clapperboard size={14}/> Cenas</button>
+            </div>
             <div
-              ref={combatScrollRef}
+              aria-label="Acontecimentos" ref={combatScrollRef}
+              onScroll={event=>{
+                const el=event.currentTarget;
+                lastBottom.current=el.scrollHeight-el.clientHeight;
+                if(lastBottom.current-el.scrollTop<=24)setNewer(false);
+              }}
               className="flex-1 overflow-y-auto p-3 space-y-1.5 min-h-0 bg-[#090b10]"
             >
               {filteredCombat.length === 0 ? (
                 <div className="text-center italic text-[#6c6457] py-12 font-lore text-sm px-4">
-                  {historyQuery ? 'Nenhum acontecimento encontrado.' : 'As ações de combate, magias, condições, mortes e XP aparecerão registradas nesta crônica.'}
+                  {historyQuery ? 'Nenhum acontecimento encontrado.' : onlyFilms?'Nenhuma cena neste filtro. Os bons golpes desta sessão aparecerão aqui.':'As ações de combate, magias, condições, mortes e XP aparecerão registradas nesta crônica.'}
                 </div>
               ) : (
                 filteredCombat.map((entry) => (
@@ -646,6 +693,8 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                         })}</ul>
                       </details>}
                       {correctionButton(entry)}
+                      {clips.has(entry.id)&&<ChronicleReplay cue={clips.get(entry.id)!} expanded={watching===entry.id}
+                        toggle={()=>watch(watching===entry.id?undefined:entry.id)}/>}
                       {entry.detail && entry.category === 'damage' && <details className="damage-account">
                         <summary>{entry.vitality?.revision ? 'Ver cálculo original' : 'Ver cálculo'}</summary>{maskHiddenNamesInText(entry.detail, role, campaign)}
                       </details>}
@@ -659,6 +708,9 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                 ))
               )}
             </div>
+            {newer&&latest&&<button className="chronicle-latest" onClick={()=>{watch(undefined);goToLatest();requestAnimationFrame(goToLatest);}}>
+              <ArrowDown size={14}/> Ir ao mais recente
+            </button>}
           </>
         )}
 

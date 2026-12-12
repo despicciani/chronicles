@@ -31,7 +31,7 @@ const blades=strikeScenes[0][1].slice(1);
 const weather={none:'Céu limpo',rain:'Chuva',mist:'Neblina',embers:'Brasas',snow:'Neve'};
 const hours={none:'Crepúsculo',day:'Dia',dawn:'Alvorada',dusk:'Poente',night:'Noite',toxic:'Miasma',bloodmoon:'Lua de sangue'};
 
-function sceneName(cue:PixelStrikeCue){
+export function sceneName(cue:PixelStrikeCue){
   const shot=weapons.find(w=>w.shot===cue.shot);
   if(shot)return shot.label;
   if(cue.ranged)return spellName(cue)??'Projétil arcano';

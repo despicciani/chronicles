@@ -8,7 +8,7 @@ import type { ActiveModalType } from './TopHeader';
 import { volumes } from './GrimoireNavigation';
 import { Director, LiveScene } from './Interlude';
 import { FieldBook, QuestCompass } from './FieldBook';
-import type {PixelStrikeCue} from '../shared/types';
+
 import { StrikeGallery } from './StrikeGallery';
 import {openDeployment} from '../services/deployment';
 import { Journey } from './Journey';
@@ -25,13 +25,8 @@ type Action = { title:string; hint:string; Icon:LucideIcon; run?:()=>void; detai
 type Props = { open:(id:ActiveModalType)=>void; chronicle:()=>void; blocked:boolean };
 
 export function Vigil({open, chronicle, blocked}: Props) {
-  const {campaign,role,activeCharacterId,myCharacter,pixelStrike,sceneView,runGmCommand,updateCampaign,viewedMapId,quickRollFormula,showTacticalAlert} =
-    useCampaignFields('campaign','role','activeCharacterId','myCharacter','pixelStrike','sceneView','runGmCommand','updateCampaign','viewedMapId','quickRollFormula','showTacticalAlert');
-  const [reels,setReels]=useState<PixelStrikeCue[]>([]);
-  useEffect(()=>setReels([]),[campaign.id]);
-  useEffect(()=>{
-    if(pixelStrike)setReels(previous=>[pixelStrike,...previous.filter(c=>c.id!==pixelStrike.id)].slice(0,8));
-  },[pixelStrike]);
+  const {campaign,role,activeCharacterId,myCharacter,strikeReels,sceneView,runGmCommand,updateCampaign,viewedMapId,quickRollFormula,showTacticalAlert} =
+    useCampaignFields('campaign','role','activeCharacterId','myCharacter','strikeReels','sceneView','runGmCommand','updateCampaign','viewedMapId','quickRollFormula','showTacticalAlert');
   const [objective,setObjective]=useState<string>();
   const [memory,setMemory]=useState<string>();
   const [mode,setMode] = useState<'index'|'director'|'clock'|'journey'|'evidence'|'gallery'|'recap'|null>(null);
@@ -188,7 +183,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
     {sceneView && <LiveScene key={sceneView.id} scene={sceneView}/>}
     {mode && <dialog ref={dialog} data-modal-overlay="true" onKeyDown={e=>e.stopPropagation()} className="v-dialog" aria-label="Vigília" onCancel={close}
       onClick={event=>{if(event.target===dialog.current)close();}}>
-      {mode==='recap'&&gm?<Journey recap close={close}/>:mode==='gallery'?<StrikeGallery close={close} map={map} recent={reels}/>:mode==='evidence'?<FieldBook close={close}/>:mode==='journey'?<Journey objective={objective} close={close} initial={memory}/> : mode==='clock' && map && gm ? <section className="v-index">
+      {mode==='recap'&&gm?<Journey recap close={close}/>:mode==='gallery'?<StrikeGallery close={close} map={map} recent={strikeReels}/>:mode==='evidence'?<FieldBook close={close}/>:mode==='journey'?<Journey objective={objective} close={close} initial={memory}/> : mode==='clock' && map && gm ? <section className="v-index">
         <header><Hourglass/>Relógio de tensão<button onClick={close} aria-label="Fechar"><X/></button></header>
         <div className="v-form" style={{padding:20}}>
           {clock ? <><strong>{clock.title} · {clock.filled}/{clock.steps}</strong>

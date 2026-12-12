@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.24').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.25').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect');
   const sockets = new Set();
   let offline = false;
@@ -48,7 +48,7 @@ app.whenReady().then(async () => {
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
     await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(reconnect && role==='gm')await run('window.gmRoster=true');
-    if(process.argv.includes('--melee'))await run("window.testCombat=true;window.drawer=false");
+    if(process.argv.includes('--melee')||process.argv.includes('--area-scene'))await run("window.testCombat=true;window.drawer=false");
     await run(result.outputFiles[0].text);
     await until(()=>run('Boolean(window.table?.isConnected)'),role+' connected');
     await run('table.setInLobby(false)');
@@ -79,6 +79,23 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--burst')){
+    const witness=await open('player','witness');
+    const clients=[gm,player,witness];
+    for(const c of clients)await c.run("window.films=[];new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.matches?.('.v-strike-stage,.v-pixel-strike'))films.push(table.pixelStrike.kind)}))).observe(document.body,{childList:true,subtree:true});void 0");
+    await gm.run("for(const kind of ['radiant','poison','blood','curse'])table.sendRoll({rollerName:'Mestre',rollerRole:'gm',title:'Simultâneo',formula:'2d4',individualRolls:[],total:6,damageTotal:6,damageType:'Arcano',strikeScene:kind,isSecret:false,details:''},false);void 0");
+    for(const c of clients){
+      await until(()=>c.run('table.strikeReels.length===4'),'four queued');
+      assert.deepEqual(await c.run('table.strikeReels.map(c=>c.kind)'),['curse','blood','poison','radiant']);
+    }
+    await wait(9700);
+    for(const c of clients){
+      assert.deepEqual(await c.run('films'),['radiant','poison','blood','curse']);
+      assert.equal(await c.run('table.pixelStrike'),null);
+    }
+    console.log('PASS four films in order, no interruption, three clients');
+    return;
+  }
   if(process.argv.includes('--area-scene')){
     const witness=await open('player','witness');
     for(const c of [gm,player,witness])await c.run("window.plays=[];new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.matches?.('.v-strike-stage'))plays.push([table.pixelStrike.id,table.pixelStrike.kind,table.pixelStrike.heroLook])}))).observe(document.body,{childList:true});void 0");
@@ -95,6 +112,46 @@ app.whenReady().then(async () => {
     await wait(2400);
     for(const c of [gm,player,witness])assert.equal(await c.run('plays.length'),1);
     console.log('PASS one selected area film for two damaged targets on all three clients');
+    for(const client of [gm,player,witness]){
+      assert.equal(await client.run("table.strikeReels.length"),1);
+      assert.equal(await client.run("table.campaign.combatLog.some(e=>e.eventId===table.strikeReels[0].id&&e.eventTargets?.length===2)"),true);
+    }
+    const before=await run('JSON.stringify([table.campaign.characters,table.campaign.combat,table.campaign.combatLog,table.campaign.rollLog])');
+    await click('div.v-chronicle-toggle button');
+    await click('.chronicle-search button');
+    assert.equal(await run("document.querySelectorAll('.chronicle-replay').length"),1);
+    await run("(()=>{const s=document.querySelector('.chronicle-search input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(s,'Necromancia');s.dispatchEvent(new Event('input',{bubbles:true}));})()");
+    await click('.chronicle-event summary');
+    await click('.chronicle-replay>button');
+    await run("(()=>{const t=document.querySelector('.chronicle-replay input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(t,'665');t.dispatchEvent(new Event('input',{bubbles:true}));})()");
+    await wait(120);
+    assert.equal(await run("document.querySelector('.chronicle-replay canvas').dataset.kind"),'necrotic');
+    assert.equal(await run("document.querySelectorAll('.chronicle-target').length"),2);
+    await shot('cronica-cena');
+    await click('.chronicle-replay .v-transport button:last-child');
+    await click('.chronicle-replay .v-transport button');
+    await click('.chronicle-replay>button');
+    assert.equal(await run('JSON.stringify([table.campaign.characters,table.campaign.combat,table.campaign.combatLog,table.campaign.rollLog])'),before);
+    for(const c of [gm,player,witness])assert.equal(await c.run('plays.length'),1);
+    await click('.chronicle-search button');
+    await run("(()=>{const s=document.querySelector('.chronicle-search input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(s,'');s.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await gm.run("table.updateCampaign(c=>({...c,combatLog:[...c.combatLog,...Array.from({length:34},(_,i)=>({id:'extra-'+i,category:'system',actorKind:'system',actorName:'Mesa',summary:'Acontecimento '+i,timestamp:new Date().toISOString()}))]}))");
+    await until(()=>run("document.querySelector('.session-chronicle').innerText.includes('Acontecimento 33')"),'long log');
+    await wait(300);
+    await run("window.ledger=document.querySelector('[aria-label=Acontecimentos]');ledger.scrollTop=30");
+    await wait(180);
+    assert.equal(await run('ledger.scrollTop'),30);
+    await gm.run("table.pushCombatLog({category:'system',actorKind:'system',actorName:'Mesa',summary:'Avanço'})");
+    await until(()=>run("ledger.innerText.includes('Avanço')"),'GM sent newer event');
+
+    await until(()=>run("!!document.querySelector('.chronicle-latest')"),'newest link');
+    assert.equal(await run('ledger.scrollTop'),30);
+    await click('.chronicle-latest');
+    assert.ok(await run('ledger.scrollHeight-ledger.clientHeight-ledger.scrollTop<2'));
+    console.log('PASS uninterrupted reading and jump to latest event');
+    await run("table.setInLobby(true)");
+    await until(()=>run("!table.strikeReels.length&&!table.pixelStrike"),'clear session films');
+    console.log('PASS inline replay, search by scene, no shared emission, damage or rolls, clear on lobby');
     return;
   }
   if(process.argv.includes('--melee')){
@@ -135,6 +192,7 @@ app.whenReady().then(async () => {
     const opened=await bounds('.session-chronicle');
     assert.ok(opened[0]>350&&opened[3]>=8&&opened[4]<=0,JSON.stringify(opened));
     await shot('golpe-personalizado-cronica',100);
+    await until(()=>run("document.querySelectorAll('.chronicle-replay').length===1"),'duel replay link');
     w.setContentSize(600,740);
     await wait(110);
     const narrow=await bounds('.session-chronicle');

@@ -1,5 +1,5 @@
 import {areaStrike,saveStrike} from '../shared/weaponRules';
-import {STRIKE_DURATION} from '../shared/strikeTiming';
+import {useStrikeReels} from './campaign/useStrikeReels';
 import { npcMana, npcManaError } from '../shared/npcMana';
 import { collectTreasure } from '../shared/collectTreasure';
 import { duelUnavailable } from '../shared/duelAvailability';
@@ -519,12 +519,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [activeSavePrompt, setActiveSavePrompt] = useState<TacticalSavePrompt | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessageEntry[]>([]);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
-  const [pixelStrike,setPixelStrike] = useState<PixelStrikeCue | null>(null);
-  useEffect(()=>{
-    if(!pixelStrike)return;
-    const timer=window.setTimeout(()=>setPixelStrike(null),STRIKE_DURATION+50);
-    return ()=>window.clearTimeout(timer);
-  },[pixelStrike]);
+  const {pixelStrike,playStrike,clearReels,strikeReels}=useStrikeReels(campaign.id,inLobby,role);
   const [activeDuel, setActiveDuel] = useState<CombatDuelState | null>(null);
   const [initiativeCeremony, setInitiativeCeremony] = useState<InitiativeCeremonyState | null>(null);
 
@@ -1071,7 +1066,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
 
     socket.on('cinematic:strong-hit',(cue:PixelStrikeCue)=>{
-      if(mounted && !inLobbyRef.current)setPixelStrike(cue);
+      if(mounted && !inLobbyRef.current)playStrike(cue);
     });
     socket.on('duel:updated', (duel: CombatDuelState | null) => {
       if (!mounted) return;
@@ -1667,7 +1662,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const resetLocalEphemeralState = useCallback(() => {
     undoHistoryRef.current = [];
     setUndoCount(0);
-    setPixelStrike(null);
+    clearReels();
     resetImpacts();
     activeDuelRef.current = null;
     setActiveDuel(null);
@@ -2087,18 +2082,18 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [myPlayerId, updateCampaign]
   );
 
-  const sendRoll = useCallback((entry: Omit<RollLogEntry, 'id' | 'timestamp'>, playDiceSound = true, strikeCasterId?:string) => {
+  const sendRoll = useCallback((entry: Omit<RollLogEntry, 'id' | 'timestamp'>, playDiceSound = true, strikeCasterId?:string, linkedEventId?:string) => {
     const full: RollLogEntry = {
       ...entry,
       rollerPlayerId: entry.rollerPlayerId || myPlayerId,
-      id: newEventId('roll'),
+      id: linkedEventId ?? newEventId('roll'),
       timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
     };
     if (playDiceSound) soundEngine.playSfxPreset('dice');
     if(!socketRef.current?.connected && !serverUrlRef.current && full.strikeScene && !full.isCrit && !full.isSecret){
       const c=campaignRef.current;
       const cue=areaStrike(full.id,full.strikeScene,full.damageTotal,full.formula,full.damageType,c.maps.find(m=>m.id===c.activeMapId),c.characters,strikeCasterId);
-      if(cue)setPixelStrike(cue);
+      if(cue)playStrike(cue);
     }
 
     // Optimistically prepend to local rollLog immediately (0ms lag — never waits for next turn or round-trip!)
@@ -7231,7 +7226,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     lastDispatchedDuelIdRef.current = duel.id;
     if (!socketRef.current) {
       finishImpact(duel.id);
-      setPixelStrike(completedStrike(duel,campaignRef.current.maps,campaignRef.current.compendium.items,campaignRef.current.compendium.monsters,campaignRef.current.characters));
+      playStrike(completedStrike(duel,campaignRef.current.maps,campaignRef.current.compendium.items,campaignRef.current.compendium.monsters,campaignRef.current.characters));
     }
     if (duel.phase === 'ready-attack' && !duel.deferredCostCommitted) return;
 
@@ -7577,7 +7572,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const visible = connected && prompt && previous && previous.id !== prompt.id
       ? previous : connected ? prompt : offlineSaveQueue.current.update(prompt, change, (_,resolved)=>{
         const cue=saveStrike(resolved,campaignRef.current);
-        if(cue)setPixelStrike(cue);
+        if(cue)playStrike(cue);
       }, entry => updateCampaign(prev => ({...prev, combatLog: upsertSaveHistory(prev.combatLog || [], entry)})));
     activeSavePromptRef.current = visible;
     setActiveSavePrompt(visible);
@@ -9697,7 +9692,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               }, 340);
             }
 
-            const eventId = `area-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+            const eventId = newEventId('area');
             pushCombatLog({
               eventId, eventTargets: hitTokens.map(t => ({tokenId:t.id, name:t.name})),
               category: 'spell',
@@ -9726,7 +9721,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 details: `${hitTokens.map((t) => t.name).join(', ') || 'Nenhum alvo na área'} • ${roll.details}`,
                 isCrit: false,
                 isFumble: false,
-              }, true, char?.id);
+              }, true, char?.id, eventId);
             }
 
             if (
@@ -11476,7 +11471,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         rpSpotlight,
         enterRpSpotlight,
         clearRpSpotlight,
-        pixelStrike,
+        pixelStrike, strikeReels,
         activeDuel,
         startCombatDuel,
         rollDuelAttack,

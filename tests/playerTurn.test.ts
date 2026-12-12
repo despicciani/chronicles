@@ -1,7 +1,8 @@
 import {foeAppearance,sharedFoe} from '../src/shared/strikeFoe';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import type {CombatDuelState} from '../src/shared/types';
+import {emptyReels,rememberStrike,chronicleReplays} from '../src/shared/strikeReels';
+import type {CombatDuelState,CombatLogEntry} from '../src/shared/types';
 import {strikePlaces,strikeSetting} from '../src/shared/strikeSetting';
 import {meleeScenes,spellScenes,strikeElements,strikeScenes} from '../src/shared/strikeScenes';
 import {SavePromptQueue} from '../src/shared/savePromptQueue';
@@ -234,4 +235,32 @@ test('as dez magias têm cenas distintas e mantêm a regra de dano e a escolha m
     assert.equal(completedStrike({...hit,strikeScene:key,isCrit:true}),null);
     assert.equal(completedStrike({...hit,vfxKind:key,strikeScene:'off'}),null);
   }
+});
+
+test('replay associa um único filme por acontecimento mesmo quando o dano chega antes do título',()=>{
+  const a=areaStrike('first','poison',7,'2d4','Veneno')!;
+  const b=areaStrike('second','radiant',7,'2d4','Radiante')!;
+  const fields={timestamp:'12:00',actorName:'Oráculo',actorKind:'hero',summary:'Golpe'} as const;
+  const row:CombatLogEntry={...fields,id:'damage',category:'damage',eventId:a.id,eventTargetId:'unit'};
+  const heading:CombatLogEntry={...fields,id:'first-title',category:'spell',eventId:a.id,eventTargets:[]};
+  const save:CombatLogEntry={...fields,id:'save',category:'spell',eventId:b.id,saveResults:[]};
+  assert.deepEqual([...chronicleReplays([row],[a])],[[row.id,a]]);
+  const bundle=chronicleReplays([{...row,id:'adjustment',correctionOf:'damage'},row,heading,save,
+    {...row,id:'focus',concentrationState:'lost'},{...heading,id:'duplicate'}],[b,a]);
+  assert.deepEqual([...bundle],[[heading.id,a],[save.id,b]]);
+  assert.equal(chronicleReplays([{...row,correctionOf:'damage'}],[a]).size,0);
+  assert.equal(chronicleReplays([heading],[b]).size,0);
+});
+
+test('fila mantém a ordem dos golpes, ignora duplicados e limita a memória da sessão',()=>{
+  const cue=areaStrike('a','fist',6,'2d4','Impacto')!;
+  let state=rememberStrike(emptyReels,cue);
+  assert.equal(rememberStrike(state,{...cue}),state);
+  for(let i=1;i<=5;i++)state=rememberStrike(state,{...cue,id:String(i)});
+  assert.deepEqual(state.playing.map(c=>c.id),['a','1','2','3','4','5']);
+  assert.deepEqual(state.recent.map(c=>c.id),['5','4','3','2','1','a']);
+  for(let i=6;i<=128;i++)state=rememberStrike({...state,playing:[]},{...cue,id:String(i)});
+  assert.equal(state.recent.length,120);
+  assert.equal(state.recent.at(-1)?.id,'9');
+  assert.equal(emptyReels.recent.length,0);
 });

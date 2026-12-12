@@ -50,7 +50,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1 a 24 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1 a 25 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 25 · Replays na Crônica
+
+Em **Crônica → Combate**, use **Cenas** para filtrar os acontecimentos com animação. Busque o golpe, o alvo ou a animação e clique em **Rever golpe**. Pause, arraste a barra ou use a câmera lenta. O valor do replay é a rolagem original. As correções de dano continuam no histórico.
+
+Cada participante guarda até 120 cenas recebidas nesta sessão. A reprodução é privada e não reaplica efeitos. Ao voltar ao lobby ou trocar de campanha, a lista local é descartada. Golpes simultâneos entram em fila. Se estiver lendo um registro antigo, **Ir ao mais recente** volta ao fim da Crônica.
 
 ## Vigília 24 · Escolas de magia
 
