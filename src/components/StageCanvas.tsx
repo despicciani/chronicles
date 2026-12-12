@@ -6518,7 +6518,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       didDragTokenRef.current = false;
                       if (hasActiveOpportunityPrompt && opportunityPrompt) {
                         showTacticalAlert(
-                          `Ataque de Oportunidade em aberto (${opportunityPrompt.reactorName} → ${opportunityPrompt.targetName})! Resolva ou passe a reação antes de mover.`
+                          `Movimento em pausa até a decisão de oportunidade.`
                         );
                         return;
                       }

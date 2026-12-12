@@ -940,6 +940,7 @@ export interface PlayerRequest {
 }
 
 export interface PendingAttackChoice {
+  opportunityId?: string;
   weaponItemId?: string;
   jumpMapId?: string;
   attackerTokenId?: string;
@@ -1042,6 +1043,7 @@ export interface PixelStrikeCue {
 }
 
 export interface CombatDuelState {
+  opportunityId?: string;
   rangedStrike?: boolean;
   range?: string;
   pendingShieldEffects?: boolean;

@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.33').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.34').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -80,6 +80,42 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--opportunity')){
+    const prompt="(()=>{const a=table.myCharacter;const attack={attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Machado (Oportunidade)',attackFormula:'1d20+3',damageFormula:'1d8+3',damageType:'Corte',range:'1m',actionCost:'Reação',costMp:0,diceSkin:'gold'};return ['primeira','segunda'].map(id=>({id,reactorTokenId:'t0',reactorReferenceId:a.id,reactorName:a.name,reactorColor:'#fff',targetTokenId:'t1',targetName:'Lyra',attacks:[attack]}))})()";
+    await run("window.threats="+prompt+";table.enqueueOpportunityPrompts(threats);void 0");
+    await until(()=>run("document.querySelector('.opp-choices')?.innerText.includes('4–11 Corte')"),'damage range');
+    await shot('reagir');
+    const clip=await run("(()=>{const r=document.querySelector('.opp-panel').getBoundingClientRect();return {x:Math.floor(r.left)-10,y:Math.floor(r.top)-10,width:Math.ceil(r.width)+20,height:Math.ceil(r.height)+20}})()");
+    fs.writeFileSync('release/previews/reagir34.png',(await w.webContents.capturePage(clip)).toPNG());
+    const start="(()=>{const c=table.campaign,m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({...table.opportunityPrompt.attacks[0],actionTitle:'Outra reação'},m.tokens[1])})();void 0";
+    await run(start);
+    await until(()=>gm.run("table.activeDuel?.actionTitle==='Outra reação'"),'ordinary reaction');
+    assert.equal(await gm.run("table.opportunityQueueCount"),2);
+    await gm.run("table.dismissDuel()");
+    await until(()=>run("!table.activeDuel && !!document.querySelector('.opp-choices')"),'panel back');
+    const begin="(()=>{const m=table.campaign.maps.find(m=>m.id===table.campaign.activeMapId);table.startCombatDuel({...window.first,opportunityId:'primeira'},m.tokens[1])})();void 0";
+    for(const c of [gm,player])await c.run("window.first=table.opportunityPrompt.attacks[0];void 0");
+    await Promise.all([gm.run(begin),run("document.querySelector('.opp-choices button')?.click()")]);
+    await until(async()=>{const a=await gm.run("table.activeDuel?.id");return !!a && a===await run("table.activeDuel?.id")},'one duel');
+    for(const c of [gm,player])assert.deepEqual(await c.run("[table.opportunityQueueCount,table.opportunityPrompt.id,table.activeDuel.opportunityId]"),[1,'segunda','primeira']);
+    await gm.run("table.dismissDuel()");
+    await until(()=>run("!table.activeDuel && !!document.querySelector('.opp-choices')"),'next');
+    await run(begin);
+    await wait(150);
+    assert.equal(await run("!!table.activeDuel"),false);
+    await run("table.triggerOpportunityPrompt(null,'primeira');void 0");
+    await wait(180);
+    assert.equal(await gm.run("table.opportunityPrompt?.id"),'segunda');
+    await click('.opp-pass');
+    await until(()=>gm.run("table.opportunityQueueCount===0"),'empty');
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t1'?{...t,type:'monster',name:'Oráculo Oculto',imageUrl:'/oculto.jpg',hideNameFromPlayers:true}:t)}))}))");
+    await until(()=>run("table.campaign.maps.some(m=>m.tokens.some(t=>t.hideNameFromPlayers))"),'hidden name ready');
+    await gm.run("table.enqueueOpportunityPrompts([{id:'secret',reactorTokenId:'t1',reactorName:'Oráculo Oculto',targetTokenId:'t0',targetName:'Ragnar',attacks:[{actionTitle:'Nome secreto'}]}]);void 0");
+    await until(()=>run("document.querySelector('.opp-panel[data-waiting=true]')?.innerText.includes('???')"),'waiting');
+    assert.equal(await run("/Oráculo|oculto.jpg|Nome secreto/.test(document.querySelector('.opp-panel').outerHTML) || !!document.querySelector('.opp-panel button')"),false);
+    console.log('PASS ordinary reaction preserved both prompts, concurrent player and GM opened one duel, stale attack skipped, explicit pass');
+    return;
+  }
   if(process.argv.includes('--turn-guard')){
     const space="window.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',cancelable:true}));void 0";
     const index='table.campaign.combat.currentTurnIndex';

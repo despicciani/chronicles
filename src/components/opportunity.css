@@ -1,0 +1,28 @@
+.opp-panel{
+  position:fixed;left:50%;bottom:clamp(146px,21vh,205px);transform:translateX(-50%);z-index:45;
+  width:min(478px,90vw);max-height:52vh;overflow:auto;scrollbar-width:thin;pointer-events:auto;
+  padding:10px 14px 7px;border:1px solid #ae8754;border-radius:19px 4px;
+  background:linear-gradient(125deg,#34221bee,#171719 47%,#14191efc),#101013;
+  box-shadow:0 7px 24px #000b,inset 0 0 0 3px #16130e,inset 0 0 0 4px #b5976333;
+  font:600 13px/1.35 var(--font-ui);color:#f0dfc2
+}
+.opp-panel[data-waiting=true]{pointer-events:none;padding-bottom:11px}
+.opp-panel header,.opp-panel button,.opp-person{display:flex;align-items:center;gap:7px}
+.opp-panel header{font:600 14px 'Cinzel',serif;color:#ffd494}
+.opp-panel header small{margin-left:auto;color:#dfbb8d;text-align:right}
+.opp-panel small,.opp-panel p{display:block;color:#ccbda7;font:500 12px/1.3 var(--font-ui)}
+.opp-panel p{text-align:center;padding:8px}
+.opp-panel :is(header,button)>svg,.opp-pair>svg{width:16px;height:16px;flex:none;color:#d4a865}
+.opp-pair{display:grid;grid-template-columns:1fr 18px 1fr;gap:8px;align-items:center;padding:8px 0 3px}
+.opp-person,.opp-person div:last-child{min-width:0}
+.opp-person:last-child{flex-direction:row-reverse;text-align:right}
+.opp-person strong{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.opp-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(152px,100%),1fr));margin:7px 0 3px;gap:5px}
+.opp-panel button{padding:6px 9px;justify-content:center;cursor:pointer;margin:auto;color:#d7ccb7}
+.opp-choices button{width:100%;height:100%;border:1px solid #94644d;border-radius:10px 3px;background:linear-gradient(110deg,#46261d,#2c1d1d);text-align:left;color:#fff0d7;overflow-wrap:anywhere}
+.opp-choices button small{color:#efbd96}
+.opp-panel button:hover:enabled,.opp-panel button:focus-visible{color:#fff5d6;background-color:#ffffff12;filter:brightness(1.24)}
+@media(prefers-reduced-motion:no-preference){
+  .opp-panel{animation:opp-arrive .23s ease-out both}
+  @keyframes opp-arrive{from{opacity:0;translate:0 6px}to{opacity:1;translate:0}}
+}

@@ -3758,10 +3758,23 @@ io.on('connection', (socket) => {
 
   socket.on('duel:show', (duel: CombatDuelState) => {
     if (!duel?.id || appliedDuelImpacts.has(duel.id)) return;
+    // Accept exactly one opening for the head of the queue, even when GM and owner click together.
+    const openingReaction = duel.opportunityId && duel.id !== liveDuel?.id;
+    if (openingReaction) {
+      const head=opportunityQueue[0];
+      if (liveDuel || !head || head.id!==duel.opportunityId || duel.phase!=='ready-attack' ||
+          head.reactorTokenId!==duel.attackerTokenId || head.targetTokenId!==duel.defenderTokenId) {
+        socket.emit('duel:updated',liveDuel);
+        socket.emit('opportunity:queue',opportunityQueue);
+        return;
+      }
+      opportunityQueue.shift();
+    }
     if (duel.id !== liveDuel?.id || (duel.phase === 'ready-attack' && liveDuel.phase !== 'ready-attack')) duelClaimed = false;
     pendingImpact=undefined;
     liveDuel = duel;
     socket.broadcast.emit('duel:updated', duel);
+    if (openingReaction) io.emit('opportunity:queue',opportunityQueue);
   });
 
   socket.on('duel:close', (id:string, reply?:(accepted:boolean)=>void) => {

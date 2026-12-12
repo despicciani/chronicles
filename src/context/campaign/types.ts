@@ -210,7 +210,7 @@ export interface CampaignContextValue {
   showTacticalAlert: (message: string) => void;
   opportunityPrompt: OpportunityAttackPrompt | null;
   opportunityQueueCount: number;
-  triggerOpportunityPrompt: (prompt: OpportunityAttackPrompt | null) => void;
+  triggerOpportunityPrompt: (prompt: OpportunityAttackPrompt | null, expectedId?:string) => void;
   enqueueOpportunityPrompts: (prompts: OpportunityAttackPrompt[]) => void;
   performCombatManeuver: (
     maneuver:

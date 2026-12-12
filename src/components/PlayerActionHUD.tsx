@@ -1,4 +1,5 @@
 import { rescueStatus } from '../shared/rescue';
+import {OpportunityPanel} from './OpportunityPanel';
 import { TurnPlan, PlanShortcuts } from './TurnPlan';
 import {createPortal} from 'react-dom';
 import { Flag } from 'lucide-react';
@@ -144,11 +145,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     sendRoll,
     triggerSlashVfx,
     tacticalAlert,
-    opportunityPrompt,
-    opportunityQueueCount,
-    triggerOpportunityPrompt,
     performCombatManeuver,
-    startCombatDuel,
     pendingAttackChoice,
     setPendingAttackChoice,
     applyDamage,
@@ -176,9 +173,8 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     'resolvePlayerRequest', 'requestToast', 'advantageMode', 'setAdvantageMode', 'updateCampaign',
     'deleteCharacter', 'rollDeathSave', 'assistDeathSave', 'gmResolveDeathSave',
     'activeSecretPassage', 'dismissSecretPassage', 'moveTokensToMap', 'useBossLegendaryResistance',
-    'resolveAssetUrl', 'sendRoll', 'triggerSlashVfx', 'tacticalAlert', 'opportunityPrompt',
-    'opportunityQueueCount', 'triggerOpportunityPrompt', 'performCombatManeuver',
-    'startCombatDuel', 'pendingAttackChoice', 'setPendingAttackChoice', 'applyDamage',
+    'resolveAssetUrl', 'sendRoll', 'triggerSlashVfx', 'tacticalAlert', 'performCombatManeuver',
+    'pendingAttackChoice', 'setPendingAttackChoice', 'applyDamage',
     'setCharacterNextAttackOverride', 'saveCharacterToVault', 'lastSavedHeroFeedback',
     'activeSavePrompt', 'rollSavePromptTarget', 'rollAllPendingSaveTargets',
     'applySavePromptDamages', 'dismissSavePrompt', 'setCharacterConcentration', 'unreadChatCount',
@@ -570,7 +566,6 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     role,
     rollCharacterAction,
     setPendingAttackChoice,
-    triggerOpportunityPrompt,
     updateCampaign,
   ]);
 
@@ -580,21 +575,6 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     campaign.maps[0];
 
   const allMapTokens = campaign.maps.flatMap((m) => m.tokens);
-
-  const reactor = opportunityPrompt && allMapTokens.find(t => t.id === opportunityPrompt.reactorTokenId);
-  const reactorNpc = reactor?.type === 'npc' ? campaign.npcs.find(n => n.id === reactor.referenceId) : undefined;
-  const canRespondOpportunity =
-    Boolean(opportunityPrompt) &&
-    (role === 'gm' ||
-      Boolean(
-        myCharacter &&
-          (opportunityPrompt?.reactorReferenceId === myCharacter.id ||
-            reactor?.controlledByCharacterId === myCharacter.id)
-      ));
-
-  const opportunityTargetToken = opportunityPrompt
-    ? allMapTokens.find((t) => t.id === opportunityPrompt.targetTokenId)
-    : undefined;
 
   const quickConsumables = (hero?.inventory || [])
     .filter((entry) => entry.quantity > 0)
@@ -969,125 +949,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
         </DraggablePanel>
       )}
 
-      {/* Opportunity Attack Reaction Prompt (locks movement while open!) */}
-      {opportunityPrompt && (!opportunityTargetToken || !reactor) && role==='gm' && (
-        <div className="fixed bottom-32 left-1/2 -translate-x-1/2 z-45 rpg-glass-panel p-3 rounded-lg flex items-center gap-3 text-xs">
-          <span>Reação sem alvo ou combatente no mapa.</span>
-          <button type="button" className="rpg-btn-primary px-2 py-1" onClick={()=>triggerOpportunityPrompt(null)}>Descartar reação</button>
-        </div>
-      )}
-      {opportunityPrompt && opportunityTargetToken && reactor && canRespondOpportunity && (
-        <div className="fixed bottom-32 left-1/2 -translate-x-1/2 z-45 max-w-md w-[92vw] pointer-events-auto animate-modal-unfurl">
-          <OrnateFrame
-            accentColor="#e4ba52"
-            className="rpg-glass-panel rounded-lg p-3.5 shadow-[0_18px_50px_rgba(0,0,0,0.92)] space-y-2"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Zap className="w-5 h-5 text-amber-400 shrink-0" />
-                <div className="text-xs">
-                  <div className="font-display font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
-                    <span>Reação de oportunidade</span>
-                    {opportunityQueueCount > 1 && (
-                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-[10px] text-amber-200">
-                        1 de {opportunityQueueCount}
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                    <strong>
-                      {role !== 'gm' && isTokenNameHiddenFromPlayers(opportunityTargetToken, campaign)
-                        ? '???'
-                        : maskHiddenNameForRole(
-                            opportunityPrompt.targetName,
-                            role,
-                            campaign,
-                            opportunityPrompt.targetTokenId
-                          )}
-                    </strong>{' '}
-                    saiu do alcance corpo a corpo de{' '}
-                    <strong style={{ color: opportunityPrompt.reactorColor }}>
-                      {maskHiddenNameForRole(
-                        opportunityPrompt.reactorName,
-                        role,
-                        campaign,
-                        opportunityPrompt.reactorTokenId
-                      )}
-                    </strong>
-                    . Ataque agora ou passe a reação para continuar o movimento.
-                  </div>
-                </div>
-              </div>
-              <button
-                onClick={() => triggerOpportunityPrompt(null)}
-                className="rpg-card p-1 rounded cursor-pointer"
-                title="Ignorar Reação"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {opportunityPrompt.attacks.map((atk, idx) => (
-                <NpcSkillButton npc={reactorNpc} cost={atk.costMp}
-                  key={idx}
-                  onClick={() => startCombatDuel(atk, opportunityTargetToken)}
-                  className="rpg-btn-crimson px-3 py-1.5 rounded-md text-xs flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Swords className="w-3.5 h-3.5" />
-                  <span>{atk.actionTitle}</span>
-                  <span className="font-mono-dice text-[10px] opacity-85">{atk.damageFormula}</span>
-                </NpcSkillButton>
-              ))}
-              <button
-                onClick={() => triggerOpportunityPrompt(null)}
-                className="rpg-card px-2.5 py-1.5 rounded-md text-xs opacity-80 hover:opacity-100 cursor-pointer"
-              >
-                Passar Reação
-              </button>
-            </div>
-          </OrnateFrame>
-        </div>
-      )}
-
-      {opportunityPrompt && opportunityTargetToken && reactor && !canRespondOpportunity && (
-        <div className="fixed bottom-32 left-1/2 -translate-x-1/2 z-45 max-w-md w-[92vw] pointer-events-none animate-modal-unfurl">
-          <OrnateFrame
-            accentColor="#e4ba52"
-            className="rpg-glass-panel rounded-lg px-4 py-2.5 shadow-[0_18px_50px_rgba(0,0,0,0.92)] flex items-center gap-2.5 text-xs"
-          >
-            <Zap className="w-4 h-4 text-amber-400 shrink-0" />
-            <div>
-              <div className="font-display font-bold text-amber-300 uppercase tracking-wider text-[11px]">
-                Reação em Andamento — Movimento Travado
-              </div>
-              <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                Aguarde{' '}
-                <strong style={{ color: opportunityPrompt.reactorColor }}>
-                  {maskHiddenNameForRole(
-                    opportunityPrompt.reactorName,
-                    role,
-                    campaign,
-                    opportunityPrompt.reactorTokenId
-                  )}
-                </strong>{' '}
-                resolver ou passar o Ataque de Oportunidade contra{' '}
-                <strong>
-                  {role !== 'gm' && isTokenNameHiddenFromPlayers(opportunityTargetToken, campaign)
-                    ? '???'
-                    : maskHiddenNameForRole(
-                        opportunityPrompt.targetName,
-                        role,
-                        campaign,
-                        opportunityPrompt.targetTokenId
-                      )}
-                </strong>
-                .
-              </div>
-            </div>
-          </OrnateFrame>
-        </div>
-      )}
+      <OpportunityPanel/>
 
       {/* Unified Hybrid Save Prompt Overlay (Automatic Traps, AoE Spells, & Spell Concentration) */}
       {activeSavePrompt && (

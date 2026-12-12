@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 34 · Golpe de oportunidade
+
+O painel identifica quem reage e quem saiu de alcance. O mestre ou o jogador responsável escolhe um golpe ou **Passar reação**. A faixa de dano, o tipo e a desvantagem por falta de proficiência aparecem na escolha. Passe o mouse para consultar a fórmula. Os demais veem apenas a espera. Uma reação independente não descarta este golpe. Se mestre e jogador escolherem ao mesmo tempo, vale o primeiro confronto aceito pelo servidor.
+
 ## Vigília 33 · Passagem de turno
 
 **Espaço** passa a vez. Se houver uma decisão pendente na iniciativa, resolva-a antes de avançar ou voltar. **Esc** cancela a mira. Ao arrastar uma miniatura, solte o mouse antes de passar a vez. Reações de oportunidade só saem da fila quando resolvidas ou dispensadas explicitamente. Se o alvo ou o combatente saiu do mapa, o mestre pode descartar a reação.

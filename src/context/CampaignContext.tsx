@@ -4434,10 +4434,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setOpportunityQueue(previous => [...previous, ...prompts.filter(p => !previous.some(old => old.id === p.id))]);
   }, []);
 
-  const triggerOpportunityPrompt = useCallback((prompt: OpportunityAttackPrompt | null) => {
+  const triggerOpportunityPrompt = useCallback((prompt: OpportunityAttackPrompt | null, expectedId?:string) => {
     if (prompt) { enqueueOpportunityPrompts([prompt]); return; }
     const first = opportunityQueueRef.current[0];
-    if (!first) return;
+    if (!first || (expectedId && expectedId!==first.id)) return;
     const socket = socketRef.current;
     if (socket) { if (socket.connected) socket.emit('opportunity:advance', first.id); return; }
     setOpportunityQueue(previous => previous[0]?.id === first.id ? previous.slice(1) : previous);
@@ -5381,6 +5381,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const startCombatDuel = useCallback(
     (choice: PendingAttackChoice, defenderToken: MapToken, paid?: {mapId:string; rounds?:number}) => {
       const currCampaign = campaignRef.current;
+      if (choice.opportunityId) {
+        const first=opportunityQueueRef.current[0];
+        if (!first || first.id!==choice.opportunityId || activeDuelRef.current ||
+          choice.actionCost!=='Reação' || first.reactorTokenId!==choice.attackerTokenId ||
+          first.targetTokenId!==defenderToken.id || !choice.attackFormula?.trim()) return;
+      }
       const viewedIdForDuel = resolveViewedMapId(
         currCampaign,
         roleRef.current,
@@ -5599,9 +5605,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       setPendingAttackChoice(null);
       setTargetTokenId(null);
-      if (actionCost === 'Reação') {
-        triggerOpportunityPrompt(null);
-      }
+
 
       // 4.0 BG3 / D&D 5e Targeted Shove (Empurrar): Size limit + Opposed Strength/Athletics test + collision-safe 1,5m push!
       if (choice.isShoveManeuver) {
@@ -6860,6 +6864,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const resolvedCritMultiplier = choice.critMultiplier ?? matchedWeaponDef?.critMultiplier ?? 2;
 
       const duel: CombatDuelState = {
+        opportunityId: choice.opportunityId,
         range: choice.range,
         rangedStrike: tacticalMods.isRangedAttack,
         strikeScene: choice.strikeScene ?? matchingAbilityDef?.strikeScene,
@@ -6934,6 +6939,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           : undefined;
 
       if (hasAttackRoll) {
+        if (duel.opportunityId && !socketRef.current) triggerOpportunityPrompt(null,duel.opportunityId);
         // Defer MP/Action/Uses/Charges/LegendaryAction deduction until "Rolar Ataque" is clicked (canceling in ready-attack refunds 100%!)
 
         activeDuelRef.current = duel;
