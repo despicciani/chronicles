@@ -7020,7 +7020,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   {(tok.elevationMeters || 0) > 0 && <span className="token-flight-shadow" aria-label="Em voo"/>}
 
                   {outcome&&<OutcomeMark value={outcome} conceal={hideHealth} manual={reviewing} size={tokPx}/>}
-                  <TokenImpacts hits={tokenVfx} temp={Math.max(0,linkedChar?.tempHp||0)}/>
+                  <TokenImpacts size={tokPx} hits={tokenVfx} temp={Math.max(0,linkedChar?.tempHp||0)}/>
 
                   {/* Token Floating Context Action Menu (Unclipped + Auto-Flip Above/Below & Left/Right!) */}
                   {isMenuOpen && !draggingTokenId && (() => {

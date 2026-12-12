@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.28').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.29').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect');
   const sockets = new Set();
   let offline = false;
@@ -46,7 +46,7 @@ app.whenReady().then(async () => {
     w.webContents.on('console-message',(_,level,message)=>{if(level>=3)console.log(message)});
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
-    await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
+    if(!process.argv.includes('--damage-type'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(reconnect && role==='gm')await run('window.gmRoster=true');
     if(process.argv.includes('--melee')||process.argv.includes('--area-scene')||process.argv.includes('--outcomes'))await run("window.testCombat=true;window.drawer=false");
     await run(result.outputFiles[0].text);
@@ -94,6 +94,29 @@ app.whenReady().then(async () => {
       assert.equal(await c.run('table.pixelStrike'),null);
     }
     console.log('PASS four films in order, no interruption, three clients');
+    return;
+  }
+  if(process.argv.includes('--damage-type')){
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,tempHp:3}),maps:c.maps.map(m=>({...m,darknessEnabled:false,fogEnabled:false,tokens:m.tokens.map(t=>t.id==='t1'?{...t,x:6}:t)}))}))");
+    await until(()=>run("table.myCharacter.tempHp===3"),'ward ready');
+    await gm.run("table.applyDamage('t0',2,false);void 0");
+    await until(()=>run("document.querySelector('.v-impact-list')?.textContent.includes('Absorvido')"),'first impact');
+    await wait(160);
+    await gm.run("table.applyDamage('t0',8,false);table.applyDamage('t1',12,false);void 0");
+    await until(()=>run("document.querySelectorAll('.v-impact-value').length===3"),'two targets, three impacts');
+    assert.deepEqual(await run("Array.from(document.querySelectorAll('[data-voice-anchor=t0] .v-impact-value'),e=>e.textContent)"),['Absorvido −2 PV temporários','−7 PV−1 PV temporários']);
+    assert.equal(await run("document.querySelector('[data-voice-anchor=t1] .v-impact-figure').textContent"),'−12');
+    // Hidden Electron windows pause CSS transitions. Sample a deterministic frame after the lift.
+    await run("for(const el of document.querySelectorAll('.v-impact-lane'))for(const a of el.getAnimations({subtree:true})){a.pause();a.currentTime=690}void 0");
+    await wait(150);
+    const lanes=await run("Array.from(document.querySelectorAll('[data-voice-anchor=t0] .v-impact-value'),el=>{const r=el.getBoundingClientRect();return [r.y,r.bottom]})");
+    assert.ok(lanes[0][1]<=lanes[1][0],JSON.stringify(lanes));
+    await w.webContents.capturePage();
+    await wait(250);
+    await shot('dano-mesa',350);
+    await until(()=>run("document.querySelectorAll('.v-impact-value').length===0"),'impacts expire');
+    assert.ok(await run('!!table.myCharacter'));
+    console.log('PASS two successive hits split temporary HP per strike and clear after animation');
     return;
   }
   if(process.argv.includes('--outcomes')){

@@ -9,11 +9,33 @@ function tone(hit:FloatingCombatVfx){
   return hit.absorbed||hit.state==='immune'||hit.state==='resisted'?'guard':'hit';
 }
 
-export function TokenImpacts({hits,temp}:{hits:FloatingCombatVfx[];temp:number}){
+function FloatingValue({hit}:{hit:FloatingCombatVfx}){
+  const ward=hit.state==='absorbed';
+  const amount=ward?hit.absorbed||0:hit.amount;
+  const Icon=ward?Shield:hit.state==='dead'||hit.state==='down'?Skull:hit.isHeal?Heart:ShieldCheck;
+  const tint=amount&&!ward&&!hit.isHeal?'hit':tone(hit);
+  return <div className="v-impact-lane">
+    <div className="v-impact-value" data-tone={tint}>
+      <strong data-number={amount>0}>
+        {(!amount||ward||hit.state==='down')&&<Icon aria-hidden/>}
+        {amount>0?<>{ward&&<span className="sr-only">Absorvido </span>}<span className="v-impact-figure"><span className="v-impact-sign">{hit.isHeal?'+':'−'}</span>{amount}</span><span className="sr-only">{ward?' PV temporários':' PV'}</span></>:impactLabel(hit)}
+      </strong>
+      {amount>0&&<svg aria-hidden className="v-impact-filigree" viewBox="0 0 64 8">
+        <path d="M0 4 26 3.4 29 4 26 4.6Z M64 4 38 3.4 35 4 38 4.6Z"/>
+        <path d="M32 0 34.5 4 32 8 29.5 4Z"/>
+      </svg>}
+      {!ward&&!!hit.absorbed&&<small className="v-impact-ward"><Shield aria-hidden/>−{hit.absorbed}<span className="sr-only"> PV temporários</span></small>}
+      {hit.state==='recovered'&&<small>De pé</small>}
+      {hit.note&&<small>{hit.note}</small>}
+    </div>
+  </div>;
+}
+
+export function TokenImpacts({hits,temp,size}:{hits:FloatingCombatVfx[];temp:number;size:number}){
   const last=hits.at(-1);
   if(!last&&!temp)return null;
-  const ward = hits.reduce((total,hit)=>total+(hit.absorbed||0),0);
-  const visible = hits.filter(hit=>hit.state!=='absorbed').slice(-2);
+  const fontSize=Math.max(21,Math.min(30,size*.48));
+  const visible=hits.slice(-2);
   return <>
     {temp>0&&<span className="v-temp" aria-label={temp+' PV temporários'}><Shield/>{temp}</span>}
     {last&&<div className="v-contact" data-tone={tone(last)} key={last.id}>
@@ -23,21 +45,8 @@ export function TokenImpacts({hits,temp}:{hits:FloatingCombatVfx[];temp:number})
       </svg>:<i/>}
       {tone(last)==='heal'&&[0,1,2,3,4].map(i=><b key={i} style={{left:(i%2?94:0)+Math.sin(i)*8+'%',animationDelay:(i*117%310)+'ms'}}><Sparkle fill="currentColor"/></b>)}
     </div>}
-    <div className="v-impact-list">
-      {visible.map(v=>{
-        const Icon=v.state==='dead'||v.state==='down'?Skull:v.isHeal?Heart:ShieldCheck;
-        return <div key={v.id} data-tone={tone(v)} className="v-impact-value">
-          <strong data-wounded={!v.isHeal&&v.amount>0} data-number={v.amount>0}>
-            {(!v.amount||v.isHeal||v.state==='down')&&<Icon/>}
-            {v.amount>0?<>{v.isHeal?'+':'−'}{v.amount}<span className="sr-only"> PV</span></>:impactLabel(v)}
-          </strong>
-          {v.state==='recovered'&&<small>De pé</small>}
-          {v.note&&<small>{v.note}</small>}
-        </div>;
-      })}
-      {ward>0&&<div key={'shield'+ward} data-tone="guard" className="v-impact-value">
-        <strong data-number="true"><Shield/><span className="sr-only">Absorvido </span>−{ward}<span className="sr-only"> PV temporários</span></strong>
-      </div>}
-    </div>
+    {last&&<div className="v-impact-list" style={{fontSize}}>
+      {visible.map(hit=><FloatingValue key={hit.id} hit={hit}/>)}
+    </div>}
   </>;
 }
