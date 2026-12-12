@@ -16,7 +16,9 @@ function arrange(grid:HTMLElement,viewport:HTMLElement){
     return {label,id:token.dataset.voiceAnchor!,size,priority:Number(label.dataset.rank),
       x:rect.left+size/2-origin.left-grid.clientLeft,y:rect.top-origin.top-grid.clientTop,
       width:label.offsetWidth,height:label.offsetHeight,impact,
-      rise:lanes.reduce((sum,l)=>sum+l.offsetHeight,0)+24,
+      // Account for wrapped notes and partial absorption, including after font loading.
+      lift:(lanes.at(-1)?.offsetHeight??0)+3,
+      rise:lanes.reduce((sum,l)=>sum+l.offsetHeight,0)+27,
       half:Math.max(0,...lanes.map(l=>l.offsetWidth/2))}
   })
   const placed=placeNames(plates,bounds)
@@ -28,6 +30,7 @@ function arrange(grid:HTMLElement,viewport:HTMLElement){
     p.label.style.setProperty('--pin',Math.max(4,Math.min(p.width-4,p.width/2-dx))+'px')
     p.label.dataset.below=String(dy>=0)
     if(!p.impact)continue
+    p.impact.style.setProperty('--impact-lift',p.lift+'px')
     const base=Math.min(-21,dy-4)
     const below=p.y+base-p.rise<bounds.top
     const y=below?p.size+16+(dy>0?dy+p.height-p.size:0)+p.rise:base

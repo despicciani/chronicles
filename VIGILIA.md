@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 42 · Encontrar um aliado
+
+- No painel Socorro, o marcador ao lado do retrato centraliza o mapa em um aliado visível, mesmo fora do alcance de Medicina. Voltar restaura o enquadramento inicial. A câmera é local e o botão não gasta ação.
+- Mover a câmera ou mudar o zoom encerra a visita. Se o aliado sair de vista ou deixar de precisar de ajuda, o mapa volta ao ponto anterior.
+- Em golpes consecutivos, os números abrem espaço de acordo com a altura do resultado, inclusive com escudo e texto em várias linhas.
+
 ## Vigília 41 · Socorro
 
 A barra prioriza aliados com mais falhas contra a morte. A ficha, o grupo e o menu do token também abrem o teste de Medicina. Confira a chance de sucesso e o custo antes de rolar. Cancelar não gasta ação. O sucesso recupera 1 PV, e a falha concede vantagem no próximo teste contra a morte. Uma mudança de alcance, turno ou condição pode cancelar a prévia. A primeira confirmação válida resolve a tentativa na mesa inteira.

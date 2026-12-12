@@ -1,3 +1,5 @@
+import {useRescueCamera} from './stage/RescueCamera';
+import {needsAid} from '../shared/rescue';
 import {RescueButton} from './Rescue';
 import './stage/map-labels.css';
 import {DeploymentLayer} from './stage/DeploymentLayer';
@@ -2468,6 +2470,12 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     const size=getConditionVisualTransform(linked?.activeConditionIds||t.activeConditionIds||[],campaign).size??t.size;
     return canSeeFootprint(t,size,!!myCharacter&&(linked?.id===myCharacter.id||t.controlledByCharacterId===myCharacter.id));
   }
+  const aidHeroes=role==='player'&&myCharacter&&myCharacter.hp>0
+    ? campaign.characters.filter(h=>needsAid(h)&&activeMap.tokens.some(t=>
+        t.type==='character'&&t.referenceId===h.id&&visibleTarget(t))).map(h=>h.id)
+    : [];
+  const visitingHero=useRescueCamera({mapId:activeMap.id,zoom,pan:cameraPan,move:setCameraPan,
+    grid:gridRef,viewport:viewportRef,heroes:aidHeroes});
   const targetToken = activeMap.tokens.find((t) => t.id === targetTokenId && visibleTarget(t));
   const resolvedMapBg = resolveAssetUrl(activeMap.backgroundUrl);
 
@@ -6680,6 +6688,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   }`}
                   ref={isCurrentTurn ? turnTokenRef : undefined}
                   data-voice-anchor={tok.id}
+                  data-aid-hero={tok.type==='character'&&tok.referenceId&&aidHeroes.includes(tok.referenceId)?tok.referenceId:undefined}
+                  data-visiting={visitingHero&&tok.type==='character'&&tok.referenceId===visitingHero?'yes':undefined}
                   data-own-hero={role==='player'&&myCharacter&&tok.type==='character'&&tok.referenceId===myCharacter.id?'yes':undefined}
                   data-area-target={areaTargets.get(tok.id)}
                   data-aiming={Boolean(pendingAttackChoice && !isOutOfPendingRange && (!pendingAtkToken || pendingAtkToken.id !== tok.id))}

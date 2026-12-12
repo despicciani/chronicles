@@ -14,8 +14,7 @@
 .v-contact[data-tone=guard]>svg{opacity:.67}
 .v-impact-list{bottom:calc(100% + 21px);z-index:34;left:50%;isolation:isolate}
 .v-impact-lane{position:absolute;bottom:0;left:0;transform:translateX(-50%);transition:transform .22s cubic-bezier(.15,.78,.28,1),opacity .22s}
-.v-impact-lane:not(:last-child){transform:translate(-50%,-1.26em) scale(.84);opacity:.83;transform-origin:bottom}
-.v-impact-lane:has(+.v-impact-lane small){transform:translate(-50%,-2.06em) scale(.84)}
+.v-impact-lane:not(:last-child){transform:translate(-50%,calc(-1 * var(--impact-lift,1.35em))) scale(.84);opacity:.83;transform-origin:bottom}
 .v-impact-value{
   --light:#fff0d8;--ink:#ffad95;--edge:#ea785f;
   position:relative;display:flex;align-items:center;flex-direction:column;width:max-content;
@@ -47,8 +46,6 @@
 .v-impact-value small.v-impact-ward{display:flex;align-items:center;gap:2px;color:#bdeaff;font:600 .61em/1.16 'Cinzel',Georgia,serif}
 .v-impact-lane:not(:last-child) .v-impact-filigree{visibility:hidden}
 .v-impact-lane+.v-impact-lane .v-impact-value{animation-duration:2s;animation-delay:.1s}
-.v-impact-lane:has(+.v-impact-lane small+small){transform:translate(-50%,-2.72em) scale(.84)}
-.v-impact-lane:has(+.v-impact-lane small:not(.v-impact-ward)){transform:translate(-50%,-2.7em) scale(.84)}
 @keyframes v-bloom{0%{transform:scale(.68);opacity:0}20%{opacity:1}65%{opacity:.8}100%{opacity:0;transform:scale(1.32)}}
 @keyframes v-rise{from{transform:translateY(12px);opacity:0}30%{opacity:1}to{transform:translateY(-25px);opacity:0}}
 @keyframes impact-drift{

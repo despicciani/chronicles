@@ -27,3 +27,15 @@
 
 .roll-chamber:has(.aid-preview) h2{font-size:clamp(23px,3.25vw,29px)}
 .roll-verdict .aid-result{color:#b4e6cc;font:600 15px var(--font-display,Georgia,serif)}
+
+.aid-row,.aid-locate{display:flex;min-width:0;gap:4px}
+.aid-locate{font:600 13px var(--font-display,Georgia,serif);color:#f2d298;align-items:center;
+  padding:0 10px;border:1px solid #836849;border-radius:3px 11px;background:linear-gradient(#3a3026,#211c19);
+  cursor:pointer;flex:none}
+.aid-locate:hover,.aid-locate:focus-visible{color:#fff2ce;border-color:#eac784;background:#493928}
+.map-miniature[data-visiting=yes]::after{content:'';position:absolute;inset:-5px;border-radius:50%;
+  border:1px solid #ffe3ad;box-shadow:0 0 8px #ffae5c94,inset 0 0 7px #ffae5c5c;pointer-events:none}
+@media (prefers-reduced-motion:no-preference){
+  .map-miniature[data-visiting=yes]::after{animation:aid-arrive 1.1s .25s ease-out 2}
+}
+@keyframes aid-arrive{0%{transform:scale(1.45);opacity:0}55%,100%{transform:scale(1);opacity:1}}

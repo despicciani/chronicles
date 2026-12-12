@@ -3,6 +3,7 @@ import {needsAid,medicineChance,medicineBonus,rescueStatus,type RescuePlan} from
 import {formatSigned} from '../shared/rulesEngine';
 import type {CampaignState,Character} from '../shared/types';
 import {TokenPortrait} from './TokenPortrait';
+import {LocateAlly} from './stage/RescueCamera';
 import './rescue.css';
 
 type Props={campaign:CampaignState;hero:Character;assist:(helperId:string,targetId:string)=>void};
@@ -30,7 +31,10 @@ export function RescueDock(props:Props){
   if(!targets.length)return null;
   return <aside className="aid-dock" aria-label="Socorro">
     <header><HeartPulse/>Socorro</header>
-    <div>{targets.map(ally=><RescueButton key={ally.id} ally={ally} {...props}/>)}</div>
+    <div>{targets.map(ally=><div className="aid-row" key={ally.id}>
+      <RescueButton ally={ally} {...props}/>
+      <LocateAlly id={ally.id} name={ally.name}/>
+    </div>)}</div>
   </aside>;
 }
 
