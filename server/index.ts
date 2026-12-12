@@ -5,7 +5,7 @@ import {audience,visibleMessage} from '../src/shared/chat';
 import {hideImpactNumbers, impactOf, type Impact} from '../src/shared/impact';
 import { completedStrike, areaStrike, saveStrike } from '../src/shared/weaponRules';
 import { completeQuest } from '../src/shared/partyRewards';
-import { deathSaveCheck } from '../src/shared/deathSaveCheck';
+import { deathSaveCheck,deathRoll } from '../src/shared/deathSaveCheck';
 import { collectTreasure } from '../src/shared/collectTreasure';
 import { expireTokenConditions } from '../src/shared/flight';
 import {counterspellBlock} from '../src/shared/counterspell';
@@ -3988,6 +3988,7 @@ io.on('connection', (socket) => {
       hp: number;
       deathSaves: Character['deathSaves'];
       expected?: string;
+      faces?: number[];
       consumeAction?: boolean;
       applyRevivePenalty?: boolean;
       clearRevivePenalty?: boolean;
@@ -3995,14 +3996,19 @@ io.on('connection', (socket) => {
       try {
         const char = campaignState.characters.find((c) => c.id === payload.characterId);
         if (!char) return reply?.(false);
-        if (payload.consumeAction !== undefined) {
-          const { key, actor } = deathSaveCheck(campaignState, char);
-          const gm = isSocketGm(socket.id);
-          const active = campaignState.combat.combatants[campaignState.combat.currentTurnIndex];
-          if (payload.expected !== key || char.hp > 0 || char.deathSaves?.dead || char.deathSaves?.stabilized ||
-              (char.deathSaves?.successes ?? 0) >= 3 || (char.deathSaves?.failures ?? 0) >= 3 ||
-              actor?.deathSaveRolledThisTurn || (!gm && (connectedPlayers.get(socket.id)?.characterId !== char.id || (actor && actor.id !== active?.id)))) return reply?.(false);
-        }
+        const gm=isSocketGm(socket.id);
+        const player=connectedPlayers.get(socket.id);
+        let roll:RollLogEntry|undefined;
+        if(payload.expected!==undefined||payload.faces!==undefined){
+          const check=deathSaveCheck(campaignState,char,gm);
+          if(check.blocked||payload.expected!==check.key||(!gm&&player?.characterId!==char.id))return reply?.(false);
+          const result=deathRoll(campaignState,char,gm?'gm':'player',payload.faces||[]);
+          if(!result)return reply?.(false);
+          payload={characterId:char.id,hp:result.hp,deathSaves:result.deathSaves,
+            consumeAction:!!check.actor,applyRevivePenalty:result.hp>0};
+          roll={...result.log,id:'fate-'+crypto.randomUUID(),timestamp:new Date().toLocaleTimeString('pt-BR'),
+            rollerPlayerId:player?.playerId};
+        }else if(!gm)return reply?.(false);
         const nextHp = Math.max(0, payload.hp);
         const activeTurnCb = campaignState.combat.active
           ? campaignState.combat.combatants[campaignState.combat.currentTurnIndex]
@@ -4082,7 +4088,13 @@ io.on('connection', (socket) => {
             }),
           },
         });
+        if(roll)campaignState={...campaignState,rollLog:[roll,...campaignState.rollLog].slice(0,120)};
         broadcastCampaignUpdated();
+        if(roll){
+          io.emit('roll:new',roll);
+          const critical=criticalCinematic(roll,campaignState.activeMapId);
+          if(critical)setTimeout(()=>io.emit('cinematic:blackflash',critical),680);
+        }
         schedulePersistState(450);
         reply?.(true);
       } catch (err) {

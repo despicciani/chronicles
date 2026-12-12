@@ -1119,6 +1119,7 @@ export interface CombatDuelState {
 }
 
 export interface PendingManualRoll {
+  deathCheck?: {characterId:string;key:string;helper?:string;successes:number;failures:number;stabilize:boolean};
   fallId?:string;
   counterspell?: {promptId:string;tokenId:string};
   tray?: { formula:string; secret:boolean; source?:string };
@@ -1179,6 +1180,7 @@ export type SkillChallengeCommand =
   | { kind: 'challenge'; action: 'accept' | 'ignore'; id: string; rollId: string };
 
 export interface RollLogEntry {
+  deathResult?: import('./deathSaveCheck').FateResult;
   strikeScene?: import('./strikeScenes').StrikeScene;
   fromTray?:boolean;
   saveDecision?: {promptId: string; tokenId: string};

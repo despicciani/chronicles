@@ -1,3 +1,4 @@
+import {FateButton} from './Fate';
 import { grantsCounterspell } from '../shared/counterspell';
 import { WeaponTrainingWarning } from './WeaponTrainingWarning';
 import { inventoryCategories, inventoryCategory, isMagical, weaponAccess, weaponAttackFormula, type InventoryCategory } from '../shared/weaponRules';
@@ -591,7 +592,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                         ? 'MORTO EM COMBATE'
                         : isCharStabilized
                           ? 'ESTABILIZADO (0 PV)'
-                          : 'À BEIRA DA MORTE — PORTÕES DA MORTE'}
+                          : 'Teste contra a morte'}
                     </span>
                     {ds.assistedBy && !isCharDead && (
                       <span className="px-2 py-0.5 rounded bg-emerald-900/80 border border-emerald-400/50 text-[10px] text-emerald-200">
@@ -603,8 +604,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                     {isCharDead
                       ? 'Atingiu 3 falhas contra a Morte. Apenas o Mestre ou magia de ressurreição pode trazê-lo de volta.'
                       : isCharStabilized
-                        ? 'Com 3 sucessos, está fora de risco imediato (aguarda cura ou descanso).'
-                        : 'Role 1d20 no início do seu turno (10+ = Sucesso, 20 = Levanta com 1 PV, 1 = 2 Falhas).'}
+                        ? 'Fora de perigo imediato. Aguarde cura ou descanso.'
+                        : campaign.settings.stabilizeOnThirdSave?'CD 10 · Três sucessos estabilizam. Um 20 natural devolve 1 PV.':'CD 10 · Três sucessos ou um 20 natural devolvem 1 PV.'}
                   </div>
                 </div>
               </div>
@@ -657,55 +658,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                   ))}
                 </div>
 
-                {!isCharDead && !isCharStabilized && (role === 'gm' || myCharacter?.id === character.id) && (() => {
-                  const charCb = campaign.combat.active
-                    ? campaign.combat.combatants.find(
-                        (cb) => cb.type === 'character' && cb.referenceId === character.id
-                      )
-                    : undefined;
-                  const activeTurnCb = campaign.combat.active
-                    ? campaign.combat.combatants[campaign.combat.currentTurnIndex]
-                    : undefined;
-                  const notMyTurnInCombat =
-                    role !== 'gm' &&
-                    Boolean(
-                      campaign.combat.active &&
-                        charCb &&
-                        activeTurnCb &&
-                        activeTurnCb.id !== charCb.id
-                    );
-                  const actionSpentInCombat =
-                    role !== 'gm' &&
-                    Boolean(campaign.combat.active && charCb && charCb.actionAvailable === false);
-                  const locked = notMyTurnInCombat || actionSpentInCombat;
-                  return (
-                    <button
-                      onClick={handleDeathSaveRoll}
-                      disabled={locked}
-                      title={
-                        notMyTurnInCombat
-                          ? `Aguarde seu turno na iniciativa (${activeTurnCb?.name || 'outro combatente'})`
-                          : actionSpentInCombat
-                            ? 'Você já rolou o Teste contra a Morte (Ação Padrão gasta) neste turno. Encerre o turno.'
-                            : campaign.combat.active
-                              ? 'Rola 1 Teste contra a Morte (1x por turno, gasta sua Ação Padrão)'
-                              : 'Rolar Teste contra a Morte (1d20)'
-                      }
-                      className="rpg-btn-crimson px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                    >
-                      <Dices className="w-4 h-4" />
-                      <span>
-                        {notMyTurnInCombat
-                          ? 'Aguarde seu Turno'
-                          : actionSpentInCombat
-                            ? 'Feito neste Turno'
-                            : ds.assistedBy
-                              ? 'Rolar com Vantagem (2d20)'
-                              : 'Rolar Destino (d20)'}
-                      </span>
-                    </button>
-                  );
-                })()}
+                {!isCharDead&&!isCharStabilized&&(role==='gm'||myCharacter?.id===character.id)&&
+                  <FateButton hero={character} campaign={campaign} gm={role==='gm'} roll={handleDeathSaveRoll}/>}
 
                 {canAllyAssist && myCharacter && (
                   <button

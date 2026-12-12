@@ -1,3 +1,4 @@
+import {FatePreview,FateVerdict} from './Fate';
 import {HeartPulse} from 'lucide-react';
 import {healingResult} from '../shared/duelImpact';
 import {forecast,oddsText} from '../shared/rollForecast';
@@ -429,12 +430,14 @@ export const PolyhedralDiceOverlay: React.FC = () => {
         onClick={ready ? e => e.stopPropagation() : undefined}>
         <RollMounts/>
           <header><span className="roll-owner"><i style={{background:roll.rollerColor || '#bf985e'}}/>{maskHiddenNameForRole(roll.rollerName,role,campaign)}</span>
-            <h2>{areaTitle ? areaTitle[1] : title}</h2>
+            <h2>{pendingManualRoll?.deathCheck||log?.deathResult?'Teste contra a morte':areaTitle ? areaTitle[1] : title}</h2>
+            {pendingManualRoll?.deathCheck&&<FatePreview check={pendingManualRoll.deathCheck}/>}
             {tray&&<div className="v-roll-info" data-secret={tray.secret}>
               {tray.secret?'Somente o mestre':'Visível à mesa'}{tray.source?' · Ficha de '+tray.source:''}
               {odds?.chance!==undefined&&<b> · {oddsText(odds.chance)} de sucesso</b>}
             </div>}
             {areaTitle && <p className="roll-area-caption">Área de {areaTitle[2]} m · {areaTitle[3]} {areaTitle[3] === '1' ? 'alvo' : 'alvos'}</p>}
+            {pendingManualRoll?.deathCheck?.helper&&<p>Ajuda de {maskHiddenNameForRole(pendingManualRoll.deathCheck.helper,role,campaign)}</p>}
             {pendingManualRoll?.subtitle && <p>{maskHiddenNamesInText(pendingManualRoll.subtitle,role,campaign)}</p>}
             {pendingManualRoll?.allowOptionalDc && <label className="roll-threshold"><span>CD opcional</span>
               <input aria-label="Dificuldade opcional" inputMode="numeric" placeholder="Livre" className="rpg-input w-16 text-center" value={input}
@@ -458,7 +461,7 @@ export const PolyhedralDiceOverlay: React.FC = () => {
           </fieldset>}
           {ready ? <button className="roll-launch" type="button" onClick={launch}><Dices size={19}/> Rolar <kbd>Enter</kbd></button>
             : <div className="roll-verdict" aria-live="polite">
-              {settled && passed !== undefined && <div className="check-verdict" data-passed={passed}>
+              {settled && !log?.deathResult && passed !== undefined && <div className="check-verdict" data-passed={passed}>
                 {passed ? <Check size={20}/> : <X size={20}/>}
                 {log?.hitStatus ? (passed ? 'Acertou' : 'Errou') : (passed ? 'Passou' : 'Falhou')}
               </div>}
@@ -472,6 +475,7 @@ export const PolyhedralDiceOverlay: React.FC = () => {
                     Aceitar a falha
                   </button>
                 </div>}
+                {log.deathResult&&<FateVerdict result={log.deathResult}/>}
                 {log.isCrit && <b>{log.isAttackRoll ? 'Acerto crítico natural' : '20 natural'}</b>}{log.isFumble && log.d20Natural === 1 && <b>1 natural</b>}
                 {healing?<p className="roll-healing">
                   <HeartPulse size={16}/>{healing.hp>0?'+'+healing.hp+' PV recuperados':'Sem cura efetiva'}

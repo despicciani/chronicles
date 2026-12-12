@@ -1,11 +1,11 @@
 import { rescueStatus } from '../../../shared/rescue';
-import { deathSaveCheck } from '../../../shared/deathSaveCheck';
+import { deathSaveCheck,deathRoll } from '../../../shared/deathSaveCheck';
 import { useCallback } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import {
   applyBg3ReviveActionPenalty, buildPreviewDiceForFormula, computeCharacterStats,
   consumeCombatantEconomy, evaluateFormula,
-  getCombatantActionsRemaining, resolveViewedMapId,
+  getCombatantActionsRemaining,
   syncCampaignDerivedCharacterStats,
 } from '../../../shared/rulesEngine';
 import type { RollAdvantageMode } from '../../../shared/rulesEngine';
@@ -34,55 +34,18 @@ export function useDeathSaves({
       const char = camp.characters.find((c) => c.id === characterId);
       if (!char || char.hp > 0) return;
 
-      const prevDs = char.deathSaves || { successes: 0, failures: 0 };
-      if (prevDs.dead || (prevDs.failures || 0) >= 3) {
-        showTacticalAlert(`${char.name} já morreu! Apenas o Mestre pode revivê-lo.`);
-        return;
-      }
-      if (prevDs.stabilized || (prevDs.successes || 0) >= 3) {
-        showTacticalAlert(`${char.name} já está estabilizado (3 sucessos) e não corre risco imediato.`);
-        return;
-      }
-
-      // D&D 5e / BG3 Combat Turn Rule: in combat, players can ONLY roll 1 Death Save per turn, on their own turn, spending Standard Action!
-      if (camp.combat.active && resolveViewedMapId(camp, roleRef.current, char.id) === camp.activeMapId) {
-        const charCb = camp.combat.combatants.find(
-          (cb) => cb.type === 'character' && cb.referenceId === char.id
-        );
-        const activeTurnCb = camp.combat.combatants[camp.combat.currentTurnIndex];
-        if (roleRef.current !== 'gm') {
-          if (!charCb) {
-            showTacticalAlert(
-              `${char.name} não está na fila de iniciativa deste combate.`
-            );
-            return;
-          }
-          if (activeTurnCb && activeTurnCb.id !== charCb.id) {
-            showTacticalAlert(
-              `Aguarde seu turno na iniciativa (${activeTurnCb.name} está agindo) para rolar o Teste contra a Morte.`
-            );
-            return;
-          }
-          if (charCb.deathSaveRolledThisTurn) {
-            showTacticalAlert(
-              `${char.name} já rolou seu Teste contra a Morte neste turno! Encerre o turno.`
-            );
-            return;
-          }
-        }
-      }
-
-      const stats = computeCharacterStats(char, camp);
-      const opened = deathSaveCheck(camp, char);
+      const prevDs=char.deathSaves||{successes:0,failures:0};
+      const opened=deathSaveCheck(camp,char,roleRef.current==='gm');
+      if(opened.blocked){showTacticalAlert(opened.blocked);return;}
       const hasAid = Boolean(prevDs.assistedBy);
       const deathMode: RollAdvantageMode = hasAid ? 'advantage' : 'normal';
 
       openManualRoll({
         difficulty: 10,
         title: hasAid ? `Teste contra a Morte (Ajuda: ${prevDs.assistedBy})` : 'Teste contra a Morte',
-        subtitle: camp.combat.active
-          ? 'Gasta sua Ação Padrão do turno • 10+ Sucesso • 20 Natural = 1 PV • 1 Natural = 2 falhas'
-          : `10+ Sucesso • 3 sucessos: ${camp.settings.stabilizeOnThirdSave ? 'estabiliza com 0 PV' : 'recupera 1 PV'} • 20 natural: 1 PV • 1 natural: 2 falhas`,
+        deathCheck:{characterId:char.id,key:opened.key,helper:prevDs.assistedBy,successes:opened.successes,failures:opened.failures,
+          stabilize:!!camp.settings.stabilizeOnThirdSave},
+        subtitle:opened.actor?(opened.actor.actionAvailable===false?'Uma vez por turno · Ação já gasta':'Uma vez por turno · Consome a ação padrão'):undefined,
         formula: '1d20',
         displayFormula: hasAid ? '2d20 (Vantagem)' : '1d20',
         previewDice: buildPreviewDiceForFormula('1d20', deathMode),
@@ -91,94 +54,17 @@ export function useDeathSaves({
         diceSkin: char.diceSkin || 'blood',
         allowAdvantageToggle: false,
         advantageMode: deathMode,
-        onExecute: async (chosenMode) => {
-          const liveCamp = campaignRef.current;
-          const liveChar = liveCamp.characters.find((c) => c.id === char.id);
-          if (!liveChar || liveChar.hp > 0) return;
-
-          if (liveCamp.combat.active && roleRef.current !== 'gm' && resolveViewedMapId(liveCamp, roleRef.current, liveChar.id) === liveCamp.activeMapId) {
-            const liveCharCb = liveCamp.combat.combatants.find(
-              (cb) => cb.type === 'character' && cb.referenceId === liveChar.id
-            );
-            const liveActiveTurnCb = liveCamp.combat.combatants[liveCamp.combat.currentTurnIndex];
-            if (!liveCharCb) {
-              showTacticalAlert(`${liveChar.name} não está na fila de iniciativa.`);
-              return;
-            }
-            if (liveActiveTurnCb && liveActiveTurnCb.id !== liveCharCb.id) {
-              showTacticalAlert(
-                `Aguarde seu turno na iniciativa (${liveActiveTurnCb.name} está agindo) para rolar o Teste contra a Morte.`
-              );
-              return;
-            }
-            if (liveCharCb.deathSaveRolledThisTurn) {
-              showTacticalAlert(
-                `${liveChar.name} já rolou seu Teste contra a Morte neste turno! Encerre o turno.`
-              );
-              return;
-            }
-          }
-
-          const check = deathSaveCheck(liveCamp, liveChar);
-          if (check.key !== opened.key || check.actor?.deathSaveRolledThisTurn) { showTacticalAlert('O teste contra a morte já foi resolvido ou o turno mudou.'); return; }
-          const liveDs = liveChar.deathSaves || { successes: 0, failures: 0 };
-          if (liveDs.dead || liveDs.stabilized || liveDs.successes >= 3 || liveDs.failures >= 3) return;
-          const liveStats = computeCharacterStats(liveChar, liveCamp);
-          const res = evaluateFormula('1d20', liveStats, liveChar, {
-            advantageMode: chosenMode,
-          });
-          const nat = res.d20Natural ?? res.total;
-
-          let nextSucc = liveDs.successes || 0;
-          let nextFail = liveDs.failures || 0;
-          let nextHp = liveChar.hp;
-          let nextStabilized = false;
-          let nextDead = false;
-          let msg = '';
-
-          if (nat === 20) {
-            nextHp = 1;
-            nextSucc = 0;
-            nextFail = 0;
-            msg = '20 NATURAL! Renasceu imediatamente com 1 PV (Ação Padrão gasta — BG3)!';
-          } else if (nat === 1) {
-            nextFail = Math.min(3, nextFail + 2);
-            nextDead = nextFail >= 3;
-            msg = nextDead
-              ? '1 NATURAL! Duas falhas — O herói sucumbiu nos Portões da Morte (3/3 Falhas)!'
-              : `1 NATURAL! Duas falhas nos Portões da Morte (${nextFail}/3).`;
-          } else if (nat >= 10) {
-            nextSucc = Math.min(3, nextSucc + 1);
-            if (nextSucc >= 3 && liveCamp.settings.stabilizeOnThirdSave) {
-              nextHp = 0;
-              nextStabilized = true;
-              nextFail = 0;
-              msg = '3º sucesso! O herói está estabilizado com 0 PV.';
-            } else if (nextSucc >= 3) {
-              nextHp = 1;
-              nextSucc = 0;
-              nextFail = 0;
-              nextStabilized = false;
-              msg = '3º Sucesso contra a Morte! O herói venceu os Portões da Morte e renasceu com 1 PV (Ação Padrão gasta)!';
-            } else {
-              msg = `Sucesso contra a Morte (${nextSucc}/3).`;
-            }
-          } else {
-            nextFail = Math.min(3, nextFail + 1);
-            nextDead = nextFail >= 3;
-            msg = nextDead
-              ? `3ª Falha (${nat}) — O personagem MORREU!`
-              : `Falha contra a Morte (${nextFail}/3).`;
-          }
-
-          const nextDeathPayload: Character['deathSaves'] = {
-            successes: nextSucc,
-            failures: nextFail,
-            stabilized: nextStabilized,
-            dead: nextDead,
-            assistedBy: undefined,
-          };
-
+        onExecute: async () => {
+          const liveCamp=campaignRef.current;
+          const liveChar=liveCamp.characters.find(c=>c.id===char.id);
+          if(!liveChar)return;
+          const check=deathSaveCheck(liveCamp,liveChar,roleRef.current==='gm');
+          if(check.key!==opened.key||check.blocked)return;
+          const faces=evaluateFormula('1d20',undefined,liveChar,{advantageMode:deathMode}).rolledDice.map(d=>d.value);
+          const rolled=deathRoll(liveCamp,liveChar,roleRef.current,faces);
+          if(!rolled)return;
+          const {hp:nextHp,deathSaves:nextDeathPayload}=rolled;
+          const nextStabilized=nextDeathPayload.stabilized;
           const revivedNow = nextHp > 0;
           const applyLocalDeathSave = (prev: CampaignState): CampaignState => {
             const activeTurnCb = prev.combat.active
@@ -242,8 +128,7 @@ export function useDeathSaves({
           if (socket) {
             if (!socket.connected) { showTacticalAlert('Aguarde a reconexão para rolar.'); return; }
             const accepted = await new Promise<boolean>(resolve => socket.timeout(5000).emit('character:deathSave', {
-              characterId: liveChar.id, hp: nextHp, deathSaves: nextDeathPayload,
-              expected: opened.key, consumeAction: Boolean(check.actor), applyRevivePenalty: revivedNow,
+              characterId:liveChar.id,expected:opened.key,faces,
             }, (error: Error | null, ok: boolean) => resolve(!error && ok)));
             if (!accepted) { showTacticalAlert('O teste não foi confirmado. Confira a ficha antes de rolar novamente.'); return; }
           } else {
@@ -259,24 +144,7 @@ export function useDeathSaves({
             if (charTok) triggerSlashVfx(charTok.id, 'heal');
           }
 
-          sendRoll({
-            rollerName: liveChar.name,
-            rollerRole: roleRef.current,
-            rollerColor: liveChar.playerColor || liveChar.tokenColor,
-            diceSkin: liveChar.diceSkin || 'blood',
-            title: hasAid ? `Teste contra a Morte (Ajuda: ${prevDs.assistedBy})` : 'Teste contra a Morte',
-            formula: hasAid ? '2d20 (Vantagem)' : '1d20',
-            individualRolls: res.individualRolls,
-            rolledDice: res.rolledDice,
-            d20Natural: nat,
-            total: nat,
-            difficulty: 10,
-            checkPassed: nat >= 10,
-            isCrit: nat === 20,
-            isFumble: nat === 1 || nextDead,
-            isSecret: false,
-            details: msg,
-          });
+          if(!socket)sendRoll(rolled.log);
         },
       });
     },

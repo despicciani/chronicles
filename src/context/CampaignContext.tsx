@@ -158,6 +158,7 @@ import { resolveAbilitySfxPreset, soundEngine } from '../utils/soundEngine';
 import type { FlyingTokenSnapshot } from './campaign/combat/types';
 import { useCombatLifecycle } from './campaign/combat/useCombatLifecycle';
 import { useCounterspell, type CheckAndTriggerCounterspell } from './campaign/combat/useCounterspell';
+import {deathSaveCheck} from '../shared/deathSaveCheck';
 import { useDeathSaves } from './campaign/combat/useDeathSaves';
 import { useFallDamage } from './campaign/combat/useFallDamage';
 import type {
@@ -348,6 +349,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [fallDamagePrompt, setFallDamagePrompt] = useState<FallDamagePrompt | null>(null);
   const fallDamagePromptRef = useRef<FallDamagePrompt | null>(null);
   fallDamagePromptRef.current = fallDamagePrompt;
+  useEffect(()=>{
+    const check=pendingManualRoll?.deathCheck;
+    if(!check)return;
+    const hero=campaign.characters.find(h=>h.id===check.characterId);
+    const now=hero&&deathSaveCheck(campaign,hero,role==='gm');
+    if(!now||now.key!==check.key||now.blocked)setPendingManualRoll(p=>p?.id===pendingManualRoll.id?null:p);
+  },[campaign,role,pendingManualRoll]);
   useEffect(()=>{
     if(pendingManualRoll?.fallId && pendingManualRoll.fallId!==fallDamagePrompt?.id)
       setPendingManualRoll(prev=>prev?.id===pendingManualRoll.id?null:prev);
@@ -1059,6 +1067,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const isMyRoll = Boolean(entry.rollerPlayerId && entry.rollerPlayerId === myPlayerId);
       if (isMyRoll) {
+        if(entry.deathResult)soundEngine.playSfxPreset('dice');
         if (activeDuelRef.current && !entry.saveDecision) return;
         if (
           entry.rolledDice &&

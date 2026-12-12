@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.39').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.40').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -47,7 +47,7 @@ app.whenReady().then(async () => {
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
     if(!process.argv.includes('--damage-type'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
-    if(process.argv.includes('--heal-detail'))await run('window.healTest=true');
+    if(process.argv.includes('--heal-detail')||process.argv.includes('--fate'))await run('window.healTest=true;window.csTest=true');
     if(process.argv.includes('--fall-panel'))await run('window.fallTest=true');
     if(process.argv.includes('--counter-panel')||process.argv.includes('--heal-detail'))await run('window.csTest=true');
     if(process.argv.includes('--turn-guard')||process.argv.includes('--outcomes'))await run('window.turnTest=true');
@@ -321,6 +321,41 @@ app.whenReady().then(async () => {
       assert.equal(await c.run('table.pixelStrike'),null);
     }
     console.log('PASS four films in order, no interruption, three clients');
+    return;
+  }
+  if(process.argv.includes('--fate')){
+    await gm.run("table.updateCampaign(c=>({...c,settings:{...c.settings,stabilizeOnThirdSave:true},characters:c.characters.map((h,i)=>i?{...h,ownerPlayerId:'witness'}:{...h,hp:0,deathSaves:{successes:2,failures:1,assistedBy:'Lyra'}}),combat:{...c.combat,combatants:c.combat.combatants.map((b,i)=>i?b:{...b,hp:0,actionAvailable:false,actionsRemaining:0})}}))");
+    const witness=await open('player','witness');
+    const capture=async(selector,name)=>{
+      await w.webContents.capturePage();await wait(160);
+      const box=await run("(()=>{const r=document.querySelector("+JSON.stringify(selector)+").getBoundingClientRect();return {x:Math.floor(r.x)-8,y:Math.floor(r.y)-8,width:Math.ceil(r.width)+16,height:Math.ceil(r.height)+16}})()");
+      fs.writeFileSync('release/previews/'+name+'.png',(await w.webContents.capturePage(box)).toPNG());
+    };
+    await until(()=>run("!!document.querySelector('.fate-button:enabled')"),'roll despite action spent');
+    await capture('.fate-dock','destino40');
+    await click('.fate-button');
+    await until(()=>run("document.querySelector('.fate-faces')?.innerText.includes('Estabiliza')"),'third save rule');
+    assert.equal(await run("document.querySelectorAll('.fate-preview i[data-set=true]').length"),3);
+    await capture('.roll-veil .roll-chamber','teste40');
+    await gm.run("table.rollDeathSave(table.campaign.characters[0].id)");
+    await until(()=>gm.run("!!table.pendingManualRoll?.deathCheck"),'GM also has die');
+    await run("Math.random=()=>0.65;table.executeManualRoll('normal')");
+    await until(()=>run("document.querySelector('.fate-verdict')?.innerText.includes('Estabilizado')"),'stable hero');
+    await until(()=>gm.run("!table.pendingManualRoll"),'stale GM die cleared');
+    assert.ok(await witness.run("document.querySelector('.fate-toast')?.innerText.includes('Estabilizado')"));
+    for(const c of [gm,player,witness]){
+      assert.deepEqual(await c.run("(()=>{const h=table.campaign.characters[0],r=table.campaign.rollLog.filter(e=>e.deathResult);return [h.hp,h.deathSaves.stabilized,h.deathSaves.failures,r.length,r[0].rolledDice.length,r[0].rolledDice.filter(d=>d.discarded).length]})()"),[0,true,0,1,2,1]);
+    }
+    await capture('.roll-veil .roll-chamber','estavel40');
+    await run("table.dismissRollOverlay()");
+    await gm.run("table.updateCampaign(c=>({...c,settings:{...c.settings,stabilizeOnThirdSave:false},characters:c.characters.map((h,i)=>i?h:{...h,deathSaves:{successes:2,failures:2}}),combat:{...c.combat,round:3,combatants:c.combat.combatants.map(b=>({...b,deathSaveRolledThisTurn:false}))}}))");
+    await until(()=>gm.run("table.campaign.combat.round===3"),'new turn');
+    await gm.run("table.setDeathSaveManual(table.campaign.characters[0].id,{hp:0,successes:2,failures:2,dead:false,stabilized:false})");
+    await click('.fate-button:enabled');
+    await until(()=>run("document.querySelector('.fate-faces')?.innerText.includes('Volta com 1 PV')"),'revival rule');
+    await gm.run("table.applyDamage('t0',3,true);void 0");
+    await until(()=>run("table.myCharacter.hp===3&&!table.pendingManualRoll&&!document.querySelector('.fate-dock')"),'healing clears pending die');
+    console.log('PASS death save with spent action, assisted dice, shared verdict, stale GM die, healing');
     return;
   }
   if(process.argv.includes('--heal-detail')){

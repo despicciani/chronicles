@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 40 · Testes contra a morte
+
+A barra, a ficha e os dados consultam a mesma regra de turno. O teste mostra o efeito de cada faixa do d20 considerando as marcas atuais e o que o mestre configurou para o terceiro sucesso. A vantagem de socorro vale para um teste. A janela fecha se o herói for curado ou a situação mudar. O mestre ainda pode rolar fora da vez do personagem. A mesa registra uma única rolagem aceita junto com a atualização do herói.
+
 ## Vigília 39 · Resultado do golpe
 
 A tela de dano separa o valor rolado, a Esquiva, as afinidades, a proteção temporária e a perda efetiva de PV. A informação vem do acontecimento na Crônica. Um golpe posterior não altera o resultado anterior. Alvos com PV ocultos mostram só a rolagem. Na cura direta, o lançador vê quanto recuperou e quanto excedeu o limite. Os outros participantes recebem o valor efetivo no aviso de canto quando os PV são públicos.

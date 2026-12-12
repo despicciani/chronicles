@@ -1,3 +1,5 @@
+import {FateDock} from './Fate';
+import {deathSaveCheck} from '../shared/deathSaveCheck';
 import { rescueStatus } from '../shared/rescue';
 import {OpportunityPanel} from './OpportunityPanel';
 import { TurnPlan, PlanShortcuts } from './TurnPlan';
@@ -1663,8 +1665,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                           {/* GM Death Save Controls when Hero is at 0 PV */}
                           {isDead && (() => {
                             const ds = ch.deathSaves || { successes: 0, failures: 0 };
-                            const isPermDead = Boolean(ds.dead || (ds.failures || 0) >= 3);
-                            const isStab = !isPermDead && Boolean(ds.stabilized || (ds.successes || 0) >= 3);
+                            const {blocked:deathLock,dead:isPermDead,stable:isStab}=deathSaveCheck(campaign,ch,true);
                             return (
                               <div className="rounded-md bg-red-950/55 border border-red-500/50 p-2 space-y-1.5">
                                 <div className="flex items-center justify-between text-[9px]">
@@ -1718,11 +1719,12 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                     <>
                                       {!isStab && (
                                         <button
+                                          disabled={!!deathLock}
                                           onClick={() => rollDeathSave(ch.id)}
                                           className="px-1.5 py-1 rounded bg-red-900/80 hover:bg-red-800 border border-red-400/40 text-red-100 text-[10px] font-display font-bold cursor-pointer"
-                                          title="Rolar Teste contra a Morte (1d20) para este herói"
+                                          title={deathLock||'Rolar teste contra a morte para este herói'}
                                         >
-                                          1d20 Morte
+                                          {deathLock||(ds.assistedBy?'2d20 Morte':'1d20 Morte')}
                                         </button>
                                       )}
                                       {!isStab && (
@@ -3565,113 +3567,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
       {role === 'player' && hero && stats && (
         <div data-folded={dockFolded} className="hud-dock-shell fixed bottom-3 left-1/2 -translate-x-1/2 z-30 max-w-[min(1080px,calc(100vw-320px))] pointer-events-auto flex flex-col items-center gap-1.5 select-none">
           <div ref={planHost} className="v-plan-host"/>
-          {/* Player Death's Door HUD Panel when hero is at 0 PV */}
-          {hero.hp <= 0 && (() => {
-            const ds = hero.deathSaves || { successes: 0, failures: 0 };
-            const isHeroPermDead = Boolean(ds.dead || (ds.failures || 0) >= 3);
-            const isHeroStab = !isHeroPermDead && Boolean(ds.stabilized || (ds.successes || 0) >= 3);
-            return (
-              <OrnateFrame
-                accentColor="#9e2427"
-                cornerSize={12}
-                className="rpg-glass-panel rounded-lg px-4 py-2 flex flex-wrap items-center justify-center gap-3 animate-death-pulse"
-              >
-                <div className="flex items-center gap-2">
-                  <Skull className="w-4 h-4 text-[#e07a7d] shrink-0" />
-                  <div className="leading-tight">
-                    <div className="font-display font-bold text-xs text-[#f2b3b5] uppercase tracking-wider">
-                      {isHeroPermDead
-                        ? 'Morto em Combate'
-                        : isHeroStab
-                          ? 'Estabilizado (0 PV)'
-                          : 'Teste contra a Morte'}
-                    </div>
-                    <div className="text-[10px] text-[#a69b88]">
-                      {isHeroPermDead
-                        ? 'Aguarde o Mestre ou um milagre para reviver.'
-                        : isHeroStab
-                          ? '3 sucessos atingidos. Fora de perigo até receber dano ou cura.'
-                          : ds.assistedBy
-                            ? `Ajuda de ${ds.assistedBy}: próximo teste rola 2d20 (Vantagem).`
-                            : '10+ Sucesso • 20 Levanta 1 PV • 1 = 2 Falhas'}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 text-[11px]">
-                  <div className="flex items-center gap-1">
-                    <span className="text-[#74c997] font-semibold">Vida</span>
-                    {[0, 1, 2].map((i) => (
-                      <span
-                        key={i}
-                        className={`w-3 h-3 rounded-full border ${
-                          i < (ds.successes || 0)
-                            ? 'bg-[#2f8556] border-[#74c997]'
-                            : 'border-[#2f8556]/40 bg-[#090b10]'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <span className="text-[#e07a7d] font-semibold">Morte</span>
-                    {[0, 1, 2].map((i) => (
-                      <span
-                        key={i}
-                        className={`w-3 h-3 rounded-full border ${
-                          i < (ds.failures || 0)
-                            ? 'bg-[#9e2427] border-[#e07a7d]'
-                            : 'border-[#9e2427]/40 bg-[#090b10]'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                {!isHeroPermDead && !isHeroStab && (() => {
-                  const notMyTurnInCombat = Boolean(
-                    campaign.combat.active &&
-                      heroCombatant &&
-                      activeTurnCombatant &&
-                      activeTurnCombatant.id !== heroCombatant.id
-                  );
-                  const alreadyRolledThisTurn = Boolean(
-                    campaign.combat.active &&
-                      heroCombatant &&
-                      heroCombatant.actionAvailable === false
-                  );
-                  const locked = notMyTurnInCombat || alreadyRolledThisTurn;
-                  return (
-                    <button
-                      type="button"
-                      disabled={locked}
-                      onClick={() => rollDeathSave(hero.id)}
-                      title={
-                        notMyTurnInCombat
-                          ? `Aguarde seu turno (${activeTurnCombatant?.name || 'outro combatente'} está agindo)`
-                          : alreadyRolledThisTurn
-                            ? 'Você já rolou seu Teste contra a Morte neste turno (Ação Padrão gasta). Encerre o turno.'
-                            : campaign.combat.active
-                              ? 'Rola 1x por turno gastando sua Ação Padrão'
-                              : 'Rolar Teste contra a Morte (1d20)'
-                      }
-                      className="rpg-btn-crimson px-3 py-1.5 rounded text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                    >
-                      <Dices className="w-3.5 h-3.5" />
-                      <span>
-                        {notMyTurnInCombat
-                          ? 'Aguarde seu Turno'
-                          : alreadyRolledThisTurn
-                            ? 'Feito neste Turno'
-                            : ds.assistedBy
-                              ? 'Rolar Destino (2d20)'
-                              : 'Teste de Morte'}
-                      </span>
-                    </button>
-                  );
-                })()}
-              </OrnateFrame>
-            );
-          })()}
+          {hero.hp<=0&&<FateDock hero={hero} campaign={campaign} roll={rollDeathSave}/>}
 
           {/* Ally Rescue Strip */}
           {hero.hp > 0 && (() => {
