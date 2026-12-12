@@ -21,6 +21,7 @@ import { mergeEditedValue, mergeSheetChanges } from '../src/shared/sheetPatch';
 import { preserveNewCombatants, switchCombatMap, type CombatPatchBase } from '../src/shared/mapCombat';
 import { SavePromptQueue, upsertSaveHistory, type SavePromptChange } from '../src/shared/savePromptQueue';
 import { criticalCinematic } from '../src/shared/criticalCinematic';
+import { transferParcel, type Parcel } from '../src/shared/parcel';
 import { claimLoot, type LootClaim } from '../src/shared/lootClaims';
 import { applyChallengeCommand, passesRequestedCheck, recordChallengeRoll } from '../src/shared/skillChallenge';
 import { correctVitality } from '../src/shared/vitalityCorrection';
@@ -3627,10 +3628,34 @@ io.on('connection', (socket) => {
     void persistState().catch(console.error);
     reply(null);
   });
+  socket.on('parcel:send', (parcel:Parcel,reply:(error:string|null)=>void)=>{
+    if(typeof reply!=='function')return;
+    const player=connectedPlayers.get(socket.id);
+    if(!player||player.inLobby)return reply('Entre na mesa antes de entregar.');
+    const gm=isSocketGm(socket.id);
+    if(!gm && (!player.characterId || player.characterId!==parcel?.from))return reply('Você só pode entregar da sua mochila.');
+    if(liveDuel?.chargedInventoryEntryId && Array.isArray(parcel?.lines) && parcel.lines.some(l=>l?.entry?.id===liveDuel?.chargedInventoryEntryId))
+      return reply('Conclua o ataque com o item antes de entregá-lo.');
+    try{
+      campaignState=transferParcel(campaignState,parcel,{gm,playerId:player.playerId});
+    }catch(e){return reply(e instanceof Error?e.message:'Confira o conteúdo da entrega.');}
+    const receipt=campaignState.combatLog!.at(-1)!;
+    broadcastCampaignUpdated();
+    const receiver=campaignState.characters.find(h=>h.id===parcel.to);
+    for(const [sid,p] of connectedPlayers){
+      if(!p.inLobby && p.playerId===receiver?.ownerPlayerId && p.characterId===receiver.id)
+        io.to(sid).emit('parcel:received',{name:receipt.actorName,detail:receipt.detail,heroId:receiver.id});
+    }
+    void persistState().catch(console.error);
+    reply(null);
+  });
+
   socket.on('loot:claim', (claim: LootClaim, reply: (ok: boolean) => void) => {
     if (!claim || typeof reply !== 'function') return;
     const player = connectedPlayers.get(socket.id);
-    if (!player || (!player.characterId && !isSocketGm(socket.id))) return reply(false);
+    if (!player || player.inLobby || !['split','item','gold'].includes(claim.kind)) return reply(false);
+    if (!isSocketGm(socket.id) && (!player.characterId || !campaignState.characters.some(h=>
+      h.id===player.characterId && h.ownerPlayerId===player.playerId))) return reply(false);
     const next = claimLoot(campaignState, claim, player.characterId);
     if (next === campaignState) return reply(false);
     campaignState = next;

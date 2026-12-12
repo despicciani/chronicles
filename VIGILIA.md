@@ -50,7 +50,15 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1 a 15 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1 a 16 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 16 · Entregas entre heróis
+
+- Abra **Ficha → Inventário → Entregar itens e ouro** ou procure **Entregar** no **Ctrl+K**. O botão **Transferir** na mochila já marca uma unidade. O mestre pode escolher de qual ficha retirar os itens.
+- Escolha o destinatário e ajuste as quantidades. Pode incluir ouro ou enviar apenas moedas. A conferência mostra peso, saldo, avisos de equipamento e proficiência. Nada sai da ficha antes de **Confirmar entrega**. A entrega é direta, sem etapa de aceite, como na transferência anterior.
+- O item chega guardado. As anotações acompanham o item. Ao dividir uma pilha de consumíveis com cargas, a unidade aberta fica com quem envia. Se enviar tudo, a unidade aberta também vai.
+- Em **Histórico**, veja entradas e saídas recentes da ficha. Os dados vêm dos últimos 120 eventos da Crônica. O comprovante da mesa inclui os itens e o ouro. As anotações ficam fora do comprovante.
+- A entrega exige conexão. Se o item ou o saldo mudar durante a conferência, volte em **Editar** para revisar. Se faltar a confirmação do servidor, confira o histórico antes de tentar de novo.
 
 ## Vigília 15 · Viagem do grupo
 
@@ -146,4 +154,4 @@ Abra **release/previews/bom-golpe.html** no navegador para rever a animação. P
 
 ## Verificação local
 
-Teste o Atlas com `node_modules\.bin\electron.cmd tests/vigilia.cjs --travel`. Após os builds do cliente e do servidor, execute `node_modules\.bin\electron.cmd tests/vigilia.cjs` para simular o fluxo de cena, mapa, testes e diário com dados temporários. O teste com três clientes está em `tests/multiplayerCombat.cjs`. O fluxo de jogador, plano pessoal, pistas e missões está em `tests/playerDesk.cjs`. Execute `node_modules\.bin\electron.cmd tests/playerDesk.cjs --reconnect` para interromper a rede de um jogador, conferir o retorno e testar o encerramento e a reabertura da sala durante uma queda.
+Para testar entregas com o aplicativo completo, use `tests/vigilia.cjs --delivery` no Electron. O cenário de três clientes fica em `tests/playerDesk.cjs --parcel`. Teste o Atlas com `node_modules\.bin\electron.cmd tests/vigilia.cjs --travel`. Após os builds do cliente e do servidor, execute `node_modules\.bin\electron.cmd tests/vigilia.cjs` para simular o fluxo de cena, mapa, testes e diário com dados temporários. O teste com três clientes está em `tests/multiplayerCombat.cjs`. O fluxo de jogador, plano pessoal, pistas e missões está em `tests/playerDesk.cjs`. Execute `node_modules\.bin\electron.cmd tests/playerDesk.cjs --reconnect` para interromper a rede de um jogador, conferir o retorno e testar o encerramento e a reabertura da sala durante uma queda.

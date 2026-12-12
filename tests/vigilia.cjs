@@ -22,7 +22,7 @@ app.whenReady().then(async () => {
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHRONICLES_DIST_DIR:path.resolve('dist'),PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.pipe(process.stderr);
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.15').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.16').then(r=>r.ok).catch(()=>false),'server');
 
   const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{backgroundThrottling:false}});
   w.webContents.setAudioMuted(true);
@@ -30,6 +30,11 @@ app.whenReady().then(async () => {
   async function click(selector) {
     await until(()=>run("Boolean(document.querySelector("+JSON.stringify(selector)+"))"),selector);
     await run("document.querySelector("+JSON.stringify(selector)+").click()");
+    await wait(320);
+  }
+  async function command(title){
+    await until(()=>run("!!document.querySelector('.v-results button')"),title);
+    await run("Array.from(document.querySelectorAll('.v-results button')).find(b=>b.querySelector('span').textContent==="+JSON.stringify(title)+").click()");
     await wait(320);
   }
   async function snap(name){
@@ -46,8 +51,32 @@ app.whenReady().then(async () => {
   await click('.campaign-volume-actions button');
   await wait(2800);
 
-  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.15').then(r=>r.json());
+  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.16').then(r=>r.json());
   const beforeWave=await snapshot();
+  if(process.argv.includes('--delivery')){
+    await click('.v-open');
+    await run("Array.from(document.querySelectorAll('.v-results button')).find(b=>b.innerText.includes('Ficha do herói')).click()");
+    await click('.sheet-index button:nth-child(3)');
+    await click('[title="Entregar este item para outro jogador"]');
+    assert.equal(await run("document.querySelectorAll('.v-goods [data-picked=true]').length"),1);
+    await click('[aria-label="Fechar entrega"]');
+    assert.ok(await run("!!document.querySelector('.sheet-content')"));
+    await run("Array.from(document.querySelectorAll('.sheet-content button')).find(b=>b.innerText.includes('Entregar itens e ouro')).click()");
+    await until(()=>run("!!document.querySelector('.v-parcel[open]')"),'pack on sheet');
+    assert.equal(await run("document.querySelectorAll('.v-goods [data-picked=true]').length"),0);
+    await run("(()=>{const s=document.querySelector('.v-parcel aside select');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));const g=document.querySelector('.v-parcel-gold input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(g,'1');g.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await click('.v-parcel-next');
+    await click('.v-parcel-next');
+    await until(()=>run("!!document.querySelector('.v-sent')"),'gold delivered');
+    await click('.v-sent button');
+    const after=await snapshot();
+    assert.equal(after.characters[0].gold,beforeWave.characters[0].gold-1);
+    assert.equal(after.characters[1].gold,beforeWave.characters[1].gold+1);
+    assert.equal(after.combatLog.at(-1).parcel.gold,1);
+    assert.equal(await run("Number(document.querySelector('[aria-label=\"Ouro do personagem\"]').value)"),after.characters[0].gold);
+    console.log('PASS full application, item selection, cancellation and direct GM gold handoff in sheet');
+    return;
+  }
   if(process.argv.includes('--travel')){
     const travel=async()=>{await click('.atlas-trigger');await click('[data-travel="map-floresta"]');};
     await travel();
@@ -118,7 +147,7 @@ app.whenReady().then(async () => {
   const resultMap=waveMap(await snapshot());
   assert.equal(resultMap.tokens.length,originalCount+4);
   assert.equal(resultMap.tokens.filter(t=>t.id.startsWith('wave-')&&t.isHidden).length,4);
-  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.15&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
+  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.16&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
   console.log('PASS preview, move one, save, reopen and deploy four hidden reinforcements');
   await run("window.dispatchEvent(new Event('vigilia:deploy'))");
   await click('.v-rank-reveal');
@@ -129,7 +158,7 @@ app.whenReady().then(async () => {
   console.log('PASS confirmation reveals the full group');
   await run("window.sounds=[];window.Audio=class extends Audio {constructor(...args){super(...args);sounds.push(this)}};void 0");
   await click('.v-open');
-  await click('.v-results button:nth-child(2)');
+  await command('Direção de cena');
   const upload=async(i,src,name)=>{
     await run("(async()=>{const input=document.querySelectorAll('.v-media input')["+i+"]; const dt=new DataTransfer(); const data=await (await fetch('"+src+"')).blob();dt.items.add(new File([data],'"+name+"',{type:data.type}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()");
     await until(()=>run("!document.querySelector('fieldset').disabled"),'file sent');
@@ -146,7 +175,7 @@ app.whenReady().then(async () => {
   await until(()=>run("!!document.querySelector('.v-place')"),'placement');
   await run("var layer=document.querySelector('.v-place'),rect=layer.getBoundingClientRect();layer.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,clientX:rect.left+218,clientY:rect.top+218}))");
   await click('.v-open');
-  await click('.v-results button:nth-child(3)');
+  await command('Lembretes de cena');
   await snap('release/previews/lembrete');
   await click('.v-cue-row button');
   await click('.v-live footer button.v-gold');
@@ -158,7 +187,7 @@ app.whenReady().then(async () => {
   await click('.v-live footer button:last-child');
   await until(()=>run("sounds.every(a=>!a.src.includes('noite.wav')||a.paused)"),'audio stopped');
   await click('.v-open');
-  await click('.v-results button:nth-child(4)');
+  await command('Diário da jornada');
   await until(()=>run("!!document.querySelector('.v-pages article img')"),'image in diary');
   await click('.v-pages nav button:nth-child(2)');
   await until(()=>run("!!document.querySelector('.v-outcome[data-picked=true]')"),'choice archived');

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import {PackDelivery} from './PackDelivery';
 import {PartyTravel} from './stage/PartyTravel';
-import { MapPin, Clapperboard, Hourglass, Minus, Plus, BookOpen, CloudRain, Compass, Dices, Eye, Feather, Moon, Search, Sparkles, Sun, User, X, type LucideIcon } from 'lucide-react';
+import { Package, MapPin, Clapperboard, Hourglass, Minus, Plus, BookOpen, CloudRain, Compass, Dices, Eye, Feather, Moon, Search, Sparkles, Sun, User, X, type LucideIcon } from 'lucide-react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { searchText } from '../utils/searchText';
 import type { ActiveModalType } from './TopHeader';
@@ -24,8 +25,8 @@ type Action = { title:string; hint:string; Icon:LucideIcon; run?:()=>void; detai
 type Props = { open:(id:ActiveModalType)=>void; chronicle:()=>void; blocked:boolean };
 
 export function Vigil({open, chronicle, blocked}: Props) {
-  const {campaign,role,pixelStrike,sceneView,runGmCommand,updateCampaign,viewedMapId,quickRollFormula,showTacticalAlert} =
-    useCampaignFields('campaign','role','pixelStrike','sceneView','runGmCommand','updateCampaign','viewedMapId','quickRollFormula','showTacticalAlert');
+  const {campaign,role,activeCharacterId,myCharacter,pixelStrike,sceneView,runGmCommand,updateCampaign,viewedMapId,quickRollFormula,showTacticalAlert} =
+    useCampaignFields('campaign','role','activeCharacterId','myCharacter','pixelStrike','sceneView','runGmCommand','updateCampaign','viewedMapId','quickRollFormula','showTacticalAlert');
   const [reels,setReels]=useState<PixelStrikeCue[]>([]);
   useEffect(()=>setReels([]),[campaign.id]);
   useEffect(()=>{
@@ -114,6 +115,8 @@ export function Vigil({open, chronicle, blocked}: Props) {
     if (gm) list.push({title:'Direção de cena',hint:'Narração, arte e votação secreta',Icon:Feather,run:()=>setMode('director')});
     if (gm && map) list.push({title:'Lembretes de cena',hint:'Marcar no mapa · só o mestre',Icon:Compass,run:()=>window.dispatchEvent(new Event('vigilia:cues'))});
     const journal=(id?:string)=>{setObjective(undefined);setMemory(id);setMode('journey');};
+    const sender=gm?(campaign.characters.find(h=>h.id===activeCharacterId)||campaign.characters[0]):myCharacter;
+    if(sender)list.push({title:'Entregar itens e ouro',hint:'Mochila · Transferir e consultar histórico',Icon:Package,run:()=>window.dispatchEvent(new CustomEvent('vigilia:delivery',{detail:{from:sender.id}}))});
     list.push({title:'Diário da jornada',hint:'Cenas, decisões e missões',Icon:BookOpen,run:()=>journal()});
     list.push({title:'Minhas pistas',hint:'Arquivo pessoal · anotações e missões',Icon:Feather,run:()=>setMode('evidence')});
     list.push({title:'Teatro de golpes',hint:'Animações · pixel art · rever ataques',Icon:Clapperboard,run:()=>setMode('gallery')});
@@ -160,6 +163,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
   }
   const rows=mode==='index'?results():[];
   return <>
+    <PackDelivery key={'parcel-'+campaign.id}/>
     {gm&&<PartyTravel key={campaign.id}/>}
     {!mode && !blocked && !focus && !sceneView && <QuestCompass open={id=>{setMemory(undefined);setObjective(id);setMode('journey');}}/>}
     {clock && !focus && !sceneView && <aside className="v-clock" data-full={clock.filled===clock.steps}>

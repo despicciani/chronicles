@@ -1615,6 +1615,7 @@ export type GmTableCommand =
   | { kind: 'kick'; socketId: string };
 
 export interface CombatLogEntry {
+  parcel?: {from:string; to:string; gold:number; items:Array<{name:string;quantity:number;charges?:number}>};
   eventId?: string;
   eventTargetId?: string;
   concentrationState?: 'pending' | 'held' | 'lost';

@@ -393,6 +393,7 @@ export interface CampaignContextValue {
     targetMarkerId?: string
   ) => void;
   useBossLegendaryResistance: (tokenId: string) => void;
+  sendParcel: (parcel: import('../../shared/parcel').Parcel) => Promise<void>;
   claimChest: (claim: import('../../shared/lootClaims').LootClaim) => void;
   claimTreasureMarker: (markerId: string) => void;
   sendRoll: (entry: Omit<RollLogEntry, 'id' | 'timestamp'>) => void;

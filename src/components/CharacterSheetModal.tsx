@@ -72,7 +72,7 @@ import {
   DomainThemePreset,
   TokenFrameStyle,
 } from '../shared/types';
-import { soundEngine } from '../utils/soundEngine';
+import {parcelId,receiveStock} from '../shared/parcel';
 import { SheetRulebook } from './sheet/SheetRulebook';
 import { searchText } from '../utils/searchText';
 import { SheetRolls } from './sheet/SheetRolls';
@@ -116,7 +116,6 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
     lastSavedHeroFeedback,
     resolveAssetUrl,
     setCharacterConcentration,
-    pushCombatLog,
     switchCharacterForm,
     triggerUltimateCutIn,
   } = useCampaignFields(
@@ -126,7 +125,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
     'adjustHeroInspiration', 'spendHeroInspiration', 'useChargedItemAbility', 'useConsumable',
     'sendRoll', 'playCharacterTheme', 'sendPlayerRequest', 'saveCharacterToVault',
     'importSavedHeroIntoCampaign', 'savedHeroes', 'lastSavedHeroFeedback', 'resolveAssetUrl',
-    'setCharacterConcentration', 'pushCombatLog', 'switchCharacterForm', 'triggerUltimateCutIn'
+    'setCharacterConcentration', 'switchCharacterForm', 'triggerUltimateCutIn'
   );
 
   const heroFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -135,7 +134,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
     text: string;
     imageUrl?: string;
   } | null>(null);
-  const [transferInvId, setTransferInvId] = useState<string | null>(null);
+  const deliver=(from:string,entryId?:string)=>window.dispatchEvent(new CustomEvent('vigilia:delivery',{detail:{from,entryId}}));
 
   const dock = useTableDock();
   const [tab, setTab] = useTableBookmark<'combat' | 'abilities' | 'inventory' | 'bio' | 'manage' | 'rules'>(JSON.stringify([campaign.id, role, role === 'player' ? myCharacter?.id : activeCharacterId || campaign.characters[0]?.id, 'sheet']), 'combat');
@@ -2764,7 +2763,9 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
           {tab === 'inventory' && (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 rpg-card rounded-xl p-3">
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button className="rpg-btn-primary px-3 py-1 text-xs" type="button" onClick={()=>deliver(character.id)}>
+                    Entregar itens e ouro</button>
                   <span className="text-xs font-semibold">Ouro (PO):</span>
                   {role === 'gm' ? (
                     <input
@@ -2802,22 +2803,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                       onClick={() => {
                         if (!addItemId) return;
                         updateChar((c) => {
-                          const existing = c.inventory.find((x) => x.itemId === addItemId);
-                          if (existing) {
-                            return {
-                              ...c,
-                              inventory: c.inventory.map((x) =>
-                                x.id === existing.id ? { ...x, quantity: x.quantity + 1 } : x
-                              ),
-                            };
-                          }
-                          return {
-                            ...c,
-                            inventory: [
-                              ...c.inventory,
-                              { id: `inv-${Date.now()}`, itemId: addItemId, quantity: 1, equipped: false },
-                            ],
-                          };
+                          return {...c,inventory:receiveStock(c.inventory,{id:'inv-'+parcelId(),itemId:addItemId,quantity:1,equipped:false},
+                            campaign.compendium.items.find(i=>i.id===addItemId))};
                         });
                       }}
                       className="rpg-btn-primary px-3 py-1 rounded text-xs flex items-center gap-1 cursor-pointer"
@@ -3000,7 +2987,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                           <button
                             type="button"
                             onClick={() =>
-                              setTransferInvId((curr) => (curr === inv.id ? null : inv.id))
+                              deliver(character.id,inv.id)
                             }
                             className="rpg-card px-2 py-1 rounded text-[11px] hover:border-amber-400 cursor-pointer"
                             title="Entregar este item para outro jogador"
@@ -3010,86 +2997,6 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                         )}
                       </div>
                       </div>
-
-                      {transferInvId === inv.id && (
-                        <div className="pt-2 border-t border-white/10 flex flex-wrap items-center gap-1.5 text-[11px]">
-                          <span className="text-amber-300/90 font-display font-bold">
-                            Entregar 1× {item.name} para:
-                          </span>
-                          {campaign.characters
-                            .filter((other) => other.id !== character.id)
-                            .map((other) => (
-                              <button
-                                key={other.id}
-                                type="button"
-                                onClick={async () => {
-                                  const ok = await openConfirmDialog(
-                                    `Entregar 1× "${item.name}" de ${character.name} para ${other.name}?`,
-                                    'Entregar Item',
-                                    { confirmLabel: 'Entregar', cancelLabel: 'Cancelar' }
-                                  );
-                                  if (!ok) return;
-                                  updateCampaign((prev) => ({
-                                    ...prev,
-                                    characters: prev.characters.map((c) => {
-                                      if (c.id === character.id) {
-                                        return {
-                                          ...c,
-                                          inventory:
-                                            inv.quantity > 1
-                                              ? c.inventory.map((x) =>
-                                                  x.id === inv.id
-                                                    ? { ...x, quantity: x.quantity - 1 }
-                                                    : x
-                                                )
-                                              : c.inventory.filter((x) => x.id !== inv.id),
-                                        };
-                                      }
-                                      if (c.id === other.id) {
-                                        const existing = c.inventory.find(
-                                          (x) => x.itemId === inv.itemId && !x.equipped
-                                        );
-                                        return {
-                                          ...c,
-                                          inventory: existing
-                                            ? c.inventory.map((x) =>
-                                                x.id === existing.id
-                                                  ? { ...x, quantity: x.quantity + 1 }
-                                                  : x
-                                              )
-                                            : [
-                                                ...c.inventory,
-                                                {
-                                                  id: `inv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-                                                  itemId: inv.itemId,
-                                                  quantity: 1,
-                                                  equipped: false,
-                                                },
-                                              ],
-                                        };
-                                      }
-                                      return c;
-                                    }),
-                                  }));
-                                  soundEngine.playSfxPreset('coin');
-                                  pushCombatLog({
-                                    category: 'system',
-                                    actorName: character.name,
-                                    actorKind: 'hero',
-                                    actorColor: character.playerColor || character.tokenColor,
-                                    targetName: other.name,
-                                    targetKind: 'hero',
-                                    summary: `entregou 1× ${item.name} para`,
-                                  });
-                                  setTransferInvId(null);
-                                }}
-                                className="rpg-card px-2 py-0.5 rounded hover:border-amber-400 text-amber-100 cursor-pointer"
-                              >
-                                {other.name}
-                              </button>
-                            ))}
-                        </div>
-                      )}
 
                       {editingItemId === inv.id && (
                         <div className="pt-2.5 border-t border-white/10 space-y-2 text-[11px]">

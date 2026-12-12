@@ -1,3 +1,4 @@
+import {parcelId,receiveStock} from './parcel';
 import { getGridSpanDistance } from './rulesEngine';
 import type { CampaignState } from './types';
 
@@ -16,23 +17,11 @@ export function collectTreasure(prev: CampaignState, mapId: string, markerId: st
     lootRevision: (prev.lootRevision || 0) + 1,
     characters: prev.characters.map((c) => {
       if (c.id !== char.id) return c;
-      const nextInventory = [...c.inventory];
-      for (const loot of lootItems) {
-        if (loot.quantity <= 0) continue;
-        const existingIdx = nextInventory.findIndex((inv) => inv.itemId === loot.itemId);
-        if (existingIdx >= 0) {
-          nextInventory[existingIdx] = {
-            ...nextInventory[existingIdx],
-            quantity: nextInventory[existingIdx].quantity + loot.quantity,
-          };
-        } else {
-          nextInventory.push({
-            id: `inv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            itemId: loot.itemId,
-            quantity: loot.quantity,
-            equipped: false,
-          });
-        }
+      let nextInventory = c.inventory;
+      for(const loot of lootItems){
+        if(!Number.isSafeInteger(loot.quantity)||loot.quantity<=0)continue;
+        nextInventory=receiveStock(nextInventory,{id:'inv-'+parcelId(),itemId:loot.itemId,quantity:loot.quantity,equipped:false},
+          prev.compendium.items.find(i=>i.id===loot.itemId));
       }
       return {
         ...c,

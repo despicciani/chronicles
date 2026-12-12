@@ -607,6 +607,11 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                           </span>
                         </>
                       )}
+                      {entry.parcel && <details className="chronicle-event">
+                        <summary>Comprovante de entrega</summary>
+                        <ul>{entry.parcel.items.map((item,i)=><li key={i}>{item.quantity}× {item.name}{item.charges!=null?' · '+item.charges+' cargas':''}</li>)}
+                          {entry.parcel.gold>0&&<li>{entry.parcel.gold} PO</li>}</ul>
+                      </details>}
                       {(entry.saveResults || entry.eventTargets) && <details className="chronicle-event">
                         <summary>Resultados por alvo ({(entry.saveResults || entry.eventTargets)!.length})</summary>
                         <ul>{(entry.saveResults || entry.eventTargets)!.map(target => {

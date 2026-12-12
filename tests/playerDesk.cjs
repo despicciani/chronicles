@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.15').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.16').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect');
   const sockets = new Set();
   let offline = false;
@@ -36,7 +36,7 @@ app.whenReady().then(async () => {
     front.pipe(back).pipe(front);
   });
   if (reconnect) await new Promise(resolve=>bridge.listen(0,'127.0.0.1',resolve));
-  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {TopHeader} from './src/components/TopHeader';import {SessionLink} from './src/components/SessionLink'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {DialogueStage} from './src/components/stage/DialogueStage';import {StageCanvas} from './src/components/StageCanvas';window.fixture=campaignFixture; function Probe(){window.table=useCampaign();if(window.delayed){const hits=table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel);if(hits.length)window.delayed.push([hits.length,!!table.activeDuel,hits[0].id])}return !window.table.inLobby?React.createElement(React.Fragment,null,window.gmRoster&&React.createElement(TopHeader,{activeModal:null,setActiveModal:()=>{}}),React.createElement(SessionLink,{onChronicle:()=>window.opened=true}),React.createElement(StrikeAudience),React.createElement(DialogueStage),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),window.chatTest&&React.createElement(RightSidebar,{open:true}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
+  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {TopHeader} from './src/components/TopHeader';import {SessionLink} from './src/components/SessionLink'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {DialogueStage} from './src/components/stage/DialogueStage';import {StageCanvas} from './src/components/StageCanvas';import {makeParcel} from './src/shared/parcel';window.makeParcel=makeParcel;window.fixture=campaignFixture; function Probe(){window.table=useCampaign();if(window.delayed){const hits=table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel);if(hits.length)window.delayed.push([hits.length,!!table.activeDuel,hits[0].id])}return !window.table.inLobby?React.createElement(React.Fragment,null,window.gmRoster&&React.createElement(TopHeader,{activeModal:null,setActiveModal:()=>{}}),React.createElement(SessionLink,{onChronicle:()=>window.opened=true}),React.createElement(StrikeAudience),React.createElement(DialogueStage),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),window.chatTest&&React.createElement(RightSidebar,{open:true}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
     await w.loadURL((reconnect && role==='player' ? 'http://127.0.0.1:'+bridge.address().port : url)+'/api/network-info');
@@ -73,6 +73,71 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(300);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--parcel')){
+    const peer=await open('player','friend');
+    await gm.run("table.updateCampaign(c=>{const items=c.compendium.items;const [a,b]=c.characters;const potion=items.find(i=>i.type==='Consumível');return {...c,characters:c.characters.map(h=>h.id===a.id?{...h,gold:30,inventory:[{id:'bottle',itemId:potion.id,quantity:5,equipped:false},{id:'sword',itemId:'item-espada-longa',equipped:true,quantity:1,customNotes:'Um presente da guarda.'},{id:'rod',itemId:'item-cajado-arcano',quantity:1,equipped:false}]}:h.id===b.id?{...h,gold:3,ownerPlayerId:'friend',inventory:[]}:h)}})");
+    await until(()=>peer.run("!!table.myCharacter && table.myCharacter.gold===3"),'receiver');
+    await until(()=>run("table.myCharacter.inventory[0]?.id==='bottle'"),'sender');
+    const openDelivery=async()=>{
+      await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true}));void 0");
+      await until(()=>run("!!document.querySelector('.v-results button')"),'vigilia');
+      await run("Array.from(document.querySelectorAll('.v-results button')).find(e=>e.innerText.includes('Entregar itens')).click()");
+      await until(()=>run("!!document.querySelector('.v-parcel[open]')"),'pack');
+    };
+    await openDelivery();
+    await run("(()=>{const s=document.querySelector('.v-parcel aside select');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));const g=document.querySelector('.v-parcel-gold input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(g,'8');g.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await click('[data-entry=bottle] .v-choose-good');
+    await click('[data-entry=bottle] button:last-child');
+    await click('[data-entry=sword] .v-choose-good');
+    await shot('entrega');
+    assert.ok(await run("document.querySelector('.v-parcel-line:last-child')?.innerText.includes('vai desequipar este item')"));
+    assert.ok(await run("getComputedStyle(document.querySelector('.v-parcel-line')).display==='block'"));
+    w.setContentSize(620,674);
+    await wait(350);
+    assert.ok(await run("document.querySelector('.v-parcel').scrollWidth<=document.querySelector('.v-parcel').clientWidth"));
+    await shot('entrega-compacta');
+    w.setContentSize(1366,820);
+    await wait(300);
+    await click('.v-parcel-next');
+    await shot('conferencia');
+    await click('.v-parcel footer button:first-child');
+    assert.equal(await peer.run("table.myCharacter.gold"),3);
+    await click('.v-parcel-next');
+    await click('.v-parcel-next');
+    await until(()=>run("!!document.querySelector('.v-sent')"),'success');
+    for (const user of [gm,player,peer]){
+      await until(()=>user.run("table.campaign.characters[1].gold===11 && table.campaign.characters[0].gold===22"),'gold');
+      assert.deepEqual(await user.run("table.campaign.characters[1].inventory.map(i=>[i.quantity,i.equipped,i.customNotes||''])"),[[2,false,''],[1,false,'Um presente da guarda.']]);
+      assert.equal(await user.run("table.campaign.combatLog.filter(e=>e.parcel).length"),1);
+    }
+    await click('.v-sent button');
+    await openDelivery();
+    await click('.v-parcel-nav button');
+    assert.ok(await run("document.querySelector('.v-parcel-ledger').innerText.includes('8 PO')"));
+    const order=await run("makeParcel(table.campaign,table.myCharacter,table.campaign.characters[1].id,1,{bottle:1})");
+    const send="table.sendParcel("+JSON.stringify(order)+").then(()=>true,()=>false)";
+    assert.equal(await peer.run(send),false);
+    const results=await Promise.all([player.run(send),gm.run(send),peer.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,inventory:h.inventory.map((v,j)=>j?v:{...v,customNotes:'Para a viagem'})}:h)}));void 0")]);
+    assert.equal(results.filter(v=>v===true).length,1);
+    for(const user of [gm,player,peer]){
+      await until(()=>user.run("table.campaign.characters[1].inventory.some(i=>i.customNotes==='Para a viagem') && table.campaign.characters[1].gold===12"),'simultaneous note and gold');
+      assert.equal(await user.run("table.campaign.characters[1].inventory.reduce((n,i)=>n+i.quantity,0)"),4);
+      assert.equal(await user.run("table.campaign.combatLog.filter(e=>e.parcel).length"),2);
+    }
+    await click('.v-parcel-nav button');
+    await click('[data-entry=bottle] .v-choose-good');
+    await run("(()=>{const s=document.querySelector('.v-parcel aside select');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+    await click('.v-parcel-next');
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,inventory:h.inventory.map(v=>v.id==='bottle'?{...v,customNotes:'Foi alterada'}:v)})}))");
+    await until(()=>run("document.querySelector('.v-parcel-next')?.disabled && document.querySelector('.v-parcel footer').innerText.includes('mochila mudou')"),'review stale');
+    assert.equal(await run("table.campaign.combatLog.filter(e=>e.parcel).length"),2);
+    await click('.v-parcel footer button:first-child');
+    await click('.v-parcel-next');
+    assert.ok(await run("!document.querySelector('.v-parcel-next').disabled && document.querySelector('.v-waybill')!==null"));
+    console.log('PASS changed item blocks confirmation until reviewed again');
+    console.log('PASS pack review, receipt, ownership, simultaneous GM/player handoff and recipient edit');
+    return;
+  }
   if(reconnect){
     const drop=async()=>{
       offline=true;
@@ -154,22 +219,24 @@ app.whenReady().then(async () => {
   await gm.run("table.sendHandout({title:'Carta do faroleiro',text:'Não acenda a lanterna. Os navios que vê na neblina naufragaram há cem anos.',recipientCharacterIds:[table.campaign.characters[0].id]})");
   await click('.v-store button');
   await run("table.dismissHandout()");
-  const book=async i=>{
+  const book=async title=>{
     await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true}));void 0");
-    await click('.v-results button:nth-child('+i+')');
+    await until(()=>run("!!document.querySelector('.v-results button')"),title);
+    await run("Array.from(document.querySelectorAll('.v-results button')).find(b=>b.querySelector('span').textContent==="+JSON.stringify(title)+").click()");
+    await wait(120);
   };
-  await book(2);
+  await book('Minhas pistas');
   await until(()=>run("!!document.querySelector('.v-evidence textarea')"),'archive');
   await run("var field=document.querySelector('.v-evidence textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(field,'O sino tocou três vezes perto das falésias. Perguntar ao barqueiro.');field.dispatchEvent(new Event('input',{bubbles:true}));void 0");
   await run("var link=document.querySelector('.v-evidence select');link.value='q';link.dispatchEvent(new Event('change',{bubbles:true}));void 0");
   await click('.v-journey header button');
-  await book(2);
+  await book('Minhas pistas');
   await until(()=>run("document.querySelector('.v-evidence textarea')?.value.includes('barqueiro')"),'personal notes restored');
   assert.equal(await run("document.querySelector('.v-evidence select').value"),'q');
   assert.equal(await gm.run("JSON.stringify(table.campaign).includes('barqueiro')||JSON.stringify(localStorage).includes('barqueiro')"),false);
   await shot('pistas');
   await click('.v-journey header button');
-  await book(1);
+  await book('Diário da jornada');
   await click('.v-quests summary');
   await click('.v-quests button');
   await click('.v-journey header button');
@@ -219,7 +286,7 @@ app.whenReady().then(async () => {
   console.log('PASS ranged strike after simultaneous close, one per GM, player and witness');
   const state="JSON.stringify([table.campaign.maps.map(m=>[m.weather,m.timeOfDay,m.tokens.map(t=>t.hp)]),table.campaign.rollLog.length,table.myCharacter.mp])";
   const original=await run(state);
-  await book(3);
+  await book('Teatro de golpes');
   await until(()=>run("document.querySelector('.v-gallery aside button')?.innerText.includes('Lua de sangue')"),'session replay');
   await run("var time=document.querySelector('.v-gallery input[type=range]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(time,'487');time.dispatchEvent(new Event('input',{bubbles:true}));void 0");
   await wait(120);

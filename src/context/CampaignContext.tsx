@@ -900,6 +900,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ? {...prev,phase:'retrying'} : {phase:'retrying',since:Date.now(),attempt:0});
     });
 
+    socket.on('parcel:received', (p:{name:string;detail:string;heroId:string})=>{
+      if(!mounted||inLobbyRef.current||!campaignRef.current.characters.some(h=>h.id===p.heroId && h.ownerPlayerId===myPlayerId))return;
+      soundEngine.playSfxPreset('coin');
+      showTacticalAlertRef.current?.('Você recebeu de '+p.name+' · '+p.detail);
+    });
+
     socket.on('room:assigned', ({ characterId }: { characterId: string }) => {
       if (!mounted) return;
       pendingAttackRef.current = null;
@@ -11488,6 +11494,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         dismissSecretPassage,
         moveTokensToMap,
         useBossLegendaryResistance,
+        sendParcel: async parcel=>{
+          const socket=socketRef.current;
+          if(!socket?.connected || !isConnected)throw Error('Reconecte à mesa antes de entregar.');
+          let reason:string|null;
+          try{reason=await socket.timeout(7000).emitWithAck('parcel:send',parcel);}
+          catch{throw Error('A confirmação não chegou. Confira a Crônica antes de tentar novamente.');}
+          if(reason)throw Error(reason);
+          soundEngine.playSfxPreset('coin');
+        },
         claimChest: (claim: LootClaim) => {
           const socket = socketRef.current;
           if (socket?.connected) socket.emit('loot:claim', claim, (ok: boolean) => {
