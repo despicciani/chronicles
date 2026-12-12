@@ -24,6 +24,7 @@ import { criticalCinematic } from '../src/shared/criticalCinematic';
 import { transferParcel, VAULT_ID, vaultStock, type Parcel } from '../src/shared/parcel';
 import { claimLoot, type LootClaim } from '../src/shared/lootClaims';
 import { applyChallengeCommand, passesRequestedCheck, recordChallengeRoll } from '../src/shared/skillChallenge';
+import { playerHistory } from '../src/shared/combatOutcome';
 import { correctVitality } from '../src/shared/vitalityCorrection';
 import type { GmTableCommand, VitalityRecord } from '../src/shared/types';
 import express from 'express';
@@ -197,7 +198,7 @@ function sanitizeCampaignForPlayer(
 
   return {
     ...state,
-    combatLog: state.combatLog?.map(({ vitality, ...entry }) => entry),
+    combatLog: playerHistory(state),
     pausedMapCombats: undefined,
     savedEncounters: [],
     gmNotes: [],

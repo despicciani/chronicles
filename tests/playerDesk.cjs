@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.27').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.28').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect');
   const sockets = new Set();
   let offline = false;
@@ -48,7 +48,7 @@ app.whenReady().then(async () => {
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
     await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(reconnect && role==='gm')await run('window.gmRoster=true');
-    if(process.argv.includes('--melee')||process.argv.includes('--area-scene'))await run("window.testCombat=true;window.drawer=false");
+    if(process.argv.includes('--melee')||process.argv.includes('--area-scene')||process.argv.includes('--outcomes'))await run("window.testCombat=true;window.drawer=false");
     await run(result.outputFiles[0].text);
     await until(()=>run('Boolean(window.table?.isConnected)'),role+' connected');
     await run('table.setInLobby(false)');
@@ -94,6 +94,53 @@ app.whenReady().then(async () => {
       assert.equal(await c.run('table.pixelStrike'),null);
     }
     console.log('PASS four films in order, no interruption, three clients');
+    return;
+  }
+  if(process.argv.includes('--outcomes')){
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>({...h,concentratingSpell:i?null:'Voo',tempHp:i?0:2,inspirationPoints:0})),maps:c.maps.map(m=>({...m,darknessEnabled:false,fogEnabled:false,tokens:m.tokens.map(t=>({...t,hideHpFromPlayers:t.id==='t1'}))}))}))");
+    await until(()=>run("table.myCharacter.concentratingSpell==='Voo'&&document.querySelector('[data-voice-anchor=t1]')"),'both tokens');
+    await gm.run("table.startTacticalSavePrompt({kind:'aoe',title:'Vento cortante',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:12,damageFormula:'6',damageType:'Frio',halfOnSuccess:true,tokens:table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.slice(0,2)})");
+    await until(()=>run("table.activeSavePrompt?.title==='Vento cortante'"),'save window');
+    await run("table.rollSavePromptTarget('t0')");
+    await until(()=>run('!!table.pendingManualRoll'),'roll save');
+    await run("Math.random=()=>0.01;table.executeManualRoll('normal');void 0");
+    await until(()=>gm.run("table.activeSavePrompt?.targets[0].applied"),'first applied');
+    await gm.run("Math.random=()=>.99;table.rollAllPendingSaveTargets();void 0");
+    await until(()=>run("table.activeSavePrompt?.kind==='concentration'"),'follow-up');
+    assert.equal(await run("document.querySelectorAll('.outcome-mark').length"),0);
+    await run("table.dismissSavePrompt()");
+    await until(()=>run("!table.activeSavePrompt&&document.querySelectorAll('.outcome-mark').length===2"),'both outcomes');
+    const read="Array.from(document.querySelectorAll('.outcome-mark'),m=>m.getAttribute('aria-label'))";
+    await until(()=>run("!!document.querySelector('.outcome-mark [data-focus=lost]')"),'concentration verdict');
+    assert.equal(await run('table.campaign.combatLog.some(e=>e.vitality)'),false);
+    assert.equal(await run("table.campaign.combatLog.some(e=>e.eventTargetId==='t1'&&(e.publicLoss||e.detail||e.actualDamage))"),false);
+    const marks=await run(read);
+    console.log('map after concentration',marks);
+    assert.match(marks[0],/Falhou.*−4 PV.*−2 PV temporários.*Perdeu a concentração/);
+    assert.equal(marks[1],'Passou na salvaguarda');
+    await click('div.v-chronicle-toggle button');
+    await click('.chronicle-event summary');
+    const before=await run('JSON.stringify([table.campaign.characters,table.campaign.combatLog,table.campaign.rollLog])');
+    await click('.chronicle-review');
+    assert.deepEqual(await run(read),marks);
+    assert.equal(await run("document.querySelectorAll('.outcome-mark[data-review=true]').length"),2);
+    assert.equal(await gm.run("!!document.querySelector('.outcome-mark[data-review=true]')"),false);
+    assert.equal(await run("document.querySelectorAll('.chronicle-vitals').length"),1);
+    await wait(2200);
+    await shot('resultado-area',260);
+    assert.equal(await run('JSON.stringify([table.campaign.characters,table.campaign.combatLog,table.campaign.rollLog])'),before);
+    await wait(6700);
+    assert.equal(await run("document.querySelectorAll('.outcome-mark').length"),0);
+    console.log('PASS partial ward, concealed HP, losses after queued concentration, private review and expiry');
+    const hpBefore=await run("table.myCharacter.hp");
+    await gm.run("table.runGmCommand({kind:'correct',entryId:table.campaign.combatLog.find(e=>e.eventTargetId==='t0'&&e.category==='damage').id,revision:0,amount:3})");
+    await until(()=>run("table.myCharacter.hp==="+(hpBefore+3)),'corrected HP');
+    await click('.chronicle-review');
+    assert.match((await run(read))[0],/−1 PV.*−2 PV temporários.*Perdeu a concentração/);
+    assert.equal(await run("table.myCharacter.concentratingSpell"),null);
+    assert.equal(await run("document.querySelector('.chronicle-vitals').innerText.includes('−1 PV')"),true);
+    assert.equal(await run("table.campaign.combatLog.some(e=>e.vitality)"),false);
+    console.log('PASS GM correction refreshes player review without replaying concentration');
     return;
   }
   if(process.argv.includes('--area-scene')){

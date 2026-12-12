@@ -1,3 +1,5 @@
+import {reviewOutcome} from './stage/OutcomeReview';
+import {concealHealth,outcomeText,targetOutcome} from '../shared/combatOutcome';
 import {chronicleReplays} from '../shared/strikeReels';
 import {ChronicleReplay} from './ChronicleReplay';
 import {sceneName} from './StrikeGallery';
@@ -6,7 +8,7 @@ import './chat.css';
 import { TokenPortrait } from './TokenPortrait';
 import { openAlertDialog, openTextPrompt } from '../services/dialogs';
 import {
-  ArrowDown, Clapperboard, CheckCircle2,
+  ArrowDown, Clapperboard, CheckCircle2, MapPinned, ShieldCheck, ShieldX, Diamond, DiamondMinus,
   Dices,
   Pencil,
   EyeOff,
@@ -89,11 +91,11 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     sendChatMessage,
     markChatRead,
     serverUrl,
-    resolveAssetUrl, strikeReels,
+    resolveAssetUrl, strikeReels, viewedMapId, activeDuel, activeSavePrompt, pendingManualRoll,
   } = useCampaignFields(
     'campaign', 'role', 'myPlayerId', 'myCharacter', 'connectedPlayers',
     'applyDamage', 'updateCampaign', 'runGmCommand', 'chatMessages', 'unreadChatCount', 'sendChatMessage',
-    'markChatRead', 'serverUrl', 'resolveAssetUrl', 'strikeReels'
+    'markChatRead', 'serverUrl', 'resolveAssetUrl', 'strikeReels', 'viewedMapId', 'activeDuel', 'activeSavePrompt', 'pendingManualRoll'
   );
 
   const [activeTab, setActiveTab] = useState<'combat' | 'dice' | 'chat'>('combat');
@@ -158,6 +160,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                       ));
   const combatEntries = campaign.combatLog || [];
   const tokensById = useMemo(() => new Map(campaign.maps.flatMap(map => map.tokens.map(token => [token.id, token] as const))), [campaign.maps]);
+  const viewedMap=campaign.maps.find(m=>m.id===viewedMapId)??campaign.maps.find(m=>m.id===campaign.activeMapId);
   const groupedEvents = useMemo(() => {
     const groups = new Map<string, CombatLogEntry[]>();
     for (const row of combatEntries) {
@@ -168,6 +171,24 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     }
     return groups;
   }, [combatEntries]);
+  const reviewable=useMemo(()=>{
+    const ids=new Set<string>();
+    if(!open)return ids;
+    const current=new Map(viewedMap?.tokens.map(t=>[t.id,t]));
+    for(const entry of combatEntries){
+      if(!entry.eventId)continue;
+      const linked=entry.concentrationState?[entry]:groupedEvents.get(entry.eventId)||[];
+      for(const target of entry.saveResults||entry.eventTargets||[]){
+        const token=current.get(target.tokenId);
+        if(!token||role!=='gm'&&token.isHidden&&!token.visibleToCharacterIds?.includes(myCharacter?.id||''))continue;
+        if(outcomeText(targetOutcome(entry,linked,token.id),concealHealth(token,campaign,role==='gm'))){
+          ids.add(entry.id);
+          break;
+        }
+      }
+    }
+    return ids;
+  },[open,viewedMap,combatEntries,role,campaign,groupedEvents,myCharacter?.id]);
   const clips=useMemo(()=>chronicleReplays(combatEntries,strikeReels||[]),[combatEntries,strikeReels]);
   const filteredCombat = useMemo(
     () =>
@@ -661,13 +682,16 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                       </details>}
                       {(entry.saveResults || entry.eventTargets) && <details className="chronicle-event">
                         <summary>Resultados por alvo ({(entry.saveResults || entry.eventTargets)!.length})</summary>
+                        {reviewable.has(entry.id)&&
+                          <button type="button" className="chronicle-review" title="Mostra os resultados nas posições atuais, só na sua tela"
+                            disabled={!!activeDuel||!!activeSavePrompt||!!pendingManualRoll}
+                            onClick={()=>reviewOutcome(entry.eventId!)}><MapPinned size={14}/> Rever no mapa</button>}
                         <ul>{(entry.saveResults || entry.eventTargets)!.map(target => {
                           const save = entry.saveResults?.find(t => t.tokenId === target.tokenId);
                           const linked = (groupedEvents.get(entry.eventId || '') || []).filter(r => r.eventTargetId === target.tokenId);
-                          const impacts = linked.filter(r => r.category === 'damage' && !r.correctionOf && r.actualDamage !== undefined);
-                          const damage = impacts.reduce((total, hit) => total + hit.actualDamage!, 0);
-                          const concentration = linked.filter(r => r.concentrationState).at(-1)?.concentrationState;
                           const token = tokensById.get(target.tokenId);
+                          const hideHealth=concealHealth(token,campaign,role==='gm');
+                          const {hp,ward,calculated,focus:concentration}=targetOutcome(entry,entry.concentrationState?[entry,...linked]:linked,target.tokenId);
                           const visible = role === 'gm' || !!token && (!token.isHidden || !!myCharacter && token.visibleToCharacterIds?.includes(myCharacter.id));
                           const name = maskHiddenNameForRole(target.name, role, campaign, target.tokenId);
                           const reveal = visible && name !== '???';
@@ -678,14 +702,19 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                               imageUrl={reveal ? image : undefined} frameStyle={reveal ? hero?.tokenFrameStyle || token?.frameStyle : 'runic'}
                               playerColor={reveal ? hero?.playerColor || token?.color || '#736958' : '#625e57'} sizePx={30}/></span>
                             <div className="chronicle-target-body"><strong>{name}</strong>
-                            {save && <span data-save={save.status}>{save.status === 'pending' ? 'Aguardando teste' : save.status === 'passed' ? '✓ Passou' : '× Falhou'}{save.total !== undefined && ' · ' + save.total}</span>}
-                            <div className="chronicle-impact" data-linked={!!concentration && impacts.length > 0}>
-                            {impacts.length ? <div>{damage} de dano recebido</div> : save && save.status !== 'pending' && <div>{save.damageToApply ? save.damageToApply + (save.applied ? ' de dano calculado' : ' de dano pendente') : 'Sem dano'}</div>}
-                            {concentration && <div className="chronicle-focus" data-state={concentration}>{concentration === 'lost' ? 'Perdeu a concentração' : concentration === 'held' ? 'Manteve a concentração' : 'Concentração em teste'}</div>}
+                            {save && <span data-save={save.status}>{save.status === 'pending' ? 'Aguardando teste' : save.status === 'passed' ? <><ShieldCheck size={14}/> Passou</> : <><ShieldX size={14}/> Falhou</>}{save.total !== undefined && ' · ' + save.total}</span>}
+                            <div className="chronicle-impact" data-linked={!!concentration && calculated!==undefined}>
+                            {!hideHealth&&(hp!==undefined?<div className="chronicle-vitals">
+                              <span><Heart size={12}/>{hp?'−'+hp+' PV':'Sem perda de PV'}</span>
+                              {!!ward&&<span><Shield size={12}/>−{ward} temporários</span>}
+                            </div>:calculated!==undefined?<div>{calculated} de dano calculado</div>:
+                              !entry.concentrationState&&save&&save.status!=='pending'&&save.damageToApply>0?
+                                <div>{save.damageToApply+(save.applied?' de dano calculado':' de dano pendente')}</div>:null)}
+                            {concentration && <div className="chronicle-focus" data-state={concentration}>{concentration === 'lost' ? <><DiamondMinus size={13}/> Perdeu a concentração</> : concentration === 'held' ? <><Diamond size={13}/> Manteve a concentração</> : 'Concentração em teste'}</div>}
                             </div>
                             {linked.map(row => <div key={row.id}>
-                              {(row.correctionOf || row.category === 'heal' || row.category === 'death' || (row.category === 'condition' && !row.concentrationState)) && maskHiddenNamesInText(row.summary, role, campaign)}
-                              {row.detail && <details className="damage-account"><summary>{row.vitality?.revision ? 'Ver cálculo original' : 'Ver cálculo'}</summary>{maskHiddenNamesInText(row.detail, role, campaign)}</details>}
+                              {(!hideHealth&&row.correctionOf || row.category === 'heal' || row.category === 'death' || (row.category === 'condition' && !row.concentrationState)) && maskHiddenNamesInText(row.summary, role, campaign)}
+                              {!hideHealth&&row.detail && <details className="damage-account"><summary>{row.vitality?.revision ? 'Ver cálculo original' : 'Ver cálculo'}</summary>{maskHiddenNamesInText(row.detail, role, campaign)}</details>}
                               {correctionButton(row)}
                             </div>)}
                             </div>

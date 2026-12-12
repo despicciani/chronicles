@@ -1639,6 +1639,7 @@ export interface CombatLogEntry {
   eventTargetId?: string;
   concentrationState?: 'pending' | 'held' | 'lost';
   actualDamage?: number;
+  publicLoss?: {hp:number;ward:number};
   eventTargets?: {tokenId: string; name: string}[];
   recovery?: { characterId: string; healerName?: string };
   saveResults?: Pick<TacticalSaveTargetEntry, 'tokenId' | 'name' | 'status' | 'total' | 'damageToApply' | 'applied'>[];

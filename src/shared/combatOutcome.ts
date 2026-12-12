@@ -1,0 +1,86 @@
+import type {CampaignState,CombatLogEntry,MapToken} from './types';
+
+export interface TargetOutcome {
+  save?:'passed'|'failed';
+  focus?:CombatLogEntry['concentrationState'];
+  hp?:number;
+  ward?:number;
+  calculated?:number;
+}
+
+// Each corrected receipt already includes the revision. Adding the correction lines
+// a second time would disagree with the sheet, especially after a later heal.
+function lossOf(row:CombatLogEntry){
+  return row.vitality?{hp:Math.max(0,-row.vitality.hpApplied),ward:Math.max(0,-row.vitality.tempApplied)}:row.publicLoss;
+}
+
+export function targetOutcome(header:CombatLogEntry,linked:CombatLogEntry[],tokenId:string):TargetOutcome{
+  const rows=linked.filter(r=>r.eventTargetId===tokenId&&!r.correctionOf);
+  const focus=rows.filter(r=>r.concentrationState).at(-1)?.concentrationState;
+  const save=header.concentrationState?undefined:header.saveResults?.find(s=>s.tokenId===tokenId);
+  const hits=rows.filter(r=>r.category==='damage'&&(r.vitality||r.publicLoss||r.actualDamage!==undefined));
+  const result:TargetOutcome={focus,save:save?.applied&&save.status!=='pending'?save.status:undefined};
+  if(hits.length){
+    result.calculated=hits.reduce((n,r)=>n+(r.actualDamage??0),0);
+    const losses=hits.map(lossOf);
+    if(losses.every(r=>r!==undefined)){
+      result.hp=losses.reduce((n,r)=>n+r.hp,0);
+      result.ward=losses.reduce((n,r)=>n+r.ward,0);
+    }
+  }else if(result.save&&save?.damageToApply===0)result.hp=0;
+  return result;
+}
+
+export function concealHealth(token:MapToken|undefined,campaign:CampaignState,gm:boolean){
+  if(gm)return false;
+  if(!token||token.isHidden)return true;
+  return token.hideHpFromPlayers??(token.type==='monster'
+    ?campaign.compendium.monsters.find(m=>m.id===token.referenceId)?.hideHpFromPlayers
+    :token.type==='npc'?campaign.npcs.find(n=>n.id===token.referenceId)?.hideHpFromPlayers:false)??false;
+}
+
+// Give players the change, never the original HP snapshot or correction metadata.
+export function playerHistory(state:CampaignState){
+  if(!state.combatLog?.length)return state.combatLog;
+  const tokens=new Map(state.maps.flatMap(m=>m.tokens.map(t=>[t.id,t] as const)));
+  const hidden=(id:string)=>concealHealth(tokens.get(id),state,false);
+  return state.combatLog.map(row=>{
+    const {vitality,publicLoss,...entry}=row;
+    if(entry.saveResults)entry.saveResults=entry.saveResults.map(t=>hidden(t.tokenId)?{...t,damageToApply:0}:t);
+    if(entry.category!=='damage'&&entry.category!=='heal')return entry;
+    const id=entry.eventTargetId||vitality?.tokenId;
+    if(id&&hidden(id)){
+      delete entry.detail;
+      delete entry.actualDamage;
+      entry.summary=entry.correctionOf?'teve os PV corrigidos':entry.category==='heal'?'recebeu cura':'sofreu dano';
+    }else if(id&&entry.eventId&&entry.category==='damage'&&vitality){
+      return {...entry,publicLoss:lossOf(row)};
+    }
+    return entry;
+  });
+}
+
+export function eventOutcomes(rows:CombatLogEntry[],events:string[]){
+  const result=new Map<string,TargetOutcome>();
+  for(const id of events){
+    const group=rows.filter(r=>r.eventId===id);
+    const header=group.find(r=>!r.eventTargetId&&(r.saveResults||r.eventTargets))??group.find(r=>r.concentrationState);
+    if(!header)continue;
+    const ids=new Set((header.saveResults||header.eventTargets||[]).map(t=>t.tokenId));
+    for(const row of group)if(row.eventTargetId&&row.concentrationState)ids.add(row.eventTargetId);
+    for(const token of ids){
+      const outcome=targetOutcome(header,group,token);
+      if(outcome.save||outcome.focus||outcome.hp!==undefined||outcome.calculated!==undefined)result.set(token,outcome);
+    }
+  }
+  return result;
+}
+
+export function outcomeText(value:TargetOutcome,conceal:boolean){
+  return [
+    value.save==='passed'?'Passou na salvaguarda':value.save==='failed'?'Falhou na salvaguarda':'',
+    !conceal&&value.hp!==undefined?(value.hp?'−'+value.hp+' PV':'Sem perda de PV'):'',
+    !conceal&&value.ward?'−'+value.ward+' PV temporários':'',
+    value.focus==='lost'?'Perdeu a concentração':value.focus==='held'?'Manteve a concentração':value.focus==='pending'?'Concentração em teste':''
+  ].filter(Boolean).join(' · ');
+}

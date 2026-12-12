@@ -50,7 +50,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1 a 27 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1 a 28 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 28 · Resultado de magias
+
+- Depois dos testes, o escudo indica sucesso ou falha. O losango mostra a concentração mantida ou perdida. Passe o cursor sobre o token para ler o resultado.
+- Na Crônica, abra Resultados por alvo → Rever no mapa. Os indicadores reaparecem por sete segundos, só na sua tela, nas posições atuais dos tokens.
+- Coração e escudo separam a perda de PV da absorção por PV temporários. As correções do mestre atualizam essa conta sem somar o ajuste duas vezes. PV ocultos permanecem sem números nos indicadores.
 
 ## Vigília 27 · Ensaio de combate
 

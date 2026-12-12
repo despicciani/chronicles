@@ -1,6 +1,8 @@
 import {DeploymentLayer} from './stage/DeploymentLayer';
 import {useNameplates} from './stage/useNameplates';
 import { VoiceLayer, VoiceControls } from './stage/VoiceLayer';
+import {OutcomeMark,useOutcomeReview} from './stage/OutcomeReview';
+import {concealHealth,outcomeText} from '../shared/combatOutcome';
 import { TokenImpacts } from './stage/TokenImpacts';
 import { weaponAccess } from '../shared/weaponRules';
 import { MapAtlas } from './stage/MapAtlas';
@@ -230,7 +232,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     triggerOpportunityPrompt,
     enqueueOpportunityPrompts,
     performCombatManeuver,
-    activeDuel,
+    activeDuel, activeSavePrompt, pendingManualRoll,
     advantageMode,
     setCharacterNextAttackOverride,
     triggerTrapOnToken,
@@ -265,7 +267,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     'castAoEAbility', 'executeCombatJump', 'executeTeleportAbility', 'applyDamage', 'triggerSlashVfx', 'pushCombatLog',
     'deleteCharacter', 'assistDeathSave', 'gmResolveDeathSave', 'claimTreasureMarker',
     'resolveAssetUrl', 'showTacticalAlert', 'opportunityPrompt', 'triggerOpportunityPrompt',
-    'enqueueOpportunityPrompts', 'performCombatManeuver', 'activeDuel', 'advantageMode',
+    'enqueueOpportunityPrompts', 'performCombatManeuver', 'activeDuel', 'activeSavePrompt', 'pendingManualRoll', 'advantageMode',
     'setCharacterNextAttackOverride', 'triggerTrapOnToken', 'triggerSecretPassage',
     'moveTokensToMap', 'triggerAoESavePrompt', 'startCombatFromMap', 'screenShakeIntensity',
     'autoCameraFocus', 'setAutoCameraFocus',
@@ -280,6 +282,11 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     campaign.maps.find((m) => m.id === viewedMapId) ||
     campaign.maps.find((m) => m.id === campaign.activeMapId) ||
     campaign.maps[0];
+
+  const {outcomes,manual:reviewing}=useOutcomeReview(
+    [campaign.id,activeMap?.id,role,myCharacter?.id].join('/'),activeSavePrompt,
+    !!activeDuel||!!pendingManualRoll,campaign.combatLog
+  );
 
   const hasActiveOpportunityPrompt = Boolean(
     opportunityPrompt &&
@@ -6351,6 +6358,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
               const tokPx = effectiveTokSize * cellPx;
               const hpPct = Math.max(0, Math.min(100, (tok.hp / Math.max(1, tok.maxHp)) * 100));
               const tokenVfx = floatingVfx.filter((v) => v.tokenId === tok.id || v.tokenId === linkedChar?.id);
+              const outcome=outcomes?.get(tok.id);
+              const hideHealth=!!outcome&&concealHealth(tok,campaign,role==='gm');
               const tokenSlashes = slashVfx.filter((s) => s.tokenId === tok.id);
               const missed = tokenSlashes.some((s) => s.kind === 'miss');
 
@@ -6951,6 +6960,10 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                     const spell = linkedChar?.concentratingSpell || cb?.concentratingSpell;
                     if ((tok.elevationMeters || 0) > 0) rows.push('Elevação · ' + tok.elevationMeters + ' m');
                     if (spell) rows.push(`Concentrando · ${spell}`);
+                    if(outcome){
+                      const summary=outcomeText(outcome,hideHealth);
+                      if(summary)rows.unshift((reviewing?'Crônica · ':'')+summary);
+                    }
                     return rows.length > 0 && <div className="token-effects">{rows.map((row, i) => <span key={i}>{row}</span>)}</div>;
                   })()}
                   {/* Carved Brass Nameplate */}
@@ -7006,6 +7019,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   {effectiveCondIds.includes('cond-caido') && <span className="token-prone-mark" aria-label="Caído"/>}
                   {(tok.elevationMeters || 0) > 0 && <span className="token-flight-shadow" aria-label="Em voo"/>}
 
+                  {outcome&&<OutcomeMark value={outcome} conceal={hideHealth} manual={reviewing} size={tokPx}/>}
                   <TokenImpacts hits={tokenVfx} temp={Math.max(0,linkedChar?.tempHp||0)}/>
 
                   {/* Token Floating Context Action Menu (Unclipped + Auto-Flip Above/Below & Left/Right!) */}

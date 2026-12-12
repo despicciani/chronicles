@@ -7792,7 +7792,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [emitSceneEffect]);
 
   const setCharacterConcentration = useCallback(
-    (characterId: string, spellName: string | null, broken = false) => {
+    (characterId: string, spellName: string | null, broken = false, source?:TacticalSavePrompt, abandoned=false) => {
       if (broken) showConcentrationResult(characterId, 'broken');
       const currChar = campaignRef.current.characters.find((c) => c.id === characterId);
       const prevSpell = currChar?.concentratingSpell || null;
@@ -7822,15 +7822,16 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       if (spellName === null && prevSpell && currChar) {
         const affectedNames = concEffectsToClear.flatMap((e) => e.targetNames).filter(Boolean);
+        const sourceToken=source?.targets.find(t=>t.characterId===characterId);
+        const loss=abandoned?'abandonou o teste de concentração em ':broken?'perdeu a concentração em ':'encerrou concentração em ';
         pushCombatLog({
+          eventId:source?.parentEventId,
+          eventTargetId:source?.parentEventId?sourceToken?.tokenId:undefined,
           category: 'condition',
           actorName: currChar.name,
           actorKind: 'hero',
           actorColor: currChar.playerColor || currChar.tokenColor,
-          summary:
-            affectedNames.length > 0
-              ? `encerrou concentração em ${prevSpell} — efeito removido de ${affectedNames.join(', ')}`
-              : `encerrou concentração em ${prevSpell}`,
+          summary: loss+prevSpell+(affectedNames.length?' — efeito removido de '+affectedNames.join(', '):''),
         });
       }
     },
@@ -8089,9 +8090,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             ? () => {
                 const livePrompt = activeSavePromptRef.current;
                 const liveEntry = livePrompt?.targets.find((t) => t.tokenId === tokenId);
-                if (!livePrompt || !liveEntry || liveEntry.status !== 'pending') return;
+                if (!livePrompt || livePrompt.id!==prompt.id || !liveEntry || liveEntry.status !== 'pending') return;
                 if (liveEntry.characterId) {
-                  setCharacterConcentration(liveEntry.characterId, null, true);
+                  setCharacterConcentration(liveEntry.characterId, null, true,livePrompt,true);
                 }
                 const nextPrompt: TacticalSavePrompt = {
                   ...livePrompt,
@@ -8100,13 +8101,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   ),
                 };
                 emitSavePromptState(nextPrompt);
-                pushCombatLog({
-                  category: 'condition',
-                  actorName: liveEntry.name,
-                  actorKind: 'hero',
-                  actorColor: liveEntry.color,
-                  summary: 'perdeu a Concentração (fechou o teste sem rolar)!',
-                });
                 showTacticalAlert(
                   `⚠️ ${liveEntry.name} fechou o teste sem rolar e perdeu a Concentração!`
                 );
@@ -8271,7 +8265,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             !passed &&
             liveEntry.characterId
           ) {
-            setCharacterConcentration(liveEntry.characterId, null, true);
+            setCharacterConcentration(liveEntry.characterId, null, true,livePrompt);
           }
           if (passed && livePrompt.removeConditionOnPassId) {
             const condToRemove = livePrompt.removeConditionOnPassId;
@@ -8487,7 +8481,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     emitSavePromptState({ ...prompt, targets: nextTargets });
     soundEngine.playSfxPreset('dice');
-    brokenConcCharIds.forEach((cid) => setCharacterConcentration(cid, null, true));
+    brokenConcCharIds.forEach((cid) => setCharacterConcentration(cid, null, true,prompt));
   }, [applyDamage, emitSavePromptState, getTokenSaveBonus, setCharacterConcentration, triggerSlashVfx, updateCampaign]);
 
   const acceptFailedSaveTarget = useCallback(
@@ -8499,7 +8493,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const applyCond = Boolean(prompt.applyConditionId);
       if (prompt.kind === 'concentration' && entry.characterId) {
-        setCharacterConcentration(entry.characterId, null, true);
+        setCharacterConcentration(entry.characterId, null, true,prompt);
       } else if (entry.damageToApply > 0 || applyCond) {
         if (prompt.casterName && entry.damageToApply > 0) {
           recordCombatStat(prompt.casterName, '#e0b84c', { damage: entry.damageToApply });
@@ -8564,7 +8558,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         campaignRef.current.characters.find(c => c.id === t.characterId))) return t;
       const applyCond = Boolean(t.status === 'failed' && prompt.applyConditionId);
       if (prompt.kind === 'concentration' && t.status === 'failed' && t.characterId) {
-        setCharacterConcentration(t.characterId, null, true);
+        setCharacterConcentration(t.characterId, null, true,prompt);
       } else if (t.damageToApply > 0 || applyCond) {
         applyDamage(
           t.tokenId,
@@ -8793,14 +8787,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const failedIds = new Set(pendingTargets.map((t) => t.tokenId));
           pendingTargets.forEach((t) => {
             if (t.characterId) {
-              setCharacterConcentration(t.characterId, null, true);
-              pushCombatLog({
-                category: 'condition',
-                actorName: t.name,
-                actorKind: 'hero',
-                actorColor: t.color,
-                summary: 'perdeu a Concentração (fechou o teste sem rolar)!',
-              });
+              setCharacterConcentration(t.characterId, null, true,livePrompt,true);
             }
           });
           showTacticalAlert(
