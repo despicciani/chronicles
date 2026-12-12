@@ -50,7 +50,16 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1 a 11 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1 a 12 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 12 · Em cena
+
+Na barra do herói, abra **Cena → Em Cena**. Escolha o lado, o tom e uma fala inicial de até 500 caracteres. Pelo menu do token, o mestre também pode colocar NPCs em cena. O ponto ao lado de uma posição indica que ela está ocupada. Se dois personagens entrarem juntos pelo mesmo lado, o segundo usa a outra posição livre. O mestre pode substituir um retrato. Um jogador só pode alterar o próprio herói.
+
+- A **pena** abre a próxima fala. Enter envia e Shift+Enter pula linha. O texto permanece até ser substituído ou até o personagem sair de cena.
+- **Sussurro** dá um tom à fala pública. Para uma conversa particular, escolha o destinatário no chat.
+- Use **Falar e reagir** no mapa ou **/falar** no chat para uma intervenção breve. Depois que os balões terminam, volta a fala que estava no retrato.
+- A seta recolhe o retrato só para você. O X tira aquele personagem da cena de todos. Se o token estiver oculto, o retrato só aparece para o mestre e quem puder ver esse token.
 
 ## Vigília 11 · Vozes no mapa
 

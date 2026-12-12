@@ -452,6 +452,7 @@ export interface ActiveDomainState {
 export type RpSpotlightTone = 'normal' | 'serious' | 'intense' | 'whisper' | 'epic';
 
 export interface RpSpotlightEntry {
+  mapId?: string;
   id: string;
   slot: 'left' | 'right';
   speakerName: string;

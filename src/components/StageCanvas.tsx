@@ -7559,7 +7559,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                                     (f) => f.id === linkedChar.activeFormId
                                   )?.name;
                                   enterRpSpotlight({
-                                    slot: tok.type === 'character' ? 'left' : 'right',
+                                    mapId:activeMap.id,slot: tok.type === 'character' ? 'left' : 'right',
                                     speakerName: linkedChar?.name || tok.name,
                                     subtitle:
                                       activeFormName ||

@@ -1,3 +1,4 @@
+import {changeStage,stageView,type StageChange} from '../src/shared/spotlight';
 import {reactions} from '../src/shared/speech';
 import type {TokenSpeechEvent} from '../src/shared/types';
 import {audience,visibleMessage} from '../src/shared/chat';
@@ -265,7 +266,22 @@ function sanitizeCampaignForSocket(state: CampaignState, socketId: string): Camp
   return sanitizeCampaignForPlayer(state, connectedPlayers.get(socketId));
 }
 
+function sendStage(id:string,force=false){
+  const s=io.sockets.sockets.get(id);
+  if(!s)return;
+  const view=stageView(campaignState,activeRpSpotlight,isSocketGm(id),connectedPlayers.get(id)?.playerId||'');
+  const key=JSON.stringify(view);
+  if(force||key!==s.data.stageKey){
+    s.data.stageKey=key;
+    s.emit('spotlight:updated',view);
+  }
+}
+
 function broadcastCampaignUpdated(excludeSocketId?: string): void {
+  if(activeRpSpotlight.left||activeRpSpotlight.right){
+    activeRpSpotlight=stageView(campaignState,activeRpSpotlight,true,'');
+    for(const sid of connectedPlayers.keys())sendStage(sid);
+  }
   for (const [sid, s] of io.sockets.sockets) {
     if (excludeSocketId && sid === excludeSocketId) continue;
     s.emit('campaign:updated', sanitizeCampaignForSocket(campaignState, sid));
@@ -960,6 +976,18 @@ async function ensureDataLoaded() {
     await persistState();
     console.log(`[SERVER] Nenhuma campanha íntegra encontrada; campanha inicial criada.`);
   }
+}
+
+function assignHero(target:Character,ownerPlayerId:string,name?:string){
+  const vaultId=target.vaultId||target.id;
+  const claimed:Character={...target,vaultId,ownerPlayerId,playerName:name?.trim()||target.playerName,
+    assignmentRevision:(target.assignmentRevision||0)+1,lastSyncedAt:new Date().toISOString()};
+  campaignState=normalizeCampaign({...campaignState,
+    characters:campaignState.characters.map(h=>h.id===target.id?claimed:h)});
+  // An explicit claim reconnects the hero to the vault. persistState serializes both writes.
+  deletedVaultHeroIds.delete(vaultId.replace(/[^a-zA-Z0-9_-]/g,''));
+  void persistState();
+  broadcastCampaignUpdated();
 }
 
 function persistState(): Promise<void> {
@@ -1788,7 +1816,7 @@ io.on('connection', (socket) => {
   socket.emit('counterspell:prompt', liveCounterspell);
   socket.emit('check:updated', sanitizeSkillCheckForSocket(activeSkillCheck, socket.id));
   socket.emit('save-prompt:updated', tacticalSaveQueue.current);
-  socket.emit('spotlight:updated', activeRpSpotlight);
+  socket.emit('spotlight:updated', {left:null,right:null});
   socket.emit('request:list', pendingRequests);
   socket.emit('pointer:bulk', Array.from(activePointers.values()));
   socket.emit('tunnel:status', publicTunnelState);
@@ -1809,6 +1837,7 @@ io.on('connection', (socket) => {
         characterId: info.characterId,
         characterName: info.characterName,
       });
+      sendStage(socket.id,true);
       socket.emit('scene:view', interlude.view(info.playerId));
       if (isGmRole && !info.inLobby) {
         for (const [id,cast] of paidSpellEffects) if (!io.sockets.sockets.has(cast.owner)) socket.emit('spell:ready',id);
@@ -3260,9 +3289,24 @@ io.on('connection', (socket) => {
   };
 
   // Player Requests to GM (Descanso Longo, Descanso Curto, Cura/Ajuste, Entrada como Herói)
-  socket.on('request:send', async (reqPayload: PlayerRequest) => {
+  // Socket.IO replays buffered requests before the client's connect callback identifies it.
+  // Keep just the latest hero request for this connection until identity is known.
+  let earlyClaim:PlayerRequest|undefined;
+  socket.on('presence:identify',()=>{
+    if(!earlyClaim||!connectedPlayers.has(socket.id))return;
+    const claim=earlyClaim;
+    earlyClaim=undefined;
+    void handleRequest(claim);
+  });
+  socket.on('request:send',handleRequest);
+  async function handleRequest(reqPayload:PlayerRequest){
     try {
       if (!reqPayload || !reqPayload.type) return;
+      if(reqPayload.type==='claim-hero'){
+        const actor=connectedPlayers.get(socket.id);
+        if(!actor){earlyClaim=reqPayload;return;}
+        if(actor.playerId!==reqPayload.requesterPlayerId)return;
+      }
       if (reqPayload.type === 'claim-hero') {
         const target = campaignState.characters.find(c => c.id === reqPayload.characterId);
         if (!target || (target.ownerPlayerId && target.ownerPlayerId !== reqPayload.requesterPlayerId)) {
@@ -3278,29 +3322,7 @@ io.on('connection', (socket) => {
           if (reqPayload.type === 'claim-hero') {
             const target = campaignState.characters.find((c) => c.id === reqPayload.characterId);
             if (target && reqPayload.requesterPlayerId) {
-              const now = new Date().toISOString();
-              const claimed: Character = {
-                ...target,
-                assignmentRevision: (target.assignmentRevision || 0) + 1,
-                ownerPlayerId: reqPayload.requesterPlayerId,
-                playerName: reqPayload.requesterPlayerName?.trim() || target.playerName,
-                vaultId: target.vaultId || target.id,
-                lastSyncedAt: now,
-              };
-              campaignState = normalizeCampaign({
-                ...campaignState,
-                characters: campaignState.characters.map((c) => (c.id === target.id ? claimed : c)),
-              });
-              await persistState();
-              await upsertSavedCharacter(
-                claimed,
-                {
-                  originCampaignId: campaignState.id,
-                  originCampaignName: campaignState.name,
-                },
-                campaignState
-              ).catch(() => {});
-              broadcastCampaignUpdated();
+              assignHero(target,reqPayload.requesterPlayerId,reqPayload.requesterPlayerName);
             }
           } else if (reqPayload.type === 'import-hero' && reqPayload.heroPayload && reqPayload.requesterPlayerId) {
             resolvedCharId = await applyImportedHeroToServer(
@@ -3348,10 +3370,11 @@ io.on('connection', (socket) => {
     } catch (err) {
       console.error('[SERVER] Erro em request:send:', err);
     }
-  });
+  }
 
   socket.on('request:cancel', (payload: { requestId?: string; requesterPlayerId?: string }) => {
     if (!payload) return;
+    if(earlyClaim&&(payload.requestId===earlyClaim.id||payload.requesterPlayerId===earlyClaim.requesterPlayerId))earlyClaim=undefined;
     const senderInfo = connectedPlayers.get(socket.id);
     const gm = isSocketGm(socket.id);
     pendingRequests = pendingRequests.filter((r) => {
@@ -3393,29 +3416,7 @@ io.on('connection', (socket) => {
             return;
           }
           if (target && reqItem.requesterPlayerId) {
-            const now = new Date().toISOString();
-            const claimed: Character = {
-              ...target,
-              assignmentRevision: (target.assignmentRevision || 0) + 1,
-                ownerPlayerId: reqItem.requesterPlayerId,
-              playerName: reqItem.requesterPlayerName?.trim() || target.playerName,
-              vaultId: target.vaultId || target.id,
-              lastSyncedAt: now,
-            };
-            campaignState = normalizeCampaign({
-              ...campaignState,
-              characters: campaignState.characters.map((c) => (c.id === target.id ? claimed : c)),
-            });
-            await persistState();
-            await upsertSavedCharacter(
-              claimed,
-              {
-                originCampaignId: campaignState.id,
-                originCampaignName: campaignState.name,
-              },
-              campaignState
-            ).catch(() => {});
-            broadcastCampaignUpdated();
+            assignHero(target,reqItem.requesterPlayerId,reqItem.requesterPlayerName);
           }
         }
         io.emit('request:resolved', {
@@ -3826,9 +3827,16 @@ io.on('connection', (socket) => {
   });
 
   // Live RP Portrait Spotlight (Visual Novel Dual-Slot Stage)
-  socket.on('spotlight:update', (state: RpSpotlightState) => {
-    activeRpSpotlight = state || { left: null, right: null };
-    io.emit('spotlight:updated', activeRpSpotlight);
+  socket.on('spotlight:update', (change:StageChange,reply?:(ok:boolean)=>void) => {
+    const actor=connectedPlayers.get(socket.id);
+    if(!actor||!change||!['enter','leave'].includes(change.kind))return;
+    if(change.kind==='enter')change={...change,entry:{...change.entry,id:crypto.randomUUID(),updatedAt:Date.now()}};
+    const next=changeStage(campaignState,activeRpSpotlight,change,isSocketGm(socket.id),actor.playerId);
+    const accepted=next!==activeRpSpotlight;
+    activeRpSpotlight=next;
+    if(accepted)for(const id of connectedPlayers.keys())sendStage(id);
+    else sendStage(socket.id,true);
+    if(typeof reply==='function')reply(accepted);
   });
 
   // Authoritative Death Save Sync (Player rolls & GM manual pip adjustments)

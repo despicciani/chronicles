@@ -20,8 +20,26 @@ let server;
 app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
-  server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.11').then(r=>r.ok).catch(()=>false),'server');
+  // Hold only the test vault write, after the campaign snapshot was committed.
+  const slowVault=path.join(temp,'slow-vault.cjs');
+  fs.writeFileSync(slowVault,`
+    const path=require('node:path'),fs=require('node:fs'),io=require('node:fs/promises');
+    const original=io.writeFile;
+    const file=name=>path.join(__dirname,name);
+    io.writeFile=async function(target,data,...args){
+      if(path.basename(path.dirname(target))==='characters'&&fs.existsSync(file('claim-id'))){
+        const h=JSON.parse(data).character;
+        if(h.ownerPlayerId==='player'&&h.id===fs.readFileSync(file('claim-id'),'utf8')){
+          fs.appendFileSync(file('vault-writes'),'x');
+          while(!fs.existsSync(file('release-write')))await new Promise(r=>setTimeout(r,25));
+        }
+      }
+      return original.call(io,target,data,...args);
+    };
+  `);
+  server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
+  server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.12').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -381,14 +399,36 @@ app.whenReady().then(async () => {
   await until(()=>second.run("table.activeDuel?.phase==='attack-result' && table.activeDuel.defenderCanShieldReaction"),'shield can interrupt');
   await second.run('table.triggerDuelShieldReaction()');
   for(const client of [gm,player,second]) await until(()=>client.run("table.activeDuel?.reactionShieldApplied && !table.activeDuel.hitSuccess && !table.campaign.characters[0].concentratingSpell"),'blocked spell never started concentration');
+  const claimId=await gm.run("table.campaign.characters[2].id");
+  fs.writeFileSync(path.join(temp,'claim-id'),claimId);
   const requestHero="table.claimCampaignCharacter(table.campaign.characters[2].id)";
-  const sameInstant="(()=>{const now=Date.now,random=Math.random;try{Date.now=()=>1800000000000;Math.random=()=>.5;"+requestHero+"}finally{Date.now=now;Math.random=random}})()";
+  // Advance both clocks past the heartbeat deadline. The two requests are replayed on fresh sockets.
+  const originalConnections=await gm.run("table.connectedPlayers.filter(p=>p.role==='player').map(p=>p.socketId)");
+  const sameInstant="(()=>{const now=Date.now,random=Math.random;try{Date.now=()=>"+(Date.now()+120000)+";Math.random=()=>.5;"+requestHero+"}finally{Date.now=now;Math.random=random}})()";
   await Promise.all([player.run(sameInstant),second.run(sameInstant)]);
-  await until(()=>gm.run("table.pendingRequests.filter(r=>r.type==='claim-hero').length===2"),'two requests for one hero');
+  const checkClaims=async (client,code,label)=>{
+    try{await until(()=>client.run(code),label);}
+    catch(err){
+      for(const peer of [gm,player,second])console.log(await peer.run("JSON.stringify([table.myPlayerId,table.isConnected,table.campaign.characters[2]?.ownerPlayerId,table.pendingRequests.map(r=>r.requesterPlayerId),table.connectedPlayers.map(p=>p.playerId),table.heroJoinFeedback,table.pendingHeroJoinRequest?.id,table.role,table.campaign.characters[2].id])"));
+      throw err;
+    }
+  };
+  await checkClaims(gm,"table.pendingRequests.filter(r=>r.type==='claim-hero').length===2",'two requests for one hero');
+  const restoredConnections=await gm.run("table.connectedPlayers.filter(p=>p.role==='player').map(p=>p.socketId)");
+  assert.equal(restoredConnections.length,2);
+  assert.ok(restoredConnections.every(id=>!originalConnections.includes(id)),'both players reconnected');
   assert.equal(await gm.run("new Set(table.pendingRequests.filter(r=>r.type==='claim-hero').map(r=>r.id)).size"),2,'same-instant claims need separate ids');
   await gm.run("for(const r of table.pendingRequests.filter(r=>r.type==='claim-hero').sort((a,b)=>b.requesterPlayerId.localeCompare(a.requesterPlayerId))) table.resolvePlayerRequest(r.id,true)");
-  for(const client of [gm,player,second]) await until(()=>client.run("table.campaign.characters[2].ownerPlayerId==='player' && !table.pendingRequests.some(r=>r.type==='claim-hero')"),'first approved owner retained');
-  console.log('PASS shield prevents concentration and approving two claims preserves first owner');
+  for(const client of [gm,player,second]) await checkClaims(client,"table.campaign.characters[2].ownerPlayerId==='player' && !table.pendingRequests.some(r=>r.type==='claim-hero')",'first approved owner retained');
+  await until(()=>fs.existsSync(path.join(temp,'vault-writes')),'slow vault reached');
+  fs.writeFileSync(path.join(temp,'release-write'),'ok');
+  const vaultId=await gm.run("table.campaign.characters[2].vaultId");
+  const vaultPath=path.join(temp,'campaign','characters',vaultId.replace(/[^a-zA-Z0-9_-]/g,'')+'.json');
+  await until(()=>fs.existsSync(vaultPath)&&JSON.parse(fs.readFileSync(vaultPath,'utf8')).character.ownerPlayerId==='player','ownership on disk');
+  await wait(1100); // Cover the debounced client mirror after the server copy has landed.
+  assert.equal(JSON.parse(fs.readFileSync(vaultPath,'utf8')).character.ownerPlayerId,'player');
+  assert.equal(fs.readFileSync(path.join(temp,'vault-writes'),'utf8'),'x');
+  console.log('PASS shield prevents concentration and approving two claims preserves first owner during slow vault save');
   await gm.run("table.dismissDuel(); table.updateCampaign(prev => { const c=fixture(); c.id=prev.id; const m=c.maps.find(x=>x.id===c.activeMapId); c.combat.active=false; c.npcs=[{id:'caster-npc',name:'Oráculo',mp:3,maxMp:3,revealedToPlayers:true,combatEnabled:true}]; m.terrainCells={}; m.wallMeta={}; m.tokens=['caster','target'].map((id,i)=>({id,type:i?'monster':'npc',referenceId:i?'target':'caster-npc',name:id,x:2+i,y:2,size:1,hp:30,maxHp:30,defense:10,color:'#fff',activeConditionIds:[]})); return c; })");
   const npcBalance = "table.campaign.npcs.find(n=>n.id==='caster-npc')?.mp";
   await until(()=>player.run(npcBalance+'===3'),'NPC mana available');

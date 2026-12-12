@@ -7,6 +7,7 @@ import {audience,planMessage,visibleMessage} from '../shared/chat';
 import { forecast } from '../shared/rollForecast';
 import { validDiceFormula } from '../shared/rulesEngine';
 import {impactOf, type Impact} from '../shared/impact';
+import {changeStage,type StageChange} from '../shared/spotlight';
 import {useVoices} from './campaign/useVoices';
 import {useImpacts} from './campaign/useImpacts';
 import { completedStrike, weaponAccess, weaponAttackFormula } from '../shared/weaponRules';
@@ -1542,8 +1543,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const autoSyncTimerRef = useRef<number | null>(null);
 
+  useEffect(()=>()=>{
+    if(autoSyncTimerRef.current!==null)window.clearTimeout(autoSyncTimerRef.current);
+  },[serverUrl,campaign.id,inLobby]);
+
   const persistHeroToVault = useCallback(
-    async (char: Character, opts?: { silent?: boolean }) => {
+    async (char: Character, opts?: { silent?: boolean; localMirror?:boolean }) => {
       const now = new Date().toISOString();
       const vaultId = char.vaultId || char.id;
       const stampedChar: Character = {
@@ -1576,6 +1581,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
 
       const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      // Campaign persistence already updates the host vault in order. Only mirror to a distinct local vault.
+      if(opts?.localMirror&&(!serverUrlRef.current||serverUrlRef.current.replace(/\/+$/, '')===origin))return;
       try {
         await fetch('/api/characters/save', {
           method: 'POST',
@@ -1587,7 +1594,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       const remoteBase = serverUrlRef.current?.trim().replace(/\/+$/, '');
-      if (remoteBase && remoteBase !== origin) {
+      if (!opts?.localMirror && remoteBase && remoteBase !== origin) {
         try {
           await fetch(`${remoteBase}/api/characters/save`, {
             method: 'POST',
@@ -1696,12 +1703,18 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           !deletedHeroIdsRef.current.has(ch.vaultId || ch.id) &&
           (Boolean(ch.vaultId) || knownIds.has(ch.id))
       );
+      if(autoSyncTimerRef.current!==null)window.clearTimeout(autoSyncTimerRef.current);
       if (charsToSync.length > 0) {
-        if (autoSyncTimerRef.current) window.clearTimeout(autoSyncTimerRef.current);
+        const ids=new Set(charsToSync.map(h=>h.id));
         autoSyncTimerRef.current = window.setTimeout(() => {
-          charsToSync.forEach((ch) => {
-            persistHeroToVault(ch, { silent: true }).catch(() => {});
-          });
+          autoSyncTimerRef.current=null;
+          const latest=campaignRef.current;
+          if(latest.id!==next.id)return;
+          for(const h of latest.characters){
+            if(ids.has(h.id)&&!deletedHeroIdsRef.current.has(h.vaultId||h.id)){
+              persistHeroToVault(h,{silent:true,localMirror:true}).catch(()=>{});
+            }
+          }
         }, 800);
       }
 
@@ -10960,42 +10973,26 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   }, [pushCombatLog, updateCampaign]);
 
-  const enterRpSpotlight = useCallback(
-    (entry: Omit<RpSpotlightEntry, 'id' | 'updatedAt'>) => {
-      const nextEntry: RpSpotlightEntry = {
-        ...entry,
-        id: `spot-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-        updatedAt: Date.now(),
-      };
-      const cur = rpSpotlightRef.current;
-      const nextState: RpSpotlightState = {
-        ...cur,
-        [entry.slot]: nextEntry,
-      };
-      rpSpotlightRef.current = nextState;
-      setRpSpotlight(nextState);
-      if (socketRef.current?.connected) {
-        socketRef.current.emit('spotlight:update', nextState);
-      }
-    },
-    []
-  );
-
-  const clearRpSpotlight = useCallback((slot: 'left' | 'right' | 'all' = 'all') => {
-    const cur = rpSpotlightRef.current;
-    const nextState: RpSpotlightState =
-      slot === 'all'
-        ? { left: null, right: null }
-        : {
-            ...cur,
-            [slot]: null,
-          };
-    rpSpotlightRef.current = nextState;
-    setRpSpotlight(nextState);
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('spotlight:update', nextState);
+  const editStage=useCallback((change:StageChange)=>{
+    if(socketRef.current?.connected){
+      socketRef.current.emit('spotlight:update',change,(ok:boolean)=>{
+        if(!ok&&change.kind==='enter')void openAlertDialog('Os lugares mudaram ou já estão ocupados. Confira os retratos em cena antes de tentar novamente.','Em cena');
+      });
+      return;
     }
-  }, []);
+    const next=changeStage(campaignRef.current,rpSpotlightRef.current,change,true,'');
+    rpSpotlightRef.current=next;
+    setRpSpotlight(next);
+  },[]);
+
+  const enterRpSpotlight = useCallback((entry:Omit<RpSpotlightEntry,'id'|'updatedAt'>)=>{
+    editStage({kind:'enter',expected:rpSpotlightRef.current[entry.slot]?.id,
+      entry:{...entry,id:newEventId("spot"),updatedAt:Date.now()}});
+  },[editStage]);
+
+  const clearRpSpotlight=useCallback((side:'left'|'right'|'all'='all')=>{
+    editStage({kind:'leave',side,expected:side==='all'?undefined:rpSpotlightRef.current[side]?.id});
+  },[editStage]);
 
   const switchCharacterForm = useCallback(
     (characterId: string, formId: string) => {
@@ -11049,38 +11046,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ),
         },
       }));
-
-      // If this character is currently in RP Spotlight, live-update their portrait & badge!
-      const curSpot = rpSpotlightRef.current;
-      let spotChanged = false;
-      const updatedSpot: RpSpotlightState = { ...curSpot };
-      if (curSpot.left?.characterId === characterId) {
-        updatedSpot.left = {
-          ...curSpot.left,
-          portraitUrl: nextPortrait,
-          color: nextColor,
-          frameStyle: nextFrame,
-          subtitle: form.name,
-        };
-        spotChanged = true;
-      }
-      if (curSpot.right?.characterId === characterId) {
-        updatedSpot.right = {
-          ...curSpot.right,
-          portraitUrl: nextPortrait,
-          color: nextColor,
-          frameStyle: nextFrame,
-          subtitle: form.name,
-        };
-        spotChanged = true;
-      }
-      if (spotChanged) {
-        rpSpotlightRef.current = updatedSpot;
-        setRpSpotlight(updatedSpot);
-        if (socketRef.current?.connected) {
-          socketRef.current.emit('spotlight:update', updatedSpot);
-        }
-      }
 
       // Dramatic Transformation Cut-In when switching to a non-default form (or if cinematicTransform is enabled)
       if (form.cinematicTransform ?? !form.isDefault) {

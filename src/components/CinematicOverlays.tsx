@@ -39,6 +39,7 @@ import { soundEngine } from '../utils/soundEngine';
 import { BlackFlashOverlay } from './BlackFlashOverlay';
 import { ExecutionOverlay } from './ExecutionOverlay';
 import { OrnateFrame, SculptedHealthBar } from './OrnateFrame';
+import {DialogueStage} from './stage/DialogueStage';
 import { TokenPortrait } from './TokenPortrait';
 import { UltimateCutInOverlay } from './UltimateCutInOverlay';
 
@@ -64,8 +65,6 @@ export const CinematicOverlays: React.FC = () => {
     dismissBlackFlash,
     activeExecution,
     dismissExecution,
-    rpSpotlight,
-    clearRpSpotlight,
     sendRoll,
     openManualRoll,
     recentRollToasts,
@@ -90,8 +89,7 @@ export const CinematicOverlays: React.FC = () => {
     'submitSkillCheckResult', 'dismissSkillCheck', 'fallDamagePrompt', 'rollFallDamageNow',
     'useFeatherFallReaction', 'dismissFallDamagePrompt', 'counterspellPrompt',
     'triggerCounterspellReaction', 'dismissCounterspellPrompt', 'activeCutIn', 'dismissCutIn',
-    'activeBlackFlash', 'dismissBlackFlash', 'activeExecution', 'dismissExecution', 'rpSpotlight',
-    'clearRpSpotlight', 'sendRoll', 'openManualRoll', 'recentRollToasts', 'dismissRollToast',
+    'activeBlackFlash', 'dismissBlackFlash', 'activeExecution', 'dismissExecution', 'sendRoll', 'openManualRoll', 'recentRollToasts', 'dismissRollToast',
     'activeReward', 'dismissReward', 'activeThemeBanner', 'activeRestBanner', 'dismissRestBanner',
     'activeMvpSummary', 'dismissMvpSummary', 'awardXp', 'viewedMapId', 'mapBannerName', 'dismissMapBanner',
     'announceBoss', 'resolveAssetUrl', 'screenShakeActive',
@@ -1344,149 +1342,7 @@ export const CinematicOverlays: React.FC = () => {
         />
       )}
 
-      {/* 9. DUAL-SLOT VISUAL NOVEL RP PORTRAIT SPOTLIGHT ("EM CENA") */}
-      {(rpSpotlight.left || rpSpotlight.right) && (
-        <div className="fixed bottom-[86px] inset-x-4 z-35 pointer-events-none flex items-end justify-between gap-4">
-          {(['left', 'right'] as const).map((slotKey) => {
-            const entry = rpSpotlight[slotKey];
-            if (!entry) return <div key={slotKey} className="flex-1" />;
-            const isRight = slotKey === 'right';
-            const canDismissSlot =
-              role === 'gm' || (myCharacter && entry.characterId === myCharacter.id);
-            const resolvedPortrait = entry.portraitUrl ? resolveAssetUrl(entry.portraitUrl) : '';
-            const toneAccent =
-              entry.tone === 'intense'
-                ? '#ef4444'
-                : entry.tone === 'whisper'
-                  ? '#818cf8'
-                  : entry.tone === 'epic'
-                    ? '#f59e0b'
-                    : entry.tone === 'serious'
-                      ? '#38bdf8'
-                      : entry.color || '#d4ad5c';
-            const toneLabel =
-              entry.tone === 'intense'
-                ? 'INTENSO'
-                : entry.tone === 'whisper'
-                  ? 'SUSSURRO'
-                  : entry.tone === 'epic'
-                    ? 'ÉPICO'
-                    : entry.tone === 'serious'
-                      ? 'SÉRIO'
-                      : '';
-
-            return (
-              <div
-                key={entry.id}
-                className={`pointer-events-auto max-w-[430px] w-full flex items-end gap-3 ${
-                  isRight ? 'flex-row-reverse ml-auto animate-spotlight-right' : 'animate-spotlight-left'
-                }`}
-              >
-                {/* Standing Illustrated Portrait Plate */}
-                <div
-                  className="relative w-24 h-28 sm:w-28 sm:h-34 rounded-lg overflow-hidden shrink-0 shadow-2xl"
-                  style={{
-                    border: `2px solid ${toneAccent}`,
-                    background: `radial-gradient(circle at 50% 28%, ${toneAccent}2b, #080a10 85%)`,
-                    boxShadow: `0 12px 32px rgba(0,0,0,0.9), 0 0 22px ${toneAccent}45`,
-                  }}
-                >
-                  {resolvedPortrait ? (
-                    <img
-                      src={resolvedPortrait}
-                      alt={maskHiddenNameForRole(entry.speakerName, role, campaign, entry.tokenId)}
-                      className="w-full h-full object-cover object-top"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <TokenPortrait
-                        name={maskHiddenNameForRole(entry.speakerName, role, campaign, entry.tokenId)}
-                        playerColor={entry.color}
-                        frameStyle={entry.frameStyle || 'gold'}
-                        sizePx={74}
-                      />
-                    </div>
-                  )}
-                  <div
-                    className="absolute inset-x-0 bottom-0 h-8 pointer-events-none"
-                    style={{
-                      background: 'linear-gradient(180deg, transparent, rgba(5,7,12,0.92))',
-                    }}
-                  />
-                </div>
-
-                {/* Carved Dialogue Box */}
-                <div
-                  className="flex-1 min-w-0 rpg-glass-panel rounded-lg p-3 space-y-1.5 shadow-2xl"
-                  style={{
-                    borderColor: `${toneAccent}80`,
-                    boxShadow: `0 14px 36px rgba(0,0,0,0.9), inset 0 0 18px ${toneAccent}18`,
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                      <span
-                        className="font-display font-bold text-xs sm:text-sm truncate"
-                        style={{ color: toneAccent }}
-                      >
-                        {maskHiddenNameForRole(entry.speakerName, role, campaign, entry.tokenId)}
-                      </span>
-                      {entry.subtitle &&
-                        !(
-                          role !== 'gm' &&
-                          maskHiddenNameForRole(entry.speakerName, role, campaign, entry.tokenId) ===
-                            '???'
-                        ) && (
-                          <span className="px-1.5 py-0.2 rounded bg-black/50 border border-white/15 text-[9px] font-display text-[#d7ccb8] truncate max-w-[120px]">
-                            {entry.subtitle}
-                          </span>
-                        )}
-                      {toneLabel && (
-                        <span
-                          className="px-1.5 py-0.2 rounded text-[8px] font-display font-bold tracking-wider border"
-                          style={{
-                            borderColor: `${toneAccent}66`,
-                            color: toneAccent,
-                            backgroundColor: `${toneAccent}18`,
-                          }}
-                        >
-                          {toneLabel}
-                        </span>
-                      )}
-                    </div>
-                    {canDismissSlot && (
-                      <button
-                        type="button"
-                        onClick={() => clearRpSpotlight(slotKey)}
-                        className="p-1 rounded text-[#9b9180] hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
-                        title="Tirar de Cena"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  {entry.dialogue.trim() ? (
-                    <p
-                      className={`text-xs sm:text-[13px] leading-relaxed break-words ${
-                        entry.tone === 'whisper'
-                          ? 'italic text-indigo-200/90'
-                          : entry.tone === 'intense'
-                            ? 'font-semibold text-red-100'
-                            : 'text-[#f2eadb]'
-                      }`}
-                    >
-                      &ldquo;{entry.dialogue}&rdquo;
-                    </p>
-                  ) : (
-                    <p className="text-[11px] italic text-[#9b9180]">Em destaque na cena...</p>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      <DialogueStage/>
     </>
   );
 };

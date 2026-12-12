@@ -21,8 +21,8 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.11').then(r=>r.ok).catch(()=>false),'server');
-  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {StageCanvas} from './src/components/StageCanvas';window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return !window.table.inLobby?React.createElement(React.Fragment,null,React.createElement(StrikeAudience),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),window.chatTest&&React.createElement(RightSidebar,{open:true}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.12').then(r=>r.ok).catch(()=>false),'server');
+  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {DialogueStage} from './src/components/stage/DialogueStage';import {StageCanvas} from './src/components/StageCanvas';window.fixture=campaignFixture; function Probe(){window.table=useCampaign();if(window.delayed){const hits=table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel);if(hits.length)window.delayed.push([hits.length,!!table.activeDuel,hits[0].id])}return !window.table.inLobby?React.createElement(React.Fragment,null,React.createElement(StrikeAudience),React.createElement(DialogueStage),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),window.chatTest&&React.createElement(RightSidebar,{open:true}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
     await w.loadURL(url+'/api/network-info');
@@ -114,7 +114,7 @@ app.whenReady().then(async () => {
   await until(()=>run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).weather==='embers'"),'scene setting');
   const witness=await open('player','witness');
   const clients=[gm,player,witness];
-  for(const client of clients)await client.run("window.cueIds=[];new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(node=>{if(node.matches?.('.v-strike-stage'))cueIds.push(table.pixelStrike.id)}))).observe(document.body,{childList:true});void 0");
+  for(const client of clients)await client.run("window.cueIds=[];window.delayed=[];new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(node=>{if(node.matches?.('.v-strike-stage'))cueIds.push(table.pixelStrike.id)}))).observe(document.body,{childList:true});void 0");
   await run("Math.random=()=>0.7;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Arco das estrelas',attackFormula:'1d20+99',damageFormula:'2d4+6',damageType:'Perfuração',range:'Distância (18m)',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])};void 0");
   await until(()=>run("table.activeDuel?.phase==='ready-attack'"),'ready');
   await run('table.rollDuelAttack()');
@@ -135,7 +135,8 @@ app.whenReady().then(async () => {
     assert.equal(await c.run("table.pixelStrike.id"),duelId);
     assert.equal(await c.run("document.querySelector('.v-pixel-strike').dataset.shot"),"bow");
     assert.deepEqual(await c.run("[table.pixelStrike.weather,table.pixelStrike.timeOfDay]"),['embers','bloodmoon']);
-    assert.equal(await c.run("document.querySelector('.v-pixel-strike').offsetWidth<=226 && !table.activeBlackFlash"),true);
+    const [width,flash]=await c.run("[document.querySelector('.v-pixel-strike').offsetWidth,table.activeBlackFlash]");
+    assert.ok(width>0&&width<=226&&!flash,JSON.stringify({width,flash}));
   }
   await run("for(const anim of document.querySelector('.v-pixel-strike').getAnimations()){anim.pause();anim.currentTime=650;}void 0");
   await wait(90);
@@ -143,8 +144,8 @@ app.whenReady().then(async () => {
   assert.ok(style[0]==='1'&&style[1]>90,JSON.stringify(style));
   await shot('duelo');
   for(const c of clients){
-    await until(()=>c.run("table.floatingVfx.some(v=>v.tokenId==='t1'&&v.afterDuel)"),'delayed hit');
-    assert.equal(await c.run("table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel).length"),1);
+    await until(()=>c.run("delayed.length>0"),'delayed hit');
+    assert.equal(await c.run("delayed.every(([count,open])=>count===1&&!open)?new Set(delayed.map(d=>d[2])).size:0"),1);
   }
   await until(()=>run("!document.querySelector('.v-pixel-strike')"),'mini scene cleared');
   for(const c of clients)assert.deepEqual(await c.run("cueIds"),[duelId]);
@@ -227,6 +228,49 @@ app.whenReady().then(async () => {
   assert.ok(await run("Array.from(document.querySelectorAll('.v-voice')).map(e=>e.getBoundingClientRect()).every((a,i,list)=>a.left>=0&&a.right<=innerWidth&&a.top>=0&&a.bottom<=innerHeight&&list.every((b,j)=>i===j||a.bottom<=b.top||a.right<=b.left||a.top>=b.bottom||a.left>=b.right))"));
   await until(()=>run("document.querySelector('[data-speaking=t0] p')?.innerText==='Apague a tocha.'"),'next line');
   console.log('PASS simultaneous speech, reactions, ownership and hidden speakers');
+  const stageHero="table.enterRpSpotlight({slot:'left',speakerName:'Falso',characterId:table.myCharacter.id,dialogue:'Quem deixou a passagem aberta?',tone:'serious',color:'#999'})";
+  const stageGuide="table.enterRpSpotlight({slot:'right',speakerName:'Segredo',tokenId:'masked',dialogue:'As pedras guardam mais de um segredo.',tone:'whisper',color:'#aaa'})";
+  await Promise.all([run(stageHero),gm.run(stageGuide)]);
+  for(const client of clients){
+    await until(()=>client.run("!!table.rpSpotlight.left&&!!table.rpSpotlight.right"),'shared stage');
+    assert.equal(await client.run("table.rpSpotlight.left.speakerName===table.campaign.characters[0].name"),true);
+    if(client!==gm)assert.equal(await client.run("table.rpSpotlight.right.speakerName"),'???');
+  }
+  await until(()=>run("document.querySelector('[data-side=left] p')?.innerText.includes('passagem')"),'opening restored');
+  await witness.run("table.clearRpSpotlight('left')");
+  await click('.v-speaker button[title="Continuar diálogo"]');
+  await run("(()=>{const e=document.querySelector('.v-answer textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'Mostre o caminho.');e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+  await shot('resposta');
+  await click('.v-answer button');
+  await until(()=>gm.run("table.rpSpotlight.left?.dialogue==='Mostre o caminho.'"),'response');
+  await gm.run(speak('masked',{text:'Sigam a luz das tochas.'}));
+  await until(()=>run("document.querySelector('[data-side=right] p')?.innerText==='Sigam a luz das tochas.'"),'spoken line');
+  await shot('dialogo');
+  const fitsScene="Array.from(document.querySelectorAll('.v-script')).every(e=>{const a=e.getBoundingClientRect();return a.top>=0&&a.right<=innerWidth&&a.left>=0&&Array.from(document.querySelectorAll('.v-map-controls,.v-target,.hud-dock-shell,.map-tools')).every(n=>{const b=n.getBoundingClientRect();return a.bottom<=b.top||a.left>=b.right||a.right<=b.left})})";
+  assert.ok(await run(fitsScene),'dialogue clear of map controls');
+  const oldSize=w.getSize();
+  w.setSize(820,615);await wait(200);
+  await shot('dialogo-compacto');
+  assert.ok(await run(fitsScene),'compact dialogue clear of map controls');
+  w.setSize(...oldSize);await wait(180);
+  await click('[data-side=right] button[title="Recolher só para mim"]');
+  assert.equal(await run("document.querySelector('[data-side=right]').dataset.fold"),'true');
+  assert.equal(await witness.run("document.querySelector('[data-side=right]').dataset.fold"),'false');
+  await click('[data-side=right] button[title="Expandir retrato"]');
+  await until(()=>run("document.querySelector('[data-side=right] p')?.innerText.includes('pedras')"),'restored dialogue');
+  await gm.run("table.enterRpSpotlight({slot:'right',speakerName:'ghost',tokenId:'ghost',dialogue:'Segredo',tone:'normal',color:'#fff'})");
+  await until(()=>gm.run("table.rpSpotlight.right?.tokenId==='ghost'"),'GM hidden speaker');
+  await until(()=>run("!table.rpSpotlight.right"),'hidden character stays off stage');
+  const newcomer=await open('player','late-stage');
+  await until(()=>newcomer.run("table.rpSpotlight.left?.dialogue==='Mostre o caminho.'"),'late arrival in scene');
+  assert.equal(await newcomer.run("table.rpSpotlight.right"),null);
+  await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,playerColor:'#cc9966'})}))");
+  await until(()=>newcomer.run("table.rpSpotlight.left?.color==='#cc9966'&&table.rpSpotlight.left.dialogue==='Mostre o caminho.'"),'appearance refresh preserves the line');
+  newcomer.w.destroy();
+  await Promise.all([gm.run("table.clearRpSpotlight('right')"),run("table.clearRpSpotlight('left')")]);
+  await until(()=>gm.run("!table.rpSpotlight.right&&!table.rpSpotlight.left"),'concurrent exit');
+  console.log('PASS simultaneous portraits, live replies, restoring opening, local fold, masked and hidden speakers');
+
   await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,concentratingSpell:'Voo',inspirationPoints:0})}))");
   await until(()=>run("table.myCharacter.concentratingSpell==='Voo'"),'concentration');
   await gm.run("table.applyDamage('t0',2,false,undefined,'Fogo');void 0");

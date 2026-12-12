@@ -5094,7 +5094,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                         : 'bg-black/35 border-white/15 text-[#a69b88]'
                                     }`}
                                   >
-                                    {sl === 'left' ? 'Esquerda' : 'Direita'}
+                                    {sl === 'left' ? 'Esquerda' : 'Direita'}{rpSpotlight[sl]?' •':''}
                                   </button>
                                 ))}
                               </div>
@@ -5125,11 +5125,15 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                               ))}
                             </div>
 
+                            <p className="text-[11px] text-[#d3c3a8]">
+                              {rpSpotlight[rpSlot]?('Lugar de '+rpSpotlight[rpSlot]?.speakerName+'. '):''}
+                              {rpTone==='whisper'?'Tom baixo. A fala é pública.':'Todos na mesa acompanham a cena.'}
+                            </p>
                             <textarea
                               rows={2}
-                              value={rpDialogue}
+                              aria-label="Fala em cena" value={rpDialogue}
                               onChange={(e) => setRpDialogue(e.target.value)}
-                              placeholder="Fala dramática em destaque (opcional — deixe vazio para só subir seu retrato)..."
+                              maxLength={500} placeholder="Fala inicial opcional. Você pode continuar pelo retrato."
                               className="rpg-input w-full text-xs p-2 resize-none"
                             />
 

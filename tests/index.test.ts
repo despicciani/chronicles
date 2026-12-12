@@ -1,3 +1,4 @@
+import './spotlight.test';
 import './speech.test';
 import './architecture.test';
 import './campaign.test';
