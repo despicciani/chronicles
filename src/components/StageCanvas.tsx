@@ -10,6 +10,7 @@ import { creatureAbility, npcMana, npcSkillManaCost } from '../shared/npcMana';
 import { SelectionFaces, TokenQuickActions } from './stage/TokenCommands';
 import { HeroRadar, locateRadarHero } from './stage/HeroRadar';
 import { SpellAim } from './stage/SpellAim';
+import {StrikeBackdrop} from './stage/StrikeBackdrop';
 import { detectProjectileKind } from '../utils/projectileKind';
 import { placeEmblems, RecoveryRibbon } from './HudHeraldry';
 import { AbilityIcon } from './AbilityIcon';
@@ -2702,7 +2703,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       {/* =====================================================================
           FOUNDRY-STYLE VERTICAL LEFT TOOL RAIL (Floating over Full-Bleed Map)
          ===================================================================== */}
-      <aside className="fixed left-3 top-[58px] z-25 flex items-start gap-2 pointer-events-none select-none">
+      <aside className="v-map-palette fixed left-3 top-[58px] z-25 flex items-start gap-2 pointer-events-none select-none">
         {/* Vertical Icon Rail */}
         <div role="group" aria-label="Ferramentas do mapa" className="map-tools rpg-rail rounded-lg p-1.5 flex flex-col items-center gap-1 pointer-events-auto">
           {/* GM Start Combat Quick Trigger */}
@@ -2902,7 +2903,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
 
         {/* Compact Tactical Drawing ("Tinta Mágica") Flyout */}
         {tool === 'draw' && !gmDrawerTab && (
-          <div className="rpg-glass-panel rpg-grain rounded-lg p-2.5 w-[220px] pointer-events-auto animate-drawer-left space-y-2 text-xs">
+          <div className="v-ink-drawer rpg-glass-panel rpg-grain rounded-lg p-2.5 w-[220px] pointer-events-auto animate-drawer-left space-y-2 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="font-display font-bold text-[11px] uppercase tracking-wider text-[#e8c683] flex items-center gap-1.5">
                 <Pencil className="w-3.5 h-3.5" /> Tinta Mágica
@@ -2973,7 +2974,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
 
         {/* Sleek Matte Obsidian Side Flyout Palette (Opens beside Left Rail) */}
         {role === 'gm' && gmDrawerTab && (
-          <div className="rpg-glass-panel rpg-grain rounded-lg w-[284px] max-h-[calc(100vh-165px)] overflow-y-auto pointer-events-auto animate-drawer-left">
+          <div className="v-gm-drawer rpg-glass-panel rpg-grain rounded-lg w-[284px] max-h-[calc(100vh-165px)] overflow-y-auto pointer-events-auto animate-drawer-left">
             {/* Flyout Header */}
             <div
               className="px-3 py-2 border-b flex items-center justify-between gap-2 bg-[#0d0f16] sticky top-0 z-10"
@@ -3884,6 +3885,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                           <option value="toxic">Névoa Tóxica</option>
                         </select>
                       </label>
+                      <StrikeBackdrop map={activeMap} change={strikeBackdrop=>updateActiveMap(m=>({...m,strikeBackdrop}))}/>
                     </div>
 
                     <div className="space-y-1.5">

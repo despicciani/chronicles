@@ -22,7 +22,7 @@ app.whenReady().then(async () => {
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHRONICLES_DIST_DIR:path.resolve('dist'),PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.pipe(process.stderr);
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.19').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.20').then(r=>r.ok).catch(()=>false),'server');
 
   const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{backgroundThrottling:false}});
   w.webContents.setAudioMuted(true);
@@ -51,8 +51,31 @@ app.whenReady().then(async () => {
   await click('.campaign-volume-actions button');
   await wait(2800);
 
-  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.19').then(r=>r.json());
+  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.20').then(r=>r.json());
   const beforeWave=await snapshot();
+  if(process.argv.includes('--landscape')){
+    await click('[data-tool-label="Cena"]');
+    const picker="Array.from(document.querySelectorAll('label')).find(l=>l.textContent.includes('Fundo das cutscenes')).querySelector('select')";
+    const update=async value=>{
+      await run("(()=>{const e="+picker+";e.value="+JSON.stringify(value)+";e.dispatchEvent(new Event('change',{bubbles:true}));e.scrollIntoView({block:'center'})})()");
+      await wait(360);
+      const c=await snapshot(),m=c.maps.find(m=>m.id===c.activeMapId);
+      assert.equal(m.strikeBackdrop,value||undefined);
+      assert.equal(m.themePreset,beforeWave.maps.find(x=>x.id===m.id).themePreset);
+    };
+    await update('tavern');
+    await click('[aria-label="Prévia local · Taverna do cervo"]');
+    const layout=()=>run("(()=>{const panel=document.querySelector('.v-gm-drawer').getBoundingClientRect(),controls=document.querySelector('.v-map-controls').getBoundingClientRect(),group=document.querySelector('[title^=Expandir][title*=Grupo]').getBoundingClientRect();return panel.right<=group.left&&panel.bottom<controls.top})()");
+    assert.equal(await layout(),true);
+    await snap('release/previews/fundo-mestre');
+    w.setContentSize(980,630);
+    await wait(420);
+    assert.equal(await layout(),true);
+    assert.equal(await run("!!document.querySelector('.v-strike-stage')"),false);
+    await update('');
+    console.log('PASS independent cutscene backdrop, private animation and default restoration');
+    return;
+  }
   if(process.argv.includes('--scene')){
     await click('[title^="Abrir Grimório"]');
     await click('.grimoire-index button');
@@ -66,6 +89,7 @@ app.whenReady().then(async () => {
       const c=await snapshot();
       assert.equal(c.compendium.abilities.find(a=>a.name==='Ataque Poderoso').strikeScene,scene||undefined);
       assert.deepEqual(c.combatLog||[],beforeWave.combatLog||[]);
+      assert.equal(await run("document.querySelector('.strike-picker').innerText.includes('Black Flash')"),false);
     };
     assert.equal(await run("document.querySelectorAll('#strike-choice option').length"),15);
     await setScene('stormblade');
@@ -173,7 +197,7 @@ app.whenReady().then(async () => {
   const resultMap=waveMap(await snapshot());
   assert.equal(resultMap.tokens.length,originalCount+4);
   assert.equal(resultMap.tokens.filter(t=>t.id.startsWith('wave-')&&t.isHidden).length,4);
-  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.19&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
+  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.20&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
   console.log('PASS preview, move one, save, reopen and deploy four hidden reinforcements');
   await run("window.dispatchEvent(new Event('vigilia:deploy'))");
   await click('.v-rank-reveal');

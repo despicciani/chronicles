@@ -1,3 +1,4 @@
+import {paintLandscape,paintFooting} from './strikeLandscape';
 import {strikePose,STRIKE_IMPACT} from '../../shared/strikeTiming';
 import {drawShot,outfit} from './shotStage';
 import type {PixelStrikeCue} from '../../shared/types';
@@ -133,14 +134,8 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
     if(snow)p(x,33-h,1,1,'#cdcde6');
   }
   ctx.translate(-step(2*pan),0);
-  for(const [x,w,h] of [[0,12,27],[10,8,16],[35,9,19],[43,6,13],[66,5,15],[71,7,23],[93,12,11],[103,7,27]]){
-    p(x,40-h,w,h,sky[8]);
-    for(let i=0;i<w;i+=3){
-      p(x+i,38-h,2,3,sky[8]);
-      if(snow)p(x+i,38-h,2,1,'#cce0fb');
-    }
-    for(let j=0;j<h-6;j+=6)p(x+2,44-h+j,1,2,phase==='day'?'#10192b':'#eda458');
-  }
+  const place=cue.place||'castle';
+  paintLandscape(place,ms,p,line,sky,snow,phase==='day');
   if(cue.weather==='mist'){
     for(let i=0;i<8;i++){
       const start=(i*37+ms/(55+i*4))%190-65;
@@ -153,6 +148,7 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
   p(-3,42,124,1,snow?'#e7fbff':wet?'#73abdf':'#d39366');
   for(let i=0;i<16;i++)p(i*8,43,7,2,snow?'#9caddc':i%3?'#614050':'#49364b');
   for(let i=0;i<23;i++)p((i*43)%110,46+i%5,4,1,'#322337');
+  paintFooting(place,p,ms);
   for(let i=0;i<40;i++){
     const x=i*53%118;
     if(snow){
@@ -167,8 +163,17 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
       p(x+Math.sin(i+ms/170)*3,y,1,i%3?1:2,i%2?'#ffb14a':'#ea512c');
     }
   }
+  // Veil the set at foot level so silhouettes read against both snow and dark walls.
+  for(let i=0;i<5;i++)p(-4,22+i*4,124,4,['#0a07110a','#0a071119','#0a071125','#0a071134','#0a071142'][i]);
   const sprite=(rows:string[],x:number,y:number,enemy:boolean)=>{
     const colors:Record<string,string>={'#':ink,r:enemy?'#582057':'#b63136',R:enemy?'#aa52ad':'#ff7350',b:enemy?'#483b6d':'#545375',s:enemy?'#9583ba':'#95a9c3',h:'#e5feff',y:enemy?'#ff5b5b':'#ffc14c'};
+    if(enemy){
+      const warm=place==='volcano'||place==='abyss'||place==='tavern'||phase==='bloodmoon';
+      colors.s=warm?'#e9ae95':'#b6b6e4';
+      colors.b=warm?'#603558':'#514577';
+      colors.R=warm?'#f27358':'#c579cc';
+      colors.y='#ff9277';
+    }
     if(!enemy&&ranged)Object.assign(colors,{s:'#9c95d9',b:'#453473',y:accent,h:light,R:accent});
     // Head, torso, skirt, cape and feet have separate poses during anticipation and recovery.
     const lean=enemy?4*Math.sin(Math.PI*recoil)+1.5*(recoil-settle):
@@ -186,7 +191,8 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
       const wave=cloth?(j-9)/8*(Math.sin(ms/108+j*.52)*2+(enemy?3*recoil:-5*run)):0;
       const dx=step(lean*(17-j)/17)+step(wave+stride);
       const dy=step((j<14?1:(17-j)/4)*squash+lift);
-      p(x+i+dx,y+j+dy,1,1,enemy&&hit&&elapsed<76?light:colors[pixel]);
+      const rim=enemy && pixel==='#' && (i===0||row[i-1]==='.') && j<15;
+      p(x+i+dx,y+j+dy,1,1,enemy&&hit&&elapsed<76?light:rim?(hit&&contact<280?accent:'#827398'):colors[pixel]);
     }));
   };
   const ax=19-3*crouch+charge*(ranged?3:28)-(ranged?2:7)*settle;

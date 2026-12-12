@@ -2075,7 +2075,7 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                           </div>
                         </EditorPage>
                         <EditorPage title="Som e animação" icon={Sparkles}>
-                          <StrikeScenePicker key={item.id} ability={item} canEdit={canEdit}
+                          <StrikeScenePicker map={destination} key={item.id} ability={item} canEdit={canEdit}
                             onChange={strikeScene=>patch({strikeScene})}/>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                             <div>

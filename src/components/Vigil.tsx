@@ -47,13 +47,19 @@ export function Vigil({open, chronicle, blocked}: Props) {
   const map = campaign.maps.find(m=>m.id===viewedMapId);
   const clock = campaign.storyClocks?.find(c=>c.mapId===map?.id);
   useEffect(()=>{
-    const dock = document.querySelector('.hud-dock-shell');
-    if (!dock) return;
-    const observer = new ResizeObserver(()=>{
-      document.body.style.setProperty('--v-dock-height',dock.getBoundingClientRect().height+'px');
+    const dock=document.querySelector('.hud-dock-shell');
+    const controls=document.querySelector('.v-map-controls');
+    const observer=new ResizeObserver(()=>{
+      if(dock)document.body.style.setProperty('--v-dock-height',dock.getBoundingClientRect().height+'px');
+      if(controls)document.body.style.setProperty('--v-controls-height',controls.getBoundingClientRect().height+'px');
     });
-    observer.observe(dock);
-    return ()=>{observer.disconnect();document.body.style.removeProperty('--v-dock-height');};
+    if(dock)observer.observe(dock);
+    if(controls)observer.observe(controls);
+    return ()=>{
+      observer.disconnect();
+      document.body.style.removeProperty('--v-dock-height');
+      document.body.style.removeProperty('--v-controls-height');
+    };
   },[role]);
   function close() {
     dialog.current?.close();

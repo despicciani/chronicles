@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {CombatDuelState} from '../src/shared/types';
+import {strikePlaces,strikeSetting} from '../src/shared/strikeSetting';
 import {strikeScenes} from '../src/shared/strikeScenes';
 import {SavePromptQueue} from '../src/shared/savePromptQueue';
 import {areaStrike,saveStrike,completedStrike,strongHitMaximum} from '../src/shared/weaponRules';
@@ -107,4 +108,24 @@ test('Uma cena manual por área após as salvaguardas, sem duplicar por alvo',()
     if(cue)played.push(cue.kind);
   });
   assert.deepEqual(played,['fireball']);
+});
+
+test('Cenário da cutscene usa o mapa certo sem transmitir o nome, a arte ou os marcadores',()=>{
+  const map=campaignFixture().maps[0];
+  for(const place of Object.keys(strikePlaces) as Array<typeof map.themePreset>){
+    const stage={...map,themePreset:place,backgroundUrl:'private.png',name:'Segredo',timeOfDay:'day' as const};
+    const cue=areaStrike('id','blade',6,'2d4','Corte',stage);
+    assert.equal(cue?.place,place);
+    assert.equal(JSON.stringify(cue).includes('private.png'),false);
+    assert.equal(JSON.stringify(cue).includes('Segredo'),false);
+    const custom={...stage,strikeBackdrop:'ocean' as const};
+    assert.deepEqual(strikeSetting(custom),{place:'ocean',weather:stage.weather,timeOfDay:'day'});
+    assert.equal(stage.themePreset,place);
+    assert.equal(cue?.place,place);
+  }
+  const duplicate={...map,id:'other',tokens:[tokenFixture('shared')],themePreset:'swamp' as const};
+  const actual={...duplicate,id:'current',strikeBackdrop:'tavern' as const};
+  const attack={id:'id',phase:'damage-result',damageApplied:true,hitSuccess:true,damageType:'Corte',cost:{mapId:actual.id},
+    defenderTokenId:'shared',damageFormula:'2d4',damageTotal:7,actionTitle:'Corte'} as CombatDuelState;
+  assert.equal(completedStrike(attack,[duplicate,actual])?.place,'tavern');
 });

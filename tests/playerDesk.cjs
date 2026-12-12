@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.19').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.20').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect');
   const sockets = new Set();
   let offline = false;
@@ -342,7 +342,7 @@ app.whenReady().then(async () => {
   await click('.v-step');
   await until(()=>run("document.querySelector('.v-quests details')?.open"),'tracked objective');
   await click('.v-journey header button');
-  await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id===c.activeMapId?{...m,weather:'embers',timeOfDay:'bloodmoon',weatherEffectsEnabled:false}:m)}))");
+  await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id===c.activeMapId?{...m,strikeBackdrop:'ocean',weather:'embers',timeOfDay:'bloodmoon',weatherEffectsEnabled:false}:m)}))");
   await until(()=>run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).weather==='embers'"),'scene setting');
   const witness=await open('player','witness');
   const clients=[gm,player,witness];
@@ -366,7 +366,7 @@ app.whenReady().then(async () => {
     await until(()=>c.run("!table.activeDuel && document.querySelector('.v-strike-stage .v-pixel-strike')?.dataset.style==='ranged'"),'ranged film after closing');
     assert.equal(await c.run("table.pixelStrike.id"),duelId);
     assert.equal(await c.run("document.querySelector('.v-pixel-strike').dataset.shot"),"bow");
-    assert.deepEqual(await c.run("[table.pixelStrike.weather,table.pixelStrike.timeOfDay]"),['embers','bloodmoon']);
+    assert.deepEqual(await c.run("[table.pixelStrike.weather,table.pixelStrike.timeOfDay,table.pixelStrike.place]"),['embers','bloodmoon','ocean']);
     const [width,flash]=await c.run("[document.querySelector('.v-pixel-strike').offsetWidth,table.activeBlackFlash]");
     assert.ok(width>350&&width<=448&&!flash,JSON.stringify({width,flash}));
   }
@@ -390,7 +390,14 @@ app.whenReady().then(async () => {
   await wait(120);
   assert.equal(await run("time.value"),'487');
   assert.equal(await run("time.max"),'2260');
+  const setting="document.querySelector('.v-setting select[aria-label]')";
+  assert.equal(await run(setting+'.value'),'ocean');
+  assert.equal(await run(setting+'.options.length'),14);
   await shot('teatro');
+  await run("(()=>{const s="+setting+";s.value='forest';s.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  await wait(180);
+  assert.equal(await run(setting+'.value'),'forest');
+  assert.equal(await run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).strikeBackdrop"),'ocean');
   for(const [i,label] of ['Arco','Besta','Tiro','Adaga','Lança'].entries()){
     await click('.v-themes button:nth-child('+(6+i)+')');
     assert.equal(await run("document.querySelector('.v-gallery canvas').getAttribute('aria-label')"),label);
@@ -406,6 +413,7 @@ app.whenReady().then(async () => {
   await click('.v-transport button:last-child');
   await click('.v-gallery aside button');
   assert.equal(await run("document.querySelector('.v-setting select').value"),'embers');
+  assert.equal(await run(setting+'.value'),'ocean');
   assert.equal(await run(state),original);
   for(const c of clients)assert.deepEqual(await c.run("cueIds"),[duelId]);
   await click('.v-gallery header button');

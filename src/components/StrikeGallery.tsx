@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Crosshair, MoveUpRight, Target, Send, Feather, Clapperboard, CloudRain, Flame, History, Pause, Play, RotateCcw, Snowflake, Swords, WandSparkles, X, Zap} from 'lucide-react';
 import type {PixelStrikeCue,TacticalMap} from '../shared/types';
 import {STRIKE_DURATION as length,STRIKE_STILL} from '../shared/strikeTiming';
+import {strikePlaces,strikeSetting} from '../shared/strikeSetting';
 import {strikeScenes} from '../shared/strikeScenes';
 import {paintStrike} from './stage/pixelStage';
 
@@ -68,7 +69,7 @@ export function Viewer({cue}:{cue:PixelStrikeCue}){
 
 export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMap;recent:PixelStrikeCue[]}){
   const [sample,setSample]=useState<PixelStrikeCue>(()=>recent[0]??{
-    id:'demo',kind:'arcane',ranged:true,max:8,damage:6,weather:map?.weather,timeOfDay:map?.timeOfDay
+    id:'demo',kind:'arcane',ranged:true,max:8,damage:6,...strikeSetting(map)
   });
   const [revision,revise]=useState(0);
   const change=(cue:PixelStrikeCue)=>{setSample(cue);revise(n=>n+1);};
@@ -98,13 +99,16 @@ export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMa
           <label>Luz<select value={sample.timeOfDay||'none'} onChange={e=>customize({timeOfDay:e.target.value as TacticalMap['timeOfDay']})}>
             {Object.entries(hours).map(([key,name])=><option key={key} value={key}>{name}</option>)}
           </select></label>
-          {map&&<button title={map.name} onClick={()=>customize({weather:map.weather,timeOfDay:map.timeOfDay})}><CloudRain/>Usar clima do mapa</button>}
+          <label>Cenário<select aria-label="Cenário da prévia" value={sample.place||'castle'} onChange={e=>customize({place:e.target.value as TacticalMap['themePreset']})}>
+            {Object.entries(strikePlaces).map(([key,name])=><option key={key} value={key}>{name}</option>)}
+          </select></label>
+          {map&&<button title={map.name} onClick={()=>customize(strikeSetting(map))}><CloudRain/>Usar mapa</button>}
         </div>
       </div>
       <aside><strong><History/>Nesta sessão</strong>
         {!recent.length&&<p>Quando um ataque comum superar metade do dano máximo, você poderá rever a cena aqui.</p>}
         {recent.map((cue,i)=><button key={cue.id} aria-current={sample.id===cue.id} onClick={()=>change(cue)}>
-          <span>{i===0?'Último golpe':weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?'À distância':blades.find(([,,s])=>s.kind===cue.kind)?.[1]??'Corpo a corpo')}<small>{hours[cue.timeOfDay||'none']} · {weather[cue.weather||'none']}</small></span>
+          <span>{i===0?'Último golpe':weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?'À distância':blades.find(([,,s])=>s.kind===cue.kind)?.[1]??'Corpo a corpo')}<small>{strikePlaces[cue.place||'castle']}<br/>{hours[cue.timeOfDay||'none']} · {weather[cue.weather||'none']}</small></span>
           <b>{cue.damage}/{cue.max}</b>
         </button>)}
       </aside>

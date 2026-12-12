@@ -825,6 +825,7 @@ export interface MapSoundSource {
 }
 
 export interface TacticalMap {
+  strikeBackdrop?: MapThemePreset;
   arrivalEmblem?: 'branches' | 'arches' | 'battlements' | 'waves';
   soundSources?: MapSoundSource[];
   id: string;
@@ -1023,6 +1024,7 @@ export interface DuelCost {
 }
 export type ShotStyle = 'bow' | 'bolt' | 'shot' | 'throw' | 'spear';
 export interface PixelStrikeCue {
+  place?: MapThemePreset;
   shot?: ShotStyle;
   weather?: TacticalMap['weather'];
   timeOfDay?: TacticalMap['timeOfDay'];

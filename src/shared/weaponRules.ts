@@ -1,3 +1,4 @@
+import {strikeSetting} from './strikeSetting';
 import {sceneStyle,type StrikeScene} from './strikeScenes';
 import {detectProjectileKind} from '../utils/projectileKind';
 import type { TacticalMap, CombatDuelState, PixelStrikeCue, Character, ClassDef, Compendium, ItemDef, WeaponClassification } from './types';
@@ -156,9 +157,9 @@ export function completedStrike(duel: CombatDuelState | null, maps?: TacticalMap
   const shot=shotStyle(duel,kind,items?.find(item=>item.id===duel.weaponItemId));
   const ranged=!!shot || !!duel.rangedStrike || kind==='arrow' ||
     (!duel.isWeaponAttack && kind!=='slash' && kind!=='blood');
-  const map=maps?.find(m=>m.tokens.some(t=>t.id===duel.defenderTokenId));
+  const map=maps?.find(m=>m.id===duel.cost?.mapId)??maps?.find(m=>m.tokens.some(t=>t.id===duel.defenderTokenId));
   return {id:duel.id,damage:duel.damageTotal,max,...(manual??{kind,ranged,...(shot?{shot}:{})}),
-    ...(map?{weather:map.weather,timeOfDay:map.timeOfDay || 'none'}:{})};
+    ...(map?strikeSetting(map):{})};
 }
 
 // Area and saving-throw powers opt in explicitly. One scene per cast.
@@ -168,7 +169,7 @@ export function areaStrike(id:string,scene:StrikeScene|undefined,damage:number|u
   if(!style||!damage||typeof formula!=='string')return null;
   const max=strongHitMaximum({phase:'damage-result',hitSuccess:true,isCrit:false,damageTotal:damage,
     damageFormula:formula,damageType});
-  return max?{id,damage,max,...style,weather:map?.weather,timeOfDay:map?.timeOfDay||'none'}:null;
+  return max?{id,damage,max,...style,...strikeSetting(map)}:null;
 }
 
 export function saveStrike(prompt:import('./types').TacticalSavePrompt,state:import('./types').CampaignState){
