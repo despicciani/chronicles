@@ -1,4 +1,4 @@
-import {RescueCameraProvider} from './components/stage/RescueCamera';
+import {MapVisitProvider} from './components/stage/MapVisit';
 import { ClueArtifact } from './components/ClueArtifact';
 import { PlayerLevelUpNotice } from './components/PlayerLevelUpNotice';
 import { Eye, X } from 'lucide-react';
@@ -272,7 +272,7 @@ const TabletopWorkspace: React.FC = () => {
 export function App() {
   return (
     <CampaignProvider>
-      <RescueCameraProvider><TabletopWorkspace /></RescueCameraProvider>
+      <MapVisitProvider><TabletopWorkspace /></MapVisitProvider>
       <EntitySheetHost />
       <PromptDialogHost />
     </CampaignProvider>

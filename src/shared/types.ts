@@ -911,6 +911,8 @@ export interface Combatant {
 }
 
 export interface CombatState {
+  /** Only in the acting player's view. Prevents starting the next visible hero too early. */
+  privateSuccessor?: 'same-round'|'next-round';
   revisitedTurns?: string[];
   active: boolean;
   round: number;

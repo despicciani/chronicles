@@ -85,3 +85,15 @@ test('O valor troca de lado no topo e ignora miniaturas fora da tela',()=>{
   const spot=spots.get('-125')!;
   assert.ok(spot.below&&spot.x>=-111&&spot.y-60>=-160);
 });
+
+import {seesInitiative} from '../src/shared/initiativeVisibility';
+test('Só o mestre e quem descobriu a miniatura veem seu turno oculto',()=>{
+  const hidden={isHidden:true,visibleToCharacterIds:['hero']};
+  assert.equal(seesInitiative({isHidden:false},hidden,'player','ally'),false);
+  assert.equal(seesInitiative({isHidden:false},hidden,'player'),false);
+  assert.equal(seesInitiative({isHidden:true},hidden,'player','hero'),true);
+  assert.equal(seesInitiative({isHidden:true},hidden,'gm'),true);
+  assert.equal(seesInitiative({isHidden:true},{...hidden,isHidden:false},'player','hero'),false);
+  assert.equal(seesInitiative({isHidden:true},undefined,'player','hero'),false);
+  assert.equal(seesInitiative({isHidden:false},undefined,'player','hero'),true);
+});

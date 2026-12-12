@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 44 · Seguir a iniciativa
+
+- Passe o mouse no cartão de iniciativa para iluminar a miniatura correspondente. Passar sobre a miniatura realça o cartão. A seleção do alvo é independente.
+- O marcador ao lado da rodada leva a câmera local até quem está agindo. Use a seta para voltar ao ponto anterior.
+- Um turno secreto aparece como “Combatente oculto” para quem não descobriu a miniatura. O herói anterior deixa de aparecer como ativo. Espaço respeita a ordem e o começo da rodada sem adiantar os efeitos do herói seguinte.
+
 ## Vigília 43 · Impactos em grupo
 
 - Quando vários alvos recebem dano ou cura juntos, os resultados procuram espaço livre entre os nomes e as miniaturas. O cálculo considera a trajetória dos números, a iniciativa e a barra de ações.

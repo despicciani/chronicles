@@ -1,3 +1,6 @@
+import {useInitiativeTrace} from './stage/useInitiativeTrace';
+import {LocateTurn} from './stage/MapVisit';
+import {privateTurn,seesInitiative} from '../shared/initiativeVisibility';
 import { initiativeProfile } from '../shared/combatInitiative';
 import { BossArms, RoundCloth, roundNumeral } from './HudHeraldry';
 import { expireTokenConditions } from '../shared/flight';
@@ -7,7 +10,7 @@ import {
   Swords,
   Shield,
   Zap,
-  Flag,
+
   ChevronLeft,
   ChevronRight,
   Dices,
@@ -158,6 +161,13 @@ export const InitiativeBar: React.FC = () => {
 
     updateCampaign((prev) => {
       if (!prev.combat.combatants.length) return prev;
+      if(role==='player'&&direction===1&&prev.combat.privateSuccessor){
+        const combatants=[...prev.combat.combatants];
+        const wrap=prev.combat.privateSuccessor==='next-round';
+        combatants.splice(wrap?0:prev.combat.currentTurnIndex+1,0,privateTurn());
+        prev={...prev,combat:{...prev.combat,privateSuccessor:undefined,combatants,
+          currentTurnIndex:prev.combat.currentTurnIndex+(wrap?1:0)}};
+      }
       let nextIdx = prev.combat.currentTurnIndex + direction;
       let nextRound = prev.combat.round;
 
@@ -847,18 +857,15 @@ export const InitiativeBar: React.FC = () => {
   };
 
   const allMapTokens = maps.flatMap((m) => m.tokens);
-  const visibleCombatants = combat.combatants.filter((c) => {
-    if (role === 'gm' || !c.isHidden) return true;
-    if (!myCharacter) return false;
-    const tok = allMapTokens.find((t) => t.id === c.tokenId);
-    return Boolean(tok?.visibleToCharacterIds?.includes(myCharacter.id));
-  });
+  const byId=new Map(allMapTokens.map(t=>[t.id,t]));
+  const visibleCombatants = combat.combatants.filter(c=>seesInitiative(c,c.tokenId?byId.get(c.tokenId):undefined,role,myCharacter?.id));
   const currentActive = combat.combatants[combat.currentTurnIndex];
-  const nextInOrder = combat.combatants.length > 1 ? combat.combatants[(combat.currentTurnIndex + 1) % combat.combatants.length] : undefined;
+  const nextInOrder = combat.privateSuccessor ? privateTurn() : combat.combatants.length > 1 ? combat.combatants[(combat.currentTurnIndex + 1) % combat.combatants.length] : undefined;
   const pastIds = new Set(combat.combatants.slice(0, combat.currentTurnIndex).map(cb => cb.id));
   const currentActiveId = currentActive?.id;
   const queueRef = useRef<HTMLDivElement>(null);
-  const visibleOrder = JSON.stringify(visibleCombatants.map(cb => cb.id));
+  const visibleOrder = JSON.stringify(visibleCombatants.map(cb => [cb.id,cb.tokenId]));
+  useInitiativeTrace(combat.active,visibleOrder,activeMap?.id);
   useLayoutEffect(() => {
     const queue = queueRef.current;
     const card = queue?.querySelector<HTMLElement>('[aria-current="step"]');
@@ -910,7 +917,7 @@ export const InitiativeBar: React.FC = () => {
         style={{ borderColor: 'var(--border-hairline)' }}
       >
         <div className="initiative-standard" data-own-turn={isMyTurn} role="status" aria-atomic="true">
-          <Flag aria-hidden="true" />
+          <LocateTurn id={visibleTurn?.id} name={turnName}/>
           <div>
             <small>Rodada {roundNumeral(combat.round)} · {isMyTurn ? 'Seu turno' : 'Turno atual'}</small>
             <strong title={turnName}>{turnName}</strong>
@@ -1033,7 +1040,7 @@ export const InitiativeBar: React.FC = () => {
           };
 
           if (phase === 'past' && cb.tokenId && !isSelectedOnMap) {
-            return <button type="button" key={cb.id} className="initiative-medal" data-turn-phase="past"
+            return <button type="button" key={cb.id} data-card-token={cb.tokenId} className="initiative-medal" data-turn-phase="past"
               title={displayCbName + ' · Já agiu · Selecionar'} aria-label={displayCbName + ' · Já agiu'} onClick={selectCombatant}>
               <TokenPortrait name={displayCbName} imageUrl={portraitImg} frameStyle={frameStyle} playerColor={cb.color}
                 sizePx={compactMode ? 22 : 30} isDead={cb.hp <= 0} iconHint={linkedMon?.type || linkedChar?.classId}/>
@@ -1045,7 +1052,7 @@ export const InitiativeBar: React.FC = () => {
             return (
               <button
                 key={cb.id}
-                data-turn-phase={phase} data-boss-turn={!!(isTurn && mapTok?.isBoss)}
+                data-card-token={cb.tokenId} data-turn-phase={phase} data-boss-turn={!!(isTurn && mapTok?.isBoss)}
               aria-current={isTurn ? 'step' : undefined}
                 type="button"
                 onClick={selectCombatant}
@@ -1073,7 +1080,7 @@ export const InitiativeBar: React.FC = () => {
           return (
             <div
               key={cb.id}
-              data-turn-phase={phase} data-boss-turn={!!(isTurn && mapTok?.isBoss)}
+              data-card-token={cb.tokenId} data-turn-phase={phase} data-boss-turn={!!(isTurn && mapTok?.isBoss)}
               aria-current={isTurn ? 'step' : undefined}
               onClick={selectCombatant}
               title="Clique para selecionar e destacar este combatente no mapa"
@@ -1450,7 +1457,7 @@ export const InitiativeBar: React.FC = () => {
                       toggleHideCombatant(cb.id);
                     }}
                     className="p-0.5 text-[#a69b88] opacity-70 hover:opacity-100 cursor-pointer"
-                    title={cb.isHidden ? 'Revelar para jogadores' : 'Ocultar dos jogadores'}
+                    title={mapTok?.isHidden ? 'Revele a miniatura no mapa para mostrá-la a todos' : cb.isHidden ? 'Mostrar na iniciativa' : 'Ocultar na iniciativa'} disabled={!!mapTok?.isHidden}
                   >
                     {cb.isHidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
                   </button>

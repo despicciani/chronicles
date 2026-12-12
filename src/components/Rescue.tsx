@@ -3,7 +3,7 @@ import {needsAid,medicineChance,medicineBonus,rescueStatus,type RescuePlan} from
 import {formatSigned} from '../shared/rulesEngine';
 import type {CampaignState,Character} from '../shared/types';
 import {TokenPortrait} from './TokenPortrait';
-import {LocateAlly} from './stage/RescueCamera';
+import {LocateAlly} from './stage/MapVisit';
 import './rescue.css';
 
 type Props={campaign:CampaignState;hero:Character;assist:(helperId:string,targetId:string)=>void};

@@ -1,0 +1,18 @@
+.initiative-standard .turn-locate{
+  display:grid;place-items:center;flex:none;width:29px;height:34px;padding:0 0 5px;
+  background:linear-gradient(120deg,#936538,#482b21 77%);color:#ffe4a9;
+  clip-path:polygon(0 0,100% 0,100% 78%,50% 100%,0 78%);cursor:pointer
+}
+.turn-locate svg{width:17px;height:17px;stroke-width:1.75}
+.initiative-standard .turn-locate[aria-pressed=true]{background:linear-gradient(120deg,#486567,#233739);color:#d9f6ed}
+.initiative-standard .turn-locate:is(:hover,:focus-visible){box-shadow:inset 0 0 0 2px #ffe0a8;color:white;filter:brightness(1.2)}
+.initiative-queue [data-card-token][data-traced]{outline:1px solid #ffe3a8;outline-offset:-2px;opacity:1}
+.map-miniature[data-traced]>.map-label{color:#fff5d3;border-color:#fed98d!important;opacity:1}
+.map-miniature[data-traced]:not([data-visiting=yes])::after{
+  content:'';position:absolute;inset:-5px;border-radius:50%;pointer-events:none;
+  border:1.5px solid #ffdf97;box-shadow:0 0 0 2px #21150bc2,0 0 9px #ffbb60a3,inset 0 0 5px #ffc46780
+}
+@media(prefers-reduced-motion:no-preference){
+  .map-miniature[data-traced]:not([data-visiting=yes])::after{animation:trace-entry .19s ease-out}
+}
+@keyframes trace-entry{from{opacity:0;transform:scale(1.25)}to{opacity:1;transform:scale(1)}}

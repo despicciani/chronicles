@@ -1,13 +1,13 @@
 import {createContext,useContext,useLayoutEffect,useRef,useState,type ReactNode,type RefObject} from 'react';
-import {MapPin,Undo2} from 'lucide-react';
+import {Flag,MapPin,Undo2} from 'lucide-react';
 
 type Point={x:number;y:number};
-type Controls={heroes:string[];looking?:string;visit:(hero:string)=>void};
-const idle:Controls={heroes:[],visit:()=>{}};
+type Controls={targets:Record<string,string>;looking?:string;visit:(key:string)=>void};
+const idle:Controls={targets:{},visit:()=>{}};
 const ControlsContext=createContext(idle);
 const PublishContext=createContext<(value:Controls)=>void>(()=>{});
 
-export function RescueCameraProvider({children}:{children:ReactNode}){
+export function MapVisitProvider({children}:{children:ReactNode}){
   const [controls,publish]=useState(idle);
   return <PublishContext.Provider value={publish}><ControlsContext.Provider value={controls}>
     {children}
@@ -16,22 +16,34 @@ export function RescueCameraProvider({children}:{children:ReactNode}){
 
 export function LocateAlly({id,name}:{id:string;name:string}){
   const controls=useContext(ControlsContext);
-  if(!controls.heroes.includes(id))return null;
-  const looking=controls.looking===id;
+  if(!controls.targets['aid:'+id])return null;
+  const looking=controls.looking==='aid:'+id;
   const label=looking?'Voltar à posição anterior no mapa':'Localizar '+name+' no mapa';
   return <button className="aid-locate" type="button" aria-label={label} title={label}
-    onClick={()=>controls.visit(id)}>{looking?<><Undo2/>Voltar</>:<MapPin/>}</button>;
+    onClick={()=>controls.visit('aid:'+id)}>{looking?<><Undo2/>Voltar</>:<MapPin/>}</button>;
+}
+
+export function LocateTurn({id,name}:{id?:string;name:string}){
+  const controls=useContext(ControlsContext);
+  const key='turn:'+id;
+  if(!id||!controls.targets[key])return <Flag aria-hidden="true"/>;
+  const looking=controls.looking===key;
+  const label=looking?'Voltar à posição anterior no mapa':'Localizar '+name+' no mapa';
+  return <button className="turn-locate" type="button" title={label} aria-label={label}
+    aria-pressed={looking} onClick={()=>controls.visit(key)}>
+    {looking?<Undo2/>:<MapPin/>}
+  </button>;
 }
 
 type Lens={mapId:string;zoom:number;pan:Point;move:(p:Point)=>void;
-  grid:RefObject<HTMLElement|null>;viewport:RefObject<HTMLElement|null>;heroes:string[]};
-type Visit={mapId:string;zoom:number;origin:Point;destination:Point;hero:string};
+  grid:RefObject<HTMLElement|null>;viewport:RefObject<HTMLElement|null>;targets:Record<string,string>};
+type Visit={mapId:string;zoom:number;origin:Point;destination:Point;key:string;token:string};
 
-export function useRescueCamera(lens:Lens){
+export function useMapVisit(lens:Lens){
   const publish=useContext(PublishContext);
   const [visit,setVisit]=useState<Visit>();
   const latest=useRef(lens);
-  const key=JSON.stringify(lens.heroes);
+  const key=JSON.stringify(lens.targets);
   useLayoutEffect(()=>{latest.current=lens});
   useLayoutEffect(()=>{
     // A manual pan, zoom, map change or another camera command supersedes the visit.
@@ -39,21 +51,22 @@ export function useRescueCamera(lens:Lens){
       setVisit(undefined);
       return;
     }
-    if(visit&&!lens.heroes.includes(visit.hero)){
+    if(visit&&lens.targets[visit.key]!==visit.token){
       lens.move(visit.origin);
       setVisit(undefined);
     }
   },[visit,key,lens.mapId,lens.zoom,lens.pan]);
   useLayoutEffect(()=>{
-    function look(hero:string){
-      const {grid,viewport,pan,move,mapId,zoom,heroes}=latest.current;
-      if(!heroes.includes(hero))return;
-      if(visit?.hero===hero){
+    function look(id:string){
+      const {grid,viewport,pan,move,mapId,zoom,targets}=latest.current;
+      const token=targets[id];
+      if(!token)return;
+      if(visit?.key===id){
         move(visit.origin);
         setVisit(undefined);
         return;
       }
-      const miniature=grid.current?.querySelector<HTMLElement>('[data-aid-hero="'+CSS.escape(hero)+'"]');
+      const miniature=grid.current?.querySelector<HTMLElement>('[data-voice-anchor="'+CSS.escape(token)+'"]');
       const frame=grid.current?.parentElement;
       const view=viewport.current?.getBoundingClientRect();
       if(!miniature||!frame||!view)return;
@@ -63,11 +76,11 @@ export function useRescueCamera(lens:Lens){
         x:Math.round(matrix.m41+(view.left+view.right-bounds.left-bounds.right)/2),
         y:Math.round(matrix.m42+(view.top+view.bottom-bounds.top-bounds.bottom)/2),
       };
-      setVisit({mapId,zoom,origin:visit?.origin??pan,destination,hero});
+      setVisit({mapId,zoom,origin:visit?.origin??pan,destination,key:id,token});
       move(destination);
     }
-    publish({heroes:latest.current.heroes,looking:visit?.hero,visit:look});
+    publish({targets:latest.current.targets,looking:visit?.key,visit:look});
     return ()=>publish(idle);
   },[key,visit,publish]);
-  return visit?.hero;
+  return visit?.token;
 }

@@ -1,3 +1,4 @@
+import {playerInitiative,privateTurnId} from '../src/shared/initiativeVisibility';
 import {changeStage,stageView,type StageChange} from '../src/shared/spotlight';
 import {reactions} from '../src/shared/speech';
 import type {TokenSpeechEvent} from '../src/shared/types';
@@ -186,18 +187,19 @@ function sanitizeUploadExt(filename: string): string | null {
  * GM notes, hidden traps/secrets, unrevealed tokens, other players' whispers, secret rolls,
  * or NPC secret notes over the network.
  */
+function initiativeViewers(state:CampaignState,viewer?:{characterId?:string;playerId?:string}){
+  const ids=new Set<string>();
+  if(viewer?.characterId)ids.add(viewer.characterId);
+  if(viewer?.playerId)for(const c of state.characters||[])if(c.ownerPlayerId===viewer.playerId)ids.add(c.id);
+  return ids;
+}
+
 function sanitizeCampaignForPlayer(
   state: CampaignState,
   viewer?: { playerId?: string; playerName?: string; characterId?: string; characterName?: string }
 ): CampaignState {
   const viewerPlayerId = viewer?.playerId;
-  const viewerCharIds = new Set<string>();
-  if (viewer?.characterId) viewerCharIds.add(viewer.characterId);
-  if (viewerPlayerId) {
-    for (const c of state.characters || []) {
-      if (c.ownerPlayerId === viewerPlayerId) viewerCharIds.add(c.id);
-    }
-  }
+  const viewerCharIds=initiativeViewers(state,viewer);
 
   return {
     ...state,
@@ -227,49 +229,7 @@ function sanitizeCampaignForPlayer(
         return (t.visibleToCharacterIds || []).some((cid) => viewerCharIds.has(cid));
       }),
     })),
-    combat: state.combat
-      ? (() => {
-          const allCombatants = state.combat.combatants || [];
-          const visibleCombatants = allCombatants.filter((cb) => !cb.isHidden);
-          const rawIdx = Math.max(
-            0,
-            Math.min(Math.max(0, allCombatants.length - 1), state.combat.currentTurnIndex || 0)
-          );
-          let mappedIdx = 0;
-          if (visibleCombatants.length > 0 && allCombatants.length > 0) {
-            const activeCb = allCombatants[rawIdx];
-            if (activeCb && !activeCb.isHidden) {
-              const found = visibleCombatants.findIndex((cb) => cb.id === activeCb.id);
-              mappedIdx = found >= 0 ? found : 0;
-            } else {
-              // Active combatant is hidden: point players to nearest preceding visible combatant (never out of bounds!)
-              let fallbackId: string | null = null;
-              for (let i = rawIdx - 1; i >= 0; i--) {
-                if (!allCombatants[i].isHidden) {
-                  fallbackId = allCombatants[i].id;
-                  break;
-                }
-              }
-              if (!fallbackId) {
-                for (let i = rawIdx + 1; i < allCombatants.length; i++) {
-                  if (!allCombatants[i].isHidden) {
-                    fallbackId = allCombatants[i].id;
-                    break;
-                  }
-                }
-              }
-              const found = fallbackId
-                ? visibleCombatants.findIndex((cb) => cb.id === fallbackId)
-                : 0;
-              mappedIdx = found >= 0 ? found : 0;
-            }
-          }
-          return {
-            ...state.combat,
-            combatants: visibleCombatants,
-            currentTurnIndex: mappedIdx,
-          };
-        })()
+    combat: state.combat ? playerInitiative(state,viewerCharIds)
       : state.combat,
   };
 }
@@ -359,7 +319,8 @@ function broadcastEphemeralReset(): void {
  */
 function preserveGmSecretsOnPlayerPatch(
   incoming: CampaignState,
-  authoritative: CampaignState
+  authoritative: CampaignState,
+  viewer?:{characterId?:string;playerId?:string}
 ): CampaignState {
   const incomingNpcById = new Map((incoming.npcs || []).map((n) => [n.id, n]));
   const mergedNpcs = (authoritative.npcs || []).map((authNpc) => {
@@ -396,11 +357,12 @@ function preserveGmSecretsOnPlayerPatch(
   });
 
   const authCombatants = authoritative.combat?.combatants || [];
-  const incCombatants = incoming.combat?.combatants || [];
-  const incCombatantIds = new Set(incCombatants.map((cb) => cb.id));
-  const missingHiddenCombatants = authCombatants.filter(
-    (cb) => cb.isHidden && !incCombatantIds.has(cb.id)
-  );
+  const projected=playerInitiative(authoritative,initiativeViewers(authoritative,viewer));
+  const authVisible=projected.combatants.filter(cb=>cb.id!==privateTurnId);
+  const known=new Set(authVisible.map(cb=>cb.id));
+  const sawPrivateTurn=incoming.combat?.combatants.some(cb=>cb.id===privateTurnId);
+  const incCombatants=(incoming.combat?.combatants||[]).filter(cb=>cb.id!==privateTurnId);
+  const hasPrivate=authVisible.length!==authCombatants.length||sawPrivateTurn;
 
   const expired = new Map<string, string[]>();
   const refreshCombatantForTurnStart = (
@@ -470,29 +432,28 @@ function preserveGmSecretsOnPlayerPatch(
   };
 
   let mergedCombat = incoming.combat;
-  if (incoming.combat && missingHiddenCombatants.length > 0) {
-    const combinedCombatants = [...incCombatants, ...missingHiddenCombatants].sort(
-      compareInitiativeOrder
-    );
+  if (incoming.combat && hasPrivate) {
+    // Keep the GM's actual order, even for tied rolls or manually placed cards.
+    const edits=new Map(incCombatants.map(cb=>[cb.id,cb]));
+    const combinedCombatants=authCombatants.map(cb=>known.has(cb.id)?edits.get(cb.id)??cb:cb);
+    const prior=authoritative.combat.revisitedTurns?.filter(k=>!known.has(k.slice(k.indexOf('/')+1)))??[];
+    const recent=incoming.combat.revisitedTurns?.filter(k=>known.has(k.slice(k.indexOf('/')+1)))??[];
+    mergedCombat={...incoming.combat,privateSuccessor:undefined,revisitedTurns:[...prior,...recent]};
     const authPrevIdx = Math.max(
       0,
       Math.min(Math.max(0, authCombatants.length - 1), authoritative.combat?.currentTurnIndex || 0)
     );
     const authActiveCb = authCombatants[authPrevIdx];
-    const authVisible = authCombatants.filter((cb) => !cb.isHidden);
-    const authVisibleIdx =
-      authActiveCb && !authActiveCb.isHidden
-        ? authVisible.findIndex((cb) => cb.id === authActiveCb.id)
-        : -1;
+    const authVisibleIdx = authVisible.findIndex(cb=>cb.id===authActiveCb?.id);
     const authCbById = new Map(authCombatants.map((cb) => [cb.id, cb]));
 
     const playerIntendedTurnAdvance = Boolean(
       authoritative.combat?.active &&
         incoming.combat.active &&
         authActiveCb &&
-        !authActiveCb.isHidden &&
+        (!sawPrivateTurn||projected.privateSuccessor) &&
         authVisibleIdx >= 0 &&
-        (incoming.combat.currentTurnIndex !== authVisibleIdx ||
+        (incoming.combat.combatants[incoming.combat.currentTurnIndex]?.id !== authActiveCb.id ||
           incoming.combat.round !== authoritative.combat.round)
     );
 
@@ -500,7 +461,7 @@ function preserveGmSecretsOnPlayerPatch(
       const curMergedIdx = combinedCombatants.findIndex((cb) => cb.id === authActiveCb.id);
       const baseIdx = curMergedIdx >= 0 ? curMergedIdx : authPrevIdx;
       const expectedNextVisIdx = (authVisibleIdx + 1) % Math.max(1, authVisible.length);
-      const isForward =
+      const isForward = sawPrivateTurn ||
         incoming.combat.round > (authoritative.combat?.round || 1) ||
         incoming.combat.currentTurnIndex === expectedNextVisIdx;
       const step = isForward ? 1 : -1;
@@ -517,7 +478,7 @@ function preserveGmSecretsOnPlayerPatch(
 
       const revisiting = authoritative.combat.revisitedTurns?.includes(resolvedNextRound + '/' + combinedCombatants[resolvedNextIdx]?.id);
       const roundAdvanced = !revisiting && step === 1 && resolvedNextRound > (authoritative.combat?.round || 1);
-      const playerTargetedVisCb = incCombatants[incoming.combat.currentTurnIndex];
+      const playerTargetedVisCb = incoming.combat.combatants[incoming.combat.currentTurnIndex];
       const trueNextCb = combinedCombatants[resolvedNextIdx];
 
       const fixedCombatants = combinedCombatants.map((cb, idx) => {
@@ -536,7 +497,7 @@ function preserveGmSecretsOnPlayerPatch(
         }
         if (!revisiting && step === 1 && idx === resolvedNextIdx) {
           // Always ensure the newly active combatant (including hidden beasts/monsters!) receives fresh turn economy
-          if (cb.isHidden || (playerTargetedVisCb && playerTargetedVisCb.id !== cb.id)) {
+          if (!known.has(cb.id) || (playerTargetedVisCb && playerTargetedVisCb.id !== cb.id)) {
             return refreshCombatantForTurnStart(cb, roundAdvanced, resolvedNextRound);
           }
           // Even if visible and matched, ensure reactionAvailable reflects true authoritative roundAdvance
@@ -546,7 +507,7 @@ function preserveGmSecretsOnPlayerPatch(
       });
 
       mergedCombat = {
-        ...incoming.combat,
+        ...mergedCombat,
         round: resolvedNextRound,
         currentTurnIndex: resolvedNextIdx,
         combatants: fixedCombatants,
@@ -555,7 +516,7 @@ function preserveGmSecretsOnPlayerPatch(
       // Non-turn-advance player patch (movement, attack, HP): keep active turn pinned to authoritative combatant ID!
       const pinnedIdx = combinedCombatants.findIndex((cb) => cb.id === authActiveCb.id);
       mergedCombat = {
-        ...incoming.combat,
+        ...mergedCombat,
         round: authoritative.combat.round,
         currentTurnIndex:
           pinnedIdx >= 0
@@ -565,7 +526,7 @@ function preserveGmSecretsOnPlayerPatch(
       };
     } else {
       mergedCombat = {
-        ...incoming.combat,
+        ...mergedCombat,
         combatants: combinedCombatants,
       };
     }
@@ -2074,7 +2035,7 @@ io.on('connection', (socket) => {
       const prevChatLog = campaignState.chatLog || [];
       const incomingSafe = isSocketGm(socket.id)
         ? nextState
-        : preserveGmSecretsOnPlayerPatch(nextState, campaignState);
+        : preserveGmSecretsOnPlayerPatch(nextState, campaignState, connectedPlayers.get(socket.id));
       const encounter = preserveNewCombatants(campaignState, switchCombatMap(campaignState, incomingSafe), base);
       const reconciled = addLateCombatants(campaignState, encounter).next;
       const normalized = normalizeCampaign(reconciled);

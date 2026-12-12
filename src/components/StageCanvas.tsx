@@ -1,4 +1,5 @@
-import {useRescueCamera} from './stage/RescueCamera';
+import {seesInitiative} from '../shared/initiativeVisibility';
+import {useMapVisit} from './stage/MapVisit';
 import {needsAid} from '../shared/rescue';
 import {RescueButton} from './Rescue';
 import './stage/map-labels.css';
@@ -2470,18 +2471,34 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     const size=getConditionVisualTransform(linked?.activeConditionIds||t.activeConditionIds||[],campaign).size??t.size;
     return canSeeFootprint(t,size,!!myCharacter&&(linked?.id===myCharacter.id||t.controlledByCharacterId===myCharacter.id));
   }
-  const aidHeroes=role==='player'&&myCharacter&&myCharacter.hp>0
-    ? campaign.characters.filter(h=>needsAid(h)&&activeMap.tokens.some(t=>
-        t.type==='character'&&t.referenceId===h.id&&visibleTarget(t))).map(h=>h.id)
-    : [];
-  const visitingHero=useRescueCamera({mapId:activeMap.id,zoom,pan:cameraPan,move:setCameraPan,
-    grid:gridRef,viewport:viewportRef,heroes:aidHeroes});
+  const visitTargets:Record<string,string>={}
+  if(role==='player'&&myCharacter&&myCharacter.hp>0){
+    for(const h of campaign.characters){
+      if(!needsAid(h))continue;
+      const mini=activeMap.tokens.find(t=>t.type==='character'&&t.referenceId===h.id&&visibleTarget(t))
+      if(mini)visitTargets['aid:'+h.id]=mini.id
+    }
+  }
   const targetToken = activeMap.tokens.find((t) => t.id === targetTokenId && visibleTarget(t));
   const resolvedMapBg = resolveAssetUrl(activeMap.backgroundUrl);
 
   const activeTurnCombatant = campaign.combat.active
     ? campaign.combat.combatants[campaign.combat.currentTurnIndex]
     : null;
+
+  const turnMiniature=activeTurnCombatant&&activeMap.tokens.find(t=>activeTurnCombatant.tokenId
+    ? t.id===activeTurnCombatant.tokenId
+    : t.type==='character'&&activeTurnCombatant.type==='character'&&!!t.referenceId&&t.referenceId===activeTurnCombatant.referenceId);
+  const publicTurn=activeTurnCombatant&&seesInitiative(activeTurnCombatant,
+    turnMiniature??campaign.maps.find(m=>m.id===campaign.activeMapId)?.tokens.find(t=>t.id===activeTurnCombatant.tokenId),role,myCharacter?.id);
+  const turnDisplayName=publicTurn&&activeTurnCombatant
+    ? maskHiddenNameForRole(activeTurnCombatant.name,role,campaign,turnMiniature?.id)
+    : 'Combatente oculto';
+  if(publicTurn&&activeTurnCombatant&&turnMiniature&&visibleTarget(turnMiniature)){
+    visitTargets['turn:'+activeTurnCombatant.id]=turnMiniature.id;
+  }
+  const visitingToken=useMapVisit({mapId:activeMap.id,zoom,pan:cameraPan,move:setCameraPan,
+    grid:gridRef,viewport:viewportRef,targets:visitTargets});
 
   // Only a miniature rendered for this viewer can move their camera.
   const turnTokenRef = useRef<HTMLDivElement>(null);
@@ -6352,13 +6369,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                 Math.abs(other.x + other.size / 2 - tok.x - tok.size / 2) * cellPx < 88);
               const isTarget = tok.id === targetTokenId;
               const isMenuOpen = tok.id === selectedTokenId;
-              const isCurrentTurn =
-                activeTurnCombatant &&
-                (activeTurnCombatant.tokenId === tok.id ||
-                  (!activeTurnCombatant.tokenId && tok.type === 'character' &&
-                    activeTurnCombatant.type === 'character' &&
-                    tok.referenceId &&
-                    activeTurnCombatant.referenceId === tok.referenceId));
+              const isCurrentTurn = publicTurn && turnMiniature?.id===tok.id;
               const tokenColor = linkedChar?.playerColor || tok.color;
               const frameStyle =
                 linkedChar?.tokenFrameStyle ||
@@ -6575,14 +6586,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         if (campaign.combat.active) {
                           const cb = findTokenCombatant(tok);
                           if (activeTurnCombatant && (!cb || activeTurnCombatant.id !== cb.id)) {
-                            const turnDispName = maskHiddenNameForRole(
-                              activeTurnCombatant.name,
-                              role,
-                              campaign,
-                              activeTurnCombatant.tokenId
-                            );
                             showTacticalAlert(
-                              `Aguarde seu turno na iniciativa (${turnDispName} está agindo).`
+                              `Aguarde seu turno na iniciativa (${turnDisplayName} está agindo).`
                             );
                             return;
                           }
@@ -6688,8 +6693,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   }`}
                   ref={isCurrentTurn ? turnTokenRef : undefined}
                   data-voice-anchor={tok.id}
-                  data-aid-hero={tok.type==='character'&&tok.referenceId&&aidHeroes.includes(tok.referenceId)?tok.referenceId:undefined}
-                  data-visiting={visitingHero&&tok.type==='character'&&tok.referenceId===visitingHero?'yes':undefined}
+                  data-visiting={visitingToken===tok.id?'yes':undefined}
                   data-own-hero={role==='player'&&myCharacter&&tok.type==='character'&&tok.referenceId===myCharacter.id?'yes':undefined}
                   data-area-target={areaTargets.get(tok.id)}
                   data-aiming={Boolean(pendingAttackChoice && !isOutOfPendingRange && (!pendingAtkToken || pendingAtkToken.id !== tok.id))}
@@ -8965,12 +8969,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                             : myHeroIncap
                               ? `Incapacitado (${myHeroIncap.name}) — não pode interagir.`
                               : isNotMyCombatTurn
-                                ? `Aguarde seu turno (${maskHiddenNameForRole(
-                                    activeTurnCombatant?.name || '',
-                                    role,
-                                    campaign,
-                                    activeTurnCombatant?.tokenId
-                                  )}) para interagir.`
+                                ? `Aguarde seu turno (${turnDisplayName}) para interagir.`
                                 : !isAdjacent
                                   ? 'Aproxime-se (adjacente) para interagir com esta porta.'
                                   : null;
