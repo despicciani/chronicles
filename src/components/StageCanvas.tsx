@@ -586,6 +586,16 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   useNameplates(gridRef,activeMap?.id);
   const lastPointerEmitRef = useRef<number>(0);
   const didDragTokenRef = useRef<boolean>(false);
+  const { recovery } = useCampaignFields('recovery');
+  const interrupted = !!recovery && recovery.phase !== 'back';
+  useEffect(() => {
+    if (!interrupted) return;
+    trailRef.current = null;
+    didDragTokenRef.current = false;
+    setDraggingTokenId(null);
+    setDragOrigin(null);
+    setLocallyDraggedTokenIds([]);
+  }, [interrupted, setLocallyDraggedTokenIds]);
 
   // Non-passive native wheel listener so e.preventDefault() never triggers passive-event console errors
   useEffect(() => {

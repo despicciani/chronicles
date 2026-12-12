@@ -1302,6 +1302,7 @@ export interface MapPointerState {
 }
 
 export interface ConnectedPlayerInfo {
+  inLobby?: boolean;
   socketId: string;
   playerId: string;
   playerName: string;

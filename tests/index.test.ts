@@ -23,3 +23,4 @@ import './impact.test';
 import './recap.test';
 import './rollForecast.test';
 import './chat.test';
+import './sessionRecovery.test';

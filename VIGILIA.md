@@ -50,7 +50,14 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1 a 13 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1 a 14 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 14 · De volta à mesa
+
+- Se a conexão cair durante a partida, a Vigília tenta voltar sozinha. O farol mostra o tempo e as tentativas. Você pode sair pelo botão **Voltar ao menu**. O servidor continua rodando os turnos dos demais.
+- Ao voltar, confira o mapa, a rodada de combate, a diferença de PV e mana do seu herói e a contagem de novas rolagens visíveis no histórico. Clique em **Abrir Crônica** no resumo para conferir os acontecimentos. Os valores mostram o saldo entre os dois momentos e só comparam o mesmo personagem.
+- O último estado confirmado pela mesa tem prioridade. Um arrasto interrompido não substitui a posição atual do token. Se a sessão foi encerrada ou substituída durante a queda, entre novamente pelo menu. A tolerância do servidor para a queda do mestre continua em 20 segundos.
+- **Mestre** — abra a contagem de conectados na barra superior. A seção **Fora da mesa** registra as 12 últimas ausências observadas nesta campanha enquanto o painel está ativo. O aviso some no retorno da pessoa. O × dispensa o aviso e mantém o vínculo da ficha. A ausência pode indicar uma saída voluntária ou uma queda de rede.
 
 ## Vigília 13 · Reforços e emboscadas
 
@@ -131,4 +138,4 @@ Abra **release/previews/bom-golpe.html** no navegador para rever a animação. P
 
 ## Verificação local
 
-Após os builds do cliente e do servidor, execute `node_modules\.bin\electron.cmd tests/vigilia.cjs` para simular o fluxo de cena, mapa, testes e diário com dados temporários. O teste com três clientes está em `tests/multiplayerCombat.cjs`. O fluxo de jogador, plano pessoal, pistas e missões está em `tests/playerDesk.cjs`.
+Após os builds do cliente e do servidor, execute `node_modules\.bin\electron.cmd tests/vigilia.cjs` para simular o fluxo de cena, mapa, testes e diário com dados temporários. O teste com três clientes está em `tests/multiplayerCombat.cjs`. O fluxo de jogador, plano pessoal, pistas e missões está em `tests/playerDesk.cjs`. Execute `node_modules\.bin\electron.cmd tests/playerDesk.cjs --reconnect` para interromper a rede de um jogador, conferir o retorno e testar o encerramento e a reabertura da sala durante uma queda.

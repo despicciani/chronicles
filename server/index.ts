@@ -141,6 +141,11 @@ const deletedVaultHeroIds = new Set<string>();
 const lastSyncedVaultHash = new Map<string, string>();
 const gmHostSocketIds = new Set<string>();
 let gmRoomOpen = false;
+let roomSession = '';
+function openRoom() {
+  if (!gmRoomOpen) roomSession = crypto.randomUUID();
+  gmRoomOpen = true;
+}
 let gmDisconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
 function isLoopbackRequest(req: express.Request): boolean {
@@ -1834,6 +1839,7 @@ io.on('connection', (socket) => {
       connectedPlayers.set(socket.id, {
         socketId: socket.id,
         playerId: info.playerId,
+        inLobby: info.inLobby === true,
         playerName: info.playerName || 'Aventureiro',
         playerColor: info.playerColor || '#f59e0b',
         role: isGmRole ? 'gm' : 'player',
@@ -1849,10 +1855,12 @@ io.on('connection', (socket) => {
           clearTimeout(gmDisconnectTimer);
           gmDisconnectTimer = null;
         }
-        gmRoomOpen = true;
+        openRoom();
       }
       // Send role-accurate state snapshot immediately after identification (so GM sees secrets & players see their whispers/spotted markers!)
-      socket.emit('campaign:updated', sanitizeCampaignForSocket(campaignState, socket.id));
+      socket.emit('campaign:updated', sanitizeCampaignForSocket(campaignState, socket.id), {
+        identified: socket.id, session: gmRoomOpen ? roomSession : ''
+      });
       socket.emit('check:updated', sanitizeSkillCheckForSocket(activeSkillCheck, socket.id));
       io.emit('presence:list', Array.from(connectedPlayers.values()));
     }
@@ -1939,7 +1947,7 @@ io.on('connection', (socket) => {
       clearTimeout(gmDisconnectTimer);
       gmDisconnectTimer = null;
     }
-    gmRoomOpen = true;
+    openRoom();
     socket.emit('campaign:updated', campaignState);
   });
 

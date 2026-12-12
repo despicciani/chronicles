@@ -101,6 +101,9 @@ export interface CampaignContextValue {
   setInLobby: (v: boolean) => void;
   loading: boolean;
   isConnected: boolean;
+  recovery: import('../../shared/sessionRecovery').Recovery | null;
+  dismissRecovery: () => void;
+  leaveLink: () => void;
   connectedClients: number;
   connectedPlayers: ConnectedPlayerInfo[];
   runGmCommand: (command: GmTableCommand) => Promise<void>;

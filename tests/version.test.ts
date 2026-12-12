@@ -3,6 +3,6 @@ import { test } from 'node:test';
 import { compatibleVersion, TABLE_VERSION } from '../src/shared/version';
 
 test('the room accepts exactly its published version including on reconnection', () => {
-  assert.equal(TABLE_VERSION,'3.3.4-vigilia.13'); assert.ok(compatibleVersion('3.3.4-vigilia.13'));
-  for (const other of [undefined,null,'','3.1','3.2','3.2.0','3.2.1','3.2.1-hud.1','3.3','3.3.1','3.3.2','3.3.3','3.3.4','3.3.4-vigilia.1','3.3.4-vigilia.2','3.3.4-vigilia.3','3.3.4-vigilia.4','3.3.4-vigilia.5','3.3.4-vigilia.6','3.3.4-vigilia.7','3.3.4-vigilia.8','3.3.4-vigilia.9','3.3.4-vigilia.10','3.3.4-vigilia.11','3.3.4-vigilia.12',3.2]) assert.equal(compatibleVersion(other),false);
+  assert.equal(TABLE_VERSION,'3.3.4-vigilia.14'); assert.ok(compatibleVersion('3.3.4-vigilia.14'));
+  for (const other of [undefined,null,'','3.1','3.2','3.2.0','3.2.1','3.2.1-hud.1','3.3','3.3.1','3.3.2','3.3.3','3.3.4','3.3.4-vigilia.1','3.3.4-vigilia.2','3.3.4-vigilia.3','3.3.4-vigilia.4','3.3.4-vigilia.5','3.3.4-vigilia.6','3.3.4-vigilia.7','3.3.4-vigilia.8','3.3.4-vigilia.9','3.3.4-vigilia.10','3.3.4-vigilia.11','3.3.4-vigilia.12','3.3.4-vigilia.13',3.2]) assert.equal(compatibleVersion(other),false);
 });

@@ -1,3 +1,4 @@
+import { AbsentPlayers, useAbsentPlayers } from './AbsentPlayers';
 import { FontSpecimen } from './FontSpecimen';
 import {
   Compass,
@@ -58,7 +59,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
     setInLobby,
     isConnected,
     connectedClients,
-    connectedPlayers,
+    connectedPlayers: presence,
     runGmCommand,
     serverUrl,
     setServerUrl,
@@ -92,6 +93,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [showNetworkModal, setShowNetworkModal] = useState(false);
+  const connectedPlayers = React.useMemo(()=>presence.filter(p=>!p.inLobby),[presence]);
+  const absences = useAbsentPlayers(role==='gm' ? campaign.id : '',connectedPlayers);
   const [showOnlineRoster, setShowOnlineRoster] = useState(false);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [showRestMenu, setShowRestMenu] = useState(false);
@@ -572,7 +575,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
               className={`h-7 px-2 rounded text-[11px] font-mono-dice font-semibold flex items-center gap-1.5 cursor-pointer transition ${
                 showOnlineRoster ? 'rpg-btn-primary' : 'rpg-btn-ghost'
               }`}
-              title="Jogadores conectados na sala"
+              aria-expanded={showOnlineRoster}
+              title={absences.away.length ? 'Fora da mesa · ' + absences.away.map(a=>a.player.playerName).join(', ') : 'Jogadores conectados na sala'}
             >
               <span
                 className={`w-2 h-2 rounded-full ${
@@ -580,6 +584,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
                 }`}
               />
               <span>{connectedPlayers.length || connectedClients}</span>
+              {absences.away.length>0 && <span className="v-away-count">−{absences.away.length}</span>}
             </button>
 
             {showOnlineRoster && (
@@ -603,6 +608,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
                   </button>
                 </div>
 
+                {absences.away.length>0 && <AbsentPlayers {...absences}/>}
                 <div className="space-y-1.5 max-h-64 overflow-y-auto">
                   {connectedPlayers.length === 0 ? (
                     <div className="text-[11px] font-lore italic text-[#a69b88] py-3 text-center">

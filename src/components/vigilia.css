@@ -315,3 +315,34 @@
 .v-recollection .v-art>div{animation:v-remember .65s .1s ease-out both}
 @keyframes v-remember{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 }
+
+.v-rejoin,.v-rejoined {
+  color:#ddd1b9; background:radial-gradient(ellipse at top,#253034,#11161b 78%);
+  border:1px solid #917549; box-shadow:inset 0 0 0 4px #101316,inset 0 0 0 5px #7c654a6b,0 15px 54px #000b;
+  font:14px/1.5 var(--font-ui); border-radius:18px 4px;
+}
+.v-rejoin {margin:auto;padding:20px 30px 26px;text-align:center;width:min(420px,94vw)}
+.v-rejoin::backdrop {background:#03060bb5;backdrop-filter:blur(2px)}
+.v-rejoin-beacon {width:100%;height:88px;color:#dbb475}
+.v-beam {animation:v-rejoin-signal 2.8s ease-in-out infinite alternate}
+.v-rejoin-beacon g .v-beam {animation-direction:alternate-reverse}
+@keyframes v-rejoin-signal {from{opacity:.08}to{opacity:1}}
+.v-rejoin h2,.v-rejoined strong {color:#ffedc6;font:600 23px/1.28 var(--font-lore,Georgia,serif)}
+.v-rejoin p {max-width:295px;margin:10px auto}
+.v-rejoin small {display:block;color:#b4ccc8;margin:14px 0 18px;font-variant-numeric:tabular-nums}
+.v-rejoin button,.v-rejoined button {display:inline-flex;align-items:center;gap:7px;color:#e8c38d;border-bottom:1px solid #94774c;padding:4px;font-size:13px}
+.v-rejoin button:hover,.v-rejoined button:hover {color:white;border-color:currentColor}
+.v-rejoined {position:fixed;z-index:11000;top:clamp(106px,19vh,175px);right:22px;padding:16px 34px 16px 20px;max-width:min(350px,90vw);overflow-wrap:anywhere}
+.v-rejoined strong {font-size:20px}
+.v-rejoined p {color:#add8cd;margin:6px 0;font-weight:600}
+.v-rejoined .v-link-close{position:absolute;top:9px;right:8px;border:0}
+@media (prefers-reduced-motion:reduce){.v-beam {animation:none}}
+
+.v-away-count {color:#efb977;border-left:1px solid #8b6e49;padding-left:5px}
+.v-away {border-bottom:1px solid #8b6e495c;padding-bottom:6px}
+.v-away h4,.v-away>div {display:flex;align-items:center;gap:8px;margin:5px 0;color:#efc088}
+.v-away>div span {flex:1;min-width:0;overflow-wrap:anywhere;color:#f1e3cd}
+.v-away small {display:block;color:#b7aaa0}
+.v-away time {font-variant-numeric:tabular-nums}
+.v-away button {padding:4px}
+.v-away button:hover {color:white}

@@ -21,11 +21,25 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.13').then(r=>r.ok).catch(()=>false),'server');
-  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {DialogueStage} from './src/components/stage/DialogueStage';import {StageCanvas} from './src/components/StageCanvas';window.fixture=campaignFixture; function Probe(){window.table=useCampaign();if(window.delayed){const hits=table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel);if(hits.length)window.delayed.push([hits.length,!!table.activeDuel,hits[0].id])}return !window.table.inLobby?React.createElement(React.Fragment,null,React.createElement(StrikeAudience),React.createElement(DialogueStage),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),window.chatTest&&React.createElement(RightSidebar,{open:true}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.14').then(r=>r.ok).catch(()=>false),'server');
+  const reconnect = process.argv.includes('--reconnect');
+  const sockets = new Set();
+  let offline = false;
+  const bridge = net.createServer(front => {
+    if (offline) return front.destroy();
+    const back = net.createConnection(port,'127.0.0.1');
+    sockets.add(front);
+    for (const side of [front,back]) {
+      side.on('error',()=>side.destroy());
+      side.on('close',()=>{sockets.delete(front);front.destroy();back.destroy();});
+    }
+    front.pipe(back).pipe(front);
+  });
+  if (reconnect) await new Promise(resolve=>bridge.listen(0,'127.0.0.1',resolve));
+  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {TopHeader} from './src/components/TopHeader';import {SessionLink} from './src/components/SessionLink'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {DialogueStage} from './src/components/stage/DialogueStage';import {StageCanvas} from './src/components/StageCanvas';window.fixture=campaignFixture; function Probe(){window.table=useCampaign();if(window.delayed){const hits=table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel);if(hits.length)window.delayed.push([hits.length,!!table.activeDuel,hits[0].id])}return !window.table.inLobby?React.createElement(React.Fragment,null,window.gmRoster&&React.createElement(TopHeader,{activeModal:null,setActiveModal:()=>{}}),React.createElement(SessionLink,{onChronicle:()=>window.opened=true}),React.createElement(StrikeAudience),React.createElement(DialogueStage),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),window.chatTest&&React.createElement(RightSidebar,{open:true}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
-    await w.loadURL(url+'/api/network-info');
+    await w.loadURL((reconnect && role==='player' ? 'http://127.0.0.1:'+bridge.address().port : url)+'/api/network-info');
     const run=code=>w.webContents.executeJavaScript(code).catch(error=>{throw new Error(code,{cause:error});});
     await run("localStorage.setItem('rpg_role',"+JSON.stringify(role)+"); localStorage.setItem('rpg_player_id',"+JSON.stringify(id)+")");
     w.webContents.setAudioMuted(true);
@@ -33,6 +47,7 @@ app.whenReady().then(async () => {
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
     await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
+    if(reconnect && role==='gm')await run('window.gmRoster=true');
     await run(result.outputFiles[0].text);
     await until(()=>run('Boolean(window.table?.isConnected)'),role+' connected');
     await run('table.setInLobby(false)');
@@ -58,6 +73,58 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(300);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(reconnect){
+    const drop=async()=>{
+      offline=true;
+      for(const front of sockets) front.destroy();
+      await until(()=>run("!!document.querySelector('.v-rejoin[open]') && !table.isConnected"),'recovery dialog');
+    };
+    await run("table.setLocallyDraggedTokenIds(['t0'])");
+    await drop();
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,mp:h.mp-2}),maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t0'?{...t,x:7}:t)}))}))");
+    await until(()=>gm.run("table.campaign.characters[0].mp===4"),'GM applied mana');
+    await until(()=>gm.run("!!document.querySelector('.v-away-count')"),'gm offline count');
+    await gm.run("document.querySelector('.v-away-count').closest('button').click()");
+    await until(()=>gm.run("!!document.querySelector('.v-away time')"),'gm offline timer');
+    await shot('reconectando');
+    await click('.v-rejoin button');
+    await until(()=>run("document.querySelector('.v-rejoin h2')?.textContent==='Voltar ao menu?'"),'confirm leaving');
+    await click('.v-rejoin button');
+    await until(()=>run("!!document.querySelector('.v-rejoin-beacon') && document.querySelector('.v-rejoin h2')?.textContent==='Reconectando à mesa'"),'keep retrying');
+    await wait(18400);
+    assert.ok(await run("!table.inLobby && table.recovery.attempt>0 && table.myCharacter.mp===6"));
+    offline=false;
+    await until(()=>run("table.isConnected && !!document.querySelector('.v-rejoined')"),'recovered');
+    assert.equal(await run("table.myCharacter.mp"),4);
+    assert.equal(await run("table.campaign.maps.flatMap(m=>m.tokens).find(t=>t.id==='t0').x"),7);
+    assert.ok(await run("table.recovery.changes.includes('−2 mana')"));
+    await until(()=>gm.run("!document.querySelector('.v-away-count')"),'GM sees player return');
+    await shot('retorno');
+    await click('.v-rejoined button:last-child');
+    await until(()=>run("window.opened && !table.recovery"),'summary dismissed');
+    console.log('PASS 18s+, authoritative position, MP and summary');
+    await drop();
+    await gm.run("table.setInLobby(true)");
+    await wait(400);
+    offline=false;
+    await until(()=>run("table.inLobby && !table.recovery"),'missed closure');
+    console.log('PASS missed room closure');
+    await gm.run("table.setInLobby(false)");
+    await wait(350);
+    await run("table.setInLobby(false)");
+    await until(()=>run("table.isConnected && !table.inLobby && !!table.myCharacter"),'joined new session');
+    await wait(500);
+    await drop();
+    await gm.run("table.setInLobby(true)");
+    await wait(350);
+    await gm.run("table.setInLobby(false)");
+    await wait(350);
+    offline=false;
+    await until(()=>run("table.inLobby && !table.recovery"),'new session for same campaign');
+    console.log('PASS missed close followed by reopening the same campaign');
+    bridge.close();
+    return;
+  }
   await click('.v-home');
   await until(()=>run('!!document.querySelector("[data-own-hero=yes]")'),'miniature');
   await until(()=>run('Math.abs(document.querySelector("[data-own-hero=yes]").getBoundingClientRect().x+24-innerWidth/2)<15'),'camera');

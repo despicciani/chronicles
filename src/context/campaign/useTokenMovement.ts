@@ -47,7 +47,7 @@ export function useTokenMovement({ socketRef, campaignRef, setCampaign }: TokenM
 
   const moveTokensLive = useCallback(
     (mapId: string, moves: Array<{ id: string; x: number; y: number }>, flushNow = false) => {
-      if (!mapId || moves.length === 0) return;
+      if (!socketRef.current?.connected || !mapId || moves.length === 0) return;
 
       const moveById = new Map<string, { x: number; y: number }>();
       for (const mv of moves) {
@@ -95,15 +95,19 @@ export function useTokenMovement({ socketRef, campaignRef, setCampaign }: TokenM
         }, Math.max(10, 45 - elapsed));
       }
     },
-    [campaignRef, setCampaign, flushPendingTokenMoves]
+    [campaignRef, setCampaign, flushPendingTokenMoves, socketRef]
   );
 
-  useEffect(() => () => {
+  const cancelPendingMoves = useCallback(() => {
+    locallyDraggedTokensRef.current.clear();
+    pendingTokenMovesRef.current = null;
     if (tokenMoveFlushTimerRef.current !== null) {
       window.clearTimeout(tokenMoveFlushTimerRef.current);
       tokenMoveFlushTimerRef.current = null;
     }
   }, []);
 
-  return { moveTokensLive, setLocallyDraggedTokenIds, locallyDraggedTokensRef };
+  useEffect(() => cancelPendingMoves, [cancelPendingMoves]);
+
+  return { cancelPendingMoves, moveTokensLive, setLocallyDraggedTokenIds, locallyDraggedTokensRef };
 }

@@ -165,6 +165,7 @@ import type {
   ThemeMusicBanner,
 } from './campaign/types';
 import { CampaignBindingsProvider } from './campaign/useCampaign';
+import { reportReturn, type Recovery } from '../shared/sessionRecovery';
 import { useTokenMovement } from './campaign/useTokenMovement';
 export { triggerHeroJsonDownload } from '../services/heroVaultStorage';
 export type {
@@ -262,7 +263,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setIsGmHostSessionState(next);
   }, []);
   const lastDispatchedDuelIdRef = useRef<string | null>(null);
-  const gmServerLostTimerRef = useRef<number | null>(null);
+  const [connectionId, setConnectionId] = useState('');
+  const [recovery, setRecovery] = useState<Recovery | null>(null);
   const deletedHeroIdsRef = useRef<Set<string>>(new Set());
   const lastChatCampaignIdRef = useRef<string>('');
   const resumeSpellRef = useRef<(id:string,effect: NonNullable<CounterspellPrompt['paidEffect']>) => void>(()=>{});
@@ -270,6 +272,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const pendingCounterspellActionRef = useRef<(() => void) | null>(null);
   const resetLocalEphemeralStateRef = useRef<(() => void) | null>(null);
   const setInLobby = useCallback((nextInLobby: boolean) => {
+    if (nextInLobby) setRecovery(null);
     inLobbyRef.current = nextInLobby;
     const isGmOrHost = roleRef.current === 'gm' || isGmHostSessionRef.current;
     if (nextInLobby && isGmOrHost && socketRef.current?.connected) {
@@ -531,7 +534,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const roleRef = useRef(role);
   const activeCharRef = useRef(activeCharacterId);
   const campaignRef = useRef(campaign);
-  const { moveTokensLive, setLocallyDraggedTokenIds, locallyDraggedTokensRef } =
+  const { cancelPendingMoves, moveTokensLive, setLocallyDraggedTokenIds, locallyDraggedTokensRef } =
     useTokenMovement({ socketRef, campaignRef, setCampaign });
   const serverUrlRef = useRef(serverUrl);
   const prevMapIdRef = useRef<string>(campaign.activeMapId);
@@ -805,12 +808,18 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     let mounted = true;
     const base = serverUrl || '';
+    let receivedSnapshot = false;
+    let interrupted: CampaignState | null = null;
+    let session = '';
+    setConnectionId('');
+    setIsConnected(false);
+    setRecovery(null);
     const initRole = roleRef.current === 'gm' || isGmHostSessionRef.current ? 'gm' : 'player';
 
     fetch(`${base}/api/campaign?version=${TABLE_VERSION}&role=${initRole}&playerId=${encodeURIComponent(myPlayerId)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data: CampaignState | null) => {
-        if (mounted && data && data.compendium) {
+        if (mounted && !receivedSnapshot && data && data.compendium) {
           const synced = syncCampaignDerivedCharacterStats(data);
           campaignRef.current = synced;
           setCampaign(synced);
@@ -858,6 +867,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     socket.on('connect_error', (error: Error & { data?: { version?: string } }) => {
       if (!mounted || error.message !== 'VERSION_MISMATCH') return;
+      setRecovery(null);
       if (!inLobbyRef.current || base) {
         resetLocalEphemeralStateRef.current?.();
         setServerUrl(''); serverUrlRef.current = '';
@@ -867,44 +877,27 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
     socket.on('connect', () => {
       if (!mounted) return;
-      setIsConnected(true);
-      if (gmServerLostTimerRef.current !== null) {
-        window.clearTimeout(gmServerLostTimerRef.current);
-        gmServerLostTimerRef.current = null;
-      }
+      setConnectionId(socket.id || '');
+      if (interrupted) setRecovery(prev => prev && prev.phase !== 'back' ? {...prev,phase:'syncing'} : prev);
       if ((roleRef.current === 'gm' || isGmHostSessionRef.current) && !inLobbyRef.current) {
         socket.emit('room:gm-open');
       }
     });
 
+    const countRetry = () => {
+      if (mounted && interrupted) setRecovery(prev => prev && prev.phase !== 'back'
+        ? {...prev,attempt:prev.attempt + 1,phase:'retrying'} : prev);
+    };
+    socket.io.on('reconnect_attempt', countRetry);
     socket.on('disconnect', () => {
       if (!mounted) return;
+      setConnectionId('');
       setIsConnected(false);
-      if (roleRef.current === 'player' && !isGmHostSessionRef.current && !inLobbyRef.current) {
-        if (gmServerLostTimerRef.current !== null) {
-          window.clearTimeout(gmServerLostTimerRef.current);
-        }
-        // 18s grace period so brief Cloudflare Tunnel / Wi-Fi hiccups reconnect silently without kicking players!
-        gmServerLostTimerRef.current = window.setTimeout(() => {
-          gmServerLostTimerRef.current = null;
-          if (
-            !socketRef.current?.connected &&
-            roleRef.current === 'player' &&
-            !isGmHostSessionRef.current &&
-            !inLobbyRef.current
-          ) {
-            resetLocalEphemeralStateRef.current?.();
-            setServerUrl('');
-            serverUrlRef.current = '';
-            setInLobbyState(true);
-            inLobbyRef.current = true;
-            openAlertDialog(
-              'O servidor do Mestre foi encerrado ou a conexão caiu. A sala foi fechada.',
-              'Sala Encerrada'
-            );
-          }
-        }, 18000);
-      }
+      cancelPendingMoves();
+      if (inLobbyRef.current) return;
+      interrupted ??= campaignRef.current;
+      setRecovery(prev => prev && prev.phase !== 'back'
+        ? {...prev,phase:'retrying'} : {phase:'retrying',since:Date.now(),attempt:0});
     });
 
     socket.on('room:assigned', ({ characterId }: { characterId: string }) => {
@@ -917,7 +910,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setActiveCharacterId(characterId);
     });
 
-    socket.on('room:closed', (payload?: { reason?: string; title?: string }) => {
+    const closeRoom = (payload?: { reason?: string; title?: string }) => {
+      interrupted = null;
+      setRecovery(null);
       if (!mounted) return;
       if (roleRef.current === 'player' && !isGmHostSessionRef.current && !inLobbyRef.current) {
         resetLocalEphemeralStateRef.current?.();
@@ -930,7 +925,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           payload?.title || 'Sala Encerrada'
         );
       }
-    });
+    };
+    socket.on('room:closed', closeRoom);
 
     socket.on('presence:count', (count: number) => {
       if (mounted) setConnectedClients(count);
@@ -951,9 +947,28 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (mounted && st?.status) setPublicTunnel(st);
     });
 
-    socket.on('campaign:updated', (next: CampaignState) => {
+    socket.on('campaign:updated', (next: CampaignState, identity?: {identified:string; session:string}) => {
       if (mounted && next && next.compendium) {
-        const synced = reconcileCampaignSnapshot(next, campaignRef.current, locallyDraggedTokensRef.current);
+        // Until presence is confirmed, the handshake only contains the anonymous view.
+        const identified = Boolean(socket.id && identity?.identified === socket.id);
+        if (interrupted && !identified) return;
+        receivedSnapshot = true;
+        setLoading(false);
+        if (identified && identity) {
+          setIsConnected(true);
+          if (interrupted && !inLobbyRef.current && roleRef.current === 'player'
+              && (interrupted.id !== next.id || (session && session !== identity.session))) {
+            closeRoom({title:'Sessão encerrada',reason:'A sessão anterior terminou enquanto você estava sem conexão.'});
+            return;
+          }
+          session = identity.session;
+        }
+        const synced = interrupted ? syncCampaignDerivedCharacterStats(next)
+          : reconcileCampaignSnapshot(next, campaignRef.current, locallyDraggedTokensRef.current);
+        if (interrupted) {
+          if (!inLobbyRef.current) setRecovery(reportReturn(interrupted, synced, roleRef.current, myPlayerId));
+          interrupted = null;
+        }
         campaignRef.current = synced;
         setCampaign(synced);
       }
@@ -1509,12 +1524,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     return () => {
       mounted = false;
+      socket.io.off('reconnect_attempt',countRetry);
       socket.disconnect();
     };
-  }, [serverUrl, refreshSavedCampaigns, refreshSavedHeroes]);
+  }, [serverUrl, refreshSavedCampaigns, refreshSavedHeroes, cancelPendingMoves]);
 
   useEffect(() => {
-    if (!socketRef.current || !isConnected) return;
+    if (!connectionId || socketRef.current?.id !== connectionId) return;
     const controlledChar = role === 'player' ? myCharacter : undefined;
     socketRef.current.emit('presence:identify', {
       playerId: myPlayerId,
@@ -1529,7 +1545,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       characterName: role === 'player' ? controlledChar?.name : undefined,
     });
   }, [
-    isConnected,
+    connectionId,
     inLobby,
     myPlayerId,
     myPlayerName,
@@ -11279,6 +11295,14 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setInLobby,
         loading,
         isConnected,
+        recovery,
+        dismissRecovery: () => setRecovery(prev => prev?.phase === 'back' ? null : prev),
+        leaveLink: () => {
+          resetLocalEphemeralState();
+          setInLobby(true);
+          setServerUrl('');
+          serverUrlRef.current = '';
+        },
         connectedClients,
         connectedPlayers,
         runGmCommand: async (command: GmTableCommand) => {
