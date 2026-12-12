@@ -35,3 +35,26 @@ button{font:600 14px Cinzel;color:#edcc9c;background:#100e0d;border:1px solid #c
 button:hover{background:#3b2f24}p{font:16px Georgia;color:#efe1ce}
 ${css}</style><body><section><h1>Bom golpe</h1><main></main><p></p><button data-type="Corte" value="5">Corte</button><button data-type="Disparo" value="6">À distância</button><button data-type="Fogo" value="6">Fogo</button><button data-type="Gelo" value="7">Gelo</button><button data-type="Raio" value="8">Raio</button><button data-type="Corte" value="4">Testar 4 de 8</button></section><script>${bundle.replaceAll('</script','<\\/script')}</script></body></html>`;
 for(const file of ['critico','bom-golpe'])fs.writeFileSync(output+'/'+file+'.html',page);
+
+const theatre=buildSync({
+  stdin:{contents:`
+    import {createRoot} from 'react-dom/client';
+    import {StrikeGallery} from './src/components/StrikeGallery';
+    const root=createRoot(document.querySelector('dialog'));
+    const recent=['arrow','slash','frost'].map((kind,i)=>({
+      id:'preview-'+i,kind,ranged:kind!=='slash',damage:6+i,max:8,
+      weather:['embers','rain','snow'][i],timeOfDay:['bloodmoon','night','dawn'][i]
+    }));
+    root.render(<StrikeGallery recent={recent} close={()=>document.querySelector('dialog').close()}/>);
+    const open=()=>document.querySelector('dialog').showModal();
+    document.querySelector('#show').onclick=open;
+    open();
+  `,loader:'jsx',resolveDir:process.cwd()},
+  platform:'browser',bundle:true,minify:true,write:false,jsx:'automatic',loader:{'.css':'empty'}
+}).outputFiles[0].text;
+const layout=fs.readFileSync('src/components/vigilia.css','utf8').replaceAll('/table-art/','../../../public/table-art/');
+fs.writeFileSync(output+'/teatro.html',`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Vigília · Teatro de golpes</title><style>
+@font-face{font-family:Cinzel;src:url(data:font/woff2;base64,${uri});font-weight:600}
+:root{--font-ui:Georgia,serif}*{box-sizing:border-box}body{background:#101017;color:#f6d594;text-align:center;font:600 18px Cinzel}
+dialog{text-align:left}button{cursor:pointer;color:inherit;background:#1c1714;border:1px solid #ca9977;padding:10px 15px}header button{display:flex}
+${layout}</style><body><h1>Cenas de exemplo</h1><button id="show">Abrir teatro</button><dialog class="v-dialog" aria-label="Teatro de golpes"></dialog><script>${theatre.replaceAll('</script','<\\/script')}</script></body></html>`);

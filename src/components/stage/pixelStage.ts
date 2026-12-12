@@ -1,0 +1,240 @@
+import type {PixelStrikeCue} from '../../shared/types';
+
+// Five bands of sky, disc, cloud, ridge and masonry.
+const skies={
+  none:['#171831','#232040','#323358','#52405f','#965061','#ffdf9d','#906477','#342640','#191831'],
+  dawn:['#51416a','#9c5981','#df7777','#ffb17a','#ffcd96','#fff1cb','#ffc3a3','#8f5062','#382646'],
+  day:['#305686','#4376aa','#58a0c4','#83bdd1','#addacb','#fff8c2','#cbe7de','#55758b','#293959'],
+  dusk:['#2e274f','#543460','#994074','#d26455','#fd9e4e','#ffdf94','#eda68c','#643255','#231a3a'],
+  night:['#090e27','#131941','#212557','#2f3972','#4e5983','#caeafa','#646c98','#272947','#12152e'],
+  bloodmoon:['#230f27','#49142f','#68172a','#9d292c','#ba4537','#ff754b','#c04747','#5e2835','#210e22'],
+  toxic:['#111f2e','#1b3738','#2f5944','#678147','#abc75f','#e8ff99','#96ae5b','#344a35','#102730'],
+};
+const knight=[
+  '....rrr......',
+  '...rRRrr.....',
+  '..rR..r......',
+  '....#sss#....',
+  '...#shhhss#..',
+  '...#bsshhhh#.',
+  '...#bb#####..',
+  '...#bss#yy#..',
+  '....#bs#s##..',
+  '..#rryyyy#...',
+  '.#rR#hhss##..',
+  '.#r#hssbbs#..',
+  '#rR#bs#ssb#..',
+  '#Rr#bb#yyy#..',
+  'RrR###sb#b#..',
+  'rR.#bs##bs#..',
+  'R..#bb#.#bb#.',
+  '..#####.####.',
+];
+const mage=[
+  '....ss.......',
+  '...sbsb......',
+  '..sb..bs.....',
+  '..b...bss....',
+  '.....bsssb...',
+  '....bssshsb..',
+  '..bbyyyyyyyb.',
+  'bsssssssssssh',
+  '...b###yy#...',
+  '...b#b####...',
+  '..bbyyysb....',
+  '..bsb#bbsbh..',
+  '.bsbb#ybb##..',
+  '.bbbsbyssb...',
+  'bRbsbbybbsb..',
+  'Rbsbbbybbsb..',
+  'bsbyyyyyyybb.',
+  'b#bbb###bbb#.',
+];
+const wraith=[
+  '..s......s...',
+  '..bs....sb...',
+  '..#sb##bs#...',
+  '...#ssbs#....',
+  '..#sbsbbs#...',
+  '.#sbb##bb#...',
+  '.#b#yy##b#...',
+  '..#b###b#....',
+  '..##rrr##....',
+  '.#sbbyssb#...',
+  '.#bsbbbsb#r..',
+  '.#bbb#bb#rr..',
+  '.##bb#bb#rRr.',
+  '..#yyybb#Rr..',
+  '..#bb#bsb#rr.',
+  '..#b#.#bb#..r',
+  '.#bb#.#bb#...',
+  '.####.####...',
+];
+
+export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrikeCue){
+  const p=(x:number,y:number,w:number,h:number,c:string)=>{
+    ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);
+  };
+  const line=(x:number,y:number,u:number,v:number,c:string)=>{
+    const n=Math.max(1,Math.ceil(Math.max(Math.abs(u-x),Math.abs(v-y))));
+    for(let i=0;i<=n;i++)p(x+(u-x)*i/n,y+(v-y)*i/n,1,1,c);
+  };
+  const {ranged,kind}=cue;
+  const ice=kind==='frost', fire=kind==='fireball', shock=kind==='lightning';
+  const accent=fire?'#ff702e':ice?'#74efff':shock?'#c1a1ff':kind==='poison'?'#aadb53':
+    kind==='necrotic'||kind==='curse'?'#ed77ff':kind==='radiant'?'#ffe89d':ranged?'#50e6fc':'#ffbb50';
+  const ink='#100d1c',light='#fff4cb';
+  const elapsed=t-570;
+  const hit=elapsed>=0;
+  const recoil=Math.max(0,Math.min(1,(elapsed-75)/200));
+  const charge=Math.min(1,Math.max(0,(t-275)/280));
+  const shake=hit&&elapsed<160?Math.round(Math.sin(elapsed/15)*2):0;
+  ctx.save();
+  p(0,0,112,52,ink);
+  ctx.translate(shake,0);
+  const phase=cue.timeOfDay||'none';
+  const sky=skies[phase]||skies.none;
+  const snow=cue.weather==='snow', wet=cue.weather==='rain';
+  const night=['night','bloodmoon','none'].includes(phase);
+  for(let i=0;i<5;i++)p(-3,i*8,118,9,sky[i]);
+  if(night)for(let i=0;i<25;i++)p((i*47)%111,i*13%28,1,1,Math.sin(t/100+i)>.6?light:'#967997');
+  const orbit=phase==='dawn'||phase==='dusk'?21:12;
+  const radius=phase==='bloodmoon'?11:phase==='day'?6:8;
+  for(let y=-radius;y<=radius;y++){
+    const d=Math.round(Math.sqrt(radius*radius-y*y));
+    p(58-d,orbit+y,2*d+1,1,y>4?sky[6]:sky[5]);
+    if(phase==='night'&&y<4){
+      const shade=Math.round(Math.sqrt(Math.max(0,49-(y+3)**2)));
+      p(61-shade,orbit+y,2*shade+1,1,sky[1]);
+    }
+  }
+  for(let i=0;i<9;i++)p(((i*61+t/100)%138)-23,9+i*17%18,10+i%4*4,1,sky[6]);
+  for(let x=-4;x<118;x++){
+    const h=4+Math.round(4*Math.sin(x*.21)+2*Math.cos(x*.32));
+    p(x,33-h,1,13+h,sky[7]);
+    if(snow)p(x,33-h,1,1,'#cdcde6');
+  }
+  for(const [x,w,h] of [[0,12,27],[10,8,16],[35,9,19],[43,6,13],[66,5,15],[71,7,23],[93,12,11],[103,7,27]]){
+    p(x,40-h,w,h,sky[8]);
+    for(let i=0;i<w;i+=3){
+      p(x+i,38-h,2,3,sky[8]);
+      if(snow)p(x+i,38-h,2,1,'#cce0fb');
+    }
+    for(let j=0;j<h-6;j+=6)p(x+2,44-h+j,1,2,phase==='day'?'#10192b':'#eda458');
+  }
+  if(cue.weather==='mist'){
+    for(let i=0;i<8;i++){
+      const start=(i*37+t/(55+i*4))%190-65;
+      p(start,21+i*3,54,5,'#bcc9eb36');
+      p(start+9,19+i*3,32,2,'#e7e3fe28');
+    }
+  }
+  p(-3,42,119,10,'#100e1b');
+  p(-3,42,119,1,snow?'#e7fbff':wet?'#73abdf':'#d39366');
+  for(let i=0;i<16;i++)p(i*8,43,7,2,snow?'#9caddc':i%3?'#614050':'#49364b');
+  for(let i=0;i<23;i++)p((i*43)%110,46+i%5,4,1,'#322337');
+  for(let i=0;i<40;i++){
+    const x=i*53%118;
+    if(snow){
+      p(x+3*Math.sin(t/320+i),((i*17+t/(20+i%7))%43),1,1,i%3?'#c9dcff':'#ffffff');
+    }else if(wet){
+      const y=(i*17+t/(6+i%3))%46;
+      const dx=x-y*.2;
+      if(y<41)line(dx,y,dx+1,y-3,'#98b9e298');
+      else p(dx-1,43+i%5,3,1,'#91d8fb');
+    }else if(cue.weather==='embers'){
+      const y=43-((i*23+t/(11+i%5))%46);
+      p(x+Math.sin(i+t/170)*3,y,1,i%3?1:2,i%2?'#ffb14a':'#ea512c');
+    }
+  }
+  const sprite=(rows:string[],x:number,y:number,enemy:boolean)=>{
+    const colors:Record<string,string>={'#':ink,r:enemy?'#582057':'#b63136',R:enemy?'#aa52ad':'#ff7350',b:enemy?'#483b6d':'#545375',s:enemy?'#9583ba':'#95a9c3',h:'#e5feff',y:enemy?'#ff5b5b':'#ffc14c'};
+    if(!enemy&&ranged)Object.assign(colors,{s:'#9c95d9',b:'#453473',y:accent,h:light,R:accent});
+    rows.forEach((row,j)=>[...row].forEach((pixel,i)=>{
+      if(pixel!=='.')p(x+i,y+j,1,1,enemy&&hit&&elapsed<90?light:colors[pixel]);
+    }));
+  };
+  const ax=19-3*Math.sin(Math.min(1,t/300)*Math.PI)+charge*(ranged?3:27)-(ranged?2:6)*recoil;
+  const ay=24-(hit||ranged?0:Math.sin(charge*Math.PI)*3);
+  const bx=69+13*recoil;
+  const by=24-5*Math.sin(recoil*Math.PI);
+  sprite(ranged?mage:knight,ax,ay,false);
+  sprite(wraith,bx,by,true);
+  const gripX=ax+10,gripY=ay+11;
+  if(ranged){
+    // Wind-up, release and a short trail. Coordinates are in the 112 × 52 scene.
+    const wind=Math.min(1,t/310);
+    const castX=gripX+6,castY=gripY-12;
+    line(gripX-1,gripY+5,castX,castY,'#ae8255');
+    line(gripX-1,gripY+4,castX-1,castY,'#62436c');
+    line(castX-4,castY-3,castX,castY+3,'#ffdc93');
+    line(castX+4,castY-3,castX,castY+3,'#ffdc93');
+    p(castX-1,castY-2,3,3,accent);
+    if(!hit){
+      if(t<360){
+        for(let i=0;i<14;i++){
+          const a=i*2.4+t/130;
+          const radius=14-wind*10+i%3;
+          p(castX+Math.cos(a)*radius,castY+Math.sin(a)*radius,1,1,i%3?accent:light);
+        }
+      }
+      const u=Math.max(0,Math.min(1,(t-310)/260));
+      for(let i=10;i>=0;i--){
+        const q=Math.max(0,u-i*.045);
+        const x=castX+(73-castX)*q;
+        const y=castY+(30-castY)*q-6*Math.sin(q*Math.PI);
+        const d=i<3?3:i<6?2:1;
+        p(x-1,y-1,d,d,accent);
+        if(i>1)p(x,y+Math.sin(t/65+i)*3,1,1,accent);
+        if(i===0){
+          const r=Math.round(wind*3);
+          p(x-r,y-1,r*2+1,3,accent);p(x-1,y-r,3,2*r+1,accent);
+          p(x-1,y-1,3,3,light);
+        }
+      }
+    }
+  }else{
+    const angle=-1.95+2.08*charge;
+    const tx=gripX+16*Math.cos(angle),ty=gripY+16*Math.sin(angle);
+    line(gripX,gripY,tx,ty,'#96abc9');line(gripX,gripY-1,tx,ty,light);
+    p(gripX-1,gripY-1,3,3,'#efaa4b');
+    if(t>415&&t<700)for(let i=0;i<16;i++){
+      const a=angle-i*.085;
+      p(gripX+16*Math.cos(a),gripY+16*Math.sin(a),2,2,i<7?light:accent);
+    }
+  }
+  if(hit&&elapsed<680){
+    const k=elapsed/680;
+    if(ranged&&k<.75){
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6;
+        const size=(1-(1-k)**3)*18;
+        const x=72+Math.cos(a)*size,y=29+Math.sin(a)*size;
+        if(fire){
+          const h=1+Math.floor((1-k)*(i%4+2)*3);
+          p(x,Math.min(40,y)-h,2,h,accent);p(x,Math.min(40,y)-2,1,2,light);
+        }else if(ice){
+          line(x,y,x+Math.cos(a)*5,y+Math.sin(a)*5,light);
+          p(x,y,2,2,accent);
+        }else if(!shock){
+          p(x,y,2,2,accent);p(x+1,y,1,1,light);
+        }
+      }
+    }
+    if(elapsed<150){
+      if(shock){
+        line(79,0,68,18,accent);line(68,18,76,17,light);line(76,17,69,32,light);
+      }
+      line(58,41,81,17,light);line(63,22,78,39,accent);
+      p(67,26,6,7,light);
+    }
+    for(let i=0;i<24;i++){
+      const angle=i*2.4;
+      const d=(1-(1-k)**3)*(9+i%7*4);
+      const x=70+Math.cos(angle)*d,y=29+Math.sin(angle)*d+k*k*17;
+      if(y>43||k>.55+i%6*.08)continue;
+      line(x,y,x-Math.cos(angle)*(1-k)*5,y-Math.sin(angle)*(1-k)*5,i%3?accent:light);
+    }
+  }
+  ctx.restore();
+}

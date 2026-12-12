@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Hourglass, Minus, Plus, BookOpen, CloudRain, Compass, Dices, Eye, Feather, Moon, Search, Sparkles, Sun, User, X, type LucideIcon } from 'lucide-react';
+import { Clapperboard, Hourglass, Minus, Plus, BookOpen, CloudRain, Compass, Dices, Eye, Feather, Moon, Search, Sparkles, Sun, User, X, type LucideIcon } from 'lucide-react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { searchText } from '../utils/searchText';
 import type { ActiveModalType } from './TopHeader';
 import { volumes } from './GrimoireNavigation';
 import { Director, LiveScene } from './Interlude';
 import { FieldBook, QuestCompass } from './FieldBook';
+import type {PixelStrikeCue} from '../shared/types';
+import { StrikeGallery } from './StrikeGallery';
 import { Journey } from './Journey';
 import './vigilia.css';
 
@@ -20,11 +22,16 @@ type Action = { title:string; hint:string; Icon:LucideIcon; run?:()=>void; detai
 type Props = { open:(id:ActiveModalType)=>void; chronicle:()=>void; blocked:boolean };
 
 export function Vigil({open, chronicle, blocked}: Props) {
-  const {campaign,role,sceneView,runGmCommand,updateCampaign,viewedMapId,quickRollFormula,showTacticalAlert} =
-    useCampaignFields('campaign','role','sceneView','runGmCommand','updateCampaign','viewedMapId','quickRollFormula','showTacticalAlert');
+  const {campaign,role,pixelStrike,sceneView,runGmCommand,updateCampaign,viewedMapId,quickRollFormula,showTacticalAlert} =
+    useCampaignFields('campaign','role','pixelStrike','sceneView','runGmCommand','updateCampaign','viewedMapId','quickRollFormula','showTacticalAlert');
+  const [reels,setReels]=useState<PixelStrikeCue[]>([]);
+  useEffect(()=>setReels([]),[campaign.id]);
+  useEffect(()=>{
+    if(pixelStrike)setReels(previous=>[pixelStrike,...previous.filter(c=>c.id!==pixelStrike.id)].slice(0,8));
+  },[pixelStrike]);
   const [objective,setObjective]=useState<string>();
   const [memory,setMemory]=useState<string>();
-  const [mode,setMode] = useState<'index'|'director'|'clock'|'journey'|'evidence'|null>(null);
+  const [mode,setMode] = useState<'index'|'director'|'clock'|'journey'|'evidence'|'gallery'|null>(null);
   const [clockTitle,setClockTitle] = useState('');
   const [steps,setSteps] = useState(6);
   const [focus,setFocus] = useState(false);
@@ -107,6 +114,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
     const journal=(id?:string)=>{setObjective(undefined);setMemory(id);setMode('journey');};
     list.push({title:'Diário da jornada',hint:'Cenas, decisões e missões',Icon:BookOpen,run:()=>journal()});
     list.push({title:'Minhas pistas',hint:'Arquivo pessoal · anotações e missões',Icon:Feather,run:()=>setMode('evidence')});
+    list.push({title:'Teatro de golpes',hint:'Animações · pixel art · rever ataques',Icon:Clapperboard,run:()=>setMode('gallery')});
     list.push({title:'Ficha do herói',hint:'C',Icon:User,run:()=>open('sheet')},
       {title:'Crônica da mesa',hint:'Tab',Icon:BookOpen,run:chronicle});
     if (!campaign.combat.active) list.push({title:'Contemplar o mapa',hint:'Ocultar painéis · Esc para voltar',Icon:Eye,run:()=>setFocus(true)});
@@ -158,7 +166,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
     {sceneView && <LiveScene key={sceneView.id} scene={sceneView}/>}
     {mode && <dialog ref={dialog} data-modal-overlay="true" onKeyDown={e=>e.stopPropagation()} className="v-dialog" aria-label="Vigília" onCancel={close}
       onClick={event=>{if(event.target===dialog.current)close();}}>
-      {mode==='evidence'?<FieldBook close={close}/>:mode==='journey'?<Journey objective={objective} close={close} initial={memory}/> : mode==='clock' && map && gm ? <section className="v-index">
+      {mode==='gallery'?<StrikeGallery close={close} map={map} recent={reels}/>:mode==='evidence'?<FieldBook close={close}/>:mode==='journey'?<Journey objective={objective} close={close} initial={memory}/> : mode==='clock' && map && gm ? <section className="v-index">
         <header><Hourglass/>Relógio de tensão<button onClick={close} aria-label="Fechar"><X/></button></header>
         <div className="v-form" style={{padding:20}}>
           {clock ? <><strong>{clock.title} · {clock.filled}/{clock.steps}</strong>

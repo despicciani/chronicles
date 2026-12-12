@@ -1,0 +1,97 @@
+import {useEffect,useRef,useState} from 'react';
+import {Clapperboard, CloudRain, Flame, History, Pause, Play, RotateCcw, Snowflake, Swords, WandSparkles, X, Zap} from 'lucide-react';
+import type {PixelStrikeCue,TacticalMap} from '../shared/types';
+import {paintStrike} from './stage/pixelStage';
+
+const styles=[
+  {kind:'slash',label:'Investida',Icon:Swords},
+  {kind:'arcane',label:'Projétil',Icon:WandSparkles},
+  {kind:'fireball',label:'Chamas',Icon:Flame},
+  {kind:'frost',label:'Gelo',Icon:Snowflake},
+  {kind:'lightning',label:'Raio',Icon:Zap},
+] as const;
+const weather={none:'Céu limpo',rain:'Chuva',mist:'Neblina',embers:'Brasas',snow:'Neve'};
+const hours={none:'Crepúsculo',day:'Dia',dawn:'Alvorada',dusk:'Poente',night:'Noite',toxic:'Miasma',bloodmoon:'Lua de sangue'};
+const length=1650;
+const reduced=()=>!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+function Viewer({cue}:{cue:PixelStrikeCue}){
+  const canvas=useRef<HTMLCanvasElement>(null);
+  const [ms,setMs]=useState(()=>reduced()?525:0);
+  const [speed,setSpeed]=useState(1);
+  const [playing,play]=useState(()=>!reduced());
+  const clock=useRef(ms);
+  function seek(to:number){
+    clock.current=to;
+    setMs(to);
+  }
+  useEffect(()=>{
+    if(!playing)return;
+    const start=performance.now(),offset=clock.current;
+    let raf=0;
+    function tick(now:number){
+      const position=Math.min(length,offset+Math.max(0,now-start)*speed);
+      if(position>=length){seek(length);play(false);return;}
+      if(position-clock.current>=32)seek(position);
+      raf=requestAnimationFrame(tick);
+    }
+    raf=requestAnimationFrame(tick);
+    return ()=>cancelAnimationFrame(raf);
+  },[speed,playing]);
+  useEffect(()=>{
+    const ctx=canvas.current?.getContext('2d');
+    if(ctx)paintStrike(ctx,ms,cue);
+  },[cue,ms]);
+  return <div className="v-screening">
+    <canvas width={112} height={52} ref={canvas} aria-label={cue.ranged?'Conjurador à distância':'Cavaleiro em investida'}/>
+    <div className="v-transport">
+      <button aria-label={playing?'Pausar':ms>=length?'Rever':'Reproduzir'} onClick={()=>{
+        if(ms>=length)seek(0);
+        play(!playing);
+      }}>{playing?<Pause/>:ms>=length?<RotateCcw/>:<Play/>}</button>
+      <input aria-label="Instante da animação" type="range" min="0" max={length} value={Math.round(ms)}
+        onChange={event=>{play(false);seek(Number(event.target.value));}}/>
+      <button aria-pressed={speed===.4} title="Câmera lenta" onClick={()=>setSpeed(speed===1 ? .4 : 1)}>{speed===1?'1×':'0,4×'}</button>
+    </div>
+  </div>;
+}
+
+export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMap;recent:PixelStrikeCue[]}){
+  const [sample,setSample]=useState<PixelStrikeCue>(()=>recent[0]??{
+    id:'demo',kind:'arcane',ranged:true,max:8,damage:6,weather:map?.weather,timeOfDay:map?.timeOfDay
+  });
+  const [revision,revise]=useState(0);
+  const change=(cue:PixelStrikeCue)=>{setSample(cue);revise(n=>n+1);};
+  const customize=(patch:Partial<PixelStrikeCue>)=>change({...sample,...patch,id:'demo',max:8,damage:6});
+  const selected=!sample.ranged?'slash':styles.some(s=>s.kind===sample.kind&&s.kind!=='slash')?sample.kind:'arcane';
+  return <section className="v-gallery">
+    <header><Clapperboard/>Teatro de golpes<button aria-label="Fechar" onClick={close}><X/></button></header>
+    <div className="v-projection">
+      <div>
+        <Viewer key={revision} cue={sample}/>
+        <div className="v-themes">
+          {styles.map(({kind,label,Icon})=><button key={kind}
+            aria-pressed={selected===kind}
+            onClick={()=>customize({kind,ranged:kind!=='slash'})}><Icon/>{label}</button>)}
+        </div>
+        <div className="v-setting">
+          <label>Clima<select value={sample.weather||'none'} onChange={e=>customize({weather:e.target.value as TacticalMap['weather']})}>
+            {Object.entries(weather).map(([key,name])=><option key={key} value={key}>{name}</option>)}
+          </select></label>
+          <label>Luz<select value={sample.timeOfDay||'none'} onChange={e=>customize({timeOfDay:e.target.value as TacticalMap['timeOfDay']})}>
+            {Object.entries(hours).map(([key,name])=><option key={key} value={key}>{name}</option>)}
+          </select></label>
+          {map&&<button title={map.name} onClick={()=>customize({weather:map.weather,timeOfDay:map.timeOfDay})}><CloudRain/>Usar clima do mapa</button>}
+        </div>
+      </div>
+      <aside><strong><History/>Nesta sessão</strong>
+        {!recent.length&&<p>Quando um ataque comum superar metade do dano máximo, você poderá rever a cena aqui.</p>}
+        {recent.map((cue,i)=><button key={cue.id} aria-current={sample.id===cue.id} onClick={()=>change(cue)}>
+          <span>{i===0?'Último golpe':cue.ranged?'À distância':'Corpo a corpo'}<small>{hours[cue.timeOfDay||'none']} · {weather[cue.weather||'none']}</small></span>
+          <b>{cue.damage}/{cue.max}</b>
+        </button>)}
+      </aside>
+    </div>
+    <footer>Prévia só para você · O clima da mesa e os resultados permanecem iguais.</footer>
+  </section>;
+}

@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.4').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.5').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {StageCanvas} from './src/components/StageCanvas';window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return !window.table.inLobby?React.createElement(React.Fragment,null,React.createElement(StrikeAudience),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -110,6 +110,8 @@ app.whenReady().then(async () => {
   await click('.v-step');
   await until(()=>run("document.querySelector('.v-quests details')?.open"),'tracked objective');
   await click('.v-journey header button');
+  await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id===c.activeMapId?{...m,weather:'embers',timeOfDay:'bloodmoon',weatherEffectsEnabled:false}:m)}))");
+  await until(()=>run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).weather==='embers'"),'scene setting');
   const witness=await open('player','witness');
   const clients=[gm,player,witness];
   for(const client of clients)await client.run("window.cueIds=[];new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(node=>{if(node.matches?.('.v-strike-stage'))cueIds.push(table.pixelStrike.id)}))).observe(document.body,{childList:true});void 0");
@@ -130,6 +132,7 @@ app.whenReady().then(async () => {
   for(const c of clients){
     await until(()=>c.run("!table.activeDuel && document.querySelector('.v-strike-stage .v-pixel-strike')?.dataset.style==='ranged'"),'ranged film after closing');
     assert.equal(await c.run("table.pixelStrike.id"),duelId);
+    assert.deepEqual(await c.run("[table.pixelStrike.weather,table.pixelStrike.timeOfDay]"),['embers','bloodmoon']);
     assert.equal(await c.run("document.querySelector('.v-pixel-strike').offsetWidth<=226 && !table.activeBlackFlash"),true);
   }
   await run("for(const anim of document.querySelector('.v-pixel-strike').getAnimations()){anim.pause();anim.currentTime=650;}void 0");
@@ -140,6 +143,24 @@ app.whenReady().then(async () => {
   await until(()=>run("!document.querySelector('.v-pixel-strike')"),'mini scene cleared');
   for(const c of clients)assert.deepEqual(await c.run("cueIds"),[duelId]);
   console.log('PASS ranged strike after simultaneous close, one per GM, player and witness');
+  const state="JSON.stringify([table.campaign.maps.map(m=>[m.weather,m.timeOfDay,m.tokens.map(t=>t.hp)]),table.campaign.rollLog.length,table.myCharacter.mp])";
+  const original=await run(state);
+  await book(3);
+  await until(()=>run("document.querySelector('.v-gallery aside button')?.innerText.includes('Lua de sangue')"),'session replay');
+  await run("var time=document.querySelector('.v-gallery input[type=range]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(time,'487');time.dispatchEvent(new Event('input',{bubbles:true}));void 0");
+  await wait(120);
+  assert.equal(await run("time.value"),'487');
+  await shot('teatro');
+  await click('.v-themes button:nth-child(4)');
+  await run("var weather=document.querySelector('.v-setting select');weather.value='snow';weather.dispatchEvent(new Event('change',{bubbles:true}));void 0");
+  await wait(140);
+  await click('.v-transport button:last-child');
+  await click('.v-gallery aside button');
+  assert.equal(await run("document.querySelector('.v-setting select').value"),'embers');
+  assert.equal(await run(state),original);
+  for(const c of clients)assert.deepEqual(await c.run("cueIds"),[duelId]);
+  await click('.v-gallery header button');
+  console.log('PASS map climate, private scrub, variant and replay without new effects or state changes');
   if(fs.existsSync('release/previews/critico.html')){
     const preview=new BrowserWindow({width:1100,height:700,show:false,webPreferences:{backgroundThrottling:false}});
     await preview.loadFile(path.resolve('release/previews/critico.html'));
@@ -153,6 +174,12 @@ app.whenReady().then(async () => {
     await view("document.querySelector('button:last-of-type').click()");
     await wait(240);
     assert.equal(await view("document.querySelector('p').textContent.includes('4 de 8')&&!document.querySelector('.v-pixel-strike')"),true);
+    await preview.loadFile(path.resolve('release/previews/teatro.html'));
+    await until(()=>view("!!document.querySelector('dialog[open] canvas')"),'gallery example');
+    await view("document.querySelector('.v-gallery aside button:nth-of-type(3)').click()");
+    await until(()=>view("document.querySelector('.v-setting select').value==='snow'"),'gallery replay with snow');
+    await view("document.querySelector('.v-gallery header button').click()");
+    await until(()=>view("!document.querySelector('dialog[open]')"),'close gallery example');
     preview.destroy();
     console.log('PASS standalone movie and replay');
   }

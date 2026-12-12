@@ -3663,7 +3663,7 @@ io.on('connection', (socket) => {
     if (duel && appliedDuelImpacts.has(duel.id)) return;
     if (!duel || duel.id !== liveDuel?.id || (duel.phase === 'ready-attack' && liveDuel?.phase !== 'ready-attack')) duelClaimed = false;
     const strike = !duel && liveDuel && appliedDuelImpacts.has(liveDuel.id)
-      ? completedStrike(liveDuel) : null;
+      ? completedStrike(liveDuel,campaignState.maps) : null;
     liveDuel = duel;
     socket.broadcast.emit('duel:updated', duel);
     if (strike) io.emit('cinematic:strong-hit', strike);

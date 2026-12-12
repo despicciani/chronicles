@@ -1,5 +1,5 @@
 import {detectProjectileKind} from '../utils/projectileKind';
-import type { CombatDuelState, PixelStrikeCue, Character, ClassDef, Compendium, ItemDef, WeaponClassification } from './types';
+import type { TacticalMap, CombatDuelState, PixelStrikeCue, Character, ClassDef, Compendium, ItemDef, WeaponClassification } from './types';
 import { resolveFormulaVariablesToRaw, resolveItemEquipSlot, type ComputedCharacterStats } from './rulesEngine';
 
 export const inventoryCategories = {
@@ -128,7 +128,7 @@ export function strongHitMaximum(duel: Strike) {
 }
 
 // Emit only public animation data, never a character name or a private sheet.
-export function completedStrike(duel: CombatDuelState | null): PixelStrikeCue | null {
+export function completedStrike(duel: CombatDuelState | null, maps?: TacticalMap[]): PixelStrikeCue | null {
   if (!duel?.damageApplied || !duel.damageTotal ||
       (duel.phase !== 'damage-result' && duel.phase !== 'rolling-damage')) return null;
   const max=strongHitMaximum({...duel,phase:'damage-result'});
@@ -137,5 +137,7 @@ export function completedStrike(duel: CombatDuelState | null): PixelStrikeCue | 
   if(kind==='heal')return null;
   const ranged=!!duel.rangedStrike || kind==='arrow' ||
     (!duel.isWeaponAttack && kind!=='slash' && kind!=='blood');
-  return {id:duel.id,damage:duel.damageTotal,max,kind,ranged};
+  const map=maps?.find(m=>m.tokens.some(t=>t.id===duel.defenderTokenId));
+  return {id:duel.id,damage:duel.damageTotal,max,kind,ranged,
+    ...(map?{weather:map.weather,timeOfDay:map.timeOfDay || 'none'}:{})};
 }

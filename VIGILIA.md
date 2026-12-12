@@ -40,7 +40,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1, 2, 3 e 4 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1 a 5 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 5 · Teatro de golpes
+
+O céu, a luz e o clima da animação acompanham o mapa do alvo no momento de concluir o golpe. Cada pessoa pode abrir **Ctrl+K → Teatro de golpes** para rever até oito bons golpes desta sessão. Use a barra para escolher um instante. Clique em **1×** para alternar a velocidade. O histórico fica na memória e é limpo ao sair da mesa.
+
+As opções de efeito, clima e luz servem para experimentar a animação só na sua tela. Para explorar exemplos no navegador, abra **release/previews/teatro.html**.
 
 ## Vigília 4 · Bom golpe
 

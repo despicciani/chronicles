@@ -1018,6 +1018,8 @@ export interface DuelCost {
   spell: boolean;
 }
 export interface PixelStrikeCue {
+  weather?: TacticalMap['weather'];
+  timeOfDay?: TacticalMap['timeOfDay'];
   id: string;
   damage: number;
   max: number;
