@@ -1,3 +1,4 @@
+import {forecast,oddsText} from '../shared/rollForecast';
 import { RollMounts } from './RollMounts';
 import { MATERIALS } from '../shared/materials';
 import { ArrowDown, ArrowUp, Check, Dices, Minus, X } from 'lucide-react';
@@ -408,6 +409,8 @@ export const PolyhedralDiceOverlay: React.FC = () => {
   const close = holdResult ? undefined : ready ? cancelManualRoll : dismissRollOverlay;
   const launch = () => executeManualRoll(chosenManualMode, optionalDc);
   const formula = pendingManualRoll?.displayFormula || roll.formula;
+  const tray=pendingManualRoll?.tray;
+  const odds=tray ? forecast(tray.formula,chosenManualMode,pendingManualRoll?.difficulty??optionalDc) : undefined;
   const title = maskHiddenNamesInText(roll.title, role, campaign);
   const areaTitle = /^(.*) \(Área ([\d.,]+)m • (\d+) alvo\(s\)\)$/.exec(title);
   const columns = Math.min(5, Math.ceil(dice.length / Math.ceil(dice.length / 5)));
@@ -424,6 +427,10 @@ export const PolyhedralDiceOverlay: React.FC = () => {
         <RollMounts/>
           <header><span className="roll-owner"><i style={{background:roll.rollerColor || '#bf985e'}}/>{maskHiddenNameForRole(roll.rollerName,role,campaign)}</span>
             <h2>{areaTitle ? areaTitle[1] : title}</h2>
+            {tray&&<div className="v-roll-info" data-secret={tray.secret}>
+              {tray.secret?'Somente o mestre':'Visível à mesa'}{tray.source?' · Ficha de '+tray.source:''}
+              {odds?.chance!==undefined&&<b> · {oddsText(odds.chance)} de sucesso</b>}
+            </div>}
             {areaTitle && <p className="roll-area-caption">Área de {areaTitle[2]} m · {areaTitle[3]} {areaTitle[3] === '1' ? 'alvo' : 'alvos'}</p>}
             {pendingManualRoll?.subtitle && <p>{maskHiddenNamesInText(pendingManualRoll.subtitle,role,campaign)}</p>}
             {pendingManualRoll?.allowOptionalDc && <label className="roll-threshold"><span>CD opcional</span>

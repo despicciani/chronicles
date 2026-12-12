@@ -399,7 +399,8 @@ export interface CampaignContextValue {
     damageFormula?: string,
     damageType?: string,
     difficulty?: number,
-    beforeRoll?: () => Promise<boolean>
+    beforeRoll?: () => Promise<boolean>,
+    tray?: { characterId?:string }
   ) => void;
   rollCharacterAction: (params: {
     weaponItemId?: string;

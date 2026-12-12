@@ -40,7 +40,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1 a 8 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1 a 9 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 9 · Bandeja de dados
+
+Abra **Crônica → Dados**. Escolha uma ficha no seletor do mestre para usar os atributos dela. Cada jogador usa a própria ficha. A bandeja mostra os limites e a média da fórmula. Preencha a CD para ver a chance de sucesso. A previsão considera a vantagem ou desvantagem do primeiro d20 individual e não consulta a defesa do alvo. Para combinações muito grandes, só os limites e a média são exibidos.
+
+Use a pena para nomear até 16 fórmulas por campanha neste computador. **Salvas** recupera a fórmula e sua CD. A vantagem segue o modo atual. Carregar uma fórmula oculta liga o sigilo do mestre. Carregar uma pública mantém a visibilidade que já estava selecionada. Confira essa indicação antes de rolar. A janela de confirmação conserva os bônus exibidos mesmo se outra pessoa editar a ficha nesse intervalo.
 
 ## Vigília 8 · Na última sessão
 

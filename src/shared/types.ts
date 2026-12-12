@@ -1103,6 +1103,7 @@ export interface CombatDuelState {
 }
 
 export interface PendingManualRoll {
+  tray?: { formula:string; secret:boolean; source?:string };
   difficulty?: number;
   defenseTargetId?: string;
   allowOptionalDc?: boolean;
@@ -1160,6 +1161,7 @@ export type SkillChallengeCommand =
   | { kind: 'challenge'; action: 'accept' | 'ignore'; id: string; rollId: string };
 
 export interface RollLogEntry {
+  fromTray?:boolean;
   saveDecision?: {promptId: string; tokenId: string};
   difficulty?: number;
   checkPassed?: boolean;

@@ -27,9 +27,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { searchText } from '../utils/searchText';
-import { computeCharacterStats, maskHiddenNameForRole, maskHiddenNamesInText, } from '../shared/rulesEngine';
+import { maskHiddenNameForRole, maskHiddenNamesInText, } from '../shared/rulesEngine';
 import { CombatLogEntry } from '../shared/types';
-import { FormulaBuilderInput } from './FormulaBuilderInput';
+import { DiceTray, type TrayDraft } from './DiceTray';
 import { OrnateFrame } from './OrnateFrame';
 
 interface RightSidebarProps {
@@ -74,13 +74,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     role,
     myPlayerId,
     myCharacter,
-    activeCharacterId,
     connectedPlayers,
-    advantageMode,
-    setAdvantageMode,
-    secretRoll,
-    setSecretRoll,
-    quickRollFormula,
     applyDamage,
     updateCampaign,
     runGmCommand,
@@ -91,8 +85,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     serverUrl,
     resolveAssetUrl,
   } = useCampaignFields(
-    'campaign', 'role', 'myPlayerId', 'myCharacter', 'activeCharacterId', 'connectedPlayers',
-    'advantageMode', 'setAdvantageMode', 'secretRoll', 'setSecretRoll', 'quickRollFormula',
+    'campaign', 'role', 'myPlayerId', 'myCharacter', 'connectedPlayers',
     'applyDamage', 'updateCampaign', 'runGmCommand', 'chatMessages', 'unreadChatCount', 'sendChatMessage',
     'markChatRead', 'serverUrl', 'resolveAssetUrl'
   );
@@ -100,9 +93,6 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
   const [activeTab, setActiveTab] = useState<'combat' | 'dice' | 'chat'>('combat');
   const [historyQuery,setHistoryQuery] = useState('');
   const [combatFilter, setCombatFilter] = useState<'all' | 'combat' | 'effects'>('all');
-  const [rollDifficulty, setRollDifficulty] = useState('');
-  const chosenDc = rollDifficulty === '' ? undefined : Number(rollDifficulty);
-  const [customFormula, setCustomFormula] = useState('1d20 + FOR + PROF');
   const [chatInput, setChatInput] = useState('');
   const [chatRecipient, setChatRecipient] = useState<string>('');
   const [gmSpeakerKey, setGmSpeakerKey] = useState<string>('');
@@ -236,25 +226,6 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     });
     return list;
   }, [connectedPlayers, campaign.characters, campaign.gmName, myCharacter, myPlayerId, role]);
-
-  const activeChar =
-    role === 'player'
-      ? myCharacter
-      : campaign.characters.find((c) => c.id === activeCharacterId) ||
-        campaign.characters[0];
-  const activeStats = activeChar ? computeCharacterStats(activeChar, campaign) : null;
-
-  const diceTypes = [4, 6, 8, 10, 12, 20, 100];
-
-  const handleQuickDie = (sides: number) => {
-    quickRollFormula(`Dado d${sides}`, `1d${sides}`, undefined, undefined, undefined, chosenDc);
-  };
-
-  const handleCustomSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!customFormula.trim()) return;
-    quickRollFormula('Rolagem Customizada', customFormula.trim(), undefined, undefined, undefined, chosenDc);
-  };
 
   const uploadChatImageFile = (file: File) => {
     if (!file || !file.type.startsWith('image/')) return;
@@ -390,6 +361,8 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     setPendingChatImage(null);
   };
 
+  const trayDraft=useRef<TrayDraft>();
+  const trayKey=JSON.stringify(['vigilia-dice',campaign.id,role,role==='gm'?'gm':myPlayerId]);
   const visibleLogs = campaign.rollLog.filter((entry) => role === 'gm' || !entry.isSecret);
   const recentMiniFeed = combatEntries.slice(-3);
 
@@ -699,107 +672,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
         {/* TAB 2: DICE TRAY & ROLL HISTORY */}
         {activeTab === 'dice' && (
           <>
-            <div
-              className="p-3 border-b space-y-2.5 shrink-0 bg-[#0d0f16]"
-              style={{ borderColor: 'var(--border-hairline)' }}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] text-[#a69b88]">Modo de d20</span>
-                <div
-                  className="flex rounded overflow-hidden border text-[10px] font-display font-semibold"
-                  style={{ borderColor: 'var(--border-subtle)' }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setAdvantageMode('normal')}
-                    className={`px-2.5 py-1 cursor-pointer transition ${
-                      advantageMode === 'normal'
-                        ? 'bg-[#2a2316] text-[#e8c683]'
-                        : 'bg-[#0a0c11] text-[#8c8374] hover:text-[#ece4d5]'
-                    }`}
-                  >
-                    Normal
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAdvantageMode('advantage')}
-                    className={`px-2.5 py-1 cursor-pointer transition border-x border-[#b89146]/20 ${
-                      advantageMode === 'advantage'
-                        ? 'bg-[#123322] text-[#86d9a8]'
-                        : 'bg-[#0a0c11] text-[#8c8374] hover:text-[#ece4d5]'
-                    }`}
-                  >
-                    Vant.
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAdvantageMode('disadvantage')}
-                    className={`px-2.5 py-1 cursor-pointer transition ${
-                      advantageMode === 'disadvantage'
-                        ? 'bg-[#361316] text-[#f09a9d]'
-                        : 'bg-[#0a0c11] text-[#8c8374] hover:text-[#ece4d5]'
-                    }`}
-                  >
-                    Desv.
-                  </button>
-                </div>
-              </div>
-
-              <label className="flex items-center justify-between gap-2 text-xs">CD da rolagem
-                <input aria-label="CD opcional" inputMode="numeric" placeholder="Livre" value={rollDifficulty}
-                  className="rpg-input w-16 text-center" onChange={e => { if (/^\d{0,3}$/.test(e.target.value)) setRollDifficulty(e.target.value); }}/>
-              </label>
-              {/* Quick Dice Keys */}
-              <div className="dice-keyring grid grid-cols-7 gap-1">
-                {diceTypes.map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    aria-label={`Rolar d${d}`}
-                    onClick={() => handleQuickDie(d)}
-                    className={`rpg-hotbar-slot py-1.5 rounded text-[11px] font-mono-dice font-bold text-center cursor-pointer ${
-                      d === 20 ? 'text-[#e8c683] border-[#b89146]/55' : 'text-[#ece4d5]'
-                    }`}
-                  >
-                    d{d}
-                  </button>
-                ))}
-              </div>
-
-              {/* Formula Builder */}
-              <form onSubmit={handleCustomSubmit} className="flex items-start gap-1.5">
-                <div className="flex-1 min-w-0">
-                  <FormulaBuilderInput
-                    value={customFormula}
-                    onChange={setCustomFormula}
-                    stats={activeStats}
-                    character={activeChar}
-                    placeholder="Ex: 1d20 + FOR (digite +)"
-                    dropdownPosition="bottom"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="rpg-btn-primary h-[34px] px-3 rounded text-xs flex items-center justify-center cursor-pointer shrink-0"
-                  title="Rolar Fórmula"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                </button>
-              </form>
-
-              {role === 'gm' && (
-                <label className="flex items-center gap-2 text-[11px] text-[#a69b88] cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={secretRoll}
-                    onChange={(e) => setSecretRoll(e.target.checked)}
-                    className="accent-[#b89146]"
-                  />
-                  <EyeOff className="w-3.5 h-3.5 text-[#b589e6]" />
-                  <span>Rolagem Oculta (apenas Mestre)</span>
-                </label>
-              )}
-            </div>
+            <DiceTray key={trayKey} storageKey={trayKey} draft={trayDraft}/>
 
             {/* Roll History */}
             <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0 bg-[#090b10]">

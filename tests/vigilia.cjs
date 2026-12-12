@@ -22,7 +22,7 @@ app.whenReady().then(async () => {
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHRONICLES_DIST_DIR:path.resolve('dist'),PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.pipe(process.stderr);
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.8').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.9').then(r=>r.ok).catch(()=>false),'server');
 
   const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{backgroundThrottling:false}});
   w.webContents.setAudioMuted(true);
@@ -120,6 +120,42 @@ app.whenReady().then(async () => {
   await until(()=>run("!!document.querySelector('.v-beacon')"),'beacon');
   await snap('release/previews/perigo');
   console.log('PASS scene pin, presentation, vote, journal, music and image');
+  await click('.v-chronicle-toggle button');
+  await click('.ledger-masthead button:nth-child(2)');
+  const type=async (selector,value)=>{
+    await run("var field=document.querySelector("+JSON.stringify(selector)+");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,"+JSON.stringify(value)+");field.dispatchEvent(new Event('input',{bubbles:true}));void 0");
+    await wait(120);
+  };
+  await type('.v-tray form input','1d20 + 3');
+  await type('.v-dice-config input','14');
+  await click('.v-tray-modes button:nth-child(2)');
+  assert.ok(await run("document.querySelector('.v-bounds').innerText.includes('75%')"));
+  await click('.v-dice-config button');
+  await click('.v-dice-actions button:nth-child(2)');
+  await type('.v-dice-save input','Olhar do vigia');
+  await click('.v-dice-save button');
+  await snap('release/previews/bandeja');
+  await click('.ledger-masthead button:first-child');
+  await click('.ledger-masthead button:nth-child(2)');
+  assert.equal(await run("document.querySelector('.v-dice-config input').value"),'14');
+  await click('.v-dice-config button');
+  await type('.v-tray form input','1d6');
+  await click('.v-dice-actions button:first-child');
+  await click('.v-dice-library button');
+  assert.equal(await run("document.querySelector('.v-dice-config button').getAttribute('aria-pressed')"),'true');
+  await click('.v-dice-launch');
+  await until(()=>run("document.querySelector('.v-roll-info')?.innerText.includes('75%')"),'chance on confirmation');
+  await click('.roll-modes button:last-of-type');
+  assert.ok(await run("document.querySelector('.v-roll-info').innerText.includes('25%')"));
+  await snap('release/previews/chance');
+  await click('.roll-close');
+  await type('.v-tray form input','999999999d6');
+  assert.equal(await run("document.querySelector('.v-dice-launch').disabled"),true);
+  await click('.v-dice-actions button:first-child');
+  await click('.v-dice-library button[title="Retirar fórmula"]');
+  await click('.v-dice-library button:last-child');
+  assert.equal(await run("document.querySelectorAll('.v-dice-library button').length"),0);
+  console.log('PASS dice visibility, exact odds, favorites, tab switch, cancellation, pool limits and removal');
 }).then(()=>finish(0),e=>{console.error(e);finish(1)});
 async function finish(code) {
   for(const w of BrowserWindow.getAllWindows()) w.destroy();

@@ -18,3 +18,4 @@ import './version.test';
 import './playerTurn.test';
 import './impact.test';
 import './recap.test';
+import './rollForecast.test';

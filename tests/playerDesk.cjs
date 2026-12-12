@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.8').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.9').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {StageCanvas} from './src/components/StageCanvas';window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return !window.table.inLobby?React.createElement(React.Fragment,null,React.createElement(StrikeAudience),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -240,6 +240,27 @@ app.whenReady().then(async () => {
     preview.destroy();
     console.log('PASS standalone movie and replay');
   }
+  await gm.run("table.setSecretRoll(true)");
+  await until(()=>gm.run("table.secretRoll"),'secret toggled');
+  await gm.run("table.quickRollFormula('Oráculo velado','1d20 + NIVEL',undefined,undefined,undefined,13,undefined,{characterId:table.campaign.characters[1].id})");
+  await until(()=>gm.run("table.pendingManualRoll?.tray?.secret"),'private preview');
+  assert.equal(await gm.run("table.pendingManualRoll.tray.source===table.campaign.characters[1].name"),true);
+  const bonus=await gm.run('table.campaign.characters[1].level');
+  await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,level:h.level+1}:h)}))");
+  await until(()=>gm.run("table.campaign.characters[1].level==="+(bonus+1)),'sheet edit');
+  await gm.run("Math.random=()=>.5;table.executeManualRoll('normal');void 0");
+  await until(()=>gm.run("table.campaign.rollLog[0]?.title==='Oráculo velado'"),'private log');
+  assert.equal(await gm.run("table.campaign.rollLog[0].total"),11+bonus);
+  await gm.run("table.setSecretRoll(false)");
+  await until(()=>gm.run("!table.secretRoll"),'public toggled');
+  await gm.run("table.quickRollFormula('Estrela pública','1d6',undefined,undefined,undefined,3,undefined,{})");
+  await until(()=>gm.run("!!table.pendingManualRoll"),'public prepared');
+  await gm.run("table.executeManualRoll('normal');void 0");
+  for(const c of [player,witness]){
+    await until(()=>c.run("table.campaign.rollLog.some(r=>r.title==='Estrela pública')"),'shared log');
+    assert.equal(await c.run("table.campaign.rollLog.some(r=>r.title==='Oráculo velado')"),false);
+  }
+  console.log('PASS locked modifiers, secret GM dice and public result on player and witness');
   console.log('PASS local clue, note privacy, quest link, tracker and deep link');
   console.log('PASS camera, contiguous shortcut, private plan, no spending, cost filter, off-turn block');
 }).then(()=>finish(0),e=>{console.error(e);finish(1)});

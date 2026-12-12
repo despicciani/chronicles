@@ -2,6 +2,7 @@ import { npcMana, npcManaError } from '../shared/npcMana';
 import { collectTreasure } from '../shared/collectTreasure';
 import { duelUnavailable } from '../shared/duelAvailability';
 import { claimLoot, type LootClaim } from '../shared/lootClaims';
+import { forecast } from '../shared/rollForecast';
 import { validDiceFormula } from '../shared/rulesEngine';
 import {impactOf, type Impact} from '../shared/impact';
 import {useImpacts} from './campaign/useImpacts';
@@ -2111,7 +2112,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     // Auto-reveal hidden GM markers with perceptionDc when a hero rolls Percepção >= perceptionDc!
-    if (/percep/i.test(full.title) && typeof full.total === 'number') {
+    if (!full.fromTray && /percep/i.test(full.title) && typeof full.total === 'number') {
       const currCamp = campaignRef.current;
       const rollingHero =
         currCamp.characters.find((c) => c.id === activeCharRef.current && c.name === full.rollerName) ||
@@ -2233,9 +2234,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       damageFormula?: string,
       damageType?: string,
       difficulty?: number,
-      beforeRoll?: () => Promise<boolean>
+      beforeRoll?: () => Promise<boolean>,
+      tray?: { characterId?:string }
     ) => {
-      const activeChar = campaignRef.current.characters.find((c) => c.id === activeCharRef.current);
+      const sourceId = tray ? tray.characterId : activeCharRef.current;
+      const activeChar = campaignRef.current.characters.find(c => c.id === sourceId);
       const stats = activeChar ? computeCharacterStats(activeChar, campaignRef.current) : undefined;
       const resolvedRollerName =
         rollerName || (roleRef.current === 'gm' ? 'Mestre' : activeChar?.name || myPlayerName);
@@ -2246,11 +2249,19 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         showTacticalAlertRef.current?.('Fórmula inválida. Use dados e modificadores inteiros, como 2d6 + FOR.');
         return;
       }
-      const isD20Roll = formula.toLowerCase().includes('d20');
+      const numeric = resolveFormulaVariablesToRaw(formula,stats,activeChar).replace(/\(-(\d+)\)/g,'-$1');
+      const preview = tray ? forecast(numeric,advantageMode) : undefined;
+      if(tray&&!preview){
+        showTacticalAlertRef.current?.('Confira a fórmula e a ficha de origem.');
+        return;
+      }
+      const isD20Roll = preview?.hasMode ?? formula.toLowerCase().includes('d20');
 
       openManualRoll({
         title,
         difficulty,
+        tray:tray?{formula:numeric,secret:roleRef.current==='gm'&&secretRoll,
+          source:/[a-ce-z_]/i.test(formula)?activeChar?.name:undefined}:undefined,
         allowOptionalDc: difficulty === undefined && !(isD20Roll && targetTokenId) && !damageFormula,
         defenseTargetId: difficulty === undefined && isD20Roll ? targetTokenId || undefined : undefined,
         subtitle: damageFormula ? `Com rolagem secundária: ${formatFormulaForDisplay(damageFormula, stats, activeChar)}` : undefined,
@@ -2267,7 +2278,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const testDc = difficulty ?? optionalDc;
           const currChar = campaignRef.current.characters.find((c) => c.id === activeCharRef.current);
           const currStats = currChar ? computeCharacterStats(currChar, campaignRef.current) : undefined;
-          const res = evaluateFormula(formula, currStats, currChar, { advantageMode: chosenMode });
+          const res = evaluateFormula(tray ? numeric : formula, currStats, currChar, { advantageMode: chosenMode });
 
           let dmgTotal: number | undefined;
           let details = `${res.individualRolls.join(' | ')}`;
@@ -2300,6 +2311,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             difficulty: testDc,
             checkPassed: testDc === undefined ? undefined : res.total >= testDc,
             title,
+            fromTray: tray ? true : undefined,
             formula: res.resolvedFormula,
             individualRolls: res.individualRolls,
             rolledDice: allRolledDice,
