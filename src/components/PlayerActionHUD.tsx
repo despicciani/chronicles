@@ -1,5 +1,6 @@
 import { rescueStatus } from '../shared/rescue';
-import { TurnPlan } from './TurnPlan';
+import { TurnPlan, PlanShortcuts } from './TurnPlan';
+import {createPortal} from 'react-dom';
 import { Flag } from 'lucide-react';
 import { NpcSkillButton } from './NpcSkillButton';
 import { creatureAbility, npcSkillManaCost } from '../shared/npcMana';
@@ -210,6 +211,8 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
   const [dockFolded, setDockFolded] = useState(false);
   const [actionGroup, setActionGroup] = useState('Todas');
   const [planned,setPlanned]=useState<string[]>([]);
+  const [planFolded,setPlanFolded]=useState(false);
+  const planHost=useRef<HTMLDivElement>(null);
   const [costFilter,setCostFilter]=useState<ActionEconomyCost|'all'>('all');
   const [availableOnly, setAvailableOnly] = useState(false);
   const [actionSearch, setActionSearch] = useState('');
@@ -476,6 +479,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
 
   useEffect(()=>{
     setPlanned([]);
+    setPlanFolded(false);
     setCostFilter('all');
     setAvailableOnly(false);
     setActionSearch('');
@@ -3692,6 +3696,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
          ===================================================================== */}
       {role === 'player' && hero && stats && (
         <div data-folded={dockFolded} className="hud-dock-shell fixed bottom-3 left-1/2 -translate-x-1/2 z-30 max-w-[min(1080px,calc(100vw-320px))] pointer-events-auto flex flex-col items-center gap-1.5 select-none">
+          <div ref={planHost} className="v-plan-host"/>
           {/* Player Death's Door HUD Panel when hero is at 0 PV */}
           {hero.hp <= 0 && (() => {
             const ds = hero.deathSaves || { successes: 0, failures: 0 };
@@ -4464,6 +4469,10 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 pendingAttackChoice && pendingAttackChoice.attackerCharacterId === hero.id
               );
 
+              const hasPlan=!!heroCombatant && planned.length>0 && !isDead;
+              const onPlanTurn=hasPlan && heroCombatant?.id===activeTurnCombatant?.id;
+              const showPlan=onPlanTurn && !planFolded && !dockFolded && !pendingAttackChoice &&
+                !showPlayerActions && !showSkillsMenu && !showRestMenu && !showSceneMenu && !showPrivateNotes;
               const hintProps = (slot: DirectSlot) => ({
                 'data-skill-name': slot.title, 'data-skill-cost': slot.costLabel,
                 'data-skill-detail': slot.description ?? slot.tooltip, 'data-skill-reason': slot.reason,
@@ -4504,6 +4513,9 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   className="hud-action-anchor relative flex items-center gap-2 pl-3 border-l"
                   style={{ borderColor: 'var(--border-hairline)' }}
                 >
+                  {showPlan && planHost.current && createPortal(
+                    <PlanShortcuts hero={hero} campaign={campaign} slots={pinnableSlots} keys={planned} resolve={resolveAssetUrl}
+                      edit={()=>setShowPlayerActions(true)} fold={()=>setPlanFolded(true)}/>,planHost.current)}
                   <div className="favorite-hotbar" hidden={!favorites.length} aria-label="Ações favoritas">
                     {shortcuts.map(slot => <button key={slot.key} {...hintProps(slot)} data-action-hotkey={shortcutNumber(slot)} aria-pressed={Boolean(slot.selected)}
                       type="button" disabled={slot.disabled} aria-label={`${shortcutNumber(slot)} · ${slot.title}${slot.untrained ? ' · Desvantagem por falta de proficiência' : ''}`}
@@ -4534,7 +4546,8 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       }`}
                     />
                     <span>Ações</span>
-                    {heroCombatant&&planned.length>0&&<span className="v-plan-count" data-active={activeTurnCombatant?.id===heroCombatant.id}><Flag/>{planned.length}</span>}
+                    {hasPlan && (!onPlanTurn || showPlayerActions || !planFolded) &&
+                      <span className="v-plan-count" data-active={onPlanTurn}><Flag/>{planned.length}</span>}
                     <span
                       className={`font-mono-dice text-[11px] px-1.5 py-0.5 rounded-[3px] leading-none ${
                         showPlayerActions
@@ -4551,6 +4564,9 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     />
                   </button>
 
+                  {onPlanTurn && planFolded && !showPlayerActions && <button type="button"
+                    className="v-unfold-plan" title="Mostrar plano do turno" aria-label="Mostrar plano do turno"
+                    onClick={()=>setPlanFolded(false)}><Flag/>{planned.length}</button>}
                   {/* Compact Inline Combat Action Economy (A / B / R / Move) */}
                   {campaign.combat.active && heroCombatant && (() => {
                     const actsLeft = getCombatantActionsRemaining(heroCombatant);
