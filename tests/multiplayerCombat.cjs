@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.9').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.10').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -44,6 +44,18 @@ app.whenReady().then(async () => {
   })`);
   await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
   const voter = await open('player','voter');
+  await until(()=>player.run("table.connectedPlayers.some(p=>p.playerId==='voter')"),'recipient online');
+  const byId="table.sendChatMessage('O selo está intacto',undefined,undefined,{recipientKey:'player:voter'})";
+  assert.equal(await player.run(byId),null);
+  for(const c of [player,gm,voter])await until(()=>c.run("table.chatMessages.some(m=>m.text==='O selo está intacto'&&m.recipientPlayerId==='voter')"),'whisper participants');
+  assert.ok(await player.run("table.sendChatMessage('/w Mestre')"));
+  assert.ok(await player.run("table.sendChatMessage('/w Desconhecido segredo')"));
+  assert.equal(await player.run("table.sendChatMessage('/w Mestre Corvo na janela')"),null);
+  await until(()=>gm.run("table.chatMessages.some(m=>m.text==='Corvo na janela'&&m.isWhisper)"),'to GM');
+  assert.equal(await gm.run("table.sendChatMessage('Mensagem pública')"),null);
+  await until(()=>voter.run("table.chatMessages.some(m=>m.text==='Mensagem pública')"),'public message');
+  assert.equal(await voter.run("table.chatMessages.some(m=>m.text.includes('Corvo')||m.text.startsWith('/w'))"),false);
+  console.log('PASS whisper, GM oversight, malformed commands and public delivery');
   await player.run("table.sendPing(table.campaign.activeMapId,2,2,'#89abba','danger')");
   await until(()=>gm.run("table.pings.some(p=>p.signal==='danger' && p.x===2 && p.y===2)"),'team signal');
   await gm.run("table.sendPing(table.campaign.activeMapId,1,1,'#fefefe')");
@@ -97,6 +109,8 @@ app.whenReady().then(async () => {
   voter.w.destroy();
   const returned=await open('player','voter');
   await until(()=>returned.run('table.sceneView?.mine===1'),'restored choice');
+  await until(()=>returned.run("table.chatMessages.some(m=>m.text==='O selo está intacto')"),'restored direct message');
+  assert.equal(await returned.run("table.chatMessages.some(m=>m.text.includes('Corvo'))"),false);
   assert.equal(await returned.run('table.sceneView.music'),draft.music);
   assert.equal(await returned.run('table.sceneView.image'),uploaded);
   assert.equal(await returned.run('fetch(table.resolveAssetUrl(table.sceneView.image)).then(r=>r.status)'),200);
@@ -133,6 +147,7 @@ app.whenReady().then(async () => {
   await until(()=>returned.run("table.sceneView?.text==='Só na segunda'"),'second page');
   const guest=await open('player','late-reader');
   await until(()=>guest.run("table.sceneView?.recap?.index===1"),'recap on join');
+  assert.equal(await guest.run("table.chatMessages.some(m=>m.isWhisper)"),false);
   guest.w.destroy();
   assert.equal(await gm.run(turn.replace("from:0,direction:1","from:1,direction:-1")),true);
   await gm.run("table.sceneCommand({kind:'close',id:table.sceneView.id})");
@@ -367,8 +382,10 @@ app.whenReady().then(async () => {
   await second.run('table.triggerDuelShieldReaction()');
   for(const client of [gm,player,second]) await until(()=>client.run("table.activeDuel?.reactionShieldApplied && !table.activeDuel.hitSuccess && !table.campaign.characters[0].concentratingSpell"),'blocked spell never started concentration');
   const requestHero="table.claimCampaignCharacter(table.campaign.characters[2].id)";
-  await Promise.all([player.run(requestHero),second.run(requestHero)]);
+  const sameInstant="(()=>{const now=Date.now,random=Math.random;try{Date.now=()=>1800000000000;Math.random=()=>.5;"+requestHero+"}finally{Date.now=now;Math.random=random}})()";
+  await Promise.all([player.run(sameInstant),second.run(sameInstant)]);
   await until(()=>gm.run("table.pendingRequests.filter(r=>r.type==='claim-hero').length===2"),'two requests for one hero');
+  assert.equal(await gm.run("new Set(table.pendingRequests.filter(r=>r.type==='claim-hero').map(r=>r.id)).size"),2,'same-instant claims need separate ids');
   await gm.run("for(const r of table.pendingRequests.filter(r=>r.type==='claim-hero').sort((a,b)=>b.requesterPlayerId.localeCompare(a.requesterPlayerId))) table.resolvePlayerRequest(r.id,true)");
   for(const client of [gm,player,second]) await until(()=>client.run("table.campaign.characters[2].ownerPlayerId==='player' && !table.pendingRequests.some(r=>r.type==='claim-hero')"),'first approved owner retained');
   console.log('PASS shield prevents concentration and approving two claims preserves first owner');

@@ -21,8 +21,8 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.9').then(r=>r.ok).catch(()=>false),'server');
-  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {StageCanvas} from './src/components/StageCanvas';window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return !window.table.inLobby?React.createElement(React.Fragment,null,React.createElement(StrikeAudience),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.10').then(r=>r.ok).catch(()=>false),'server');
+  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {StageCanvas} from './src/components/StageCanvas';window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return !window.table.inLobby?React.createElement(React.Fragment,null,React.createElement(StrikeAudience),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),window.chatTest&&React.createElement(RightSidebar,{open:true}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
     await w.loadURL(url+'/api/network-info');
@@ -261,6 +261,33 @@ app.whenReady().then(async () => {
     assert.equal(await c.run("table.campaign.rollLog.some(r=>r.title==='Oráculo velado')"),false);
   }
   console.log('PASS locked modifiers, secret GM dice and public result on player and witness');
+  await run("window.chatTest=true;table.setSecretRoll(true)");
+  await click('.ledger-masthead button:nth-child(3)');
+  await gm.run("table.sendChatMessage('A porta da cripta range.')");
+  await witness.run("table.sendChatMessage('A chave não é de ferro. Guarde isso.',undefined,undefined,{recipientKey:'player:player'})");
+  await until(()=>run("!!document.querySelector('.chat-transcript [data-channel=whisper] .v-chat-reply')"),'private reply');
+  await click('.chat-transcript [data-channel=whisper] .v-chat-reply');
+  const enter=async (selector,value)=>{
+    await run("var field=document.querySelector("+JSON.stringify(selector)+");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(field,"+JSON.stringify(value)+");field.dispatchEvent(new Event('input',{bubbles:true}));void 0");
+    await wait(90);
+  };
+  await enter('.chat-composer input[type=text]','Encontrei uma fechadura sob o altar.');
+  assert.equal(await run("document.querySelector('.chat-composer select').value"),'player:witness');
+  await shot('sussurro');
+  await click('.chat-composer button[type=submit]');
+  await until(()=>witness.run("table.chatMessages.some(m=>m.isWhisper&&m.text.startsWith('Encontrei'))"),'reply routed');
+  await click('.v-chat-tools button');
+  await enter('.v-chat-tools input','fechadura');
+  assert.equal(await run("document.querySelectorAll('.chat-transcript [data-channel]').length"),1);
+  await enter('.chat-composer input[type=text]','/w Mestre');
+  assert.ok(await run("document.querySelector('.chat-composer button[type=submit]').disabled"));
+  await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,name:c.characters[0].name,ownerPlayerId:'witness'}:h)}))");
+  await until(()=>gm.run("table.campaign.characters[0].name===table.campaign.characters[1].name"),'same name');
+  assert.ok(await gm.run("table.sendChatMessage('Nome ambíguo',table.campaign.characters[0].name)"));
+  assert.equal(await gm.run("table.sendChatMessage('Cera lacrada',undefined,undefined,{recipientKey:'player:witness'})"),null);
+  await until(()=>witness.run("table.chatMessages.some(m=>m.text==='Cera lacrada')"),'named recipient');
+  assert.equal(await run("table.chatMessages.some(m=>m.text==='Cera lacrada')"),false);
+  console.log('PASS private reply, search, incomplete whisper and same name isolation');
   console.log('PASS local clue, note privacy, quest link, tracker and deep link');
   console.log('PASS camera, contiguous shortcut, private plan, no spending, cost filter, off-turn block');
 }).then(()=>finish(0),e=>{console.error(e);finish(1)});

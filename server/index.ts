@@ -1,3 +1,4 @@
+import {audience,visibleMessage} from '../src/shared/chat';
 import {hideImpactNumbers, impactOf, type Impact} from '../src/shared/impact';
 import { completedStrike } from '../src/shared/weaponRules';
 import { completeQuest } from '../src/shared/partyRewards';
@@ -182,7 +183,6 @@ function sanitizeCampaignForPlayer(
       if (c.ownerPlayerId === viewerPlayerId) viewerCharIds.add(c.id);
     }
   }
-  const gmNameLower = (state.gmName || 'Mestre').trim().toLowerCase();
 
   return {
     ...state,
@@ -190,20 +190,7 @@ function sanitizeCampaignForPlayer(
     pausedMapCombats: undefined,
     gmNotes: [],
     rollLog: (state.rollLog || []).filter((r) => !r.isSecret),
-    chatLog: (state.chatLog || []).filter((msg) => {
-      if (!msg.isWhisper) return true;
-      if (viewerPlayerId && msg.senderPlayerId === viewerPlayerId) return true;
-      const targetLower = (msg.recipientName || '').trim().toLowerCase();
-      if (targetLower === 'mestre' || targetLower === 'gm' || targetLower === gmNameLower) {
-        return false;
-      }
-      if (msg.recipientPlayerId) {
-        return Boolean(viewerPlayerId && msg.recipientPlayerId === viewerPlayerId);
-      }
-      const pLower = (viewer?.playerName || '').trim().toLowerCase();
-      const cLower = (viewer?.characterName || '').trim().toLowerCase();
-      return Boolean(targetLower && (targetLower === pLower || targetLower === cLower));
-    }),
+    chatLog: (state.chatLog || []).filter(msg=>visibleMessage(msg,viewerPlayerId)),
     npcs: (state.npcs || [])
       .filter((n) => n.revealedToPlayers)
       .map((n) => ({
@@ -1787,7 +1774,7 @@ io.on('connection', (socket) => {
     (remoteAddr === '127.0.0.1' || remoteAddr === '::1' || remoteAddr === '::ffff:127.0.0.1');
   socket.emit(
     'campaign:updated',
-    isLocalSocket ? campaignState : sanitizeCampaignForSocket(campaignState, socket.id)
+    sanitizeCampaignForSocket(campaignState, socket.id)
   );
   listSavedCharacters()
     .then((list) => socket.emit('characters:saved-updated', list))
@@ -3993,69 +3980,32 @@ io.on('connection', (socket) => {
   });
 
   // RP Chat & Private Whispers (/w) — supports text, images, or both
-  socket.on('chat:send', async (msg: ChatMessageEntry) => {
-    try {
-      const hasText = Boolean(msg?.text && msg.text.trim());
-      const hasImage = Boolean(msg?.imageUrl && msg.imageUrl.trim());
-      if (!msg || (!hasText && !hasImage)) return;
-      const sanitizedMsg: ChatMessageEntry = {
-        ...msg,
-        text: (msg.text || '').trim(),
-        imageUrl: hasImage ? msg.imageUrl!.trim() : undefined,
-      };
-      campaignState = {
-        ...campaignState,
-        chatLog: [...(campaignState.chatLog || []), sanitizedMsg].slice(-150),
-      };
-      schedulePersistState(400);
-
-      if (!sanitizedMsg.isWhisper) {
-        io.emit('chat:new', sanitizedMsg);
-        return;
-      }
-
-      const targetLower = (sanitizedMsg.recipientName || '').trim().toLowerCase();
-      const gmNameLower = (campaignState.gmName || 'Mestre').trim().toLowerCase();
-      const isTargetGm = targetLower === 'mestre' || targetLower === 'gm' || targetLower === gmNameLower;
-
-      // Resolve ownerPlayerId from campaign characters if recipient was selected by hero name
-      const matchedCharOwnerId = !isTargetGm && targetLower
-        ? campaignState.characters.find((c) => c.name.trim().toLowerCase() === targetLower)?.ownerPlayerId
-        : undefined;
-      const resolvedRecipientPlayerId = sanitizedMsg.recipientPlayerId || matchedCharOwnerId;
-
-      for (const [sid, s] of io.sockets.sockets) {
-        if (sid === socket.id) {
-          s.emit('chat:new', sanitizedMsg);
-          continue;
-        }
-        const info = connectedPlayers.get(sid);
-        // Always recognize GM socket via BOTH connectedPlayers role AND gmHostSocketIds
-        const isGm = info?.role === 'gm' || gmHostSocketIds.has(sid);
-        if (isGm) {
-          // GM always receives whispers to Mestre and monitors table whispers (D&D VTT standard)
-          s.emit('chat:new', sanitizedMsg);
-          continue;
-        }
-        if (isTargetGm) {
-          // Whispers to the GM are NEVER delivered to any other player!
-          continue;
-        }
-        // Strict recipient matching: when recipientPlayerId is known, NEVER fall back to name collision!
-        const matchesRecipient = resolvedRecipientPlayerId
-          ? info?.playerId === resolvedRecipientPlayerId
-          : Boolean(
-              targetLower !== '' &&
-                ((info?.playerName || '').trim().toLowerCase() === targetLower ||
-                  (info?.characterName || '').trim().toLowerCase() === targetLower)
-            );
-        if (matchesRecipient) {
-          s.emit('chat:new', sanitizedMsg);
-        }
-      }
-    } catch (err) {
-      console.error('[SERVER] Erro em chat:send:', err);
+  socket.on('chat:send', (msg:ChatMessageEntry, campaignId:string, ack:(error:string|null)=>void) => {
+    if(typeof ack!=='function')return;
+    const member=connectedPlayers.get(socket.id);
+    if(!member||campaignId!==campaignState.id)return ack('A mesa mudou. Confira o destinatário.');
+    const gm=isSocketGm(socket.id);
+    const text=typeof msg?.text==='string'?msg.text.trim():'';
+    const imageUrl=typeof msg?.imageUrl==='string'?msg.imageUrl.trim():undefined;
+    if(!msg?.id||(!text&&!imageUrl))return ack('Escreva uma mensagem ou anexe uma imagem.');
+    const destinations=audience([...connectedPlayers.values()],campaignState.characters,member.playerId,gm,campaignState.gmName);
+    const recipient=msg.isWhisper?destinations.find(d=>msg.recipientPlayerId?
+      d.playerId===msg.recipientPlayerId:d.key==='gm'&&msg.recipientName==='Mestre'):undefined;
+    if(msg.isWhisper&&!recipient)return ack('Destinatário indisponível. Confira a lista.');
+    const entry:ChatMessageEntry={
+      id:msg.id, timestamp:new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),
+      senderName:gm?msg.senderName:member.characterName||member.playerName,
+      senderRole:gm?'gm':'player',senderColor:msg.senderColor,senderPlayerId:member.playerId,
+      speakerTokenId:gm?msg.speakerTokenId:undefined,characterName:member.characterName,
+      recipientName:recipient?.name,recipientPlayerId:recipient?.playerId,
+      isWhisper:!!recipient,text,imageUrl,
+    };
+    campaignState={...campaignState,chatLog:[...(campaignState.chatLog||[]),entry].slice(-150)};
+    schedulePersistState(400);
+    for(const [sid,peer] of io.sockets.sockets){
+      if(visibleMessage(entry,connectedPlayers.get(sid)?.playerId,isSocketGm(sid)))peer.emit('chat:new',entry);
     }
+    ack(null);
   });
 
   // Magic Card Reward Animation (GM only)

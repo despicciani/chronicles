@@ -332,6 +332,7 @@ export interface CampaignContextValue {
     recipientName?: string,
     imageUrl?: string,
     options?: {
+      recipientKey?:string;
       speakerOverride?: {
         name: string;
         color: string;
@@ -340,7 +341,7 @@ export interface CampaignContextValue {
         fireBubble?: boolean;
       };
     }
-  ) => void;
+  ) => Promise<string|null>;
   markChatRead: () => void;
 
   // Lobby Actions

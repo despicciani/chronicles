@@ -40,7 +40,15 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1 a 9 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1 a 10 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 10 · Conversas da mesa
+
+Em **Crônica → Chat**, use a seta ao lado de uma mensagem para responder em sussurro. Confira o destinatário acima da caixa de texto. **O mestre também recebe os sussurros entre jogadores**. Para voltar ao público, selecione **Todos na mesa**. A lupa busca texto e nomes. O filtro de sussurros muda somente a leitura. Ao ler mensagens antigas, use **Novas mensagens** para voltar ao fim.
+
+O comando `/w "Azar Voss" texto` aceita nomes com espaços. Em caso de nomes iguais, selecione a pessoa na lista. Um sussurro efetuado pelo seletor fica vinculado à pessoa, inclusive se ela trocar de herói. Mensagens antigas sem identificador de destinatário continuam acessíveis ao mestre e ao remetente identificado. A versão evita mostrar esses registros a um jogador apenas por ter o mesmo nome. O histórico da mesa guarda as últimas 150 mensagens.
+
+**Balão no mapa** mostra a fala pública sobre o token do jogador. Sussurros nunca geram balão. O comando `/falar` continua disponível.
 
 ## Vigília 9 · Bandeja de dados
 

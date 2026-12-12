@@ -2,6 +2,8 @@ import { npcMana, npcManaError } from '../shared/npcMana';
 import { collectTreasure } from '../shared/collectTreasure';
 import { duelUnavailable } from '../shared/duelAvailability';
 import { claimLoot, type LootClaim } from '../shared/lootClaims';
+import {eventId as newEventId} from '../utils/eventId';
+import {audience,planMessage,visibleMessage} from '../shared/chat';
 import { forecast } from '../shared/rollForecast';
 import { validDiceFormula } from '../shared/rulesEngine';
 import {impactOf, type Impact} from '../shared/impact';
@@ -1192,25 +1194,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     socket.on('chat:new', (msg: ChatMessageEntry) => {
       if (!mounted || !msg?.id) return;
-      // Defense-in-depth whisper privacy check on client (GM sees all whispers; players ONLY see own sent/received whispers)
-      if (msg.isWhisper && roleRef.current !== 'gm') {
-        const myChar = campaignRef.current.characters.find(
-          (c) => c.ownerPlayerId === myPlayerId || c.id === activeCharRef.current
-        );
-        const myCharLower = (myChar?.name || '').trim().toLowerCase();
-        const myNameLower = (localStorage.getItem('rpg_player_name') || '').trim().toLowerCase();
-        const recLower = (msg.recipientName || '').trim().toLowerCase();
-        const isSender = Boolean(msg.senderPlayerId && msg.senderPlayerId === myPlayerId);
-        // Strict recipient matching: when recipientPlayerId is set, NEVER allow name-collision fallback!
-        const isRecipient = msg.recipientPlayerId
-          ? msg.recipientPlayerId === myPlayerId
-          : Boolean(
-              recLower !== '' &&
-                recLower !== 'mestre' &&
-                (recLower === myNameLower || (myCharLower !== '' && recLower === myCharLower))
-            );
-        if (!isSender && !isRecipient) return;
-      }
+      if(!visibleMessage(msg,myPlayerId,roleRef.current==='gm'))return;
       setChatMessages((prev) =>
         prev.some((m) => m.id === msg.id) ? prev : [...prev, msg].slice(-150)
       );
@@ -1879,7 +1863,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (roleRef.current === 'player' && socketRef.current?.connected && hasOnlineGm) {
         setHeroJoinFeedback(null);
         const reqPayload: PlayerRequest = {
-          id: `req-join-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          id: newEventId('req-join'),
           characterId: normalized.id,
           characterName: normalized.name,
           characterPortraitUrl: normalized.portraitUrl,
@@ -2012,7 +1996,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (roleRef.current === 'player' && socketRef.current?.connected) {
         setHeroJoinFeedback(null);
         const reqPayload: PlayerRequest = {
-          id: `req-claim-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          id: newEventId('req-claim'),
           characterId: target.id,
           characterName: target.name,
           characterPortraitUrl: target.portraitUrl,
@@ -2077,7 +2061,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const full: RollLogEntry = {
       ...entry,
       rollerPlayerId: entry.rollerPlayerId || myPlayerId,
-      id: `roll-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: newEventId('roll'),
       timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
     };
     if (playDiceSound) soundEngine.playSfxPreset('dice');
@@ -2170,7 +2154,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLatestRollForOverlay(null);
     setPendingManualRoll({
       ...req,
-      id: `mroll-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: newEventId('mroll'),
     });
   }, []);
 
@@ -3119,7 +3103,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     (entry: Omit<CombatLogEntry, 'id' | 'timestamp'>) => {
       const full: CombatLogEntry = {
         ...entry,
-        id: `clog-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: newEventId('clog'),
         timestamp: new Date().toISOString(),
       };
       updateCampaign((prev) => ({
@@ -4370,7 +4354,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
       const reqPayload: PlayerRequest = {
-        id: `preq-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        id: newEventId('preq'),
         characterId: char.id,
         characterName: char.name,
         playerColor: char.playerColor || char.tokenColor || '#38bdf8',
@@ -7681,19 +7665,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Sync visible chat history from campaign.chatLog (strictly hiding other players' private whispers)
   useEffect(() => {
     const rawChat = campaign.chatLog || [];
-    const myCharNameLower = (myCharacter?.name || '').trim().toLowerCase();
-    const myNameLower = (myPlayerName || '').trim().toLowerCase();
-    const canSeeMsg = (m: ChatMessageEntry): boolean => {
-      if (!m.isWhisper) return true;
-      if (role === 'gm') return true;
-      if (m.senderPlayerId && m.senderPlayerId === myPlayerId) return true;
-      if (m.recipientPlayerId) {
-        return m.recipientPlayerId === myPlayerId;
-      }
-      const recLower = (m.recipientName || '').trim().toLowerCase();
-      if (!recLower || recLower === 'mestre') return false;
-      return recLower === myNameLower || (myCharNameLower !== '' && recLower === myCharNameLower);
-    };
+    const canSeeMsg=(m:ChatMessageEntry)=>visibleMessage(m,myPlayerId,role==='gm');
     const visible = rawChat.filter(canSeeMsg);
     const switchedCampaign = lastChatCampaignIdRef.current !== campaign.id;
     lastChatCampaignIdRef.current = campaign.id;
@@ -8991,11 +8963,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [startTacticalSavePrompt]);
 
   const sendChatMessage = useCallback(
-    (
+    async (
       rawText: string,
       explicitRecipient?: string,
       imageUrl?: string,
       options?: {
+        recipientKey?:string;
         speakerOverride?: {
           name: string;
           color: string;
@@ -9005,68 +8978,19 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         };
       }
     ) => {
-      let text = (rawText || '').trim();
-      const cleanImageUrl = imageUrl?.trim() || undefined;
-      if (!text && !cleanImageUrl) return;
-
-      let recipientName = explicitRecipient?.trim() || '';
-      let isWhisper = Boolean(recipientName);
-      let triggerSpeechBubble = Boolean(options?.speakerOverride?.fireBubble);
-
-      // Parse /falar <texto> or /say <texto> — fires RP speech bubble above speaker's token!
-      const sayMatch = text.match(/^\/(?:falar|fala|say|s)\s+(.+)$/i);
-      if (sayMatch) {
-        text = sayMatch[1].trim();
-        triggerSpeechBubble = true;
-      }
-
-      // Parse /w Nome mensagem or /sussurro Nome mensagem (or /w Nome with image only)
-      const whisperMatch =
-        text.match(/^\/(?:w|whisper|sussurro)\s+"([^"]+)"\s+(.+)$/i) ||
-        text.match(/^\/(?:w|whisper|sussurro)\s+(\S+)\s+(.+)$/i);
-      if (whisperMatch) {
-        recipientName = whisperMatch[1].trim();
-        text = whisperMatch[2].trim();
-        isWhisper = Boolean(recipientName);
-        triggerSpeechBubble = false;
-      } else if (cleanImageUrl) {
-        const whisperImgOnly =
-          text.match(/^\/(?:w|whisper|sussurro)\s+"([^"]+)"\s*$/i) ||
-          text.match(/^\/(?:w|whisper|sussurro)\s+(\S+)\s*$/i);
-        if (whisperImgOnly) {
-          recipientName = whisperImgOnly[1].trim();
-          text = '';
-          isWhisper = Boolean(recipientName);
-          triggerSpeechBubble = false;
-        }
-      }
+      const cleanImageUrl=imageUrl?.trim()||undefined;
+      const current=campaignRef.current;
+      const targets=audience(connectedPlayersRef.current,current.characters,myPlayerId,roleRef.current==='gm',current.gmName);
+      const plan=planMessage(rawText,!!cleanImageUrl,targets,options?.recipientKey,explicitRecipient);
+      if(plan.error)return plan.error;
+      const {text,whisper:isWhisper,to}=plan;
+      if(!text&&!cleanImageUrl)return 'Escreva a mensagem.';
+      const triggerSpeechBubble=!!(plan.say||options?.speakerOverride?.fireBubble);
 
       const activeChar =
         roleRef.current === 'player'
           ? campaignRef.current.characters.find((c) => c.ownerPlayerId === myPlayerId) ||
             campaignRef.current.characters.find((c) => c.id === activeCharRef.current)
-          : undefined;
-
-      const recLowerClean = recipientName.toLowerCase();
-      const gmNameLower = (campaignRef.current.gmName || 'Mestre').trim().toLowerCase();
-      const isWhisperToGm =
-        isWhisper && (recLowerClean === 'mestre' || recLowerClean === 'gm' || recLowerClean === gmNameLower);
-      const matchedOnline =
-        recipientName && !isWhisperToGm
-          ? connectedPlayers.find(
-              (p) =>
-                p.role !== 'gm' &&
-                (p.playerName.trim().toLowerCase() === recLowerClean ||
-                  (p.characterName || '').trim().toLowerCase() === recLowerClean)
-            )
-          : isWhisperToGm
-            ? connectedPlayers.find((p) => p.role === 'gm')
-            : undefined;
-      const matchedCharOwnerId =
-        !matchedOnline && recipientName && !isWhisperToGm
-          ? campaignRef.current.characters.find(
-              (c) => c.name.trim().toLowerCase() === recLowerClean
-            )?.ownerPlayerId
           : undefined;
 
       const override = options?.speakerOverride;
@@ -9082,15 +9006,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           : activeChar?.playerColor || myPlayerColor || '#38bdf8';
 
       const msg: ChatMessageEntry = {
-        id: `chat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: newEventId('chat'),
         timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
         senderName: resolvedSenderName,
         senderRole: roleRef.current,
         senderColor: resolvedSenderColor,
         senderPlayerId: myPlayerId,
         characterName: activeChar?.name,
-        recipientName: isWhisper ? (isWhisperToGm ? 'Mestre' : recipientName) : undefined,
-        recipientPlayerId: matchedOnline?.playerId || matchedCharOwnerId,
+        recipientName: to?.name,
+        recipientPlayerId: to?.playerId,
         isWhisper,
         text,
         imageUrl: cleanImageUrl,
@@ -9098,9 +9022,14 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
 
       if (socketRef.current?.connected) {
-        socketRef.current.emit('chat:send', msg);
+        try{
+          const error=await socketRef.current.timeout(5000).emitWithAck('chat:send',msg,current.id);
+          if(error)return String(error);
+        }catch{return 'Envio sem confirmação. Confira o histórico antes de repetir.';}
+      } else if(serverUrlRef.current||isWhisper){
+        return 'Sem conexão. A mensagem continua no campo de texto.';
       } else {
-        setChatMessages((prev) => [...prev, msg].slice(-150));
+        setChatMessages(prev=>[...prev,msg].slice(-150));
       }
 
       // Trigger floating RP Speech Bubble on map token when /falar was used or GM spoke as NPC/Monster
@@ -9133,8 +9062,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
         }
       }
+      return null;
     },
-    [connectedPlayers, emitTokenSpeech, myPlayerColor, myPlayerId, myPlayerName]
+    [emitTokenSpeech, myPlayerColor, myPlayerId, myPlayerName]
   );
 
   const markChatRead = useCallback(() => {

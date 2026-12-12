@@ -1,3 +1,5 @@
+import {audience,planMessage} from '../shared/chat';
+import './chat.css';
 import { TokenPortrait } from './TokenPortrait';
 import { openAlertDialog, openTextPrompt } from '../services/dialogs';
 import {
@@ -13,6 +15,7 @@ import {
   Maximize2,
   MessageSquare,
   MessageSquareQuote,
+  Reply, Search,
   ScrollText,
   Send,
   Shield,
@@ -95,12 +98,24 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
   const [combatFilter, setCombatFilter] = useState<'all' | 'combat' | 'effects'>('all');
   const [chatInput, setChatInput] = useState('');
   const [chatRecipient, setChatRecipient] = useState<string>('');
+  const [chatSearch,setChatSearch]=useState('');
+  const [onlyWhispers,setOnlyWhispers]=useState(false);
+  const paused=useRef(false);
+  const [below,showBelow]=useState(false);
+  const [speech,setSpeech]=useState(false);
+  const [sending,setSending]=useState(false);
+  const [failure,chatError]=useState('');
+  const entryField=useRef<HTMLInputElement>(null);
   const [gmSpeakerKey, setGmSpeakerKey] = useState<string>('');
   const [pendingChatImage, setPendingChatImage] = useState<{ url: string; name: string } | null>(
     null
   );
   const [uploadingChatImage, setUploadingChatImage] = useState(false);
   const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
+  useEffect(()=>{
+    setChatRecipient('');setChatInput('');setPendingChatImage(null);setGmSpeakerKey('');
+    setChatSearch('');setOnlyWhispers(false);chatError('');setLightboxImageUrl(null);setSpeech(false);
+  },[campaign.id,role,myPlayerId]);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const chatImageInputRef = useRef<HTMLInputElement | null>(null);
   const combatScrollRef = useRef<HTMLDivElement | null>(null);
@@ -178,11 +193,13 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
   );
 
   useEffect(() => {
-    if (open && activeTab === 'chat') {
-      markChatRead();
-      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (!open || activeTab !== 'chat' || onlyWhispers || chatSearch){
+      paused.current=false;showBelow(false);return;
     }
-  }, [open, activeTab, chatMessages.length, markChatRead]);
+    if(paused.current&&chatMessages.at(-1)?.senderPlayerId!==myPlayerId){showBelow(true);return;}
+    paused.current=false;showBelow(false);markChatRead();
+    chatEndRef.current?.scrollIntoView({block:'nearest'});
+  }, [open, activeTab, chatMessages.at(-1)?.id, markChatRead, onlyWhispers, chatSearch]);
 
   useEffect(() => {
     if (open && activeTab === 'combat' && combatScrollRef.current) {
@@ -190,42 +207,17 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     }
   }, [open, activeTab, filteredCombat.length]);
 
-  const recipientOptions = useMemo(() => {
-    const seen = new Set<string>();
-    const list: Array<{ value: string; label: string }> = [
-      { value: '', label: 'Todos na Mesa (Público)' },
-    ];
-    if (role !== 'gm') {
-      list.push({ value: 'Mestre', label: 'Sussurrar: Mestre (Privado)' });
-      seen.add('mestre');
-      seen.add((campaign.gmName || 'Mestre').trim().toLowerCase());
-    }
-    connectedPlayers.forEach((p) => {
-      // Never list GM under a hero/token name — GM is always represented by "Mestre (Privado)" above
-      if (p.role === 'gm') return;
-      if (p.playerId === myPlayerId) return;
-      const displayName = (p.characterName || p.playerName || '').trim();
-      if (!displayName) return;
-      const key = displayName.toLowerCase();
-      if (seen.has(key)) return;
-      seen.add(key);
-      list.push({
-        value: displayName,
-        label: `Sussurrar: ${displayName}`,
-      });
-    });
-    campaign.characters.forEach((c) => {
-      if (role === 'player' && myCharacter && c.id === myCharacter.id) return;
-      const key = c.name.trim().toLowerCase();
-      if (seen.has(key)) return;
-      seen.add(key);
-      list.push({
-        value: c.name,
-        label: `Sussurrar: ${c.name}`,
-      });
-    });
-    return list;
-  }, [connectedPlayers, campaign.characters, campaign.gmName, myCharacter, myPlayerId, role]);
+  const recipientOptions=useMemo(()=>audience(connectedPlayers,campaign.characters,myPlayerId,role==='gm',campaign.gmName),
+    [connectedPlayers,campaign.characters,campaign.gmName,myPlayerId,role]);
+  const plan=planMessage(chatInput,!!pendingChatImage,recipientOptions,chatRecipient);
+  const missing=chatRecipient&&!recipientOptions.some(d=>d.key===chatRecipient);
+  const transcript=chatMessages.filter(m=>(!onlyWhispers||m.isWhisper)&&(!chatSearch.trim()||
+    searchText([maskHiddenNameForRole(m.senderName,role,campaign,m.speakerTokenId),m.recipientName,m.text].join(' ')).includes(searchText(chatSearch))));
+  function address(key:string){
+    setChatRecipient(key);
+    chatError('');
+    entryField.current?.focus();
+  }
 
   const uploadChatImageFile = (file: File) => {
     if (!file || !file.type.startsWith('image/')) return;
@@ -332,7 +324,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     return opts;
   }, [campaign.activeMapId, campaign.maps, campaign.npcs, role]);
 
-  const handleChatSubmit = (e: React.FormEvent) => {
+  const handleChatSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (uploadingChatImage) return;
     const trimmed = chatInput.trim();
@@ -341,22 +333,18 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
       role === 'gm' && gmSpeakerKey
         ? gmSpeakerOptions.find((o) => o.key === gmSpeakerKey)
         : undefined;
-    sendChatMessage(
-      trimmed,
-      chatRecipient || undefined,
-      pendingChatImage?.url,
-      selectedSpeaker
-        ? {
-            speakerOverride: {
-              name: selectedSpeaker.name,
-              color: selectedSpeaker.color,
-              tokenId: selectedSpeaker.tokenId,
-              npcId: selectedSpeaker.npcId,
-              fireBubble: true,
-            },
-          }
-        : undefined
-    );
+    if(plan.error||sending)return;
+    setSending(true);
+    const outgoing=speech&&!plan.whisper&&!plan.say&&trimmed?'/falar '+trimmed:trimmed;
+    const error=await sendChatMessage(outgoing,undefined,pendingChatImage?.url,{
+      recipientKey:chatRecipient,
+      speakerOverride:selectedSpeaker?{...selectedSpeaker,fireBubble:true}:undefined,
+    });
+    setSending(false);
+    if(error){chatError(error);return;}
+    chatError('');
+    setChatSearch('');
+    if(!plan.whisper)setOnlyWhispers(false);
     setChatInput('');
     setPendingChatImage(null);
   };
@@ -900,8 +888,22 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
         {/* TAB 3: RP CHAT & PRIVATE WHISPERS */}
         {activeTab === 'chat' && (
           <>
-            <div className="chat-transcript flex-1 overflow-y-auto p-3 space-y-2 min-h-0 bg-[#090b10]">
-              {chatMessages.map((msg) => (
+            <div className="v-chat-tools">
+              <label><Search/><input type="search" placeholder="Buscar no chat" aria-label="Buscar no chat" value={chatSearch} onChange={e=>setChatSearch(e.target.value)}/></label>
+              <button aria-pressed={onlyWhispers} onClick={()=>setOnlyWhispers(!onlyWhispers)}><Lock/>Sussurros</button>
+            </div>
+            <div onScroll={e=>{
+              if(onlyWhispers||chatSearch)return;
+              const el=e.currentTarget;
+              paused.current=el.scrollHeight-el.scrollTop-el.clientHeight>30;
+              if(!paused.current&&below){showBelow(false);markChatRead();}
+            }} className="chat-transcript flex-1 overflow-y-auto p-3 space-y-2 min-h-0 bg-[#090b10]">
+              {transcript.map((msg) => {
+                const other=msg.senderPlayerId===myPlayerId?
+                  (msg.isWhisper?(msg.recipientPlayerId?'player:'+msg.recipientPlayerId:'gm'):''):
+                  msg.senderRole==='gm'?'gm':'player:'+msg.senderPlayerId;
+                const reply=recipientOptions.find(r=>r.key===other);
+                return (
                 <div
                   key={msg.id}
                   data-channel={msg.isWhisper ? 'whisper' : 'table'}
@@ -933,6 +935,8 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                         </span>
                       )}
                     </div>
+                    {reply&&<button type="button" className="v-chat-reply" title={'Sussurrar para '+reply.label}
+                      disabled={sending||!!chatInput.trim()||!!pendingChatImage||uploadingChatImage} onClick={()=>address(reply.key)}><Reply/></button>}
                     <span className="text-[10px] text-[#b7a995] font-mono-dice shrink-0">
                       {msg.timestamp}
                     </span>
@@ -965,8 +969,11 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                     </button>
                   )}
                 </div>
-              ))}
-
+              );})}
+              {!transcript.length&&chatMessages.length>0&&<div className="v-chat-empty">
+                <MessageSquare/>Nenhuma mensagem com esses filtros.
+                <button onClick={()=>{setChatSearch('');setOnlyWhispers(false);}}>Ver todas</button>
+              </div>}
               {chatMessages.length === 0 && (
                 <div className="text-center py-12 px-4 text-xs space-y-2 text-[#6c6457]">
                   <MessageSquare className="w-6 h-6 mx-auto opacity-40" />
@@ -979,12 +986,26 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
               <div ref={chatEndRef} />
             </div>
 
+            {below&&<button className="v-chat-latest" onClick={()=>{
+              paused.current=false;showBelow(false);markChatRead();
+              chatEndRef.current?.scrollIntoView({block:'nearest'});
+            }}>Novas mensagens ↓</button>}
             <form
               onSubmit={handleChatSubmit}
               className="chat-composer p-2.5 border-t space-y-2 shrink-0 bg-[#0d0f16]"
-              data-channel={chatRecipient ? 'whisper' : 'table'}
+              data-channel={plan.whisper ? 'whisper' : 'table'}
               style={{ borderColor: 'var(--border-hairline)' }}
             >
+              {!plan.whisper&&(role==='player'&&myCharacter||onlyWhispers)&&<div className="v-chat-public">
+                <span>Todos na mesa</span>
+                {role==='player'&&myCharacter&&<button type="button" aria-pressed={speech||!!plan.say} disabled={!!plan.say||sending}
+                  title="Mostrar a fala sobre seu token" onClick={()=>setSpeech(!speech)}><MessageSquareQuote/>Balão no mapa</button>}
+              </div>}
+              {plan.whisper&&<div className="v-chat-audience">
+                <Lock/><span>{plan.to?'Para '+plan.to.label:'Sussurro'}
+                {plan.to?.playerId&&role!=='gm'&&<small>O mestre também recebe.</small>}</span>
+              </div>}
+              {(failure||plan.error)&&<p className="v-chat-warning" role="alert">{failure||plan.error}</p>}
               {role === 'gm' && gmSpeakerOptions.length > 0 && (
                 <div className="flex items-center gap-1.5">
                   <MessageSquareQuote
@@ -1016,11 +1037,14 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                 <select
                   value={chatRecipient}
                   aria-label="Destinatário da mensagem"
-                  onChange={(e) => setChatRecipient(e.target.value)}
+                  disabled={sending}
+                  onChange={(e) => address(e.target.value)}
                   className="rpg-input w-full py-1 text-[11px]"
                 >
+                  <option value="">Todos na mesa</option>
+                  {missing&&<option disabled value={chatRecipient}>Destinatário indisponível</option>}
                   {recipientOptions.map((opt) => (
-                    <option key={opt.value || 'public'} value={opt.value}>
+                    <option key={opt.key} value={opt.key}>
                       {opt.label}
                     </option>
                   ))}
@@ -1071,7 +1095,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                 <button
                   type="button"
                   onClick={() => chatImageInputRef.current?.click()}
-                  disabled={uploadingChatImage}
+                  disabled={sending||uploadingChatImage}
                   className="rpg-card h-[34px] px-2.5 rounded text-xs flex items-center justify-center text-[#d4ad5c] hover:text-[#f0d89e] hover:border-[#d4ad5c]/55 cursor-pointer disabled:opacity-40 shrink-0 transition"
                   title="Enviar imagem do PC (ou use Ctrl+V no campo de texto)"
                 >
@@ -1084,14 +1108,15 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                 <input
                   type="text"
                   value={chatInput}
-                  aria-label={chatRecipient ? 'Escrever sussurro' : 'Escrever mensagem'}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  onPaste={handleChatPaste}
+                  ref={entryField} readOnly={sending}
+                  aria-label={plan.whisper ? 'Escrever sussurro' : 'Escrever mensagem'}
+                  onChange={(e) => {setChatInput(e.target.value);chatError('');}}
+                  onPaste={sending?undefined:handleChatPaste}
                   placeholder={
                     pendingChatImage
                       ? 'Legenda opcional...'
                       : chatRecipient
-                        ? `Sussurrar para ${chatRecipient} (ou Ctrl+V)...`
+                        ? `Sussurrar para ${plan.to?.name||'…'} (ou Ctrl+V)...`
                         : gmSpeakerKey
                           ? 'Fala do personagem (gera balão no token)...'
                           : 'Chat, /falar (balão), /w Nome, ou Ctrl+V...'
@@ -1100,9 +1125,9 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                 />
                 <button
                   type="submit"
-                  disabled={uploadingChatImage || (!chatInput.trim() && !pendingChatImage?.url)}
+                  disabled={sending||!!plan.error||uploadingChatImage || (!chatInput.trim() && !pendingChatImage?.url)}
                   className="rpg-btn-primary h-[34px] px-3 rounded text-xs flex items-center justify-center cursor-pointer disabled:opacity-40 shrink-0"
-                  title="Enviar mensagem"
+                  title={plan.whisper?'Enviar sussurro':'Enviar mensagem'}
                 >
                   <Send className="w-3.5 h-3.5" />
                 </button>
