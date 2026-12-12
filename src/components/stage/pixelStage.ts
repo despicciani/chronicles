@@ -1,3 +1,4 @@
+import {drawShot,outfit} from './shotStage';
 import type {PixelStrikeCue} from '../../shared/types';
 
 // Five bands of sky, disc, cloud, ridge and masonry.
@@ -72,31 +73,44 @@ const wraith=[
 ];
 
 export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrikeCue){
+  // Double resolution retains square pixels while allowing half-step inbetweens.
+  const step=(x:number)=>Math.round(x*2)/2;
+  const tween=(a:number,b:number)=>{
+    const u=Math.min(1,Math.max(0,(t-a)/(b-a)));
+    return u*u*(3-2*u);
+  };
   const p=(x:number,y:number,w:number,h:number,c:string)=>{
-    ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),w,h);
+    ctx.fillStyle=c;ctx.fillRect(step(x),step(y),w,h);
   };
   const line=(x:number,y:number,u:number,v:number,c:string)=>{
     const n=Math.max(1,Math.ceil(Math.max(Math.abs(u-x),Math.abs(v-y))));
     for(let i=0;i<=n;i++)p(x+(u-x)*i/n,y+(v-y)*i/n,1,1,c);
   };
-  const {ranged,kind}=cue;
+  const {ranged,kind,shot}=cue;
   const ice=kind==='frost', fire=kind==='fireball', shock=kind==='lightning';
-  const accent=fire?'#ff702e':ice?'#74efff':shock?'#c1a1ff':kind==='poison'?'#aadb53':
+  const accent=shot&&kind==='arrow'?'#ffbd68':fire?'#ff702e':ice?'#74efff':shock?'#c1a1ff':kind==='poison'?'#aadb53':
     kind==='necrotic'||kind==='curse'?'#ed77ff':kind==='radiant'?'#ffe89d':ranged?'#50e6fc':'#ffbb50';
   const ink='#100d1c',light='#fff4cb';
   const elapsed=t-570;
   const hit=elapsed>=0;
-  const recoil=Math.max(0,Math.min(1,(elapsed-75)/200));
-  const charge=Math.min(1,Math.max(0,(t-275)/280));
+  const recoil=tween(630,925);
+  const windup=tween(20,255);
+  const charge=tween(235,570);
+  const settle=tween(790,1390);
+  const thrust=tween(205,332)-settle;
+  const crouch=windup-tween(250,430);
   const shake=hit&&elapsed<160?Math.round(Math.sin(elapsed/15)*2):0;
   ctx.save();
+  ctx.scale(ctx.canvas.width/112,ctx.canvas.height/52);
   p(0,0,112,52,ink);
+  const pan=tween(155,680)-tween(870,1600);
+  ctx.translate(-step(4*pan),0);
   ctx.translate(shake,0);
   const phase=cue.timeOfDay||'none';
   const sky=skies[phase]||skies.none;
   const snow=cue.weather==='snow', wet=cue.weather==='rain';
   const night=['night','bloodmoon','none'].includes(phase);
-  for(let i=0;i<5;i++)p(-3,i*8,118,9,sky[i]);
+  for(let i=0;i<5;i++)p(-3,i*8,124,9,sky[i]);
   if(night)for(let i=0;i<25;i++)p((i*47)%111,i*13%28,1,1,Math.sin(t/100+i)>.6?light:'#967997');
   const orbit=phase==='dawn'||phase==='dusk'?21:12;
   const radius=phase==='bloodmoon'?11:phase==='day'?6:8;
@@ -109,11 +123,13 @@ export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrik
     }
   }
   for(let i=0;i<9;i++)p(((i*61+t/100)%138)-23,9+i*17%18,10+i%4*4,1,sky[6]);
+  ctx.translate(step(3*pan),0);
   for(let x=-4;x<118;x++){
     const h=4+Math.round(4*Math.sin(x*.21)+2*Math.cos(x*.32));
     p(x,33-h,1,13+h,sky[7]);
     if(snow)p(x,33-h,1,1,'#cdcde6');
   }
+  ctx.translate(-step(2*pan),0);
   for(const [x,w,h] of [[0,12,27],[10,8,16],[35,9,19],[43,6,13],[66,5,15],[71,7,23],[93,12,11],[103,7,27]]){
     p(x,40-h,w,h,sky[8]);
     for(let i=0;i<w;i+=3){
@@ -129,8 +145,9 @@ export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrik
       p(start+9,19+i*3,32,2,'#e7e3fe28');
     }
   }
-  p(-3,42,119,10,'#100e1b');
-  p(-3,42,119,1,snow?'#e7fbff':wet?'#73abdf':'#d39366');
+  ctx.translate(-step(pan),0);
+  p(-3,42,124,10,'#100e1b');
+  p(-3,42,124,1,snow?'#e7fbff':wet?'#73abdf':'#d39366');
   for(let i=0;i<16;i++)p(i*8,43,7,2,snow?'#9caddc':i%3?'#614050':'#49364b');
   for(let i=0;i<23;i++)p((i*43)%110,46+i%5,4,1,'#322337');
   for(let i=0;i<40;i++){
@@ -150,21 +167,55 @@ export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrik
   const sprite=(rows:string[],x:number,y:number,enemy:boolean)=>{
     const colors:Record<string,string>={'#':ink,r:enemy?'#582057':'#b63136',R:enemy?'#aa52ad':'#ff7350',b:enemy?'#483b6d':'#545375',s:enemy?'#9583ba':'#95a9c3',h:'#e5feff',y:enemy?'#ff5b5b':'#ffc14c'};
     if(!enemy&&ranged)Object.assign(colors,{s:'#9c95d9',b:'#453473',y:accent,h:light,R:accent});
+    // Head, torso, skirt, cape and feet have separate poses during anticipation and recovery.
+    const lean=enemy?4*Math.sin(Math.PI*recoil)+1.5*(recoil-settle):
+      ranged?2*thrust-2*crouch:3*(charge-settle)-2*crouch;
+    const run=!enemy&&!ranged?Math.sin(charge*Math.PI):0;
+    const squash=enemy?2*(tween(830,925)-tween(925,1190)):2*crouch;
+    if(!enemy&&shot){const {rows:_,...palette}=outfit[shot];Object.assign(colors,palette,{y:'#ffd07a'});}
     rows.forEach((row,j)=>[...row].forEach((pixel,i)=>{
-      if(pixel!=='.')p(x+i,y+j,1,1,enemy&&hit&&elapsed<90?light:colors[pixel]);
+      if(pixel==='.')return;
+      const cloth=enemy?i>8&&j>9:i<4&&j>9;
+      const foot=j>14&&!cloth;
+      const phase=charge*9+(i>6?Math.PI:0);
+      const stride=foot?run*Math.cos(phase)*3:0;
+      const lift=foot?run*Math.min(0,Math.sin(phase))*3:0;
+      const wave=cloth?(j-9)/8*(Math.sin(t/80+j*.52)*2+(enemy?3*recoil:-5*run)):0;
+      const dx=step(lean*(17-j)/17)+step(wave+stride);
+      const dy=step((j<14?1:(17-j)/4)*squash+lift);
+      p(x+i+dx,y+j+dy,1,1,enemy&&hit&&elapsed<76?light:colors[pixel]);
     }));
   };
-  const ax=19-3*Math.sin(Math.min(1,t/300)*Math.PI)+charge*(ranged?3:27)-(ranged?2:6)*recoil;
-  const ay=24-(hit||ranged?0:Math.sin(charge*Math.PI)*3);
-  const bx=69+13*recoil;
-  const by=24-5*Math.sin(recoil*Math.PI);
-  sprite(ranged?mage:knight,ax,ay,false);
+  const ax=19-3*crouch+charge*(ranged?3:28)-(ranged?2:7)*settle;
+  const ay=24-(ranged?0:Math.sin(charge*Math.PI)*3)-Math.sin(settle*Math.PI);
+  const bx=69+14*recoil-2*settle;
+  const by=24-6*Math.sin(recoil*Math.PI);
+  for(const x of [ax,bx])p(x-2,42,17,1,'#0c0818');
+  // Dust travels away from the leading foot, then falls back onto the stone.
+  for(let i=0;i<10;i++){
+    const u=(t-(i<5?(ranged?310:255):840)-i%5*21)/410;
+    if(u<0||u>1)continue;
+    p((i<5?21:85)+(i<5?-1:1)*u*(6+i%5*3),41-4*u*(1-u)*(2+i%4),u<.5?2:1,1,sky[6]);
+  }
+  sprite(shot?outfit[shot].rows:ranged?mage:knight,ax,ay,false);
   sprite(wraith,bx,by,true);
-  const gripX=ax+10,gripY=ay+11;
+  const gripX=ax+10+(ranged?4*thrust:2*(charge-settle))-2*crouch;
+  const gripY=ay+11+(ranged?thrust:-3*Math.sin(charge*Math.PI))+crouch;
+  if(shot){
+    drawShot(shot,t,ax,ay,p,line,tween,accent);
+  }else{
+  line(ax+8,ay+11,gripX,gripY,ink);
+  line(ax+8,ay+10,gripX,gripY-1,ranged?'#aa96df':'#e1eaff');
   if(ranged){
-    // Wind-up, release and a short trail. Coordinates are in the 112 × 52 scene.
     const wind=Math.min(1,t/310);
-    const castX=gripX+6,castY=gripY-12;
+    const castX=gripX+4-6*crouch+6*thrust,castY=gripY-13+5*thrust;
+    if(t<480){
+      const radius=3+wind*7;
+      for(let i=0;i<32;i++){
+        const a=i*Math.PI/16+t/170;
+        p(castX+Math.cos(a)*radius*.6,castY+Math.sin(a)*radius,1,1,i%4?accent+'99':light);
+      }
+    }
     line(gripX-1,gripY+5,castX,castY,'#ae8255');
     line(gripX-1,gripY+4,castX-1,castY,'#62436c');
     line(castX-4,castY-3,castX,castY+3,'#ffdc93');
@@ -194,18 +245,22 @@ export function paintStrike(ctx:CanvasRenderingContext2D,t:number,cue:PixelStrik
       }
     }
   }else{
-    const angle=-1.95+2.08*charge;
+    const angle=-1.17-1.5*windup+2.77*tween(353,573)+.62*tween(580,750)-1.89*settle;
     const tx=gripX+16*Math.cos(angle),ty=gripY+16*Math.sin(angle);
     line(gripX,gripY,tx,ty,'#96abc9');line(gripX,gripY-1,tx,ty,light);
     p(gripX-1,gripY-1,3,3,'#efaa4b');
-    if(t>415&&t<700)for(let i=0;i<16;i++){
+    if(t>355&&t<765)for(let i=0;i<16;i++){
+      ctx.globalAlpha=(1-i/16)*(tween(355,490)-tween(575,765));
+      for(let d=10;d<16;d++)p(gripX+d*Math.cos(angle-i*.085),gripY+d*Math.sin(angle-i*.085),1,1,'#ffa947');
       const a=angle-i*.085;
       p(gripX+16*Math.cos(a),gripY+16*Math.sin(a),2,2,i<7?light:accent);
     }
   }
+  }
+  ctx.globalAlpha=1;
   if(hit&&elapsed<680){
     const k=elapsed/680;
-    if(ranged&&k<.75){
+    if(ranged&&(!shot||fire||ice||shock)&&k<.75){
       for(let i=0;i<12;i++){
         const a=i*Math.PI/6;
         const size=(1-(1-k)**3)*18;

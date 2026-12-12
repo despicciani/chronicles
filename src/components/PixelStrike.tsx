@@ -11,14 +11,11 @@ export function PixelStrike({cue}:{cue:PixelStrikeCue}){
     const ctx=ref.current?.getContext('2d');
     if(!ctx)return;
     const still=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    let frame=0,last=-1;
+    let frame=0;
     const start=performance.now();
     const tick=(now:number)=>{
       const t=Math.max(0,now-start);
-      if(Math.floor(t/42)!==last){
-        last=Math.floor(t/42);
-        paintStrike(ctx,still?525:t,cue);
-      }
+      paintStrike(ctx,still?525:t,cue);
       if(!still&&t<1550)frame=requestAnimationFrame(tick);
     };
     tick(start);
@@ -26,8 +23,8 @@ export function PixelStrike({cue}:{cue:PixelStrikeCue}){
     return ()=>{window.clearTimeout(timer);cancelAnimationFrame(frame);};
   },[cue]);
   if(done)return null;
-  return <figure className="v-pixel-strike" data-style={cue.ranged?"ranged":"melee"} aria-hidden="true">
-    <canvas width="112" height="52" ref={ref}/>
+  return <figure className="v-pixel-strike" data-shot={cue.shot} data-style={cue.ranged?"ranged":"melee"} aria-hidden="true">
+    <canvas width="224" height="104" ref={ref}/>
     <figcaption>Bom golpe <small>{cue.damage}/{cue.max}</small></figcaption>
   </figure>;
 }

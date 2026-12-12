@@ -272,7 +272,8 @@
 .v-transport{padding:8px}
 .v-transport button{width:54px;flex:none}
 .v-transport input[type=range]{padding:0;border:0;accent-color:#eac584;cursor:pointer}
-.v-themes{margin:15px 0;flex-wrap:wrap}
+.v-themes{margin:12px 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:500px){.v-themes{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .v-themes button{flex:1;padding:8px 5px;background:#121213}
 .v-gallery button:is([aria-pressed=true],[aria-current=true]){color:#ffe7ae;background:linear-gradient(105deg,#49351e,#241d17);border-color:#d1ae6d}
 .v-setting{align-items:flex-end;flex-wrap:wrap;color:#ccb893;font-size:13px}

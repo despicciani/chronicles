@@ -540,6 +540,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         spellName: string;
         dc: number;
         damageTaken: number;
+        focusCheck?: TacticalSavePrompt['focusCheck'];
         eventId?: string;
       }) => void)
     | null
@@ -1226,6 +1227,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         spellName: string;
         dc: number;
         damageTaken: number;
+        focusCheck?: TacticalSavePrompt['focusCheck'];
         eventId?: string;
       }) => {
         if (!mounted) return;
@@ -2325,6 +2327,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const startTacticalSavePromptRef = useRef<
     | ((params: {
         kind: TacticalSavePrompt['kind'];
+      focusCheck?: TacticalSavePrompt['focusCheck'];
       parentEventId?: string;
         title: string;
         subtitle?: string;
@@ -3575,12 +3578,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const concDc = Math.max(10, Math.floor(finalAmt / 2));
           const charTok = tok || curr.maps.flatMap((m) => m.tokens).find((t) => t.type === 'character' && t.referenceId === char.id);
           window.setTimeout(() => {
-            if (
-              !options?.eventId && activeSavePromptRef.current?.kind === 'concentration' &&
-              activeSavePromptRef.current.targets.some((t) => t.characterId === char.id)
-            ) {
-              return;
-            }
             startConcentrationPromptRef.current?.({
               tokenId: charTok?.id || targetTokenIdParam,
               characterId: char.id,
@@ -3588,6 +3585,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               spellName: char.concentratingSpell!,
               dc: concDc,
               damageTaken: finalAmt,
+              focusCheck: {spell:char.concentratingSpell!,damage:finalAmt,absorbed:Math.min(finalAmt,char.tempHp||0),element:damageType},
               eventId: options?.eventId,
             });
           }, 90);
@@ -7205,7 +7203,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     lastDispatchedDuelIdRef.current = duel.id;
     if (!socketRef.current) {
       finishImpact(duel.id);
-      setPixelStrike(completedStrike(duel,campaignRef.current.maps));
+      setPixelStrike(completedStrike(duel,campaignRef.current.maps,campaignRef.current.compendium.items));
     }
     if (duel.phase === 'ready-attack' && !duel.deferredCostCommitted) return;
 
@@ -7816,6 +7814,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const startTacticalSavePrompt = useCallback(
     (params: {
       kind: TacticalSavePrompt['kind'];
+      focusCheck?: TacticalSavePrompt['focusCheck'];
       parentEventId?: string;
       title: string;
       subtitle?: string;
@@ -7909,6 +7908,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         id: `sp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         kind: params.kind,
         parentEventId: params.parentEventId,
+        focusCheck: params.focusCheck,
         title: params.title,
         subtitle: params.subtitle,
         saveSkillId: params.saveSkillId,
@@ -8967,6 +8967,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       startTacticalSavePrompt({
         kind: 'concentration',
         parentEventId: payload.eventId,
+        focusCheck: payload.focusCheck,
         title: `Concentração: ${payload.spellName}`,
         subtitle: `${payload.name} sofreu ${payload.damageTaken} de dano — teste de Constituição para manter a magia!`,
         saveSkillId: 'fortitude',

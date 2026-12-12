@@ -42,7 +42,7 @@ const theatre=buildSync({
     import {StrikeGallery} from './src/components/StrikeGallery';
     const root=createRoot(document.querySelector('dialog'));
     const recent=['arrow','slash','frost'].map((kind,i)=>({
-      id:'preview-'+i,kind,ranged:kind!=='slash',damage:6+i,max:8,
+      id:'preview-'+i,kind,shot:i===0?'bow':undefined,ranged:kind!=='slash',damage:6+i,max:8,
       weather:['embers','rain','snow'][i],timeOfDay:['bloodmoon','night','dawn'][i]
     }));
     root.render(<StrikeGallery recent={recent} close={()=>document.querySelector('dialog').close()}/>);

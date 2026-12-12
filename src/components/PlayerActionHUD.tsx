@@ -184,6 +184,12 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     'openManualRoll', 'switchCharacterForm', 'enterRpSpotlight', 'clearRpSpotlight', 'rpSpotlight'
   );
 
+  const [abandonId, confirmAbandon] = useState<string>();
+  const pendingFocus = activeSavePrompt?.kind === 'concentration' && activeSavePrompt.targets.some(
+    t=>t.status==='pending' && !!t.characterId && (role==='gm'||t.characterId===myCharacter?.id)
+  );
+  useEffect(()=>{confirmAbandon(undefined);},[activeSavePrompt?.id,pendingFocus]);
+  const closeSave = ()=> pendingFocus ? confirmAbandon(activeSavePrompt?.id) : dismissSavePrompt();
   const [showRestMenu, setShowRestMenu] = useState(false);
   const [showConcMenu, setShowConcMenu] = useState(false);
   const [showPlayerActions, setShowPlayerActions] = useState(false);
@@ -1111,7 +1117,11 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 <div className="font-chronicle font-bold text-base text-amber-100 truncate mt-0.5">
                   {maskHiddenNamesInText(activeSavePrompt.title, role, campaign)}
                 </div>
-                {activeSavePrompt.subtitle && (
+                {activeSavePrompt.focusCheck && <p className="text-xs mt-1 text-purple-100">
+                  {activeSavePrompt.focusCheck.damage} de dano{activeSavePrompt.focusCheck.element ? ' · '+activeSavePrompt.focusCheck.element : ''}
+                  {activeSavePrompt.focusCheck.absorbed>0 && ' · '+activeSavePrompt.focusCheck.absorbed+' absorvido(s)'}
+                </p>}
+                {!activeSavePrompt.focusCheck && activeSavePrompt.subtitle && (
                   <p className="text-[11px] font-lore opacity-85 leading-snug">
                     {maskHiddenNamesInText(activeSavePrompt.subtitle, role, campaign)}
                   </p>
@@ -1120,12 +1130,12 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
               <div className="flex items-center gap-1 shrink-0">
                 <DragGripBadge />
                 <button
-                  onClick={dismissSavePrompt}
+                  onClick={closeSave}
                   className="rpg-card p-1 rounded cursor-pointer"
                   title={
                     activeSavePrompt.kind === 'concentration' &&
                     activeSavePrompt.targets.some((t) => t.status === 'pending')
-                      ? 'Fechar sem rolar (perde a Concentração automaticamente)'
+                      ? 'Abandonar a magia…'
                       : 'Fechar painel'
                   }
                 >
@@ -1135,6 +1145,11 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              {pendingFocus && abandonId===activeSavePrompt.id && <div role="alert" className="w-full border-y border-amber-300/30 py-2 text-center text-amber-100">
+                <p className="text-sm mb-2">Abandonar a magia sem rolar encerra a concentração.</p>
+                <button className="rpg-card px-3 py-2 mr-2" onClick={()=>confirmAbandon(undefined)}>Continuar teste</button>
+                <button className="rpg-btn-crimson px-3 py-2" onClick={()=>{confirmAbandon(undefined);dismissSavePrompt();}}>Abandonar magia</button>
+              </div>}
               <div className="roll-threshold"><span>CD</span><strong>{activeSavePrompt.dc}</strong></div>
               <span className="font-display font-bold text-amber-200">{activeSavePrompt.saveLabel}
                 {activeSavePrompt.targets.length > 1 && <span role="status"> · {activeSavePrompt.targets.filter(t => t.status !== 'pending').length}/{activeSavePrompt.targets.length} com resultado</span>}
@@ -1311,7 +1326,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     </button>
                   )}
                 <button
-                  onClick={dismissSavePrompt}
+                  onClick={closeSave}
                   className="rpg-card px-3 py-1.5 rounded-md text-[11px] cursor-pointer"
                 >
                   Fechar

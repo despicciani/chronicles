@@ -64,6 +64,11 @@ test('completed strikes use the attack style without publishing token or sheet d
     actionTitle:'Espada',attackerName:'Oculto',defenderName:'Segredo',damageFormula:'2d4',damageTotal:5,isWeaponAttack:true} as CombatDuelState;
   assert.deepEqual(completedStrike(hit),{id:'x',damage:5,max:8,kind:'slash',ranged:false});
   assert.equal(completedStrike({...hit,rangedStrike:true})?.ranged,true);
+  for(const [actionTitle,variant] of [['Arco Longo','bow'],['Besta pesada','bolt'],['Tiro','shot'],['Pistola','shot'],['Adaga','throw'],['Lança','spear'],['Tiro arcano',undefined]]){
+    assert.equal(completedStrike({...hit,actionTitle:actionTitle!,rangedStrike:true})?.shot,variant);
+  }
+  assert.equal(completedStrike({...hit,actionTitle:'Adaga'})?.shot,undefined);
+  assert.equal(completedStrike({...hit,weaponItemId:'item-arco-longo',actionTitle:'Tiro Preciso'},[],[{id:'item-arco-longo',name:'Orvalho'} as import('../src/shared/types').ItemDef])?.shot,'bow');
   assert.equal(completedStrike({...hit,vfxKind:'arrow'})?.ranged,true);
   assert.equal(completedStrike({...hit,damageType:'Fogo',isWeaponAttack:false})?.kind,'fireball');
   assert.equal(completedStrike({...hit,phase:'rolling-damage',rangedStrike:true})?.ranged,true);

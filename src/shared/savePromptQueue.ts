@@ -27,7 +27,15 @@ export class SavePromptQueue {
           return incoming;
         }) };
       }
-      if (onSnapshot) onSnapshot(saveHistoryEntry(this.items[index < 0 ? this.items.length - 1 : index]));
+      const saved = this.items[index < 0 ? this.items.length - 1 : index];
+      const target = saved.targets[0];
+      if (saved.kind === 'concentration' && target?.characterId && target.status === 'failed' && target.applied) {
+        // Only discard subsequent checks for this spell, never other heroes or area saves.
+        this.items = this.items.filter((item,i) => index < 0 || i <= index || item.kind !== 'concentration' ||
+          item.title !== saved.title || item.targets[0]?.characterId !== target.characterId ||
+          item.targets[0].status !== 'pending');
+      }
+      if (onSnapshot) onSnapshot(saveHistoryEntry(saved));
     }
     while (this.items.length > 1 && this.current!.targets.every(t => t.status !== 'pending' && t.applied)) this.advance(onClosed);
     return this.current;
@@ -46,8 +54,8 @@ export class SavePromptQueue {
 export function saveHistoryEntry(prompt: TacticalSavePrompt): CombatLogEntry {
   return {
         eventId: prompt.parentEventId || prompt.id,
-        eventTargetId: prompt.parentEventId ? prompt.targets[0]?.tokenId : undefined,
-        concentrationState: prompt.kind === 'concentration' && prompt.parentEventId ?
+        eventTargetId: prompt.parentEventId || prompt.kind === 'concentration' ? prompt.targets[0]?.tokenId : undefined,
+        concentrationState: prompt.kind === 'concentration' ?
           prompt.targets[0]?.status === 'passed' ? 'held' : prompt.targets[0]?.status === 'failed' && prompt.targets[0].applied ? 'lost' : 'pending' : undefined,
         id: 'save-log-' + prompt.id, timestamp: new Date().toISOString(),
         category: prompt.kind === 'aoe' ? 'spell' : 'condition', actorKind: 'system',

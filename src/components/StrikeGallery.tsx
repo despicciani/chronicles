@@ -1,8 +1,15 @@
 import {useEffect,useRef,useState} from 'react';
-import {Clapperboard, CloudRain, Flame, History, Pause, Play, RotateCcw, Snowflake, Swords, WandSparkles, X, Zap} from 'lucide-react';
+import {Crosshair, MoveUpRight, Target, Send, Feather, Clapperboard, CloudRain, Flame, History, Pause, Play, RotateCcw, Snowflake, Swords, WandSparkles, X, Zap} from 'lucide-react';
 import type {PixelStrikeCue,TacticalMap} from '../shared/types';
 import {paintStrike} from './stage/pixelStage';
 
+const weapons=[
+  {shot:'bow',label:'Arco',Icon:Feather},
+  {shot:'bolt',label:'Besta',Icon:Target},
+  {shot:'shot',label:'Tiro',Icon:Crosshair},
+  {shot:'throw',label:'Adaga',Icon:Send},
+  {shot:'spear',label:'Lança',Icon:MoveUpRight},
+] as const;
 const styles=[
   {kind:'slash',label:'Investida',Icon:Swords},
   {kind:'arcane',label:'Projétil',Icon:WandSparkles},
@@ -32,7 +39,7 @@ function Viewer({cue}:{cue:PixelStrikeCue}){
     function tick(now:number){
       const position=Math.min(length,offset+Math.max(0,now-start)*speed);
       if(position>=length){seek(length);play(false);return;}
-      if(position-clock.current>=32)seek(position);
+      if(position-clock.current>=12)seek(position);
       raf=requestAnimationFrame(tick);
     }
     raf=requestAnimationFrame(tick);
@@ -43,7 +50,7 @@ function Viewer({cue}:{cue:PixelStrikeCue}){
     if(ctx)paintStrike(ctx,ms,cue);
   },[cue,ms]);
   return <div className="v-screening">
-    <canvas width={112} height={52} ref={canvas} aria-label={cue.ranged?'Conjurador à distância':'Cavaleiro em investida'}/>
+    <canvas width={224} height={104} ref={canvas} aria-label={weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?'Conjurador à distância':'Cavaleiro em investida')}/>
     <div className="v-transport">
       <button aria-label={playing?'Pausar':ms>=length?'Rever':'Reproduzir'} onClick={()=>{
         if(ms>=length)seek(0);
@@ -71,8 +78,10 @@ export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMa
         <Viewer key={revision} cue={sample}/>
         <div className="v-themes">
           {styles.map(({kind,label,Icon})=><button key={kind}
-            aria-pressed={selected===kind}
-            onClick={()=>customize({kind,ranged:kind!=='slash'})}><Icon/>{label}</button>)}
+            aria-pressed={!sample.shot&&selected===kind}
+            onClick={()=>customize({kind,ranged:kind!=='slash',shot:undefined})}><Icon/>{label}</button>)}
+          {weapons.map(({shot,label,Icon})=><button key={shot} aria-pressed={sample.shot===shot}
+            onClick={()=>customize({kind:'arrow',ranged:true,shot})}><Icon/>{label}</button>)}
         </div>
         <div className="v-setting">
           <label>Clima<select value={sample.weather||'none'} onChange={e=>customize({weather:e.target.value as TacticalMap['weather']})}>
@@ -87,7 +96,7 @@ export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMa
       <aside><strong><History/>Nesta sessão</strong>
         {!recent.length&&<p>Quando um ataque comum superar metade do dano máximo, você poderá rever a cena aqui.</p>}
         {recent.map((cue,i)=><button key={cue.id} aria-current={sample.id===cue.id} onClick={()=>change(cue)}>
-          <span>{i===0?'Último golpe':cue.ranged?'À distância':'Corpo a corpo'}<small>{hours[cue.timeOfDay||'none']} · {weather[cue.weather||'none']}</small></span>
+          <span>{i===0?'Último golpe':weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?'À distância':'Corpo a corpo')}<small>{hours[cue.timeOfDay||'none']} · {weather[cue.weather||'none']}</small></span>
           <b>{cue.damage}/{cue.max}</b>
         </button>)}
       </aside>

@@ -2961,10 +2961,24 @@ io.on('connection', (socket) => {
             broadcastCampaignUpdated();
             schedulePersistState(450);
           } else {
-            io.emit('concentration:trigger', {
+            if (updatedTargetChar) {
+              const hero = updatedTargetChar;
+              const check: TacticalSavePrompt = {
+                id: crypto.randomUUID(), kind: 'concentration', parentEventId: payload.eventId,
+                title: 'Concentração: ' + concSpell, saveSkillId: 'fortitude',
+                saveLabel: 'Constituição / Fortitude', dc: computeConcentrationDc(effectiveAmount),
+                focusCheck: {spell: concSpell, damage: effectiveAmount, absorbed: tempHpAbsorbed, element: damageType},
+                targets: [{
+                  tokenId: foundToken?.id || targetTokenId, characterId: hero.id, type: 'character',
+                  name: hero.name, color: hero.playerColor || '#bca6e5', imageUrl: foundToken?.imageUrl || hero.portraitUrl,
+                  hpBeforeSave: hero.hp, status: 'pending', damageToApply: 0, applied: false,
+                }],
+              };
+              // One check per actual impact, even if the owner is reconnecting or another roll is open.
+              io.emit('save-prompt:updated', tacticalSaveQueue.update(check));
+            } else io.emit('concentration:trigger', {
               eventId: payload.eventId,
               tokenId: targetTokenId,
-              characterId: updatedTargetChar?.id,
               name: targetName,
               spellName: concSpell,
               dc: computeConcentrationDc(effectiveAmount),
@@ -3664,7 +3678,7 @@ io.on('connection', (socket) => {
     if (duel && appliedDuelImpacts.has(duel.id)) return;
     if (!duel || duel.id !== liveDuel?.id || (duel.phase === 'ready-attack' && liveDuel?.phase !== 'ready-attack')) duelClaimed = false;
     const strike = !duel && liveDuel && appliedDuelImpacts.has(liveDuel.id)
-      ? completedStrike(liveDuel,campaignState.maps) : null;
+      ? completedStrike(liveDuel,campaignState.maps,campaignState.compendium.items) : null;
     const pending = pendingImpact?.duelId===liveDuel?.id && !duel ? pendingImpact : undefined;
     pendingImpact=undefined;
     liveDuel = duel;
@@ -3970,6 +3984,7 @@ io.on('connection', (socket) => {
   });
   socket.on('save-prompt:update', (prompt: TacticalSavePrompt | null, change?: SavePromptChange) => {
     const previousId = tacticalSaveQueue.current?.id;
+    if (!prompt && change?.previousId !== previousId) return;
     for (const key of pendingSaveClaims.keys()) {
       if (!prompt && previousId && key.startsWith(previousId + '/')) pendingSaveClaims.delete(key);
     }

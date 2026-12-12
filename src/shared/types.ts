@@ -1017,7 +1017,9 @@ export interface DuelCost {
   offensive: boolean;
   spell: boolean;
 }
+export type ShotStyle = 'bow' | 'bolt' | 'shot' | 'throw' | 'spear';
 export interface PixelStrikeCue {
+  shot?: ShotStyle;
   weather?: TacticalMap['weather'];
   timeOfDay?: TacticalMap['timeOfDay'];
   id: string;
@@ -1414,6 +1416,7 @@ export interface TacticalSaveTargetEntry {
 }
 
 export interface TacticalSavePrompt {
+  focusCheck?: { spell: string; damage: number; absorbed: number; element?: string };
   parentEventId?: string;
   id: string;
   kind: 'trap' | 'aoe' | 'concentration' | 'condition-save';

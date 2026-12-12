@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.6').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.7').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {StageCanvas} from './src/components/StageCanvas';window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return !window.table.inLobby?React.createElement(React.Fragment,null,React.createElement(StrikeAudience),window.table.myCharacter?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -115,7 +115,7 @@ app.whenReady().then(async () => {
   const witness=await open('player','witness');
   const clients=[gm,player,witness];
   for(const client of clients)await client.run("window.cueIds=[];new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(node=>{if(node.matches?.('.v-strike-stage'))cueIds.push(table.pixelStrike.id)}))).observe(document.body,{childList:true});void 0");
-  await run("Math.random=()=>0.7;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Disparo das estrelas',attackFormula:'1d20+99',damageFormula:'2d4+6',damageType:'Perfuração',range:'Distância (18m)',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])};void 0");
+  await run("Math.random=()=>0.7;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Arco das estrelas',attackFormula:'1d20+99',damageFormula:'2d4+6',damageType:'Perfuração',range:'Distância (18m)',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])};void 0");
   await until(()=>run("table.activeDuel?.phase==='ready-attack'"),'ready');
   await run('table.rollDuelAttack()');
   await until(()=>run("table.activeDuel?.phase==='attack-result'"),'ordinary hit');
@@ -133,6 +133,7 @@ app.whenReady().then(async () => {
   for(const c of clients){
     await until(()=>c.run("!table.activeDuel && document.querySelector('.v-strike-stage .v-pixel-strike')?.dataset.style==='ranged'"),'ranged film after closing');
     assert.equal(await c.run("table.pixelStrike.id"),duelId);
+    assert.equal(await c.run("document.querySelector('.v-pixel-strike').dataset.shot"),"bow");
     assert.deepEqual(await c.run("[table.pixelStrike.weather,table.pixelStrike.timeOfDay]"),['embers','bloodmoon']);
     assert.equal(await c.run("document.querySelector('.v-pixel-strike').offsetWidth<=226 && !table.activeBlackFlash"),true);
   }
@@ -156,6 +157,11 @@ app.whenReady().then(async () => {
   await wait(120);
   assert.equal(await run("time.value"),'487');
   await shot('teatro');
+  for(const [i,label] of ['Arco','Besta','Tiro','Adaga','Lança'].entries()){
+    await click('.v-themes button:nth-child('+(6+i)+')');
+    assert.equal(await run("document.querySelector('.v-gallery canvas').getAttribute('aria-label')"),label);
+  }
+  console.log('PASS shared bow and five distinct physical replay choices');
   await click('.v-themes button:nth-child(4)');
   await run("var weather=document.querySelector('.v-setting select');weather.value='snow';weather.dispatchEvent(new Event('change',{bubbles:true}));void 0");
   await wait(140);
@@ -195,6 +201,23 @@ app.whenReady().then(async () => {
     assert.equal(await c.run("table.floatingVfx.some(v=>v.tokenId==='ghost')"),false);
   }
   console.log('PASS protected impact numbers and invisible token suppression');
+  await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,concentratingSpell:'Voo',inspirationPoints:0})}))");
+  await until(()=>run("table.myCharacter.concentratingSpell==='Voo'"),'concentration');
+  await gm.run("table.applyDamage('t0',2,false,undefined,'Fogo');void 0");
+  await until(()=>run("table.activeSavePrompt?.focusCheck?.damage===2"),'first check');
+  await gm.run("table.applyDamage('t0',1,false,undefined,'Gelo');void 0");
+  await click('.save-chamber button[title^="Abandonar"]');
+  await shot('concentracao');
+  await click('.save-chamber [role=alert] button');
+  assert.equal(await run("table.myCharacter.concentratingSpell"),'Voo');
+  await run("table.rollSavePromptTarget('t0')");
+  await until(()=>run("!!table.pendingManualRoll"),'roll focus');
+  await run("Math.random=()=>.89;table.executeManualRoll('normal');void 0");
+  for(const c of clients) await until(()=>c.run("table.activeSavePrompt?.focusCheck?.damage===1"),'follow-up shared');
+  await click('.save-chamber button[title^="Abandonar"]');
+  await click('.save-chamber [role=alert] button:last-child');
+  for(const c of clients)await until(()=>c.run("!table.activeSavePrompt&&!table.campaign.characters[0].concentratingSpell"),'confirmed loss');
+  console.log('PASS concentration queue, cancel, success, shared follow-up and confirmed loss');
   if(fs.existsSync('release/previews/critico.html')){
     const preview=new BrowserWindow({width:1100,height:700,show:false,webPreferences:{backgroundThrottling:false}});
     await preview.loadFile(path.resolve('release/previews/critico.html'));

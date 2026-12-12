@@ -128,16 +128,33 @@ export function strongHitMaximum(duel: Strike) {
 }
 
 // Emit only public animation data, never a character name or a private sheet.
-export function completedStrike(duel: CombatDuelState | null, maps?: TacticalMap[]): PixelStrikeCue | null {
+function shotStyle(duel:CombatDuelState,kind:PixelStrikeCue['kind'],item?:ItemDef):PixelStrikeCue['shot']{
+  const clean=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const family=clean(item ? weaponClass(item)?.family||'' : '');
+  const title=clean([item?.name,duel.actionTitle].join(' '));
+  for(const name of [family,title]){
+    if(/\b(bestas?|balestras?|virotes?|crossbow)\b/.test(name))return 'bolt';
+    if(/\b(arcos?|flechas?|longbow|shortbow)\b/.test(name))return 'bow';
+    if(/\b(pistolas?|mosquetes?|garruchas?|rifles?|revolver|arcabuz|armas? de fogo|espingardas?|canhao)\b/.test(name))return 'shot';
+    if(duel.rangedStrike||/arremess|lancamento/.test(title)){
+      if(/\b(lancas?|azagaias?|dardos?|javelinas?|tridentes?)\b/.test(name))return 'spear';
+      if(/adaga|faca|punhal|shuriken|arremess/.test(name))return 'throw';
+    }
+  }
+  if(kind==='arrow' && !duel.cost?.spell && !/magico|arcano|magia/.test(title))return /\btiro\b/.test(title)?'shot':'bow';
+}
+
+export function completedStrike(duel: CombatDuelState | null, maps?: TacticalMap[], items?: ItemDef[]): PixelStrikeCue | null {
   if (!duel?.damageApplied || !duel.damageTotal ||
       (duel.phase !== 'damage-result' && duel.phase !== 'rolling-damage')) return null;
   const max=strongHitMaximum({...duel,phase:'damage-result'});
   if(!max)return null;
   const kind=duel.vfxKind || detectProjectileKind({title:duel.actionTitle,damageType:duel.damageType});
   if(kind==='heal')return null;
-  const ranged=!!duel.rangedStrike || kind==='arrow' ||
+  const shot=shotStyle(duel,kind,items?.find(item=>item.id===duel.weaponItemId));
+  const ranged=!!shot || !!duel.rangedStrike || kind==='arrow' ||
     (!duel.isWeaponAttack && kind!=='slash' && kind!=='blood');
   const map=maps?.find(m=>m.tokens.some(t=>t.id===duel.defenderTokenId));
-  return {id:duel.id,damage:duel.damageTotal,max,kind,ranged,
+  return {id:duel.id,damage:duel.damageTotal,max,kind,ranged,...(shot?{shot}:{}),
     ...(map?{weather:map.weather,timeOfDay:map.timeOfDay || 'none'}:{})};
 }

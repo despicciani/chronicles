@@ -40,13 +40,19 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 
 - **Pedir Teste** permite filtrar heróis online, usar a seleção do mapa, escolher destinatários pelos retratos ou repetir as quatro últimas configurações. A repetição preserva os destinatários atuais. Confira o número no botão antes de enviar.
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
-- As edições experimentais 1 a 6 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+- As edições experimentais 1 a 7 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
+
+## Vigília 7 · À distância
+
+Abra **Ctrl+K → Teatro de golpes** para ver as dez cenas. Arco, besta, tiro, adaga e lança têm movimentos próprios. Ataques personalizados usam a família da arma vinculada e o nome para escolher a cena. O clima acompanha o mapa. A mesa inteira vê o golpe depois que o duelo fecha.
+
+No mapa, vermelho indica PV perdidos, verde indica cura efetiva e o escudo azul soma a proteção gasta nos últimos 2,1 segundos. Se receber dois golpes seguidos, cada impacto gera seu próprio teste de concentração enquanto a magia durar. Fechar um teste de herói sem rolar pede confirmação.
 
 ## Vigília 6 · Impactos no mapa
 
 O escudo azul indica PV temporários. No impacto, o token separa os PV gastos da parte absorvida pelo escudo. O pulso verde marca a cura efetiva. Uma cura de 10 num herói com apenas 2 PV faltando aparece como +2 PV no mapa e na Crônica. O valor rolado continua na rolagem.
 
-Em duelos, a alteração de PV é imediata e o aviso no mapa acompanha o impacto após fechar a janela. Até três avisos recentes se empilham por token. O aviso de um token oculto é reservado ao mestre. Ao ocultar os PV, os demais veem apenas “Impacto” ou “Cura” nesse aviso.
+Em duelos, a alteração de PV é imediata e o aviso no mapa acompanha o impacto após fechar a janela. O aviso de um token oculto é reservado ao mestre. Ao ocultar os PV, os demais veem apenas “Impacto” ou “Cura” nesse aviso.
 
 ## Vigília 5 · Teatro de golpes
 
