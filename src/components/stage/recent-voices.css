@@ -1,0 +1,15 @@
+.voice-recall {position:relative;font:13px var(--font-ui);color:#eddfca}
+.voice-recall button{display:inline-flex;align-items:center;justify-content:center;color:#ccaf7c;cursor:pointer;min-height:24px;min-width:24px;padding:3px}
+.voice-recall button:hover,.voice-recall button[aria-expanded=true]{color:#ffe3a9;background:#be913424}
+.voice-recall section{position:absolute;bottom:36px;right:-8px;width:min(350px,85vw);padding:10px 14px;background:linear-gradient(125deg,#251f1afc,#0c1015fc 70%);border:1px solid #977346;border-radius:16px 3px;box-shadow:0 8px 25px #000a;user-select:text}
+.voice-recall :is(header,footer,label,li div){display:flex;align-items:center;gap:8px}
+.voice-recall header{font:600 16px var(--font-display);color:#edcb90}
+.voice-recall header button,.voice-recall time{margin-left:auto}
+.voice-recall label{padding:7px 9px;background:#090b10a1;color:#b6935a;border:1px solid #bb955f44;border-radius:6px 2px;margin:8px 0}
+.voice-recall input{background:transparent;color:#f5e7cf;width:100%;min-width:0}
+.voice-recall ol{padding:0;list-style:none;margin:0;max-height:32vh;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.voice-recall li{padding:5px 4px;border-bottom:1px solid #89715347;overflow-wrap:anywhere}
+.voice-recall strong{color:#eacda0}
+.voice-recall p{margin:2px 0 6px;white-space:pre-wrap;font:15px/1.35 Georgia,serif}
+.voice-recall :is(footer,time){font-size:11px;color:#beaf98}
+.voice-recall footer{justify-content:space-between;padding-top:6px}

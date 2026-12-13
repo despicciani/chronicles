@@ -21,3 +21,16 @@ export function advanceVoice(queue:SpeechQueue,key:string,id:string){
   else delete next[key];
   return next;
 }
+
+export const voiceHistoryLimit=30;
+export function recentSpeech<T extends {id:string}>(previous:T[],incoming:T[]):T[]{
+  const result:T[]=[];
+  const included=new Set<string>();
+  for(const line of [...incoming,...previous]){
+    if(included.has(line.id))continue;
+    result.push(line);
+    included.add(line.id);
+    if(result.length===voiceHistoryLimit)break;
+  }
+  return result;
+}

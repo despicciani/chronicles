@@ -6,6 +6,7 @@ import {RescueButton} from './Rescue';
 import './stage/map-labels.css';
 import {DeploymentLayer} from './stage/DeploymentLayer';
 import {useNameplates} from './stage/useNameplates';
+import {RecentVoices} from './stage/RecentVoices';
 import { VoiceLayer, VoiceControls } from './stage/VoiceLayer';
 import {OutcomeMark,useOutcomeReview} from './stage/OutcomeReview';
 import {concealHealth,outcomeText} from '../shared/combatOutcome';
@@ -2680,6 +2681,14 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       ? 'weather-mist'
       : '';
 
+  const visibleVoices=Object.values(tokenSpeeches).flatMap(line=>{
+    if(line.mapId!==activeMap.id)return [];
+    const who=activeMap.tokens.find(t=>t.id===line.tokenId);
+    if(!who||!visibleTarget(who))return [];
+    const speakerName=role!=='gm'&&isTokenNameHiddenFromPlayers(who,campaign)
+      ?'???':maskHiddenNameForRole(line.speakerName,role,campaign,who.id);
+    return [{...line,speakerName}];
+  });
   const mapPings=pings.filter(p=>p.mapId===activeMap.id&&(!p.route||
     (!route&&validRoute(activeMap,p.route)&&routeVisible(p.route,routeFog,role==='gm'?null:darknessLitCells))));
   const mapPointers = Object.values(activePointers).filter(
@@ -4273,6 +4282,13 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         </div>
 
         <div className="rpg-rail rounded-md h-8 px-1 flex items-center gap-0.5">
+          <RecentVoices key={JSON.stringify([campaign.id,activeMap.id,role,myCharacter?.id])} lines={visibleVoices}
+            resolve={id=>{
+              const token=activeMap.tokens.find(t=>t.id===id);
+              if(!token||!visibleTarget(token))return;
+              return {token,masked:role!=='gm'&&isTokenNameHiddenFromPlayers(token,campaign)};
+            }}
+            visit={t=>focusSignal({x:totalW/2-(t.x+t.size/2)*cellPx,y:totalH/2-(t.y+t.size/2)*cellPx})}/>
           {role==='player'&&myCharacter&&<button title="Localizar meu herói (Home)" className="v-home" onClick={findMyHero}><Crosshair size={15}/>Meu herói</button>}
           <button
             type="button"
@@ -4816,12 +4832,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         }`}
         style={{ backgroundColor: 'var(--canvas-bg)' }}
       >
-          {Object.keys(tokenSpeeches).length>0&&<VoiceLayer lines={Object.values(tokenSpeeches).flatMap(line=>{
-            if(line.mapId!==activeMap.id)return [];
-            const who=activeMap.tokens.find(t=>t.id===line.tokenId);
-            if(!who||!visibleTarget(who))return [];
-            return [{...line,speakerName:role!=='gm'&&isTokenNameHiddenFromPlayers(who,campaign)?'???':maskHiddenNameForRole(line.speakerName,role,campaign,who.id)}];
-          })}/>}
+          {visibleVoices.length>0&&<VoiceLayer lines={visibleVoices}/>}
           {/* Sculpted Brass & Obsidian Tabletop Rim (Coordinate numbers removed for clean full-map framing) */}
           <div
             onMouseDown={(e) => {

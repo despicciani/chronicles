@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.101').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.102').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -142,6 +142,34 @@ app.whenReady().then(async () => {
     await shot('entrance101');
     assert.equal(await run("Object.values(table.tokenSpeeches).some(t=>t.waiting>0)"),false);
     assert.equal(await gm.run("!!document.querySelector('.rank-line')"),false);
+    await gm.run("table.emitTokenSpeech({mapId:table.campaign.activeMapId,tokenId:'t1',speakerName:'Teste',color:'#fff',text:'A saída fica atrás do altar.'})");
+    await until(()=>run("!!document.querySelector('.v-voice[data-speaking=t1]')"),'second voice');
+    await click('.voice-recall>button');
+    await until(()=>run("document.querySelectorAll('.voice-recall li').length===2"),'recent lines');
+    await shot('voices102');
+    const search=async value=>{
+      await run("(()=>{const el=document.querySelector('.voice-recall input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,"+JSON.stringify(value)+");el.dispatchEvent(new Event('input',{bubbles:true}))})()");await wait(130)
+    };
+    await search('saida');
+    assert.equal(await run("document.querySelectorAll('.voice-recall li').length"),1);
+    const camera="document.querySelector('.battle-frame').style.transform";
+    const before=await run(camera),other=await gm.run(camera);
+    await click('.voice-recall li button');
+    assert.notEqual(await run(camera),before);
+    assert.equal(await gm.run(camera),other);
+    await click('.signal-return');
+    assert.equal(await run(camera),before);
+    await until(()=>run("!document.querySelector('.v-voice')"),'bubbles expire');
+    await click('.voice-recall>button');
+    assert.equal(await run("document.querySelectorAll('.voice-recall li').length"),2);
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id.startsWith('wave-')?{...t,hideNameFromPlayers:true}:t)}))}))");
+    await until(()=>run("document.querySelector('.voice-recall li:last-child strong')?.textContent==='???'"),'mask historical name');
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id.startsWith('wave-')?{...t,isHidden:true}:t)}))}))");
+    await until(()=>run("document.querySelectorAll('.voice-recall li').length===1"),'hidden speaker');
+    await click('.voice-recall footer button');await click('.voice-recall footer button:last-child');
+    assert.equal(await run("!!document.querySelector('.voice-recall')"),false);
+    assert.ok(await gm.run("!!document.querySelector('.voice-recall')"));
+    console.log('PASS local speech recall, masking, fog-safe locate, search, expiry, return and clear');
     console.log('PASS hidden wave, private saved line, second speaker, postponement and double click');return;
   }
   if(process.argv.includes('--scene-clocks')){

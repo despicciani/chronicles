@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceVoice,enqueueVoice,speechDuration,voiceKey,type SpeechQueue} from '../src/shared/speech';
+import {recentSpeech,advanceVoice,enqueueVoice,speechDuration,voiceKey,type SpeechQueue} from '../src/shared/speech';
 import {placeVoice,type Bounds} from '../src/components/stage/voicePlacement';
 
 const a={id:'1',mapId:'m',tokenId:'p',speakerName:'Ana',color:'#fff',text:'Aqui!',createdAt:0};
@@ -96,4 +96,15 @@ test('Só o mestre e quem descobriu a miniatura veem seu turno oculto',()=>{
   assert.equal(seesInitiative({isHidden:true},{...hidden,isHidden:false},'player','hero'),false);
   assert.equal(seesInitiative({isHidden:true},undefined,'player','hero'),false);
   assert.equal(seesInitiative({isHidden:false},undefined,'player','hero'),true);
+});
+
+test('Histórico de falas mantém as 30 últimas sem repetir uma frase reenviada',()=>{
+  const rows=Array.from({length:110},(_,i)=>({...a,id:String(109-i)}));
+  const recent=recentSpeech([],rows);
+  assert.equal(recent.length,30);
+  assert.equal(recent.at(-1)?.id,'80');
+  const next=recentSpeech(recent,[{...a,id:'110'},rows[0],rows[0]]);
+  assert.deepEqual(next.slice(0,3).map(line=>line.id),['110','109','108']);
+  assert.equal(next.at(-1)?.id,'81');
+  assert.equal(recent[0].id,'109');
 });

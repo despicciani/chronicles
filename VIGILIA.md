@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 102 · Falas recentes
+
+Depois da primeira fala no mapa, use o ícone de balões junto da câmera. Busque por nome ou trecho da frase, mesmo sem acentos. O marcador ao lado da fala leva sua câmera ao personagem. Use **Voltar à vista anterior** para retornar.
+
+A lista guarda até 30 falas exibidas nesta visita. Quem está oculto fica fora da consulta e nomes mascarados continuam protegidos. Reações e rascunhos não entram na lista. Limpar afeta somente a sua tela. Sair do mapa encerra o histórico local.
+
 ## Vigília 101 · Vozes na chegada
 
 Em **Ctrl+K → Reforços e emboscadas**, abra **Fala de entrada**, escolha a criatura e prepare até 140 caracteres. A frase fica neste computador com a formação. Ao revelar a criatura, escolha **Falar no mapa** para exibir o balão. Fechar o aviso adia a fala. Para retomá-la, abra **Reforços e emboscadas** neste mapa.
