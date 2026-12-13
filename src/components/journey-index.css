@@ -1,0 +1,65 @@
+.journey-volume .v-pages{grid-template-columns:minmax(290px,33%) minmax(0,1fr)}
+.journey-volume .v-pages aside{min-width:0;background:linear-gradient(100deg,#211e1b,#141519 69%,#0c0d11);gap:7px;padding:12px}
+.journey-volume aside input{min-width:0;flex:1}
+.journey-volume .leaf-tabs{display:flex;gap:3px;border-block:1px solid #bc97553d;padding-block:4px}
+.journey-volume .leaf-tabs button{flex:0 0 32px;padding:7px 5px;border:1px solid transparent;color:#b9ae9b;background:transparent}
+.journey-volume .leaf-tabs button[aria-pressed=true]{flex:1;border-radius:14px 3px;color:#ffdc99;background:linear-gradient(100deg,#61452b88,#29201a);border-color:#bd995773}
+.journey-volume .leaf-tabs svg{flex:none;width:16px;height:16px}
+.journey-volume aside>small{padding-inline:6px;color:#c4b8a3}
+.journey-volume .v-pages nav{min-height:0;overscroll-behavior:contain;scroll-padding-block:42px 3px}
+.journey-volume nav .leaf-entry,.journey-volume nav .leaf-parent,.journey-volume nav .leaf-reset{display:flex;justify-content:flex-start;gap:10px;text-align:left}
+.journey-volume nav .leaf-parent{position:sticky;top:0;z-index:1;background:#27221b;color:#f5d59b;border:1px solid #765f4099;overflow-wrap:anywhere}
+.journey-volume nav .leaf-parent small{margin-left:auto}
+.journey-volume nav .leaf-entry[aria-current=true]{border-radius:4px 14px 4px 4px;border-color:#c6a86e91;border-left:2px solid #edc782;background:linear-gradient(105deg,#483624,#221e1a)}
+.journey-volume nav .leaf-entry>span:last-of-type{min-width:0;flex:1;font:600 16px/1.26 'Alegreya',Georgia,serif}
+.journey-volume nav .leaf-entry small{font:normal 11px/1.35 var(--font-ui);margin-top:3px}
+.journey-volume nav .leaf-entry .leaf-cast{color:#d5c6b0;font-size:12px}
+.journey-volume .leaf-plate{display:grid;place-items:center;position:relative;isolation:isolate;flex:none;width:62px;height:56px;background:#171517;border-radius:10px 2px;overflow:hidden;border:1px solid #a78553a6}
+.journey-volume .leaf-plate::after{content:'';position:absolute;inset:2px;border:1px solid #ecd5a345;border-radius:inherit}
+.journey-volume nav .leaf-plate img,.journey-volume nav .leaf-plate svg{position:absolute;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.leaf-gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 8px;padding:5px}
+.journey-volume nav .leaf-gallery button{display:flex;flex-direction:column;justify-content:flex-start;text-align:center;width:100%;padding:3px 3px 8px;border:none;border-bottom:1px solid #85673960;background:none}
+.journey-volume nav .leaf-gallery .leaf-plate{width:100%;height:auto;aspect-ratio:1.32;border-radius:15px 2px}
+.journey-volume nav .leaf-gallery .leaf-plate[data-portrait=true]{width:74%;aspect-ratio:1;border-radius:50% 50% 4px 4px;background:radial-gradient(ellipse at 50% 40%,#5a4540,#11141a 68%)}
+.journey-volume nav .leaf-gallery [data-portrait=true] img{object-position:center 22%}
+.journey-volume nav .leaf-gallery span{font:600 16px/1.18 'Alegreya',Georgia,serif;max-width:100%;overflow-wrap:anywhere}
+.journey-volume nav .leaf-gallery small{font:12px var(--font-ui);margin-top:4px}
+.journey-volume article{background:linear-gradient(102deg,#141214,#19191a 30%,#151519)}
+.journey-volume .v-art:after{content:'';position:absolute;pointer-events:none;inset:10px 10px auto;height:35%;border:1px solid #e5c78688;border-bottom:none;mask-image:linear-gradient(#000,transparent)}
+.journey-volume .v-page-body{position:relative}
+.journey-volume .v-page-body:before{content:'';position:absolute;top:0;left:10%;right:10%;height:1px;background:linear-gradient(90deg,transparent,#b79157,transparent)}
+.journey-volume .v-outcome{position:relative;isolation:isolate;overflow-wrap:anywhere}
+.journey-volume .v-outcome i{position:absolute;inset:auto auto 0 0;height:3px;background:#b89866;transform-origin:left;box-shadow:0 -4px 10px #b3874140}
+.journey-volume .v-outcome[data-picked=true] i{background:#9eccad}
+.journey-volume .v-outcome b{flex:none}
+.journey-volume .v-quests details{border-bottom:1px solid #99815740;padding-bottom:8px}
+@media(max-width:720px){
+ .journey-volume .v-pages{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,43%) minmax(0,1fr)}
+ .journey-volume .v-pages aside{overflow:auto;display:block;padding:6px 10px}
+ .journey-volume aside>*{margin-bottom:4px}
+ .journey-volume .leaf-gallery{grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}
+ .journey-volume .leaf-gallery .leaf-plate{max-width:135px}
+ .journey-volume .v-pages article .v-art h2{font-size:23px}
+ .journey-volume .v-page-body>.v-line{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes leaf-portrait{from{opacity:.2;translate:0 6px}}
+ @keyframes leaf-landscape{from{opacity:.45;clip-path:inset(0 4% 0 0)}to{opacity:1;clip-path:inset(0)}}
+ @keyframes leaf-votes{from{scale:0 1}}
+ .journey-volume .leaf-gallery button,.journey-volume article .v-art>div,.journey-volume .v-quests details[open]>p{animation:leaf-portrait .34s ease-out backwards}
+ .journey-volume .leaf-gallery button:nth-child(even){animation-delay:50ms}
+ .journey-volume article .v-art{animation:leaf-landscape .36s ease-out}
+ .journey-volume .v-outcome i{animation:leaf-votes .62s .14s ease-out backwards}
+ .journey-volume nav .leaf-plate>img,.journey-volume nav .leaf-plate>svg{transition:scale .35s ease-out}
+ .journey-volume nav button:is(:hover,:focus-visible) .leaf-plate>:is(img,svg){scale:1.08}
+}
+
+.journey-volume .leaf-turn{display:flex;justify-content:space-between;align-items:center;gap:7px;margin-top:auto;padding:6px 2px 0;border-top:1px solid #a8895b70}
+.journey-volume .leaf-turn span{text-align:center;color:#f0d3a2;font:600 15px 'Alegreya',Georgia,serif}
+.journey-volume .leaf-turn small{display:block;font:11px var(--font-ui);font-variant-numeric:tabular-nums}
+.journey-volume .leaf-turn button{border-radius:16px 4px;padding:6px 12px}
+.journey-volume .leaf-turn button:last-child{border-radius:4px 16px}
+.journey-volume .leaf-turn button svg{width:16px;height:16px}
+.journey-volume aside .journey-back{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left;flex:none}
+.journey-volume aside .journey-back svg{display:inline-block;margin-right:7px}
+@media(max-height:570px){.journey-volume .v-pages aside{overflow:auto}.journey-volume .v-pages nav{min-height:88px}}

@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.118').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.119').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -1563,6 +1563,46 @@ app.whenReady().then(async () => {
     await until(()=>run("!table.sceneView"),'closed');
     await find(player,'guardia','O juramento');
     await until(()=>run("!!document.querySelector('.v-journey .scene-speaker')"),'diary');
+    const tab=async label=>click('.leaf-tabs button[aria-label="'+label+'"]');
+    await tab('Personagens');
+    await until(()=>run("document.querySelectorAll('.leaf-gallery button').length===2"),'public cast');
+    assert.doesNotMatch(await run("document.querySelector('.leaf-gallery').textContent"),/Amélia|Secreto/);
+    assert.match(await run("document.querySelector('.leaf-gallery button').textContent"),/Guardiã.*2 cenas/);
+    for(let i=0;i<4;i++){await w.webContents.capturePage();await wait(170)}
+    const crop=await run("(()=>{const r=document.querySelector('.journey-volume').getBoundingClientRect();return {x:Math.floor(r.x),y:Math.floor(r.y),width:Math.ceil(r.width),height:Math.ceil(r.height)}})()");
+    fs.writeFileSync('release/previews/index119.png',(await w.webContents.capturePage(crop)).toPNG());
+    await click('.leaf-gallery button');
+    await until(()=>run("document.querySelectorAll('.leaf-entry').length===2"),'two appearances');
+    await click('.leaf-turn button:last-child');
+    await until(()=>run("document.querySelector('.v-art p')?.textContent==='O sino volta a tocar.'"),'later appearance');
+    await click('.leaf-turn button:first-child');
+    assert.equal(await run("document.querySelector('.leaf-turn button:first-child').disabled"),true);
+    await click('.leaf-parent');
+    await tab('Lugares');
+    await until(()=>run("document.querySelectorAll('.leaf-gallery button').length===2"),'places');
+    await click('.leaf-gallery button');
+    await until(()=>run("document.querySelectorAll('.leaf-entry').length===2"),'abbey');
+    for(let i=0;i<8;i++){
+      await w.webContents.capturePage();await wait(120);
+      assert.ok(await run("(()=>{const page=document.querySelector('.journey-volume article');return page.scrollWidth<=page.clientWidth+1})()"),'no overflow during scene reveal');
+    }
+    fs.writeFileSync('release/previews/abbey119.png',(await w.webContents.capturePage(crop)).toPNG());
+    const [priorW,priorH]=w.getContentSize();
+    w.setContentSize(650,610);await wait(400);
+    assert.equal(await run("Array.from(document.querySelectorAll('.journey-volume,.journey-volume aside,.journey-volume article,.leaf-tabs')).every(el=>el.scrollWidth<=el.clientWidth+1)"),true);
+    w.setContentSize(priorW,priorH);await wait(350);
+    await click('.leaf-entry:last-child');
+    await click('.leaf-turn button:last-child');
+    await click('.journey-path button:last-child');
+    await until(()=>run("!document.querySelector('.leaf-parent')"),'leave filtered place');
+    await click('.journey-back');
+    await until(()=>run("document.querySelector('.leaf-parent')?.textContent.includes('Abadia')&&document.querySelectorAll('.leaf-entry').length===2"),'restore place');
+    await click('.leaf-entry:last-child');
+    await tab('Escolhas');
+    await until(()=>run("!!document.querySelector('.leaf-reset')"),'choices empty');
+    await click('.leaf-reset');
+    await until(()=>run("document.querySelectorAll('.leaf-entry').length===3"),'reset archive');
+    console.log('PASS public cast and place groups with repeated scenes');
     await fill(player,'.v-journey aside input','juramento');
     await click('.v-page-body .v-line button');
     await click('.v-journey aside .v-line button');
@@ -1622,6 +1662,26 @@ app.whenReady().then(async () => {
     await press('.v-recap footer button');
     await until(()=>other.run(visible),'recap');
     assert.deepEqual(await other.run("[table.sceneView.text,table.sceneView.recap.count,table.campaign.sceneMemories.length]"),['A última promessa.',2,3]);
+    const closeScene=async()=>{
+      await gm.run("table.sceneCommand({kind:'close',id:table.sceneView.id})");
+      await until(()=>run("!table.sceneView"),'curtain');
+    };
+    await closeScene();
+    await gm.run("table.sceneCommand({kind:'open',draft:{art:'abadia',title:'A travessia',text:'Quem cruza o rio?',options:['O cavaleiro','A guardiã']}})");
+    for(const [i,client] of [player,other].entries()){
+      await until(()=>client.run("table.sceneView?.title==='A travessia'"),'choice');
+      await client.run("table.sceneCommand({kind:'vote',index:"+i+",id:table.sceneView.id})");
+    }
+    await until(()=>gm.run("table.sceneView?.participation===2"),'votes');
+    await gm.run("table.sceneCommand({kind:'reveal',id:table.sceneView.id})");
+    await until(()=>run("table.sceneView?.totals?.length===2"),'published');
+    await closeScene();
+    if(!await run("!!document.querySelector('.journey-volume')"))await find(player,'travessia','A travessia');
+    await tab('Escolhas');
+    await until(()=>run("document.querySelectorAll('.journey-volume .v-outcome i').length===2"),'vote archive');
+    assert.deepEqual(await run("Array.from(document.querySelectorAll('.journey-volume .v-outcome i'),el=>el.style.width)"),['50%','50%']);
+    assert.equal(await run("!!document.querySelector('.journey-volume .v-outcome[data-picked=true]')"),false);
+    console.log('PASS two public votes, equal bars and no invented winner');
     console.log('PASS concealed NPC, public alias, portrait, late join, same-title navigation, bookmark restoration, related scenes and recap');return;
   }
   if(process.argv.includes('--ticks')){

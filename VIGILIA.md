@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 119 · Índices da jornada
+
+No Diário da jornada, abra **Personagens** ou **Lugares** para consultar a galeria das últimas 100 cenas. Escolha um retrato ou uma paisagem e use as setas para folhear as aparições em ordem. O índice usa os nomes públicos das cenas. Apelidos iguais ficam juntos.
+
+**Escolhas** reúne as cenas com opções. A barra mostra a proporção dos votos publicados. A marca de seleção indica o caminho que o mestre seguiu. A pesquisa e os favoritos podem ser combinados com os índices.
+
 ## Vigília 118 · Vozes em cena
 
 O retrato recolhido avisa quando há fala nova. Expanda e use **Falas anteriores** para rever até seis falas já recebidas do personagem, da mais recente à mais antiga. O histórico é local, temporário e sai com o personagem. Não inclui rascunhos. O tom Sussurro continua público.

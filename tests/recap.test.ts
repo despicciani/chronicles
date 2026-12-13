@@ -1,4 +1,4 @@
-import {journeyLinks} from '../src/utils/journeyLinks';
+import {chapterScenes,memoryGroups,journeyLinks} from '../src/utils/journeyLinks';
 import {assemble,recapPage,recapSuggestions} from '../src/utils/recapCuts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -102,4 +102,18 @@ test('a group choice is narrated without attributing it to the speaker',()=>{
   assert.equal(m.speaker,'O Vigia');
   room.reset();
   assert.equal(room.apply({kind:'recap',pages:[{...page,narrated:'yes'}]} as unknown as SceneCommand,true,'gm',[m]),false);
+});
+
+test('the journal groups public aliases by exact normalized name and preserves archive order',()=>{
+  const rows=[{...memory,speaker:'Ária  da Lua',place:'Salão',options:[]},
+    {...memory,id:'b',speaker:'Aria da Lua',portrait:'portrait.webp',place:'Salão real'},
+    {...memory,id:'c',speaker:'Aria da Lua Nova',place:'  '}, {...memory,id:'d'}];
+  const groups=memoryGroups(rows,'speaker');
+  assert.equal(groups.length,2);
+  assert.deepEqual(groups[0].rows,rows.slice(0,2));
+  assert.equal(groups[0].cover,rows[1]);
+  assert.deepEqual(chapterScenes(rows,{mode:'place',group:'salao'}),[rows[0]]);
+  assert.deepEqual(chapterScenes(rows,{mode:'choices'}),rows.slice(1));
+  assert.deepEqual(chapterScenes(rows,{mode:'speaker'}),rows.slice(0,3));
+  assert.deepEqual(chapterScenes(rows,{mode:'all'}),rows);
 });
