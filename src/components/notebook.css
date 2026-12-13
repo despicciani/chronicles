@@ -1,0 +1,42 @@
+.private-book{
+  position:fixed;z-index:40;left:14px;bottom:calc(var(--v-dock-height,70px) + 24px);
+  width:min(416px,calc(100vw - 28px));max-height:calc(100vh - var(--v-dock-height,70px) - 84px);
+  padding:14px 16px 10px;overflow:auto;scrollbar-width:thin;scrollbar-color:#9b7949 transparent;
+  border:1px solid #94774d;border-radius:4px 21px 5px 13px;color:#ebd9ba;
+  background:radial-gradient(ellipse at 0 0,#37291f,transparent 64%),#141316;
+  box-shadow:inset 0 0 0 3px #141213,inset 0 0 0 4px #a7824a45,0 12px 28px #0009;
+  font:500 13px/1.4 var(--font-ui)
+}
+.private-book :is(header,footer,nav,button,.book-title,.book-search,.book-warning,.book-meta),.private-book footer small{
+ display:flex;align-items:center;gap:7px}
+.private-book :is(header,footer,.book-search,.book-meta){justify-content:space-between}
+.private-book header>div{min-width:0;flex:1}
+.private-book header>svg{width:24px;height:24px;margin-right:6px}
+.private-book header strong{font:600 17px var(--font-display)}
+.private-book small{display:block;font:500 11.5px/1.4 var(--font-ui);color:#c6bca9}
+.private-book header small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.private-book svg,.archive-copy svg{height:15px;width:15px;color:#dbb77b;flex:none}
+.private-book button,.archive-copy{color:#e5cfa9;font-size:12px;cursor:pointer;border-radius:7px 3px;padding:5px 6px}
+.private-book button:hover,.archive-copy:hover{background:#ffe4ab12;color:#fff1d0}
+.private-book button:disabled{opacity:.45;cursor:default}
+.private-book input:not([hidden]){width:100%;min-width:0;border:none;background:transparent;color:#f5e2c6;font:500 13px var(--font-ui);outline:none;padding:4px}
+.private-book .book-title input{font:600 17px 'Alegreya',Georgia,serif}
+.private-book .book-search{margin:12px 0 7px;padding:2px 6px 2px 10px;border:1px solid #8b734861;background:#08080a88;border-radius:12px 3px}
+.private-book :is(.book-search,.book-title):focus-within{box-shadow:inset 0 -1px #d7b071}
+.private-book nav{overflow-x:auto;gap:3px;scrollbar-width:thin;border-bottom:1px solid #ac87494d}
+.private-book nav button{display:block;max-width:160px;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 10px;border-radius:8px 3px 0 0}
+.private-book nav button[aria-pressed=true]{color:#f9dc9e;background:#e8ab4621;box-shadow:inset 0 -2px #c49a57}
+.private-book .book-title{margin:7px 0}
+.private-book textarea{display:block;width:100%;height:clamp(120px,28vh,360px);resize:vertical;max-height:45vh;min-height:100px;
+ background:repeating-linear-gradient(transparent 0 25px,#dbbf8d12 25px 26px),#0d0d10c9;border:1px solid #bba17744;
+ border-radius:4px 12px 4px 8px;color:#f1e7d4;padding:0 11px 8px;font:17px/26px 'Alegreya',Georgia,serif;scrollbar-width:thin}
+.private-book textarea:focus{outline:1px solid #af8853}
+.private-book .book-meta{min-height:32px}
+.private-book footer{border-top:1px solid #af885349;padding-top:6px}
+.private-book footer small{margin-right:auto}
+.private-book .book-warning,.book-import{font-size:12px;flex-wrap:wrap;color:#ffd396;border-left:2px solid #d49852;background:#eab5670f;padding:7px 9px;margin:7px 0}
+.book-import small{overflow:auto;max-height:64px;overflow-wrap:anywhere}
+.book-import>div{display:flex}
+.private-book .book-results{max-height:38vh;overflow:auto;scrollbar-width:thin;margin-bottom:8px}
+.private-book .book-results button{display:block;text-align:left;border-bottom:1px solid #ae936034;width:100%;overflow-wrap:anywhere}
+.archive-copy{display:inline-flex;align-items:center;gap:6px;margin:8px 0 0 25px;border:1px solid #ac87504a}

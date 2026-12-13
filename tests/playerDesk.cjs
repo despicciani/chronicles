@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.58').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.59').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -36,7 +36,7 @@ app.whenReady().then(async () => {
     front.pipe(back).pipe(front);
   });
   if (reconnect) await new Promise(resolve=>bridge.listen(0,'127.0.0.1',resolve));
-  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {Socket} from 'socket.io-client'; const emit=Socket.prototype.emit;Socket.prototype.emit=function(event,...args){if(window.csTest)window.reactionSocket=this;if(window.dropSpellReply && event==='spell:take')args[1]=()=>{window.lostSpell=true};return emit.call(this,event,...args)};import {PlayerCharacterSetupModal} from './src/components/PlayerCharacterSetupModal'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {TopHeader} from './src/components/TopHeader';import {SessionLink} from './src/components/SessionLink'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {DialogueStage} from './src/components/stage/DialogueStage';import {CinematicOverlays} from './src/components/CinematicOverlays';import {FallPanel} from './src/components/FallPanel';import {CounterspellPanel} from './src/components/CounterspellPanel';import {PolyhedralDiceOverlay} from './src/components/PolyhedralDiceOverlay';import {InitiativeCeremonyOverlay} from './src/components/InitiativeCeremonyOverlay'; import {InitiativeBar} from './src/components/InitiativeBar'; import {MapVisitProvider} from './src/components/stage/MapVisit'; import {StageCanvas} from './src/components/StageCanvas';import {makeParcel,vaultStock} from './src/shared/parcel';window.vaultStock=vaultStock;window.makeParcel=makeParcel;window.fixture=campaignFixture; function Probe(){window.table=useCampaign();if(window.delayed){const hits=table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel);if(hits.length)window.delayed.push([hits.length,!!table.activeDuel,hits[0].id])}return !window.table.inLobby?React.createElement(React.Fragment,null,window.healTest&&React.createElement(CinematicOverlays),window.fallTest&&React.createElement(FallPanel),window.csTest&&React.createElement(CounterspellPanel),window.csTest&&React.createElement(PolyhedralDiceOverlay),window.seatTest&&!window.table.myCharacter&&React.createElement(PlayerCharacterSetupModal),window.turnTest&&React.createElement(InitiativeBar),window.openingTest&&React.createElement(InitiativeCeremonyOverlay),window.gmRoster&&React.createElement(TopHeader,{activeModal:null,setActiveModal:()=>{}}),React.createElement(SessionLink,{onChronicle:()=>window.opened=true}),React.createElement(StrikeAudience),React.createElement(DialogueStage),(window.table.myCharacter||window.watchMap)?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),(window.chatTest||window.testCombat)&&React.createElement(RightSidebar,{open:window.chatTest||window.drawer,onOpen:()=>{window.drawer=true;table.setSecretRoll(true)}}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(MapVisitProvider,null,React.createElement(Probe))));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
+  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {Socket} from 'socket.io-client'; const emit=Socket.prototype.emit;Socket.prototype.emit=function(event,...args){if(window.csTest)window.reactionSocket=this;if(window.dropSpellReply && event==='spell:take')args[1]=()=>{window.lostSpell=true};return emit.call(this,event,...args)};import {PlayerCharacterSetupModal} from './src/components/PlayerCharacterSetupModal'; import {LocalNotesArchive} from './src/components/LocalNotesArchive';import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {TopHeader} from './src/components/TopHeader';import {SessionLink} from './src/components/SessionLink'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {DialogueStage} from './src/components/stage/DialogueStage';import {CinematicOverlays} from './src/components/CinematicOverlays';import {FallPanel} from './src/components/FallPanel';import {CounterspellPanel} from './src/components/CounterspellPanel';import {PolyhedralDiceOverlay} from './src/components/PolyhedralDiceOverlay';import {InitiativeCeremonyOverlay} from './src/components/InitiativeCeremonyOverlay'; import {InitiativeBar} from './src/components/InitiativeBar'; import {MapVisitProvider} from './src/components/stage/MapVisit'; import {StageCanvas} from './src/components/StageCanvas';import {makeParcel,vaultStock} from './src/shared/parcel';window.vaultStock=vaultStock;window.makeParcel=makeParcel;window.fixture=campaignFixture; function Probe(){const [archive,showArchive]=React.useState(false);window.closeArchive=()=>showArchive(false);window.table=useCampaign();if(window.delayed){const hits=table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel);if(hits.length)window.delayed.push([hits.length,!!table.activeDuel,hits[0].id])}return !window.table.inLobby?React.createElement(React.Fragment,null,window.healTest&&React.createElement(CinematicOverlays),window.fallTest&&React.createElement(FallPanel),window.csTest&&React.createElement(CounterspellPanel),window.csTest&&React.createElement(PolyhedralDiceOverlay),window.seatTest&&!window.table.myCharacter&&React.createElement(PlayerCharacterSetupModal),window.turnTest&&React.createElement(InitiativeBar),window.openingTest&&React.createElement(InitiativeCeremonyOverlay),window.gmRoster&&React.createElement(TopHeader,{activeModal:null,setActiveModal:()=>{}}),React.createElement(SessionLink,{onChronicle:()=>window.opened=true}),React.createElement(StrikeAudience),React.createElement(DialogueStage),(window.table.myCharacter||window.watchMap)?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{onOpenNotesArchive:()=>showArchive(true)}),archive&&React.createElement(LocalNotesArchive,{onClose:window.closeArchive}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),(window.chatTest||window.testCombat)&&React.createElement(RightSidebar,{open:window.chatTest||window.drawer,onOpen:()=>{window.drawer=true;table.setSecretRoll(true)}}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(MapVisitProvider,null,React.createElement(Probe))));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
     await w.loadURL((reconnect && role==='player' ? 'http://127.0.0.1:'+bridge.address().port : url)+'/api/network-info');
@@ -121,6 +121,80 @@ app.whenReady().then(async () => {
     assert.deepEqual(await run("[table.myCharacter.hp,table.campaign.combat.combatants[0].reactionAvailable]"),[hp,false]);
     console.log('PASS two falls, competing rescues, stale manual roll, one log and payment, 24m self rescue');
     return;
+  }
+  if(process.argv.includes('--notebook')){
+    const key=await run("'chronicle_player_private_notes_v1:'+table.campaign.id+':'+(table.myCharacter.vaultId||table.myCharacter.id)");
+    await run("window.noteKey="+JSON.stringify(key)+";localStorage.setItem('chronicle_player_private_notes_v1:old:guest',JSON.stringify([{title:'Arquivo',content:'O poço do norte',updatedAt:100}]))");
+    const fill=async (sel,value)=>{
+      await run("(()=>{const e=document.querySelector("+JSON.stringify(sel)+");Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value').set.call(e,"+JSON.stringify(value)+");e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+      await wait(80);
+    };
+    const enter=text=>fill('.private-book textarea',text);
+    const content=()=>run("document.querySelector('.private-book textarea').value");
+    await click('button[title^="Caderno de Anotações"]');
+    await enter('A estátua indica a passagem sob a torre.');
+    await fill('.book-title input','Ruínas');
+    await click('.book-search button');
+    await fill('.book-title input','O mensageiro');
+    await enter('Na terceira badalada, sigam o corvo até a ponte.');
+    await fill('.book-search input','estatua ruinas');
+    await click('.book-results button');
+    assert.match(await content(),/estátua/);
+    await click('.book-title button[title^=Excluir]');
+    await click('.private-book .book-warning button');
+    await click('.book-meta button');
+    assert.match(await content(),/estátua/);
+    await click('.private-book header button[title^=Consultar]');
+    await click('.archive-leaf:last-child summary');
+    await click('.archive-copy');
+    await until(()=>content().then(x=>x==='O poço do norte'),'copied');
+    await run("window.closeArchive();void 0");await wait(180);
+    assert.ok(await run("localStorage.getItem('chronicle_player_private_notes_v1:old:guest').includes('poço')"));
+    const savePath=path.join(temp,'book.json');
+    w.webContents.session.once('will-download',(_e,item)=>item.setSavePath(savePath));
+    await click('.private-book footer button');
+    await until(()=>fs.existsSync(savePath),'download');
+    const backup=JSON.parse(fs.readFileSync(savePath,'utf8'));
+    assert.equal(backup.notes.length,3);
+    async function upload(data){
+      await run("(()=>{const t=new DataTransfer();t.items.add(new File(["+JSON.stringify(data)+"],'notas.json',{type:'application/json'}));const f=document.querySelector('.private-book input[type=file]');f.files=t.files;f.dispatchEvent(new Event('change',{bubbles:true}))})()");
+      await wait(160);
+    }
+    await upload('invalid');
+    assert.match(await run("document.querySelector('.private-book [role=status]').textContent"),/inválido/);
+    backup.notes.push({title:'Ruínas',content:'O altar das cinco luas.',updatedAt:100});
+    await upload(JSON.stringify(backup));
+    assert.equal(await run("document.querySelector('.book-import strong').textContent"),'1 nova · 3 repetidas');
+    assert.equal(await run("JSON.parse(localStorage.getItem(noteKey)).length"),3);
+    await click('.book-import button');
+    assert.equal(await run("JSON.parse(localStorage.getItem(noteKey)).length"),4);
+    await run("window.realSave=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k===noteKey)throw Error('quota');realSave.call(this,k,v)};void 0");
+    await enter('O altar tem cinco luas e um sol negro.');
+    assert.ok(await run("document.querySelector('.private-book footer').innerText.includes('Sem gravação')"));
+    await run("Storage.prototype.setItem=realSave;void 0");
+    await click('.book-warning button');
+    assert.ok(await run("localStorage.getItem(noteKey).includes('sol negro')"));
+    await run("localStorage.setItem(noteKey,JSON.stringify([...JSON.parse(localStorage.getItem(noteKey)),{id:'external',title:'Outra janela',content:'Conservar',updatedAt:12}]))");
+    await enter('O altar tem cinco luas e um sol negro. A noite nunca termina.');
+    await click('.book-warning button');
+    assert.ok(await run("localStorage.getItem(noteKey).includes('Conservar')&&localStorage.getItem(noteKey).includes('nunca termina')"));
+    await w.webContents.capturePage();await wait(140);
+    const box=await run("(()=>{const r=document.querySelector('.private-book').getBoundingClientRect();return {x:Math.floor(r.left)-10,y:Math.floor(r.top)-10,width:Math.ceil(r.width)+20,height:Math.ceil(r.height)+20}})()");
+    fs.writeFileSync('release/previews/caderno59.png',(await w.webContents.capturePage(box)).toPNG());
+    assert.match(await run("document.querySelector('.private-book [aria-pressed=true]').textContent"),/Ruínas · 3/);
+    const changeVault=async value=>gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,vaultId:"+JSON.stringify(value)+"})}))");
+    const vault=await run("table.myCharacter.vaultId");
+    await changeVault('other-notebook');
+    await until(()=>run("table.myCharacter.vaultId==='other-notebook'&&document.querySelector('.private-book textarea')?.value===''"),'fresh notebook for another hero identity');
+    await enter('Outro caderno');
+    await changeVault(vault||'');
+    await until(()=>run("document.querySelector('.private-book textarea')?.value.includes('nunca termina')"),'original notebook restored');
+    assert.equal(await run("localStorage.getItem(noteKey).includes('Outro caderno')"),false);
+    assert.equal(await gm.run("JSON.stringify([table.campaign,localStorage]).includes('sol negro')"),false);
+    await run("localStorage.setItem(noteKey,'malformed');window.dispatchEvent(new StorageEvent('storage',{key:noteKey}));void 0");
+    await until(()=>run("!document.querySelector('.private-book textarea')&&!!document.querySelector('.book-warning')"),'unreadable book protected');
+    assert.equal(await run('localStorage.getItem(noteKey)'),'malformed');
+    console.log('PASS notebook search, undo, archive copy, real file export, invalid file, deduplication, quota, concurrent merge, privacy and corrupt data');return;
   }
   if(process.argv.includes('--cues')){
     const opening="table.enterRpSpotlight({slot:'right',speakerName:'Guia',tokenId:'t1',dialogue:'Venham mais perto.',tone:'serious',color:'#ddd'})";

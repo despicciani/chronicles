@@ -52,6 +52,14 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 59 · Caderno de viagem
+
+Em **Notas**, Ctrl + F procura em todas as abas da ficha atual, mesmo sem acentos. **Pista** insere o horário. Você pode recuperar a última aba excluída enquanto a mesa estiver aberta. Ao trocar de ficha e voltar, o caderno lembra a aba selecionada nesta sessão.
+
+**Antigas** permite copiar uma anotação de outro caderno deste perfil para a ficha atual. **Exportar** baixa as abas atuais em JSON legível. Guarde o arquivo em local privado. **Importar** mostra uma prévia antes de adicionar as abas novas e ignora repetições com o mesmo título e texto. Versões diferentes continuam separadas.
+
+Se faltar espaço, exporte antes de sair. Um caderno ilegível fica protegido contra gravações e permite obter o arquivo original para recuperação. A cópia local não é enviada à mesa.
+
 ## Vigília 58 · Rascunhos e improviso
 
 A pena e o livro recuperam separadamente o texto e o tom de cada personagem neste computador. O ponto dourado indica texto na pena ou falas pendentes no livro. Se a mesa não confirmar uma resposta, confira o retrato antes de repetir. A lixeira descarta o rascunho e **Desfazer** o recupera antes de começar outro.

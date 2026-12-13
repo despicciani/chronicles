@@ -1,11 +1,14 @@
-import { BookOpen, ChevronDown, Feather, Search } from 'lucide-react';
+import {useNotebook} from './useNotebook';
+import {newNote} from '../shared/notebook';
+import { Copy, BookOpen, ChevronDown, Feather, Search } from 'lucide-react';
 import { useState } from 'react';
 import { GrimoireModal } from './GrimoireModal';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { privateNotesPrefix, readLocalNotes } from '../shared/privateNotes';
 
 export function LocalNotesArchive({ onClose }: { onClose: () => void }) {
-  const { campaign } = useCampaignFields('campaign');
+  const {campaign,myCharacter,role}=useCampaignFields('campaign','myCharacter','role');
+  const {key,book,store}=useNotebook(campaign.id,role==='player'?myCharacter:undefined);
   const [query, setQuery] = useState('');
   const [archive] = useState(() => {
     try { return readLocalNotes(window.localStorage); }
@@ -15,9 +18,10 @@ export function LocalNotesArchive({ onClose }: { onClose: () => void }) {
   const search = normalize(query.trim());
   const matches = archive.notes.map(note => {
     const suffix = note.key.slice(privateNotesPrefix.length);
-    const [campaignId, heroId] = suffix.split(':');
-    const hero = campaign.id === campaignId && campaign.characters.find(c => (c.vaultId || c.id) === heroId);
-    const source = campaign.id === campaignId
+    const current=suffix.startsWith(campaign.id+':');
+    const heroId=current?suffix.slice(campaign.id.length+1):'';
+    const hero = current && campaign.characters.find(c => (c.vaultId || c.id) === heroId);
+    const source = current
       ? `${campaign.name} · ${hero ? hero.name : heroId}` : suffix.replace(':', ' · ');
     return { ...note, source };
   }).filter(note => normalize([note.title, note.content, note.source].join(' ')).includes(search));
@@ -40,6 +44,12 @@ export function LocalNotesArchive({ onClose }: { onClose: () => void }) {
       </summary>
       <p className="mt-2 text-xs text-stone-400 break-all">Origem · {note.source}</p>
       <p className="mt-3 whitespace-pre-wrap break-words select-text">{note.content || 'Aba sem texto.'}</p>
+      {key&&note.key!==key&&myCharacter&&(
+        book.notes.some(n=>n.title===note.title&&n.content===note.content)
+        ? <p role="status" className="text-xs">Já está no caderno de {myCharacter.name}.</p>
+        : book.problem?<p role="status">Confira a gravação do seu caderno antes de copiar.</p>
+        : <button type="button" className="archive-copy" onClick={()=>store.append([newNote(note.title,note.content)])}>
+          <Copy/>Copiar para {myCharacter.name}</button>)}
     </details>)}
   </GrimoireModal>;
 }

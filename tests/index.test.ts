@@ -36,3 +36,4 @@ import './rescue.test';
 
 import './tableSearch.test';
 import './mapRoute.test';
+import './notebook.test';

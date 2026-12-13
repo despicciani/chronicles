@@ -37,7 +37,7 @@ import {
   Lock,
   MapPin,
   Moon,
-  Pencil,
+
   Plus,
   Search,
   Shield,
@@ -81,14 +81,8 @@ import { DraggablePanel, DragGripBadge } from './DraggablePanel';
 import { OrnateFrame, SculptedHealthBar } from './OrnateFrame';
 import { TokenPortrait } from './TokenPortrait';
 
-import { privateNotesPrefix } from '../shared/privateNotes';
-
-interface PrivateNoteTab {
-  id: string;
-  title: string;
-  content: string;
-  updatedAt: number;
-}
+import {PrivateNotebook} from './PrivateNotebook';
+import {useNotebook} from './useNotebook';
 
 function DockFoldButton({ folded, toggle }: { folded: boolean; toggle: () => void }) {
   const label = folded ? 'Mostrar barra de ações' : 'Recolher barra de ações';
@@ -213,10 +207,6 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
   const [rpTone, setRpTone] = useState<'normal' | 'serious' | 'intense' | 'whisper' | 'epic'>('normal');
   const [rpDialogue, setRpDialogue] = useState('');
   const [showPrivateNotes, setShowPrivateNotes] = useState(false);
-  const [privateNoteTabs, setPrivateNoteTabs] = useState<PrivateNoteTab[]>([
-    { id: 'note-1', title: 'Sessão Atual', content: '', updatedAt: Date.now() },
-  ]);
-  const [activePrivateNoteId, setActivePrivateNoteId] = useState<string>('note-1');
   const [showGmActions, setShowGmActions] = useState(false);
   const [dockFolded, setDockFolded] = useState(false);
   const [actionGroup, setActionGroup] = useState('Todas');
@@ -235,7 +225,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
   const playerRestRef = useRef<HTMLDivElement | null>(null);
   const playerSkillsRef = useRef<HTMLDivElement | null>(null);
   const playerSceneRef = useRef<HTMLDivElement | null>(null);
-  const privateNoteTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
 
   const togglePlayerDrawerTab = (tab: 'sheet' | 'party') => {
     if (playerSheetCollapsed) {
@@ -286,132 +276,8 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
   const hero = role === 'player' ? myCharacter : undefined;
   const stats = hero ? computeCharacterStats(hero, campaign) : null;
 
-  // 100% Client-Local Private Multi-Tab Notes (NEVER sent to server, GM, or other players)
-  const privateNotesStorageKey =
-    role === 'player' && hero
-      ? `${privateNotesPrefix}${campaign.id}:${hero.vaultId || hero.id}`
-      : null;
-
-  useEffect(() => {
-    if (!privateNotesStorageKey) return;
-    try {
-      const raw = window.localStorage.getItem(privateNotesStorageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const validTabs: PrivateNoteTab[] = parsed
-            .filter((t) => t && typeof t.id === 'string')
-            .map((t, idx) => ({
-              id: String(t.id),
-              title: typeof t.title === 'string' && t.title.trim() ? t.title : `Nota ${idx + 1}`,
-              content: typeof t.content === 'string' ? t.content : '',
-              updatedAt: typeof t.updatedAt === 'number' ? t.updatedAt : Date.now(),
-            }));
-          if (validTabs.length > 0) {
-            setPrivateNoteTabs(validTabs);
-            setActivePrivateNoteId(validTabs[0].id);
-            return;
-          }
-        }
-      }
-    } catch {
-      // Ignore malformed localStorage entries and initialize cleanly
-    }
-    const starter: PrivateNoteTab = {
-      id: `note-${Date.now()}`,
-      title: 'Sessão Atual',
-      content: '',
-      updatedAt: Date.now(),
-    };
-    setPrivateNoteTabs([starter]);
-    setActivePrivateNoteId(starter.id);
-  }, [privateNotesStorageKey]);
-
-  const [notesUnsaved, setNotesUnsaved] = useState(false);
-  const persistPrivateNotes = (nextTabs: PrivateNoteTab[]) => {
-    setPrivateNoteTabs(nextTabs);
-    if (!privateNotesStorageKey) return;
-    try {
-      window.localStorage.setItem(privateNotesStorageKey, JSON.stringify(nextTabs));
-      setNotesUnsaved(false);
-    } catch {
-      setNotesUnsaved(true);
-    }
-  };
-
-  const createPrivateNoteTab = () => {
-    const newTab: PrivateNoteTab = {
-      id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      title: `Assunto ${privateNoteTabs.length + 1}`,
-      content: '',
-      updatedAt: Date.now(),
-    };
-    persistPrivateNotes([...privateNoteTabs, newTab]);
-    setActivePrivateNoteId(newTab.id);
-  };
-
-  const renamePrivateNoteTab = (tabId: string, nextTitle: string) => {
-    persistPrivateNotes(
-      privateNoteTabs.map((t) =>
-        t.id === tabId ? { ...t, title: nextTitle, updatedAt: Date.now() } : t
-      )
-    );
-  };
-
-  const updatePrivateNoteContent = (tabId: string, nextContent: string) => {
-    persistPrivateNotes(
-      privateNoteTabs.map((t) =>
-        t.id === tabId ? { ...t, content: nextContent, updatedAt: Date.now() } : t
-      )
-    );
-  };
-
-  const deletePrivateNoteTab = async (tabId: string) => {
-    const target = privateNoteTabs.find((t) => t.id === tabId);
-    if (!target) return;
-    if (target.content.trim().length > 0) {
-      const ok = await openConfirmDialog(
-        `Excluir a aba "${target.title || 'Sem título'}" e todo o seu conteúdo? Esta nota existe apenas no seu dispositivo.`,
-        'Excluir Nota Privada'
-      );
-      if (!ok) return;
-    }
-    const remaining = privateNoteTabs.filter((t) => t.id !== tabId);
-    if (remaining.length === 0) {
-      const fresh: PrivateNoteTab = {
-        id: `note-${Date.now()}`,
-        title: 'Sessão Atual',
-        content: '',
-        updatedAt: Date.now(),
-      };
-      persistPrivateNotes([fresh]);
-      setActivePrivateNoteId(fresh.id);
-      return;
-    }
-    persistPrivateNotes(remaining);
-    if (activePrivateNoteId === tabId) {
-      setActivePrivateNoteId(remaining[0].id);
-    }
-  };
-
-  const appendPrivateNoteClue = (tabId: string) => {
-    const target = privateNoteTabs.find((t) => t.id === tabId);
-    if (!target) return;
-    const now = new Date();
-    const hh = String(now.getHours()).padStart(2, '0');
-    const mm = String(now.getMinutes()).padStart(2, '0');
-    const prefix = target.content.trim().length > 0 ? '\n' : '';
-    const nextContent = `${target.content}${prefix}• [${hh}:${mm}] `;
-    updatePrivateNoteContent(tabId, nextContent);
-    window.setTimeout(() => {
-      const el = privateNoteTextareaRef.current;
-      if (el) {
-        el.focus();
-        el.selectionStart = el.value.length;
-        el.selectionEnd = el.value.length;
-      }
-    }, 0);
-  };
+  const notebook=useNotebook(campaign.id,hero);
+  const privateNoteTabs=notebook.book.notes;
 
   const toggleHeroFavoriteSkill = (skillId: string) => {
     if (!hero) return;
@@ -5763,131 +5629,8 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
       {/* =====================================================================
           FLOATING PRIVATE MULTI-TAB NOTEBOOK (PLAYER-ONLY • 100% LOCALSTORAGE)
          ===================================================================== */}
-      {role === 'player' && hero && showPrivateNotes && (() => {
-        const activeTab =
-          privateNoteTabs.find((t) => t.id === activePrivateNoteId) || privateNoteTabs[0];
-        return (
-          <div
-            className="fixed bottom-[76px] left-3 z-40 w-[390px] max-w-[calc(100vw-24px)] rpg-glass-panel rounded-lg border border-[#d4ad5c]/45 shadow-2xl overflow-hidden flex flex-col animate-popover"
-            onKeyDown={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="px-3 py-2 bg-black/45 border-b border-white/10 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <BookOpen className="w-4 h-4 text-[#d4ad5c] shrink-0" />
-                <span className="text-xs font-display font-bold text-[#f2dfb7] truncate">
-                  Caderno Privado
-                </span>
-                <span
-                  className="px-1.5 py-0.5 rounded bg-emerald-950/80 border border-emerald-400/40 text-emerald-200 text-[9px] font-display font-semibold flex items-center gap-1 shrink-0"
-                  title="Salvo exclusivamente no seu computador. Nem o Mestre nem outros jogadores conseguem ver estas anotações."
-                >
-                  <Lock className="w-2.5 h-2.5" />
-                  <span>Só você vê</span>
-                </span>
-              </div>
-              <button type="button" className="rpg-btn ml-auto text-xs" onClick={onOpenNotesArchive}>Antigas</button>
-              <button
-                type="button"
-                onClick={() => setShowPrivateNotes(false)}
-                className="w-6 h-6 rounded flex items-center justify-center text-[#9b9180] hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
-                title="Fechar caderno"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            {/* Multi-Tab Strip */}
-            <div className="px-2 py-1.5 bg-black/30 border-b border-white/10 flex items-center gap-1 overflow-x-auto">
-              {notesUnsaved && <button type="button" role="alert" onClick={() => persistPrivateNotes(privateNoteTabs)}>Rascunho na memória. Falha ao salvar as notas. Tentar novamente</button>}
-              {privateNoteTabs.map((tab) => {
-                const isActive = tab.id === activeTab?.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setActivePrivateNoteId(tab.id)}
-                    className={`px-2 py-1 rounded text-[11px] font-medium max-w-[130px] truncate border cursor-pointer transition shrink-0 ${
-                      isActive
-                        ? 'bg-[#282012] border-[#d4ad5c]/70 text-[#f5e3be] font-semibold'
-                        : 'bg-black/35 border-white/10 text-[#a59b89] hover:text-[#ece4d5] hover:border-white/25'
-                    }`}
-                    title={tab.title || 'Sem título'}
-                  >
-                    {tab.title.trim() || 'Sem título'}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={createPrivateNoteTab}
-                className="px-2 py-1 rounded text-[10px] font-display font-bold bg-[#1f1a12] border border-[#d4ad5c]/45 text-[#e6c785] hover:bg-[#2d2416] flex items-center gap-1 cursor-pointer shrink-0"
-                title="Criar nova aba de anotação"
-              >
-                <Plus className="w-3 h-3" />
-                <span>Nova</span>
-              </button>
-            </div>
-
-            {/* Active Tab Subject Rename + Quick Actions */}
-            {activeTab && (
-              <>
-                <div className="px-2.5 py-2 border-b border-white/10 flex items-center gap-1.5 bg-black/20">
-                  <Pencil className="w-3.5 h-3.5 text-[#b7a98f] shrink-0" />
-                  <input
-                    type="text"
-                    value={activeTab.title}
-                    onChange={(e) => renamePrivateNoteTab(activeTab.id, e.target.value)}
-                    placeholder="Nome do assunto (ex: NPCs, Pistas, Missão)..."
-                    className="flex-1 min-w-0 bg-black/45 border border-white/15 focus:border-[#d4ad5c]/65 rounded px-2 py-1 text-xs font-semibold text-[#f2e8d5] outline-none"
-                    title="Clique para renomear o assunto desta aba"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => appendPrivateNoteClue(activeTab.id)}
-                    className="px-2 py-1 rounded bg-[#211b12] border border-[#d4ad5c]/45 text-[10px] font-display font-semibold text-[#ecd5a4] hover:bg-[#312718] cursor-pointer shrink-0"
-                    title="Inserir tópico com horário atual"
-                  >
-                    + Pista
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => deletePrivateNoteTab(activeTab.id)}
-                    className="p-1.5 rounded bg-black/35 border border-white/10 text-red-400/75 hover:text-red-200 hover:border-red-400/50 cursor-pointer shrink-0"
-                    title="Excluir esta aba"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {/* Note Body */}
-                <div className="p-2.5">
-                  <textarea
-                    ref={privateNoteTextareaRef}
-                    value={activeTab.content}
-                    onChange={(e) => updatePrivateNoteContent(activeTab.id, e.target.value)}
-                    placeholder={`Escreva suas anotações privadas sobre "${activeTab.title.trim() || 'este assunto'}"...\nPistas, teorias, segredos do grupo, nomes de NPCs...`}
-                    className="w-full min-h-[210px] max-h-[42vh] resize-y bg-[#0b0d13]/90 border border-white/12 focus:border-[#d4ad5c]/55 rounded-md p-2.5 text-xs leading-relaxed text-[#ece4d5] placeholder:text-[#787061] outline-none"
-                  />
-                </div>
-
-                {/* Footer */}
-                <div className="px-3 py-1.5 bg-black/35 border-t border-white/10 flex items-center justify-between text-[10px] text-[#8f8574]">
-                  <span>
-                    {privateNoteTabs.length}{' '}
-                    {privateNoteTabs.length === 1 ? 'aba' : 'abas'} • {activeTab.content.length}{' '}
-                    caracteres
-                  </span>
-                  <span className="flex items-center gap-1 text-emerald-300/80">
-                    <Lock className="w-2.5 h-2.5" />
-                    <span>Salvo localmente</span>
-                  </span>
-                </div>
-              </>
-            )}
-          </div>
-        );
-      })()}
+      {hero&&showPrivateNotes&&<PrivateNotebook key={notebook.key} notebook={notebook}
+        name={hero.name} archive={onOpenNotesArchive} close={()=>setShowPrivateNotes(false)}/>}
     </>
   );
 };
