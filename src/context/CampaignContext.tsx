@@ -7,6 +7,7 @@ import {useStrikeReels} from './campaign/useStrikeReels';
 import { npcMana, npcManaError } from '../shared/npcMana';
 import {resolveCamp} from '../shared/campRest';
 
+import {spotMarkers} from '../shared/spotMarkers';
 import {disarm,type TrapResult} from '../shared/traps';
 import {operateDoor,type DoorResult} from '../shared/door';
 import {takeTreasure,treasureContents,type TreasureReply} from '../shared/collectTreasure';
@@ -2253,50 +2254,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const rollingHero =
         currCamp.characters.find((c) => c.id === activeCharRef.current && c.name === full.rollerName) ||
         currCamp.characters.find((c) => c.name === full.rollerName);
-      // Locate the rolling hero's ACTUAL map (supports split-party token-map mode!)
-      const heroMap =
-        (rollingHero &&
-          currCamp.maps.find((m) =>
-            m.tokens.some((t) => t.type === 'character' && t.referenceId === rollingHero.id)
-          )) ||
-        currCamp.maps.find((m) => m.id === currCamp.activeMapId);
-      if (rollingHero && heroMap?.gmMarkers?.length) {
-        const newlySpotted = heroMap.gmMarkers.filter(
-          (mk) =>
-            !mk.revealed &&
-            typeof mk.perceptionDc === 'number' &&
-            mk.perceptionDc > 0 &&
-            (full.isCrit || (!full.isFumble && full.total >= mk.perceptionDc)) &&
-            !(mk.visibleToCharacterIds || []).includes(rollingHero.id)
-        );
-        if (newlySpotted.length > 0) {
-          const spottedIds = new Set(newlySpotted.map((m) => m.id));
-          window.setTimeout(() => {
-            updateCampaign((prev) => ({
-              ...prev,
-              maps: prev.maps.map((m) =>
-                m.id !== heroMap.id
-                  ? m
-                  : {
-                      ...m,
-                      gmMarkers: (m.gmMarkers || []).map((mk) =>
-                        spottedIds.has(mk.id)
-                          ? {
-                              ...mk,
-                              visibleToCharacterIds: Array.from(
-                                new Set([...(mk.visibleToCharacterIds || []), rollingHero.id])
-                              ),
-                            }
-                          : mk
-                      ),
-                    }
-              ),
-            }));
-            const names = newlySpotted.map((m) => m.title).join(', ');
-            showTacticalAlertRef.current?.(
-              `👁️ Percepção (${full.total}) de ${rollingHero.name} revelou: ${names}!`
-            );
-          }, 80);
+      if(rollingHero){
+        const {names}=spotMarkers(currCamp,rollingHero,full);
+        if(names.length){
+          updateCampaign(prev=>spotMarkers(prev,rollingHero,full).state);
+          showTacticalAlertRef.current?.('Percepção de '+rollingHero.name+' · '+names.join(', '));
         }
       }
     }

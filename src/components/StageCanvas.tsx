@@ -6,6 +6,8 @@ import {RescueButton} from './Rescue';
 import './stage/map-labels.css';
 import {DeploymentLayer} from './stage/DeploymentLayer';
 import {useNameplates} from './stage/useNameplates';
+import {MapFindings,MarkerAudience} from './stage/MapFindings';
+import {canSeeMarker} from '../shared/spotMarkers';
 import {RecentVoices} from './stage/RecentVoices';
 import { VoiceLayer, VoiceControls } from './stage/VoiceLayer';
 import {OutcomeMark,useOutcomeReview} from './stage/OutcomeReview';
@@ -702,6 +704,13 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     if (!activeMap?.darknessEnabled) return null;
     return computeDarknessLitCells(activeMap, sqMeters, campaign, role, myCharacter?.id);
   }, [activeMap, sqMeters, campaign, role, myCharacter?.id]);
+
+  const visibleMarkers=useMemo(()=>(activeMap?.gmMarkers||[]).filter(m=>role==='gm'||
+    canSeeMarker(m,myCharacter?.id,revealedFogSet,darknessLitCells)),
+    [activeMap?.gmMarkers,role,myCharacter?.id,revealedFogSet,darknessLitCells]);
+  useEffect(()=>{
+    if(selectedMarkerId&&!visibleMarkers.some(m=>m.id===selectedMarkerId))setSelectedMarkerId(null);
+  },[selectedMarkerId,visibleMarkers]);
 
   const effectiveTerrainForDarkness = useMemo(
     () => getEffectiveTerrainCells(activeMap),
@@ -2720,7 +2729,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         setPoint(undefined);setTool('select');
       }}/>}
       {(mapPings.length>0||backFromSignal)&&<SignalLocators scale={sqMeters} pings={mapPings} cell={cellPx}
-        pan={cameraPan} width={totalW} height={totalH} focus={focusSignal} back={backFromSignal}/>}
+        pan={cameraPan} width={totalW} height={totalH} focus={focusSignal} back={backFromSignal?()=>{setSelectedMarkerId(null);backFromSignal()}:undefined}/>}
       {/* Subtle atmospheric tabletop edge vignette framing the full-bleed map */}
       <div
         className="fixed inset-0 pointer-events-none z-[5]"
@@ -4291,6 +4300,14 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         </div>
 
         <div className="rpg-rail rounded-md h-8 px-1 flex items-center gap-0.5">
+          {!pendingAttackChoice&&<MapFindings key={JSON.stringify([campaign.id,activeMap.id,role,myCharacter?.id])}
+            gm={role==='gm'} place={activeMap.name} meters={sqMeters} markers={visibleMarkers}
+            hero={role==='player'&&myCharacter?activeMap.tokens.find(t=>t.type==='character'&&t.referenceId===myCharacter.id):undefined}
+            inspect={marker=>{
+              setShowPlayerRadar(false);
+              setSelectedMarkerId(marker.id);
+              focusSignal({x:Math.round(totalW/2-(marker.x+.5)*cellPx),y:Math.round(totalH/2-(marker.y+.5)*cellPx)});
+            }}/>}
           <RecentVoices place={activeMap.name} key={JSON.stringify([campaign.id,activeMap.id,role,myCharacter?.id])} lines={visibleVoices}
             resolve={id=>{
               const token=activeMap.tokens.find(t=>t.id===id);
@@ -8323,23 +8340,12 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
               onMouseDown={e => e.stopPropagation()} onClick={() => { setSelectedSoundId(s.id); setGmDrawerTab('secrets'); }}>
               <Volume2 size={13}/></button>)}
             {/* GM Secret Map Markers & Interactive Treasures Layer */}
-            {(activeMap.gmMarkers || []).map((marker) => {
-              const isSpottedByMe = Boolean(
-                myCharacter && (marker.visibleToCharacterIds || []).includes(myCharacter.id)
-              );
-              const isVisibleToPlayer = marker.revealed || isSpottedByMe;
-              if (!isVisibleToPlayer && role !== 'gm') return null;
-              if (revealedFogSet && !revealedFogSet.has(`${marker.x},${marker.y}`)) {
-                return null;
-              }
-              if (darknessLitCells && role !== 'gm' && !darknessLitCells.has(`${marker.x},${marker.y}`)) {
-                return null;
-              }
+            {visibleMarkers.map((marker) => {
               const isSelected = selectedMarkerId === marker.id;
               const hasLoot =
                 (marker.lootItems && marker.lootItems.length > 0) ||
                 (marker.lootGold ?? 0) > 0;
-              const canPlayerClick = isVisibleToPlayer;
+
               const hasTokenOnMarker = activeMap.tokens.some((tok) => {
                 if (
                   tok.isHidden &&
@@ -8357,7 +8363,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                 );
               });
               const canInteractMarker =
-                (role === 'gm' || canPlayerClick) && !pendingAttackChoice && !draggingTokenId;
+                !pendingAttackChoice && !draggingTokenId;
               const markerAccent =
                 marker.kind === 'light'
                   ? marker.lightEnabled === false
@@ -8389,6 +8395,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                 <div
                   key={marker.id}
                   data-map-chest={marker.kind==='chest'?marker.id:undefined}
+                  data-finding-active={isSelected?'yes':undefined}
                   data-map-trap={marker.kind==='trap'?marker.id:undefined}
                   data-map-door={marker.kind==='door'?marker.id:undefined}
                   onMouseDown={!hasTokenOnMarker ? handleMarkerMouseDown : undefined}
@@ -8480,8 +8487,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       {!marker.revealed && role === 'gm' && (
                         <span className="text-amber-300">[SECRETO]</span>
                       )}
-                      {!marker.revealed && role !== 'gm' && isSpottedByMe && (
-                        <span className="text-purple-300" title="Percebido por você">👁️</span>
+                      {!marker.revealed && role !== 'gm' && (
+                        <span className="text-teal-200" title="Percebido por você"><Eye size={12}/></span>
                       )}
                       <span className="truncate">{marker.title}{marker.kind==='door'?' · '+doorNames[marker.doorState??'closed']:''}</span>
                       {hasLoot && (
@@ -8493,7 +8500,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   )}
 
                   {/* Player Treasure / Interactive Door Popover */}
-                  {role !== 'gm' && isSelected && isVisibleToPlayer && (
+                  {role !== 'gm' && isSelected && (
                     <MarkerPanel>
                       <div className="flex items-center justify-between border-b pb-1" style={{ borderColor: 'var(--border-subtle)' }}>
                         <span className="font-display font-bold text-amber-300 truncate">
@@ -8792,125 +8799,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       {marker.kind==='door'&&<MapDoor door={marker} map={activeMap}
                         changeDc={dc=>updateActiveMap(m=>({...m,gmMarkers:m.gmMarkers?.map(d=>d.id===marker.id?{...d,lockDc:dc}:d)}))}/>}
 
-                      {/* Selective Per-Player Visibility & Perception DC */}
-                      <div className="rpg-card p-2 rounded-lg space-y-1.5 text-[10px]">
-                        <div className="flex items-center justify-between gap-1.5">
-                          <span className="font-display font-bold text-purple-300">
-                            <Eye size={13} className="inline mr-1"/>{marker.revealed?'Ao ocultar, manter para':'Visível para'}
-                          </span>
-                          <label className="flex items-center gap-1">
-                            <span className="opacity-75">CD</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={35}
-                              placeholder="—"
-                              value={marker.perceptionDc ?? ''}
-                              onChange={(e) => {
-                                const raw = Number(e.target.value);
-                                const val = raw > 0 ? raw : undefined;
-                                updateActiveMap((m) => ({
-                                  ...m,
-                                  gmMarkers: (m.gmMarkers || []).map((gm) =>
-                                    gm.id === marker.id ? { ...gm, perceptionDc: val } : gm
-                                  ),
-                                }));
-                              }}
-                              className="rpg-input w-12 py-0.5 px-1 text-center font-mono-dice"
-                              title="CD de Percepção (0 = sem teste automático). Quem rolar Percepção >= CD vê automaticamente!"
-                            />
-                          </label>
-                        </div>
-                        {campaign.characters.length > 0 && (
-                          <div className="flex flex-wrap gap-1">
-                            {campaign.characters.map((ch) => {
-                              const canSee = (marker.visibleToCharacterIds || []).includes(ch.id);
-                              return (
-                                <button
-                                  key={`mk-vis-${ch.id}`}
-                                  aria-pressed={canSee}
-                                  type="button"
-                                  onClick={() =>
-                                    updateActiveMap((m) => ({
-                                      ...m,
-                                      gmMarkers: (m.gmMarkers || []).map((gm) => {
-                                        if (gm.id !== marker.id) return gm;
-                                        const cur = gm.visibleToCharacterIds || [];
-                                        return {
-                                          ...gm,
-                                          visibleToCharacterIds: canSee
-                                            ? cur.filter((id) => id !== ch.id)
-                                            : [...cur, ch.id],
-                                        };
-                                      }),
-                                    }))
-                                  }
-                                  className={`px-1.5 py-0.5 rounded border cursor-pointer ${
-                                    canSee
-                                      ? 'bg-purple-600/45 border-purple-400 text-purple-100 font-bold'
-                                      : 'bg-black/30 border-white/15 opacity-70 hover:opacity-100'
-                                  }`}
-                                >
-                                  {canSee ? '👁️ ' : ''}{ch.name}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                        {(marker.perceptionDc ?? 0) > 0 && campaign.characters.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const dc = marker.perceptionDc || 12;
-                              const passedIds: string[] = [];
-                              const passedNames: string[] = [];
-                              campaign.characters.forEach((ch) => {
-                                const st = computeCharacterStats(ch, campaign);
-                                const percepBonus =
-                                  st.skills['percepcao']?.total ??
-                                  st.attributes['sab']?.mod ??
-                                  0;
-                                const d20 = Math.floor(Math.random() * 20) + 1;
-                                const tot = d20 + percepBonus;
-                                if (tot >= dc) {
-                                  passedIds.push(ch.id);
-                                  passedNames.push(`${ch.name} (${tot})`);
-                                }
-                              });
-                              if (passedIds.length > 0) {
-                                updateActiveMap((m) => ({
-                                  ...m,
-                                  gmMarkers: (m.gmMarkers || []).map((gm) =>
-                                    gm.id === marker.id
-                                      ? {
-                                          ...gm,
-                                          visibleToCharacterIds: Array.from(
-                                            new Set([
-                                              ...(gm.visibleToCharacterIds || []),
-                                              ...passedIds,
-                                            ])
-                                          ),
-                                        }
-                                      : gm
-                                  ),
-                                }));
-                                showTacticalAlert(
-                                  `👁️ Percepção (CD ${dc}): ${passedNames.join(', ')} avistou "${marker.title}"!`
-                                );
-                              } else {
-                                showTacticalAlert(
-                                  `Ninguém passou na Percepção (CD ${dc}) para notar "${marker.title}".`
-                                );
-                              }
-                            }}
-                            className="w-full py-1 rounded bg-purple-950/75 hover:bg-purple-900 border border-purple-400/50 text-purple-200 font-display font-bold cursor-pointer"
-                            title="Rola Percepção secreta para todos os heróis e libera este marcador apenas para quem passar!"
-                          >
-                            🎲 Testar Percepção do Grupo (CD {marker.perceptionDc})
-                          </button>
-                        )}
-                      </div>
-
+                      <MarkerAudience campaign={campaign} map={activeMap} marker={marker}
+                        edit={fn=>updateActiveMap(m=>({...m,gmMarkers:m.gmMarkers?.map(d=>d.id===marker.id?fn(d):d)}))}/>
                       <div className="flex items-center gap-1.5">
                         <button
                           onClick={() =>

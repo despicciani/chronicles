@@ -52,6 +52,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 158 · Descobertas
+
+- Na barra do mapa, use o ícone de mapa com alfinete. **Descobertas** lista as marcas que seu herói consegue ver, com direção e distância em linha de grade. Procure por nome, tipo ou descrição. O contador indica novidades privadas desde que você abriu o mapa.
+- Escolha uma entrada para aproximar a câmera da marca e abrir o painel. **Voltar à vista anterior** restaura o enquadramento original. O movimento da câmera é local.
+- **Marcas do mapa** permite ao mestre procurar também segredos, inclusive sob névoa. Os retratos indicam quem mantém acesso quando a marca está oculta. Clique num retrato para conceder ou retirar acesso.
+- **Testar Percepção** na marca oculta mostra os resultados ao mestre. O teste considera quem está neste mapa, tem visão da casa e ainda não percebeu a marca. A rolagem individual usa as mesmas restrições de visão. A busca dispensa acentos.
+
 ## Vigília 157 · Armadilhas no caminho
 
 - **Mestre** — abra a armadilha e marque **Permitir desarme** se quiser oferecer o teste de Ladinagem. A CD do desarme é independente da salvaguarda. Escreva uma pista no campo de descrição da armadilha ou passagem. Quem descobrir a marca poderá lê-la.

@@ -393,7 +393,14 @@ function preserveGmSecretsOnPlayerPatch(
     const missingHiddenTokens = (authMap.tokens || []).filter(
       (t) => t.isHidden && !incTokenIds.has(t.id)
     );
-    const incMarkerIds = new Set((incMap.gmMarkers || []).map((gm) => gm.id));
+    // A stale sheet patch must not revoke someone else's private discovery.
+    const originals=new Map((authMap.gmMarkers||[]).map(m=>[m.id,m]));
+    const markers=(incMap.gmMarkers||[]).map(m=>{
+      const original=originals.get(m.id);
+      // preserveDoors compares revisions below to protect action costs.
+      return !original||original.kind==='door'||original.kind==='trap'?m:original;
+    });
+    const incMarkerIds = new Set(markers.map(m=>m.id));
     const missingHiddenMarkers = (authMap.gmMarkers || []).filter(
       (gm) => !gm.revealed && !incMarkerIds.has(gm.id)
     );
@@ -402,7 +409,7 @@ function preserveGmSecretsOnPlayerPatch(
       name: authMap.name,
       soundSources: authMap.soundSources,
       tokens: [...(incMap.tokens || []), ...missingHiddenTokens],
-      gmMarkers: [...(incMap.gmMarkers || []), ...missingHiddenMarkers],
+      gmMarkers: [...markers, ...missingHiddenMarkers],
     };
   });
 
