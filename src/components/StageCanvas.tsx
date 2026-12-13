@@ -6,7 +6,8 @@ import {RescueButton} from './Rescue';
 import './stage/map-labels.css';
 import {DeploymentLayer} from './stage/DeploymentLayer';
 import {useNameplates} from './stage/useNameplates';
-import {StealthWatch} from './stage/StealthWatch';
+import {revealStealth} from '../shared/stealth';
+import {StealthWatch,VeilBreak} from './stage/StealthWatch';
 import {CarriedAura,LightSelector,LightShortcut} from './stage/CarriedLight';
 import {LampAura,LampGlyph,MapLamp,LampInfo} from './stage/MapLamp';
 import {lampRadius} from '../shared/mapLighting';
@@ -383,6 +384,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   const dragPath = trailRef.current?.cells ?? [];
   const [dropHighlightCell, setDropHighlightCell] = useState<{ x: number; y: number } | null>(null);
   const [alwaysShowNames, setAlwaysShowNames] = useState(() => localStorage.getItem('chronicle_map_all_names') === '1');
+  const traceLayer=useRef<HTMLDivElement>(null);
   const [hoveredTokenId, setHoveredTokenId] = useState<string | null>(null);
   const [selectedTokenId, setSelectedTokenId] = useState<string | null>(null);
   const [selectedTokenIds, setSelectedTokenIds] = useState<string[]>([]);
@@ -5942,6 +5944,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
               })}
             </div>
 
+            {role==='gm'&&<div ref={traceLayer} className="absolute inset-0 pointer-events-none z-10"/>}
             {/* Visual Concentration Arcane Tethers (Caster -> Concentrating Spell Targets) */}
             {(() => {
               const tethers: Array<{
@@ -6696,6 +6699,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       <path d="M10 11l3 5-3 5-3-5z" fill="#ceb7df"/>
                     </svg>}
                   {effectiveCondIds.includes('cond-caido') && <span className="token-prone-mark" aria-label="Caído"/>}
+                  {(role==='gm'||tok.type==='character'&&tok.referenceId===myCharacter?.id)&&
+                    <VeilBreak key={activeMap.id+tok.id} hidden={tok.stealthTotal!=null}/>}
                   <FlightMark key={activeMap.id} elevated={(tok.elevationMeters||0)>0} prone={effectiveCondIds.includes('cond-caido')}/>
 
                   {outcome&&<OutcomeMark value={outcome} conceal={hideHealth} manual={reviewing} size={tokPx}/>}
@@ -7263,8 +7268,12 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         <LightSelector map={activeMap} token={tok}/>}
 
                       {(role==='gm'||tok.type==='character'&&tok.referenceId===myCharacter?.id)&&
-                        <StealthWatch map={activeMap} token={tok} reveal={()=>updateActiveMap(m=>({...m,
-                          tokens:m.tokens.map(t=>t.id===tok.id?{...t,stealthTotal:null}:t)
+                        <StealthWatch map={activeMap} token={tok} layer={traceLayer} cell={cellPx}
+                          locate={(other,size)=>{
+                            setCameraPan({x:Math.round(totalW/2-(other.x+size/2)*cellPx),y:Math.round(totalH/2-(other.y+size/2)*cellPx)});
+                            setSelectedTokenId(null);
+                          }} reveal={()=>updateActiveMap(m=>({...m,
+                          tokens:m.tokens.map(t=>t.id===tok.id?revealStealth(t):t)
                         }))}/>}
                         </div>
                       </details>

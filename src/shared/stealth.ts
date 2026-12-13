@@ -27,7 +27,7 @@ export function hidingPlace(c:CampaignState,map:TacticalMap,token:MapToken){
     const adjacent=getGridSpanDistance(token.x,token.y,size,other.x,other.y,otherSize,meters).squares<=1;
     const blocked=evaluateLineOfSightAndCover(map,{...other,size:otherSize},{...token,size},false).blockedByWall;
     const pp=getTokenPassivePerception(other,c);
-    return [{other,pp,adjacent,blocked,detected:token.stealthTotal!=null&&pp>=token.stealthTotal}];
+    return [{other,pp,size,otherSize,adjacent,blocked,detected:token.stealthTotal!=null&&pp>=token.stealthTotal}];
   });
   const near=observers.find(o=>o.adjacent&&!o.blocked);
   const exposed=!cover&&!shadow&&observers.find(o=>!o.blocked);
@@ -60,6 +60,8 @@ export function resolveHide(c:CampaignState,q:HideCommand,owner:string|undefined
   const gm=owner===undefined;
   if(!cb||!gm&&(!hero||hero.id!==owner||cb!==c.combat.combatants[c.combat.currentTurnIndex]))
     throw Error('Aguarde o turno do seu herói.');
+  if(token.stealthTotal!=null&&token.stealthRevision&&q.stamp===hidePreview(c,map,{...token,stealthRevision:token.stealthRevision-1}).stamp)
+    throw Error('Teste já resolvido. Furtividade '+token.stealthTotal+'.');
   if(q.stamp!==stamp||!['normal','advantage','disadvantage'].includes(q.mode))throw Error('A situação mudou. Abra o teste de novo.');
   if(cb.hp<=0||hero&&hero.hp<=0||isTokenIncapacitated(token,hero,c.compendium.conditions))throw Error('Sem condições de se esconder.');
   if((cost==='Bônus'?getCombatantBonusActionsRemaining(cb):getCombatantActionsRemaining(cb))<1)
@@ -83,6 +85,11 @@ export function resolveHide(c:CampaignState,q:HideCommand,owner:string|undefined
   return {state,entry};
 }
 
+// A cleared result needs its own revision, including for legacy totals without one.
+export function revealStealth(t:MapToken):MapToken{
+  return t.stealthTotal==null?t:{...t,stealthTotal:null,stealthRevision:(t.stealthRevision??0)+1};
+}
+
 export function preserveStealth(live:CampaignState,incoming:CampaignState){
   const stale=new Set<string>();
   const maps=incoming.maps.map(map=>{
@@ -90,7 +97,11 @@ export function preserveStealth(live:CampaignState,incoming:CampaignState){
     if(!old)return map;
     const tokens=map.tokens.map(t=>{
       const before=old.tokens.find(o=>o.id===t.id&&o.referenceId===t.referenceId);
-      if(!before||(before.stealthRevision??0)<=(t.stealthRevision??0))return t;
+      if(!before)return t;
+      const current=before.stealthRevision??0,revision=t.stealthRevision??0;
+      if(current===revision&&(before.stealthTotal??null)===(t.stealthTotal??null))return t;
+      if(before.stealthTotal!=null&&revision===current+1&&t.stealthTotal===null)return t;
+      if(!current&&!revision&&before.stealthTotal==null)return t;
       stale.add(t.id);
       return {...t,stealthRevision:before.stealthRevision,stealthTotal:before.stealthTotal};
     });

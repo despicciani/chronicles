@@ -15,7 +15,7 @@ import {takeTreasure,treasureContents,type TreasureReply} from '../shared/collec
 import { duelUnavailable } from '../shared/duelAvailability';
 import { claimLoot, type LootClaim } from '../shared/lootClaims';
 import {matchingHero} from '../shared/heroSeat';
-import {hidePreview,hidingPlace,resolveHide} from '../shared/stealth';
+import {hidePreview,hidingPlace,resolveHide,revealStealth} from '../shared/stealth';
 import {eventId as newEventId} from '../utils/eventId';
 import {emptyInbox,receiveChat,readChat,hydrateChat} from '../shared/chatInbox';
 import {audience,planMessage,visibleMessage} from '../shared/chat';
@@ -5119,10 +5119,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                       tokens: m.tokens.map((t) =>
                         t.id === attackerToken.id
                           ? {
-                              ...t,
+                              ...revealStealth(t),
                               helpedNextAttack: hasAttackRoll ? undefined : t.helpedNextAttack,
-                              // D&D 5e: attacking reveals hidden/stealthed attacker after Ambush Advantage is applied
-                              stealthTotal: null,
                               activeConditionIds: (t.activeConditionIds || []).filter(
                                 (cid) => cid !== 'cond-invisivel'
                               ),
@@ -6057,8 +6055,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                               tokens: m.tokens.map((t) =>
                                 t.id === attackerToken.id
                                   ? {
-                                      ...t,
-                                      stealthTotal: null,
+                                      ...revealStealth(t),
                                       ...(choice.isLegendaryAction && t.isBoss
                                         ? {
                                             legendaryActionsRemaining: Math.max(
@@ -8874,8 +8871,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                           tokens: m.tokens.map((t) =>
                             t.id === aoeCasterTokPre.id
                               ? {
-                                  ...t,
-                                  stealthTotal: null,
+                                  ...revealStealth(t),
                                   activeConditionIds: (t.activeConditionIds || []).filter(
                                     (cid) => cid !== 'cond-invisivel'
                                   ),

@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.161').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.162').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -133,19 +133,53 @@ app.whenReady().then(async () => {
       await until(()=>fn("!!document.querySelector('.v-stealth')"),'stealth menu');
       await fn("document.querySelector('.v-stealth').closest('details').open=true;document.querySelector('.v-stealth').scrollIntoView({block:'center'})");
     }
-    assert.equal(await run("document.querySelectorAll('.vw-list>div').length"),0);
-    assert.equal(await gm.run("document.querySelectorAll('.vw-list>div').length"),2);
+    assert.equal(await run("document.querySelectorAll('.vw-list>button').length"),0);
+    assert.equal(await gm.run("document.querySelectorAll('.vw-list>button').length"),2);
     for(let i=0;i<8;i++){gm.w.webContents.invalidate();await gm.w.webContents.capturePage();await wait(180)}
     const b=await gm.run("(()=>{const b=document.querySelector('.v-stealth').getBoundingClientRect();return {x:Math.max(0,Math.floor(b.left)-8),y:Math.max(0,Math.floor(b.top)-8),width:Math.ceil(b.width)+16,height:Math.ceil(b.height)+16}})()");
-    fs.writeFileSync('release/previews/furtivo161.png',(await gm.w.webContents.capturePage()).crop(b).toPNG());
+    fs.writeFileSync('release/previews/furtivo162.png',(await gm.w.webContents.capturePage()).crop(b).toPNG());
+    await wait(2550);
+    await gm.run("document.querySelector('.vw-list>button').dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))");
+    await until(()=>gm.run("!!document.querySelector('.v-watch-trace')"),'local trace');
+    assert.ok(!await run("!!document.querySelector('.v-watch-trace')"));
+    for(let i=0;i<3;i++){gm.w.webContents.invalidate();await gm.w.webContents.capturePage();await wait(160)}
+    fs.writeFileSync('release/previews/vigia162.png',(await gm.w.webContents.capturePage()).toPNG());
+    await gm.run("document.querySelector('.vw-list>button').click()");
+    await until(()=>gm.run("!document.querySelector('.v-watch-trace')"),'closed trace');
+    await run("document.querySelector('.v-stealth>button').click()");
+    const actor="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.find(t=>t.id==='t0')";
+    for(const fn of [gm.run,run]){
+      await until(()=>fn(actor+".stealthRevision===2&&"+actor+".stealthTotal==null"),'manual reveal');
+      assert.ok(await fn("!!document.querySelector('.v-veil-break')"));
+    }
     await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,round:2,combatants:c.combat.combatants.map(b=>({...b,actionAvailable:true,actionsRemaining:1,bonusActionAvailable:true,bonusActionsRemaining:1}))}}))");
     await until(()=>run("table.campaign.combat.round===2"),'new round');
     await run(hide);
     await until(()=>run("!!table.pendingManualRoll"),'player test');
     await run(roll);
-    await until(()=>gm.run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[0].stealthRevision===2"),'player only roll');
+    await until(()=>gm.run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[0].stealthRevision===3"),'player only roll');
     assert.equal(await gm.run("table.campaign.rollLog[0].rollerRole"),'player');
-    console.log('PASS simultaneous stealth, GM-only perception, player second turn');return;
+    const strike="{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Flecha da noite',attackFormula:'1d20+99',damageFormula:'1d6',damageType:'Perfurante',range:'18m',actionCost:'Livre',costMp:0,diceSkin:'gold'},m.tokens[1])};void 0";
+    await gm.run("window.oldAmbush=structuredClone("+actor+");void 0");
+    await run(strike);
+    await until(()=>run("table.activeDuel?.phase==='ready-attack'"),'ambush');
+    await until(()=>gm.run("table.activeDuel?.phase==='ready-attack'"),'GM sees prepared ambush');
+    await run("table.dismissDuel()");
+    for(const fn of [gm.run,run]){
+      await until(()=>fn("!table.activeDuel"),'cancel ambush');
+      assert.ok(await fn(actor+".stealthTotal!=null&&"+actor+".stealthRevision===3"));
+    }
+    await wait(180);
+    await run(strike);
+    await until(()=>run("table.activeDuel?.phase==='ready-attack'"),'ambush retry');
+    assert.ok(await gm.run(actor+".stealthTotal!=null"));
+    await run("table.rollDuelAttack()");
+    for(const fn of [gm.run,run])await until(()=>fn(actor+".stealthRevision===4&&"+actor+".stealthTotal==null"),'attack reveal');
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,gold:1432}),maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,tokens:m.tokens.map(t=>t.id==='t0'?window.oldAmbush:t)})}))");
+    for(const fn of [gm.run,run]){
+      await until(()=>fn("table.campaign.characters[0].gold===1432&&"+actor+".stealthRevision===4&&"+actor+".stealthTotal==null"),'stale sheet keeps reveal');
+    }
+    console.log('PASS simultaneous stealth, private trace, manual reveal, player second turn, cancel, attack reveal, late edit');return;
   }
   if(process.argv.includes('--carried')){
     await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,items:[...c.compendium.items,{...c.compendium.items[0],id:'brand',name:'Tocha de breu',lightMode:'shared',lightRadiusMeters:6},{...c.compendium.items[0],id:'wick',name:'Lanterna dos vigias',lightMode:'shared',lightRadiusMeters:9}],abilities:[...c.compendium.abilities,{...c.compendium.abilities[0],id:'night',name:'Olhos da noite',actionType:'Passiva',lightMode:'personal-darkvision',lightRadiusMeters:18}]},characters:c.characters.map((h,i)=>i===0?{...h,inventory:[{itemId:'brand',quantity:1},{itemId:'wick',quantity:1}],knownAbilityIds:['night']}:i===1?{...h,ownerPlayerId:'witness',knownAbilityIds:[]}:h),maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,fogEnabled:false,darknessEnabled:true,weather:'rain',weatherEffectsEnabled:true,terrainCells:{'4,2':'wall'}})}))");
