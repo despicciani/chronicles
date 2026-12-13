@@ -56,6 +56,7 @@ export function useFallDamage({
   };
   const setTokenElevation = useCallback(
     (mapId: string, tokenId: string, nextElevationMeters: number) => {
+      if(!Number.isFinite(nextElevationMeters))return;
       const clamped = Math.max(0, Math.min(120, Math.round(nextElevationMeters * 10) / 10));
       updateCampaign((prev) => ({
         ...prev,

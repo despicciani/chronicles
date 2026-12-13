@@ -38,12 +38,14 @@ import { soundEngine } from '../utils/soundEngine';
 import { MapSoundControls } from './stage/MapSoundControls';
 import { audibleMapSources, mapSoundNames } from '../shared/mapSound';
 import { Volume2 } from 'lucide-react';
+import {TokenMenu} from './stage/TokenMenu';
+import {Altitude} from './stage/Altitude';
 import { hasFlight } from '../shared/flight';
 import { flushSync } from 'react-dom';
 import {
   AlertTriangle,
-  ArrowDown,
-  ArrowUp,
+
+
   ChevronDown,
   ChevronUp,
   Clapperboard,
@@ -4807,6 +4809,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       <div
         ref={viewportRef}
         onMouseDownCapture={e => {
+          if((e.target as Element).closest('.token-command-menu'))return;
           const pan = e.button === 1 || (e.button === 0 && spacePressedRef.current);
           if (e.button === 0) suppressReleaseSelection.current = pan || !!pendingAttackChoice || !!route || !!panDragRef.current;
           if (pan || panDragRef.current) {
@@ -6760,27 +6763,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   <TokenImpacts size={tokPx} hits={tokenVfx} temp={Math.max(0,linkedChar?.tempHp||0)}/>
 
                   {/* Token Floating Context Action Menu (Unclipped + Auto-Flip Above/Below & Left/Right!) */}
-                  {isMenuOpen && !draggingTokenId && (() => {
-                    const gRect = gridRef.current?.getBoundingClientRect();
-                    const tokScreenY = gRect ? gRect.top + tok.y * cellPx : tok.y * cellPx;
-                    const tokScreenX = gRect
-                      ? gRect.left + (tok.x + tok.size / 2) * cellPx
-                      : (tok.x + tok.size / 2) * cellPx;
-                    const openBelow = tokScreenY < window.innerHeight * 0.48;
-                    const horizClass =
-                      tokScreenX < 180
-                        ? 'left-0'
-                        : tokScreenX > window.innerWidth - 180
-                          ? 'right-0'
-                          : 'left-1/2 -translate-x-1/2';
-                    return (
-                    <div
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onMouseUp={(e) => e.stopPropagation()}
-                      className={`absolute ${
-                        openBelow ? 'top-[115%]' : 'bottom-[115%]'
-                      } ${horizClass} token-command-menu w-64 max-h-[62vh] overflow-y-auto rpg-glass-panel rounded-xl p-3 space-y-2 text-xs shadow-2xl z-50 cursor-default animate-popover`}
-                    >
+                  {isMenuOpen && !draggingTokenId && <TokenMenu>
                       <div className="flex items-center justify-between border-b pb-1.5" style={{ borderColor: 'var(--border-subtle)' }}>
                         <TokenPortrait name={maskHiddenNameForRole(tok.name,role,campaign,tok.id)} imageUrl={linkedChar?.portraitUrl || tok.imageUrl}
                           playerColor={linkedChar?.playerColor || tok.color} frameStyle={linkedChar?.tokenFrameStyle || tok.frameStyle} sizePx={34}/>
@@ -6867,78 +6850,10 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                           showTacticalAlert('Câmera da mesa focada em '+tok.name);
                           setSelectedTokenId(null);
                         } : undefined}/>
-                      {/* 3D Elevation / Flight Controls (↑ / ↓ in 1.5m steps + Fall Damage Trigger) */}
-                      {(() => {
-                        const tokConds = linkedChar
-                          ? linkedChar.activeConditionIds
-                          : tok.activeConditionIds || [];
-                        const isFlyingTok = hasFlight(tokConds, campaign.compendium.conditions);
-                        const curElev = tok.elevationMeters || 0;
-                        const isOwnerOfTok = Boolean(
-                          myCharacter &&
-                            ((tok.type === 'character' && tok.referenceId === myCharacter.id) ||
-                              tok.controlledByCharacterId === myCharacter.id)
-                        );
-                        const canRaise = role === 'gm' || (isOwnerOfTok && isFlyingTok);
-                        const canLower = curElev > 0 && (role === 'gm' || isOwnerOfTok);
-                        if (!canRaise && !canLower) return null;
-                        return (
-                          <details className="token-elevation"><summary><ArrowUp size={14}/>Elevação <b>{curElev} m</b></summary><div className="space-y-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-[10px] font-display font-bold text-sky-200 uppercase tracking-wider">
-                                Elevação
-                              </span>
-                              <span className="font-mono-dice text-[11px] font-bold text-sky-300">
-                                {curElev > 0 ? `↑ ${curElev}m` : 'Solo (0m)'}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                disabled={!canLower}
-                                onClick={() =>
-                                  setTokenElevation(activeMap.id, tok.id, Math.max(0, curElev - 1.5))
-                                }
-                                className="flex-1 py-1 rounded bg-black/45 hover:bg-black/65 border border-sky-400/35 text-sky-200 text-[10px] font-mono-dice font-bold flex items-center justify-center gap-0.5 cursor-pointer disabled:opacity-35"
-                                title="Descer 1,5m"
-                              >
-                                <ArrowDown className="w-3 h-3" /> 1,5m
-                              </button>
-                              <button
-                                type="button"
-                                disabled={!canRaise}
-                                onClick={() => setTokenElevation(activeMap.id, tok.id, curElev + 1.5)}
-                                className="flex-1 py-1 rounded bg-sky-900/60 hover:bg-sky-800/75 border border-sky-400/55 text-sky-100 text-[10px] font-mono-dice font-bold flex items-center justify-center gap-0.5 cursor-pointer disabled:opacity-35"
-                                title="Subir 1,5m"
-                              >
-                                <ArrowUp className="w-3 h-3" /> 1,5m
-                              </button>
-                              {curElev > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => setTokenElevation(activeMap.id, tok.id, 0)}
-                                  className="px-2 py-1 rounded bg-black/45 hover:bg-black/65 border border-white/15 text-[10px] text-[#c7bda9] cursor-pointer"
-                                  title="Pousar suavemente no solo (0m)"
-                                >
-                                  0m
-                                </button>
-                              )}
-                              {role === 'gm' && curElev >= 3 && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    triggerFallDamageCheck(tok.id, activeMap.id, 'Derrubado no ar pelo Mestre!')
-                                  }
-                                  className="px-2 py-1 rounded bg-red-950/80 hover:bg-red-900/80 border border-red-400/60 text-[10px] font-display font-bold text-red-200 cursor-pointer"
-                                  title={`Derrubar de ${curElev}m (rola ${Math.min(20, Math.floor(curElev / 3))}d6 de dano de queda)`}
-                                >
-                                  Cair!
-                                </button>
-                              )}
-                            </div>
-                          </div></details>
-                        );
-                      })()}
+                      <Altitude token={tok} map={activeMap} gm={role==='gm'} owner={isOwnControlledTok}
+                        flying={hasFlight(effectiveCondIds,campaign.compendium.conditions)} visible={surfaceVisible}
+                        change={meters=>setTokenElevation(activeMap.id,tok.id,meters)}
+                        drop={()=>triggerFallDamageCheck(tok.id,activeMap.id,'Derrubado no ar pelo Mestre!')}/>
 
                       <details className="token-command-group">
                         <summary>Ficha e inspeção</summary>
@@ -8343,9 +8258,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       )}
                         </div>
                       </details>
-                    </div>
-                    );
-                  })()}
+                  </TokenMenu>}
                 </div>
               );
             })}

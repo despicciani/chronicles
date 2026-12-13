@@ -1,0 +1,26 @@
+.token-elevation .altitude{padding:6px 0;color:#ddd4bd;font:12px/1.3 var(--font-ui)}
+.altitude-sky{position:relative;height:54px;background:radial-gradient(ellipse 52px 45px at 80% 28%,#b8b7a26b,transparent),linear-gradient(#121928,#40556a);border:1px solid #82673e;border-radius:10px 2px;overflow:hidden}
+.altitude-sky>svg:first-child{width:100%;height:100%}
+.altitude-sky strong{position:absolute;left:8px;top:10px;color:#fff2d7;font:600 22px Alegreya,Georgia,serif;text-shadow:0 2px 3px #000}
+.altitude-sky>svg:last-of-type{position:absolute;left:calc(50% - 8px);width:16px;height:16px;stroke:#f8e0a6;fill:#533d24;filter:drop-shadow(0 1px 2px #000)}
+.altitude-controls,.altitude-actions,.altitude-fall>div,.altitude-controls label,.altitude button,.altitude p{display:flex;gap:4px;align-items:center;justify-content:center}
+.altitude-controls,.altitude-actions,.altitude-fall>div{margin-top:6px}
+.altitude button,.altitude-controls label{height:28px;padding:0 6px;border:1px solid #74654a80;background:linear-gradient(#2a2929,#191920);color:#edd8b4;border-radius:6px 2px;font:600 12px var(--font-ui);cursor:pointer}
+.altitude button:not(:disabled):hover,.altitude button:focus-visible,.altitude-controls label:focus-within{border-color:#e9bc74}
+.altitude button:disabled{opacity:.4;cursor:default}
+.altitude button svg,.altitude p svg{width:13px;height:13px;flex:none}
+.altitude-controls label{min-width:0;background:#11131b;color:#b5c6d9}
+.altitude-controls input{width:100%;min-width:0;background:none;color:#f0e5ce;text-align:right;outline:none;font-size:13px}
+.altitude-controls button[aria-label]:enabled{background:#204338;color:#9ee3c6}
+.altitude small{display:block;color:#c1cfdc;font-size:11px;margin:5px 0}
+.altitude small[role=alert],.altitude p{color:#ffc192}
+.altitude p{margin-top:7px;font-size:11px}
+.altitude-actions button,.altitude-fall button{flex:1}
+.altitude button.altitude-danger{color:#ffc0ae;border-color:#96554888;background:#3d201e}
+.altitude-fall{padding:7px 0 0;text-align:center}
+.altitude-fall strong{font:600 17px Alegreya,Georgia,serif;color:#ffd6b1}
+@media(prefers-reduced-motion:no-preference){
+ .altitude-sky>svg:last-of-type{transition:bottom .25s ease-out}
+ .altitude-fall,.token-elevation[open] .altitude{animation:altitude-in .2s ease-out}
+ @keyframes altitude-in{from{opacity:.25;translate:0 -4px}}
+}

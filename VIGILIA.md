@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 149 · Controle de elevação
+
+Abra o menu de uma miniatura e expanda **Elevação**. Os passos de 1,5 m continuam disponíveis. Para definir a altura exata, digite um valor entre 0 e 120 m com até uma casa decimal e pressione Enter ou clique na marca de confirmação. O mestre pode alterar qualquer altura. Jogadores controlam as próprias criaturas e só podem subir com voo.
+
+**Pousar** leva a criatura ao solo. **Derrubar** exige confirmação do mestre e mostra a quantidade de dados de queda. O painel indica fogo ou ácido visível no solo e o dano base previsto para o início do turno.
+
 ## Vigília 148 · Pouso e terreno
 
 As asas sob a miniatura indicam que ela está elevada. Os anéis se dissipam quando ela toca o chão. Se a última condição de voo terminar no início do turno, o pouso natural continua sem queda e sem a condição Caído. Fogo e ácido no local do pouso aplicam seu próprio dano uma vez. Se outra fonte de voo mantiver a criatura no ar, ela segue protegida do terreno.

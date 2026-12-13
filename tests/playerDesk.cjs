@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.148').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.149').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -2590,6 +2590,74 @@ app.whenReady().then(async () => {
     assert.equal(await run("!!document.querySelector('.journey-volume .v-outcome[data-picked=true]')"),false);
     console.log('PASS two public votes, equal bars and no invented winner');
     console.log('PASS concealed NPC, public alias, portrait, late join, same-title navigation, bookmark restoration, related scenes and recap');return;
+  }
+  if(process.argv.includes('--altitude')){
+    if(process.argv.includes('--compact')){
+      for(const c of [gm,player])c.w.setContentSize(950,620);
+      await wait(350);
+    }
+    await gm.run(`table.updateCampaign(prev=>{
+      const c=structuredClone(prev),m=c.maps.find(m=>m.id===c.activeMapId);
+      const t=m.tokens[0];t.x=6;t.y=4;t.elevationMeters=6;
+      m.fogEnabled=false;m.darknessEnabled=false;m.elementalSurfaces={'6,4':'fire'};
+      m.surfaceConfig={fireDamageFormula:'2d6'};
+      c.characters[0].activeConditionIds=['cond-voando'];
+      return c;
+    })`);
+    const height="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[0].elevationMeters";
+    await until(()=>run(height+"===6"),'elevation');
+    const hit=async(c,sel)=>{const el="document.querySelector("+JSON.stringify(sel)+")";await until(()=>c.run('!!'+el),sel);await c.run(el+'.click()');await wait(120)};
+    const type=async(c,s)=>{await c.run("(()=>{const e=document.querySelector('.altitude input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,"+JSON.stringify(s)+");e.dispatchEvent(new Event('input',{bubbles:true}))})()");await wait(120)};
+    const apply='.altitude button[aria-label]';
+    const shot=async name=>{
+      await gm.run("document.querySelector('.altitude').scrollIntoView({block:'nearest'});void 0");
+      for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(150)}
+      const rect=await gm.run("(()=>{const r=document.querySelector('.token-elevation').getBoundingClientRect();return {x:Math.max(0,Math.floor(r.left)-10),y:Math.max(0,Math.floor(r.top)-8),width:Math.ceil(r.width)+20,height:Math.ceil(r.height)+18}})()");
+      fs.writeFileSync('release/previews/'+(process.argv.includes('--compact')?'compact-':'')+name+'.png',(await gm.w.webContents.capturePage(rect)).toPNG());
+      assert.ok(await gm.run("Array.from(document.querySelectorAll('.altitude button:enabled')).every(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))})"));
+    };
+    for(const c of [gm,player]){
+      for(let i=0;i<2;i++){
+        await c.run("document.querySelector('.map-label').parentElement.dispatchEvent(new MouseEvent('mouseup',{button:0,bubbles:true}));void 0");await wait(180);
+        if(await c.run("!!document.querySelector('.token-elevation')"))break;
+      }
+      await hit(c,'.token-elevation summary');
+      assert.equal(await c.run("!!document.querySelector('.altitude-danger')"),c===gm);
+      assert.ok(await c.run("document.querySelector('.altitude p').textContent.includes('2d6')"));
+    }
+    for(const bad of ['','-1','10,55','120.1','2e2']){
+      await type(gm,bad);
+      assert.ok(await gm.run("document.querySelector('.altitude button[aria-label]').disabled"));
+    }
+    await type(gm,'7,5');
+    assert.equal(await run(height),6);
+    await shot('altitude149');
+    await hit(gm,apply);
+    await until(()=>run(height+'===7.5'),'exact');
+    await hit(gm,'.altitude-danger');
+    assert.equal(await gm.run("document.querySelector('.altitude-fall small').textContent.includes('2d6')"),true);
+    await shot('fall149');
+    await hit(gm,'.altitude-fall button');
+    assert.equal(await run(height),7.5);
+    await type(player,'9.5');
+    await run("document.querySelector('.altitude input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));void 0");
+    await until(()=>gm.run(height+'===9.5'),'player elevation');
+    await hit(player,'.altitude-controls button:first-child');
+    await until(()=>gm.run(height+'===8'),'down');
+    await hit(player,'.altitude-controls button:last-child');
+    await until(()=>gm.run(height+'===9.5'),'up');
+    if(process.argv.includes('--compact')){
+      const before=await run('table.campaign.characters[0].hp');
+      await hit(player,'.altitude-actions button');
+      await until(()=>gm.run(height+'===0'),'soft landing');
+      assert.equal(await gm.run('table.campaign.characters[0].hp'),before);
+      assert.equal(await run("table.campaign.characters[0].activeConditionIds.includes('cond-caido')"),false);
+      console.log('PASS soft landing and compact menu');return;
+    }
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,activeConditionIds:[]})}))");
+    await until(()=>run("document.querySelector('.altitude-controls button:last-child')?.disabled||"+height+"===0"),'no flight');
+    assert.equal(await run("table.campaign.combat.currentTurnIndex"),0);
+    console.log('PASS decimal altitude, invalid values, GM confirmation, player, terrain');return;
   }
   if(process.argv.includes('--touchdown')){
     const ground=process.argv.includes('--acid')?'acid':process.argv.includes('--safe')?'water':'fire';
