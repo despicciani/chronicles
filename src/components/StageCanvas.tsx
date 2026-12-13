@@ -2665,65 +2665,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     const destMap = campaign.maps.find((m) => m.id === destMapId);
     if (!ch || !destMap) return;
 
-    const location = locateRadarHero(ch, campaign.maps, activeMap.id);
-    const srcMapId = location?.map.id;
-    const srcTokenId = location?.token.id;
-
-    if (srcMapId && srcTokenId) {
-      if (srcMapId === destMapId) {
-        focusHeroInRadar(ch.id, destMapId, srcTokenId);
-        return;
-      }
-      moveTokensToMap(srcMapId, destMapId, [srcTokenId]);
-      if (destMapId === activeMap.id) {
-        pendingRadarFocusRef.current = { mapId: destMapId, tokenId: srcTokenId };
-      }
-      return;
-    }
-
-    const chStats = computeCharacterStats(ch, campaign);
-    const pos = findNearestFreeGridCell(
-      destMap,
-      Math.floor(destMap.gridWidth / 2),
-      Math.floor(destMap.gridHeight / 2),
-      1
-    );
-    if (!pos) { showTacticalAlert('Não há espaço neste mapa.'); return; }
-    const newId = `tok-${ch.id}-${Date.now()}`;
-    updateCampaign((prev) => ({
-      ...prev,
-      maps: prev.maps.map((m) =>
-        m.id !== destMapId
-          ? m
-          : {
-              ...m,
-              tokens: [
-                ...m.tokens,
-                {
-                  id: newId,
-                  name: ch.name.split(' ')[0],
-                  type: 'character',
-                  referenceId: ch.id,
-                  x: pos.x,
-                  y: pos.y,
-                  size: 1,
-                  hp: ch.hp,
-                  maxHp: chStats.maxHp,
-                  defense: chStats.defense,
-                  activeConditionIds: ch.activeConditionIds,
-                  isHidden: false,
-                  color: ch.playerColor || ch.tokenColor,
-                  frameStyle: ch.tokenFrameStyle || 'gold',
-                  imageUrl: ch.portraitUrl,
-                },
-              ],
-            }
-      ),
-    }));
-    setActiveCharacterId(ch.id);
-    if (destMapId === activeMap.id) {
-      pendingRadarFocusRef.current = { mapId: destMapId, tokenId: newId };
-    }
+    setShowPlayerRadar(false);
+    window.dispatchEvent(new CustomEvent('vigilia:travel',{detail:{destination:destMapId,heroId}}));
   };
 
   const weatherClass =

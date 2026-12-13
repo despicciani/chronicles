@@ -1,5 +1,5 @@
-import type {CampaignState, TravelCommand, TacticalMap} from './types';
-import {getEffectiveTerrainCells} from './rulesEngine';
+import type {CampaignState, TravelCommand, TacticalMap, MapToken} from './types';
+import {getEffectiveTerrainCells,computeCharacterStats} from './rulesEngine';
 import {prepareMapArrival} from './mapArrival';
 import {switchCombatMap} from './mapCombat';
 import {addLateCombatants} from './lateCombatants';
@@ -15,6 +15,22 @@ export function travelers(c:CampaignState, destination:string) {
   });
 }
 
+// Radar placement also accepts a hero that has never had a miniature.
+export function radarTravelers(c:CampaignState,destination:string,heroId:string){
+  const located=travelers(c,destination).filter(p=>p.hero.id===heroId);
+  if(located.length)return located;
+  const hero=c.characters.find(h=>h.id===heroId);
+  if(!hero||c.maps.some(m=>m.tokens.some(t=>t.type==='character'&&t.referenceId===heroId)))return [];
+  const stats=computeCharacterStats(hero,c);
+  const token:MapToken={
+    id:'arrival-'+(c.travelRevision||0)+'-'+hero.id,name:hero.name.split(' ')[0],type:'character',
+    referenceId:hero.id,x:0,y:0,size:1,hp:hero.hp,maxHp:stats.maxHp,defense:stats.defense,
+    activeConditionIds:hero.activeConditionIds,isHidden:false,color:hero.playerColor||hero.tokenColor,
+    frameStyle:hero.tokenFrameStyle||'gold',imageUrl:hero.portraitUrl
+  };
+  return [{hero,token,map:undefined,copies:0}];
+}
+
 function withoutParty(map:TacticalMap, ids:Set<string>) {
   const tokens=map.tokens.filter(t=>!(t.type==='character' && t.referenceId && ids.has(t.referenceId)));
   return tokens.length===map.tokens.length ? map : {...map,tokens};
@@ -25,10 +41,11 @@ export function planTravel(c:CampaignState,destination:string,heroIds:string[],a
   if(!map || map.mode!=='tactical') throw Error('Escolha um mapa tático.');
   if(!anchor || !Number.isInteger(anchor.x)||!Number.isInteger(anchor.y)||anchor.x<0||anchor.y<0||
     anchor.x>=map.gridWidth||anchor.y>=map.gridHeight) throw Error('Escolha uma casa no mapa.');
-  if(view!=='token-map' && view!=='follow-gm') throw Error('Escolha quem acompanha a viagem.');
+  if(view!=='radar' && view!=='token-map' && view!=='follow-gm') throw Error('Escolha quem acompanha a viagem.');
   const ids=new Set(heroIds);
   if(!ids.size)throw Error('Selecione ao menos um herói.');
-  const choices=travelers(c,destination);
+  if(view==='radar'&&heroIds.length!==1)throw Error('O radar envia um herói por vez.');
+  const choices=view==='radar'?radarTravelers(c,destination,heroIds[0]):travelers(c,destination);
   const party=choices.filter(p=>ids.has(p.hero.id));
   if(party.length!==heroIds.length || party.length!==ids.size)throw Error('O grupo mudou. Confira os viajantes.');
   const destinationMap=withoutParty(map,ids);
@@ -51,7 +68,7 @@ export function planTravel(c:CampaignState,destination:string,heroIds:string[],a
   if(!arrival)throw Error('Falta espaço para o grupo inteiro. Escolha menos heróis ou outro mapa.');
   const placed=arrival.tokens.slice(-party.length);
   const passengers=party.map(({hero,map,token},i)=>({
-    heroId:hero.id,source:map.id,tokenId:token.id,x:placed[i].x,y:placed[i].y,size:token.size
+    heroId:hero.id,source:map?.id??'',tokenId:token.id,x:placed[i].x,y:placed[i].y,size:token.size
   }));
   const command:TravelCommand={kind:'travel',avoidHazards,destination,from:c.activeMapId,revision:c.travelRevision||0,anchor,view,passengers};
   return {command,arrival,ids,placed,destinationMap};
@@ -68,9 +85,9 @@ export function travelParty(c:CampaignState,cmd:TravelCommand){
   const staying=new Map(travelers(c,cmd.destination).map(p=>[p.hero.id,p.map.id]));
   const next=switchCombatMap(c,{
     ...c, travelRevision:(c.travelRevision||0)+1,
-    activeMapId:cmd.destination,
-    settings:{...c.settings,mapViewMode:cmd.view,playerVisibleMapId:cmd.view==='follow-gm'?cmd.destination:
-      c.settings.mapViewMode==='gm-peek'?c.settings.playerVisibleMapId||c.activeMapId:c.activeMapId},
+    activeMapId:cmd.view==='radar'?c.activeMapId:cmd.destination,
+    settings:{...c.settings,mapViewMode:cmd.view==='radar'?'token-map':cmd.view,playerVisibleMapId:cmd.view==='follow-gm'?cmd.destination:
+      (c.settings.mapViewMode==='gm-peek'||(cmd.view==='radar'&&c.settings.mapViewMode==='token-map'))?c.settings.playerVisibleMapId||c.activeMapId:c.activeMapId},
     characters:c.characters.map(h=>ids.has(h.id)?{...h,tokenMapId:cmd.destination}:
       staying.has(h.id)?{...h,tokenMapId:staying.get(h.id)}:h),
     maps:c.maps.map(m=>m.id===cmd.destination?{...m,...arrival}:withoutParty(m,ids))

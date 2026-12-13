@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.94').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.95').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -138,6 +138,39 @@ app.whenReady().then(async () => {
     await until(async()=>await gm.run(camera)===original,'restore zoom and pan');
     assert.equal(await run(camera),other);
     assert.deepEqual(await run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.map(t=>t.x)"),[2,41]);
+    const source=await gm.run("table.campaign.activeMapId");
+    await gm.run("table.updateCampaign(c=>({...c,maps:[c.maps.find(m=>m.id===c.activeMapId),{...c.maps.find(m=>m.id===c.activeMapId),id:'gate95',name:'Jardim das Cinzas',tokens:[],gridWidth:20,gridHeight:12,elementalSurfaces:{'10,6':'fire'}}]}))");
+    await until(()=>run("table.campaign.maps.some(m=>m.id==='gate95')"),'radar destination');
+    async function send(){
+      await gm.run(openRadar);
+      await until(()=>gm.run("!!document.querySelector('.radar-destinations select')"),'select hero');
+      await gm.run("(()=>{const s=document.querySelector('.radar-destinations select');s.value='gate95';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+      await until(()=>gm.run("!!document.querySelector('.v-voyage[open] .v-landing')"),'preview');
+    }
+    await send();
+    assert.equal(await gm.run("document.querySelectorAll('.v-passenger').length"),1);
+    assert.equal(await gm.run("document.querySelector('.v-landing').textContent.includes('11, 7')"),false);
+    for(let i=0;i<3;i++){await gm.w.webContents.capturePage();await wait(150)}
+    fs.writeFileSync('release/previews/landing95.png',(await gm.w.webContents.capturePage()).toPNG());
+    await gm.run("document.querySelector('.v-voyage header button').click()");
+    await wait(150);
+    assert.equal(await run("table.campaign.maps[1].tokens.length"),0);
+    await send();
+    await gm.run("document.querySelector('.v-embark').click()");
+    for(const client of [gm,player]){
+      await until(()=>client.run("table.campaign.maps[1].tokens.length===1"),'arrival');
+      assert.equal(await client.run("table.campaign.activeMapId"),source);
+      assert.equal(await client.run("table.campaign.characters[0].tokenMapId"),'gate95');
+      assert.equal(await client.run("table.campaign.maps[0].tokens.length"),1);
+      assert.equal(await client.run("table.campaign.maps[1].tokens.some(t=>t.x===10&&t.y===6)"),false);
+    }
+    await until(()=>gm.run("!document.querySelector('.v-voyage')"),'radar dialog closed');
+    await gm.run("window.dispatchEvent(new CustomEvent('vigilia:travel',{detail:table.campaign.activeMapId}))");
+    await until(()=>gm.run("!!document.querySelector('.v-voyage header select')&&!!document.querySelector('button.v-passenger')"),'atlas grouped travel');
+    await gm.run("document.querySelector('.v-embark').click()");
+    for(const client of [gm,player])await until(()=>client.run("table.campaign.maps[0].tokens.length===2 && table.campaign.maps[1].tokens.length===0"),'group return');
+    console.log('PASS Atlas return after individual transfer');
+    console.log('PASS radar transfer preview, hazard avoidance, cancellation and individual travel');
     console.log('PASS GM party framing, low HP filter, both tokens visible, local zoom and return');return;
   }
   if(process.argv.includes('--correction-review')){

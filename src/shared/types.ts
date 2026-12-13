@@ -1646,7 +1646,7 @@ export interface TravelCommand {
   destination: string;
   from: string;
   revision: number;
-  view: 'follow-gm' | 'token-map';
+  view: 'follow-gm' | 'token-map' | 'radar';
   anchor: {x:number; y:number};
   passengers: Array<{heroId:string; source:string; tokenId:string; x:number; y:number; size:number}>;
 }

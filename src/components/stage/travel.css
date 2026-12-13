@@ -53,3 +53,9 @@
 .v-chart[data-biome=volcano]{--sea:#422624}
 .v-chart[data-biome=ocean],.v-chart[data-biome=glacier]{--sea:#1c3344}
 .v-voyage .v-ground {font-size:13px;margin:4px 0 8px;color:#efc18d;accent-color:#ccaf73}
+
+.v-solo-map{margin-left:auto;max-width:36%;text-align:right;overflow-wrap:anywhere}
+.v-solo-map strong{display:block;color:#f1dfbc;font:600 16px var(--font-display)}
+.v-voyage aside .v-solo-hero{border-top:0;border-bottom:1px solid #75604480;padding:4px 0 18px;color:#f1e0c1;font:600 16px var(--font-display);overflow-wrap:anywhere}
+.v-solo-hero small{font:13px var(--font-ui)}
+.v-voyage aside .v-landing{padding-top:6px;color:#edcf8d}

@@ -98,3 +98,26 @@ test('Chegada em encontro pausado retoma o turno, inclui os viajantes e limpa a 
   assert.equal(after.pausedMapCombats?.[src.id].combatants.length,1);
   assert.equal(after.pausedMapCombats?.[src.id].combatants[0].tokenId,src.tokens[1].id);
 });
+
+test('Radar conserva a mesa do mestre, separa o viajante e recusa reenvio',()=>{
+  const {c,src,dst,ids}=fixture();
+  const {command}=planTravel(c,dst.id,[ids[0]],{x:2,y:2},'radar');
+  const next=travelParty(c,command);
+  assert.equal(next.activeMapId,src.id);
+  assert.equal(resolveViewedMapId(next,'player',ids[0]),dst.id);
+  assert.equal(resolveViewedMapId(next,'player',c.characters[2].id),src.id);
+  assert.throws(()=>travelParty(next,command));
+  assert.throws(()=>planTravel(c,dst.id,ids,{x:2,y:2},'radar'));
+});
+test('Radar cria só uma miniatura a partir da ficha mais recente e recusa uma origem alterada',()=>{
+  const {c,src,dst,ids}=fixture();
+  const old=src.tokens.shift()!;
+  const {command}=planTravel(c,dst.id,[ids[0]],{x:1,y:1},'radar');
+  c.characters[0].hp=4;
+  const next=travelParty(c,command);
+  assert.equal(next.maps.find(m=>m.id===dst.id)?.tokens[0].hp,4);
+  assert.equal(next.characters[0].tokenMapId,dst.id);
+  assert.throws(()=>planTravel(next,dst.id,[ids[0]],{x:1,y:1},'radar'));
+  src.tokens.push(old);
+  assert.throws(()=>travelParty(c,command),/chegada mudou/);
+});

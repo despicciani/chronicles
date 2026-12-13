@@ -63,9 +63,9 @@ export function HeroRadar({ heroes, maps, current, players, maxHp, frame, follow
             {location && <Eye size={14}/>}
           </button>
           <div className="radar-destinations">
-            {map?.id!==current.id && <button type="button" onClick={()=>move(hero.id,current.id)}>{location ? 'Trazer para ' : 'Colocar em '}{current.name}</button>}
-            {maps.length>1 && <select className="rpg-input" aria-label={'Enviar '+hero.name+' para outro mapa'} value="" onChange={e=>e.target.value && move(hero.id,e.target.value)}>
-              <option value="">Enviar para…</option>{maps.filter(m=>m.id!==map?.id).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
+            {current.mode==='tactical' && map?.id!==current.id && <button type="button" onClick={()=>move(hero.id,current.id)}>{location ? 'Trazer para ' : 'Colocar em '}{current.name}</button>}
+            {maps.some(m=>m.mode==='tactical'&&m.id!==map?.id&&m.id!==current.id) && <select className="rpg-input" aria-label={'Enviar '+hero.name+' para outro mapa'} value="" onChange={e=>e.target.value && move(hero.id,e.target.value)}>
+              <option value="">Enviar para…</option>{maps.filter(m=>m.mode==='tactical'&&m.id!==map?.id&&m.id!==current.id).map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
             </select>}
           </div>
         </div>;
