@@ -716,6 +716,9 @@ export interface GmMapMarker {
   trapDamageFormula?: string;
   trapDamageType?: string;
   trapTriggered?: boolean;
+  trapDisarmed?: boolean;
+  trapRevision?: number;
+  disarmDc?: number;
   targetMapId?: string;
   targetMarkerId?: string;
 }

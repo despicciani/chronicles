@@ -7,6 +7,7 @@ import {useStrikeReels} from './campaign/useStrikeReels';
 import { npcMana, npcManaError } from '../shared/npcMana';
 import {resolveCamp} from '../shared/campRest';
 
+import {disarm,type TrapResult} from '../shared/traps';
 import {operateDoor,type DoorResult} from '../shared/door';
 import {takeTreasure,treasureContents,type TreasureReply} from '../shared/collectTreasure';
 import { duelUnavailable } from '../shared/duelAvailability';
@@ -1313,6 +1314,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
 
     socket.on('save-prompt:updated', (prompt: TacticalSavePrompt | null) => {
+      if(mounted&&prompt?.kind==='trap'&&activeSavePromptRef.current?.id!==prompt.id)soundEngine.playSfxPreset('sword');
       if (!mounted) return;
       activeSavePromptRef.current = prompt;
       setActiveSavePrompt(prompt);
@@ -8576,7 +8578,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         camp.maps.find((m) => m.id === camp.activeMapId) ||
         camp.maps[0];
       const marker = activeMap?.gmMarkers?.find((gm) => gm.id === markerId);
-      if (!marker || marker.kind !== 'trap' || marker.trapTriggered) return;
+      if (!marker || marker.kind !== 'trap' || marker.trapTriggered || marker.trapDisarmed) return;
 
       // Reveal & mark triggered so it does not double-fire
       updateCampaign((prev) => ({
@@ -10994,6 +10996,25 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         sendHandout,
         triggerSound,
         listenToRoom,
+        checkFloor:path=>{
+          const socket=socketRef.current;
+          if(!socket)return false;
+          if(socket.connected)socket.emit('trap:steps',path);
+          return true;
+        },
+        disarmTrap:async q=>{
+          const socket=socketRef.current;
+          if(!socket){
+            const {state,result,prompt}=disarm(campaignRef.current,q,myCharacter?.id||'',newEventId('disarm'));
+            if(!result.error)updateCampaign(()=>state);
+            if(prompt)emitSavePromptState(prompt);
+            return result;
+          }
+          if(!socket.connected)return {error:'Aguarde a reconexão.'};
+          return new Promise<TrapResult>(resolve=>socket.timeout(6000).emit('trap:disarm',q,(error:Error|null,result:TrapResult)=>{
+            resolve(error?{error:'Sem confirmação. Confira o estado da armadilha.'}:result);
+          }));
+        },
         interactDoor:async cmd=>{
           const socket=socketRef.current;
           if(!socket){

@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.156').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.157').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -60,9 +60,9 @@ app.whenReady().then(async () => {
     w.webContents.on('console-message',(_,level,message)=>{if(level>=3)console.log(message)});
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
-    if(process.argv.includes('--passage')||process.argv.includes('--cache')||process.argv.includes('--doors'))await run('window.watchMap=true');
+    if(process.argv.includes('--traps')||process.argv.includes('--passage')||process.argv.includes('--cache')||process.argv.includes('--doors'))await run('window.watchMap=true');
     if(process.argv.includes('--music-return')||process.argv.includes('--foley')||process.argv.includes('--music-blend'))await run('window.soundTest=true;window.watchMap=true');
-    if(!process.argv.includes('--passage')&&!process.argv.includes('--cache')&&!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
+    if(!process.argv.includes('--traps')&&!process.argv.includes('--passage')&&!process.argv.includes('--cache')&&!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
     if(process.argv.includes('--entrance')||process.argv.includes('--scene-clocks')||process.argv.includes('--radar')||process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
@@ -76,7 +76,7 @@ app.whenReady().then(async () => {
     if(process.argv.includes('--ranks-up'))await run('window.rankTest=true;window.watchMap=true');
     if(reconnect && role==='gm')await run('window.gmRoster=true');
     if(process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--ranged')||process.argv.includes('--melee')||process.argv.includes('--area-scene')||process.argv.includes('--outcomes'))await run("window.testCombat=true;window.drawer=false");
-    if(process.argv.includes('--ticks'))await run('window.turnTest=true;window.testCombat=true;window.drawer=false;window.watchMap=true');
+    if(process.argv.includes('--ticks')||process.argv.includes('--touchdown'))await run('window.turnTest=true;window.testCombat=true;window.drawer=false;window.watchMap=true');
     if(process.argv.includes('--scene-clocks')||process.argv.includes('--end-saves')||process.argv.includes('--effect-clock'))await run('window.turnTest=true;window.watchMap=true');
     if(process.argv.includes('--focus-review')&&role==='gm')await run('window.focusGM=true');
     await run(result.outputFiles[0].text);
@@ -113,6 +113,53 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--traps')){
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map(h=>({...h,inspirationPoints:0,hasInspiration:false})),maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,fogEnabled:false,darknessEnabled:false,gmMarkers:[{id:'plate',kind:'trap',title:'Lajes do ossuário',description:'Há um fio de cobre entre as lajes. Ele desaparece numa fenda na pedra.',x:3,y:3,revealed:true,trapDc:14,disarmDc:12},{id:'late',kind:'trap',title:'Espinhos',x:2,y:5,revealed:false,trapDamageFormula:'2'},{id:'early',kind:'trap',title:'Runas',x:2,y:4,revealed:false,trapDamageFormula:'2'}]})}))");
+    const snap=async(c,name)=>{
+      await until(()=>c.run("!!document.querySelector('[data-map-trap=plate]')"),'plate');
+      await c.run("document.querySelector('[data-map-trap=plate]').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))");
+      for(let i=0;i<5;i++){c.w.webContents.invalidate();await c.w.webContents.capturePage();await wait(150)}
+      const b=await c.run("(()=>{const b=document.querySelector('.vt-trap').parentElement.getBoundingClientRect();return {x:Math.max(0,Math.floor(b.left)-82),y:Math.max(0,Math.floor(b.top)-8),width:Math.ceil(b.width)+92,height:Math.ceil(b.height)+16}})()");
+      fs.writeFileSync('release/previews/'+name+'.png',(await c.w.webContents.capturePage()).crop(b).toPNG());
+    };
+    await snap(player,'armadilha157');await snap(gm,'mecanismo157');
+    assert.equal(await run("!!document.querySelector('[data-map-trap=early]')"),false);
+    const query="table.disarmTrap({mapId:table.campaign.activeMapId,id:'plate',revision:0,dc:12})";
+    const outcomes=await run('Promise.all(['+query+','+query+'])');
+    assert.equal(outcomes.filter(r=>r.die).length,1,JSON.stringify(outcomes));
+    await until(()=>gm.run("table.campaign.combat.combatants[0].actionsRemaining===0"),'cost');
+    if(!outcomes.find(r=>r.die).passed){
+      await until(()=>gm.run("table.activeSavePrompt?.kind==='trap'"),'failure triggers');
+      await gm.run("table.dismissSavePrompt()");
+      await until(()=>run("!table.activeSavePrompt"),'closed');
+    }
+    const path="table.checkFloor({mapId:table.campaign.activeMapId,tokenId:'t0',steps:[{x:2,y:3},{x:2,y:4},{x:2,y:5}]})";
+    await run("document.querySelector('.marker-panel button')?.click()");
+    await wait(250);
+    const point=await run("(()=>{const r=document.querySelector('[data-voice-anchor=t0]').getBoundingClientRect(),d=document.querySelector('[data-map-trap=plate]').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2),step:Math.round(d.width)}})()");
+    const drag=async(type,n)=>{w.webContents.sendInputEvent({type,x:point.x,y:point.y+n*point.step,button:'left',clickCount:1,modifiers:type==='mouseMove'?['leftButtonDown']:[]});await wait(160)};
+    await drag('mouseDown',0);
+    for(let n=1;n<=3;n++)await drag('mouseMove',n);
+    assert.equal(await gm.run('!!table.activeSavePrompt'),false);
+    await drag('mouseUp',3);
+    await until(()=>gm.run("table.activeSavePrompt?.title.includes('Runas')"),'mouse release '+JSON.stringify(point));
+    await run(path);
+    for(const cl of [gm,player])await until(()=>cl.run("table.activeSavePrompt?.title.includes('Runas')"),'first contact');
+    const before=await run('table.myCharacter.hp');
+    await run("table.rollSavePromptTarget('t0')");
+    await until(()=>run("!!table.pendingManualRoll"),'roll trap save');
+    await run("table.executeManualRoll('normal');void 0");
+    await until(()=>gm.run("table.activeSavePrompt?.title.includes('Espinhos')"),'next contact');
+    await until(()=>run("table.myCharacter.hp<"+before),'damage applied');
+    await gm.run("table.dismissSavePrompt()");
+    await until(()=>run("!table.activeSavePrompt"),'no duplicate triggers');
+    await gm.run("document.querySelector('.vt-trap button').click()");
+    await until(()=>run("!document.querySelector('[data-map-trap=plate]')"),'rearmed and concealed');
+    const plate="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).gmMarkers.find(d=>d.id==='plate')";
+    await until(()=>gm.run(plate+".trapRevision===2"),'rearm revision');
+    assert.equal(await gm.run(plate+".trapTriggered||"+plate+".trapDisarmed"),false);
+    console.log('PASS traps, competing checks, action, hidden contacts, ordered saves and damage');return;
+  }
   if(process.argv.includes('--passage')){
     await gm.run("table.updateCampaign(c=>{const m=c.maps.find(m=>m.id===c.activeMapId);return {...c,maps:[{...m,mode:'tactical',gmMarkers:[{id:'entrance',kind:'secret',x:2,y:2,title:'A escada submersa',description:'Sob o arco, o ar cheira a chuva. Uma luz fria atravessa os degraus de pedra.',targetMapId:'crypt',targetMarkerId:'hidden',revealed:true}]},{...m,id:'crypt',name:'Bosque das Cinzas',mode:'tactical',tokens:[],gridWidth:20,gridHeight:20,gmMarkers:[{id:'hidden',kind:'secret',title:'Sepulcro',x:10,y:9,revealed:false}]}]}})");
     await until(()=>run("table.campaign.maps.some(m=>m.id==='crypt')"),'destination');

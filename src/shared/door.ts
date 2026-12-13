@@ -15,7 +15,7 @@ function distance(c:CampaignState,t:MapToken,d:GmMapMarker){
 }
 
 export function doorOptions(c:CampaignState,map:TacticalMap,d:GmMapMarker,heroId?:string){
-  const state=d.doorState??'closed';
+  const state=d.kind==='trap'?'locked':d.doorState??'closed';
   const occupied=state==='open'&&map.tokens.some(t=>distance(c,t,d).squares===0);
   const hero=c.characters.find(h=>h.id===heroId);
   const token=hero&&map.tokens.find(t=>t.type==='character'&&t.referenceId===hero.id);
@@ -25,12 +25,12 @@ export function doorOptions(c:CampaignState,map:TacticalMap,d:GmMapMarker,heroId
   const reason=!hero||!token||!reach?'Seu herói precisa estar neste mapa.':
     hero.hp<=0?'Sem PV para interagir.':isTokenIncapacitated(token,hero,c.compendium.conditions)?'Incapacitado para interagir.':
     combat.active&&(!cb||cb!==combat.combatants[combat.currentTurnIndex])?'Aguarde seu turno.':
-    reach.squares>1?'Aproxime-se da porta para interagir.':
+    reach.squares>1?(d.kind==='trap'?'Aproxime-se da armadilha.':'Aproxime-se da porta para interagir.'):
     occupied?'A passagem precisa estar livre.':
     state==='locked'&&cb&&getCombatantActionsRemaining(cb)<1?'Sem ação disponível neste turno.':undefined;
   const stats=state==='locked'&&hero?computeCharacterStats(hero,c):undefined;
   const bonus=stats?.skills.ladinagem?.total??stats?.skills.prestidigitacao?.total??stats?.attributes.des?.mod??0;
-  return {state,hero,cb,occupied,reason,reach,bonus,dc:d.lockDc??13};
+  return {state,hero,cb,occupied,reason,reach,bonus,dc:(d.kind==='trap'?d.disarmDc:d.lockDc)??13};
 }
 
 function reveal(c:CampaignState,map:TacticalMap){
@@ -83,13 +83,13 @@ export function preserveDoors(live:CampaignState,incoming:CampaignState,gm:boole
   let stale=false;
   const maps=incoming.maps.map(map=>{
     const old=live.maps.find(m=>m.id===map.id);
-    const doors=old?.gmMarkers?.filter(d=>d.kind==='door');
+    const doors=old?.gmMarkers?.filter(d=>d.kind==='door'||d.kind==='trap');
     if(!old||!doors?.length)return map;
     let changed=false,outdatedMap=false;
     const markers=(map.gmMarkers||[]).map(m=>{
       const d=doors.find(v=>v.id===m.id);
       if(!d)return m;
-      const outdated=(m.doorRevision??0)!==(d.doorRevision??0);
+      const outdated=d.kind==='trap'?(m.trapRevision??0)!==(d.trapRevision??0):(m.doorRevision??0)!==(d.doorRevision??0);
       outdatedMap ||=outdated;
       if(!gm){
         if(JSON.stringify(d)===JSON.stringify(m))return m;
@@ -97,9 +97,16 @@ export function preserveDoors(live:CampaignState,incoming:CampaignState,gm:boole
         stale ||=outdated&&map.id===live.activeMapId;
         return d;
       }
-      if(!outdated)return m;
+      if(!outdated){
+        if(d.kind==='trap'&&(!!m.trapTriggered!==!!d.trapTriggered||!!m.trapDisarmed!==!!d.trapDisarmed)){
+          changed=true;
+          return {...m,trapRevision:(d.trapRevision??0)+1};
+        }
+        return m;
+      }
       changed=true;
       stale ||=map.id===live.activeMapId;
+      if(d.kind==='trap')return {...m,trapTriggered:d.trapTriggered,trapDisarmed:d.trapDisarmed,trapRevision:d.trapRevision,revealed:d.revealed};
       return {...m,doorState:d.doorState,doorRevision:d.doorRevision,revealed:d.revealed};
     });
     if(!gm)for(const d of doors)if(!markers.some(m=>m.id===d.id)){changed=true;markers.push(d)}

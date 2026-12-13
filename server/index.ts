@@ -1,4 +1,5 @@
 import {spotMarkers} from '../src/shared/spotMarkers';
+import {stepOnTraps,disarm,type TrapCheck,type TrapResult,type FloorPath} from '../src/shared/traps';
 import {operateDoor,preserveDoors,type DoorCommand,type DoorResult} from '../src/shared/door';
 import { RoomMusic } from '../src/shared/roomMusic';
 import {SignalReceipts} from '../src/shared/mapSignals';
@@ -4302,6 +4303,34 @@ io.on('connection', (socket) => {
     broadcastCampaignUpdated();
     schedulePersistState(100);
   };
+  function publishTraps(prompts:TacticalSavePrompt[]){
+    for(const p of prompts)tacticalSaveQueue.update(p,{},showSaveStrike,recordSaveResults);
+    if(prompts.length)io.emit('save-prompt:updated',tacticalSaveQueue.current);
+    else broadcastCampaignUpdated();
+    schedulePersistState(100);
+  }
+  socket.on('trap:steps',(path:FloorPath)=>{
+    try{
+      const hit=stepOnTraps(campaignState,path,passageOwner(),()=>crypto.randomUUID());
+      if(!hit.prompts.length)return;
+      campaignState=hit.state;
+      publishTraps(hit.prompts);
+    }catch(e){console.error('[trap:steps]',e);}
+  });
+  socket.on('trap:disarm',(q:TrapCheck,reply:(r:TrapResult)=>void)=>{
+    if(!q||typeof reply!=='function')return;
+    try{
+      const owner=passageOwner();
+      if(!owner)return reply({error:'Escolha um herói.'});
+      if(liveDuel||tacticalSaveQueue.current)return reply({error:'Conclua a rolagem pendente.'});
+      const {state,result,prompt}=disarm(campaignState,q,owner,crypto.randomUUID());
+      if(state!==campaignState){
+        campaignState=state;
+        publishTraps(prompt?[prompt]:[]);
+      }
+      reply(result);
+    }catch(e){reply({error:(e as Error).message});}
+  });
   socket.on('save-prompt:choice', (request,reply)=>{
     if(typeof reply!=='function')return;
     const prompt=tacticalSaveQueue.current;

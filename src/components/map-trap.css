@@ -1,0 +1,31 @@
+.vt-trap{--iron:#f2b583;display:grid;gap:8px;animation:vt-unfold .32s ease-out;color:#d9cdb6}
+.vt-trap[data-status=safe]{--iron:#91d6b7}
+.vt-trap[data-status=spent]{--iron:#c1b6a8}
+.vt-trap header{display:flex;align-items:center;gap:11px;padding:5px 8px;background:linear-gradient(97deg,#69452d3d,transparent);border-block:1px solid #a285584a}
+.vt-trap header b{font:600 19px var(--font-display,serif);color:var(--iron)}
+.vt-trap p{font-size:11px;line-height:1.45;color:#cbbea9}
+.vt-trap .vt-lore{font:italic 15px/1.28 var(--font-lore,serif);white-space:pre-wrap;overflow-wrap:anywhere}
+.vt-wheel{width:57px;color:var(--iron);filter:drop-shadow(0 2px 3px #0009)}
+.vt-trap[data-status=ready] .vt-cog{animation:vt-ratchet 6s infinite}
+.vt-trap:not([data-status=ready]) .vt-wheel{animation:vt-settle .5s ease-out}
+.vt-config{display:grid;grid-template-columns:1fr 72px;gap:6px 9px;font-size:11px}
+.vt-trap :is(select,input:not([type=checkbox])){width:100%;color:#e8dabb;border:1px solid #79634688;background:#101116;padding:5px;border-radius:3px 7px;display:block;margin-top:3px;font-size:12px}
+.vt-trap input[type=checkbox]{accent-color:#d1ae74}
+.vt-enable,.vt-enable label,.vt-trap button,.vt-risk,.vt-trap output{display:flex;align-items:center;gap:7px}
+.vt-enable{justify-content:space-between;border-top:1px solid #99865b47;padding-top:6px}
+.vt-enable label{cursor:pointer}
+.vt-trap .vt-enable input[type=number]{width:52px;margin:0}
+.vt-trap button{justify-content:center;cursor:pointer;padding:8px 4px;border-radius:3px 10px;border:1px solid #846640;background:linear-gradient(#463524,#241e19);color:#ffe3ad;font-weight:600;transition:.18s}
+.vt-trap button:hover:enabled{filter:brightness(1.26);translate:0 -1px}
+.vt-trap button:disabled{filter:grayscale(1);opacity:.55;cursor:default}
+.vt-check{display:flex;justify-content:space-between;text-align:center;font-size:11px}
+.vt-check b{display:block;font:600 17px var(--font-display,serif);color:#f8e3bc}
+.vt-teeth{display:flex;gap:2px;transform:skewX(-15deg);height:6px}
+.vt-teeth i{flex:1;background:#47302b}
+.vt-teeth i[data-lit=true]{background:#bcaa79;animation:vt-unfold .6s ease-out}
+.vt-trap .vt-risk,.vt-trap [role=alert]{color:#f4ac93}
+.vt-trap output{color:var(--iron);font-weight:600;justify-content:center;animation:vt-unfold .45s ease-out}
+@keyframes vt-unfold{from{opacity:0;translate:0 5px}}
+@keyframes vt-ratchet{0%,36%{transform:rotate(0)}42%,80%{transform:rotate(22.5deg)}86%,100%{transform:rotate(45deg)}}
+@keyframes vt-settle{from{transform:scale(.8);filter:brightness(2)}}
+@media(prefers-reduced-motion:reduce){.vt-trap,.vt-trap *{animation:none!important}}

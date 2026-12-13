@@ -155,6 +155,8 @@ export interface CampaignContextValue {
   executeManualRoll: (chosenMode?: RollAdvantageMode, optionalDc?: number) => void;
   activeAmbientName: string | null;
   listenToRoom:()=>void;
+  checkFloor:(path:import('../../shared/traps').FloorPath)=>boolean;
+  disarmTrap:(q:import('../../shared/traps').TrapCheck)=>Promise<import('../../shared/traps').TrapResult>;
   interactDoor:(cmd:import('../../shared/door').DoorCommand)=>Promise<import('../../shared/door').DoorResult>;
   activeThemeBanner: ThemeMusicBanner | null;
   pings: MapPing[];

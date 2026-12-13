@@ -52,6 +52,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 157 · Armadilhas no caminho
+
+- **Mestre** — abra a armadilha e marque **Permitir desarme** se quiser oferecer o teste de Ladinagem. A CD do desarme é independente da salvaguarda. Escreva uma pista no campo de descrição da armadilha ou passagem. Quem descobrir a marca poderá lê-la.
+- **Jogador** — ao lado de uma armadilha descoberta, clique no mecanismo para conferir bônus, chance e custo. Em combate, tentar desarmar exige uma ação no seu turno. A falha dispara a armadilha e pede a salvaguarda. O sucesso torna a casa segura. A Crônica registra a tentativa.
+- **Movimento** — o servidor verifica as casas percorridas pelos heróis ao soltar a miniatura, inclusive sobre marcas ocultas. Voo evita as placas de chão e saltos testam a aterrissagem. Múltiplos disparos entram na fila em ordem de percurso. Reposicionar com Shift continua livre de contatos.
+- **Rearmar e ocultar** volta a esconder a marca, inclusive para quem já havia descoberto o mecanismo. Armadilhas antigas continuam com o desarme opcional desligado.
+
 ## Vigília 156 · Passagens secretas
 
 - No mapa, abra a passagem e escolha **Preparar travessia**. A prévia começa na saída vinculada. Marque quem vai, ajuste a formação e confira as casas numeradas. Só aparecem heróis do mapa de origem.

@@ -98,6 +98,7 @@ import { SceneCues } from './SceneCues';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import {MarkerPanel} from './MarkerPanel';
 import {prepareCrossing} from './stage/PartyTravel';
+import {MapTrap,TrapGlyph} from './MapTrap';
 import {MapDoor,DoorGlyph} from './MapDoor';
 import {doorNames} from '../shared/door';
 import {MapTreasure,ChestGlyph} from './MapTreasure';
@@ -263,7 +264,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     activeDuel, activeSavePrompt, pendingManualRoll,
     advantageMode,
     setCharacterNextAttackOverride,
-    triggerTrapOnToken,
+    triggerTrapOnToken,checkFloor,
     triggerSecretPassage,
 
     triggerAoESavePrompt,
@@ -296,7 +297,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     'deleteCharacter', 'assistDeathSave', 'gmResolveDeathSave',
     'resolveAssetUrl', 'showTacticalAlert', 'opportunityPrompt', 'triggerOpportunityPrompt',
     'enqueueOpportunityPrompts', 'performCombatManeuver', 'activeDuel', 'activeSavePrompt', 'pendingManualRoll', 'advantageMode',
-    'setCharacterNextAttackOverride', 'triggerTrapOnToken', 'triggerSecretPassage',
+    'setCharacterNextAttackOverride', 'triggerTrapOnToken','checkFloor', 'triggerSecretPassage',
     'triggerAoESavePrompt', 'startCombatFromMap', 'screenShakeIntensity',
     'autoCameraFocus', 'setAutoCameraFocus',
     'shockwaves', 'cameraFocusSignal', 'broadcastCameraFocus', 'moveTokensLive',
@@ -371,6 +372,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     grabX: number;
     grabY: number;
   } | null>(null);
+  const groupTrails = useRef(new Map<string,MovementTrail>());
   const trailRef = useRef<MovementTrail | null>(null);
   const turnKey = JSON.stringify([campaign.id, activeMap?.id, campaign.combat.active, campaign.combat.round,
     campaign.combat.combatants[campaign.combat.currentTurnIndex]?.id]);
@@ -1019,10 +1021,11 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
 
     // 1. ALL Floor Traps along dense walked path (creatures flying above ground do NOT step on floor traps!)
     if (!isFlyingAboveGround) {
-      const steppedTraps = (activeMap.gmMarkers || []).filter(
+      const checked=finalTok.type==='character'&&checkFloor({mapId:activeMap.id,tokenId:finalTok.id,steps:denseWalkedSteps.slice(1)});
+      const steppedTraps = checked?[]:(activeMap.gmMarkers || []).filter(
         (gm) =>
           gm.kind === 'trap' &&
-          !gm.trapTriggered &&
+          !gm.trapTriggered && !gm.trapDisarmed &&
           denseWalkedSteps.some(
             (step, idx) =>
               idx > 0 && doSquaresOverlap(step.x, step.y, finalTok.size || 1, gm.x, gm.y, 1)
@@ -1299,6 +1302,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       );
       if (!snapped) { moveTokensLive(activeMap.id, [{ id: currentTok.id, x: origin.x, y: origin.y }], true); return; }
       finalTok = { ...currentTok, x: snapped.x, y: snapped.y };
+      trail={...trail,cells:[...trail.cells.slice(0,-1),{x:snapped.x,y:snapped.y}]};
       moveTokensLive(activeMap.id, [{ id: finalTok.id, x: snapped.x, y: snapped.y }], true);
     } else if (wasGroupDrag) {
       const groupMoves = activeMap.tokens
@@ -1344,6 +1348,12 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     }
 
     if (movedAny && !origin.shiftFree) applyGroundContacts(finalTok, denseWalkedSteps);
+    if(wasGroupDrag&&!origin.shiftFree){
+      for(const [tokenId,path] of groupTrails.current){
+        if(path.cells.length>1&&selectedTokenIds.includes(tokenId))
+          checkFloor({mapId:activeMap.id,tokenId,steps:path.cells.slice(1)});
+      }
+    }
 
     if (!campaign.combat.active || origin.shiftFree || isGmReposition(finalTok)) return;
 
@@ -1678,6 +1688,15 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
             })
         : [{ id: draggingTokenId, x: targetX, y: targetY }];
 
+      if(isGroupDrag&&!dragOrigin?.shiftFree){
+        for(const move of liveMoves){
+          if(move.id===draggingTokenId)continue;
+          const member=activeMap.tokens.find(t=>t.id===move.id);
+          if(!member||member.type!=='character')continue;
+          const previous=groupTrails.current.get(move.id)??startMovementTrail(member);
+          groupTrails.current.set(move.id,extendMovementTrail(previous,move,undefined,sqMeters,member.size,Infinity,()=>true));
+        }
+      }
       const leadMove = liveMoves.find(move => move.id === draggingTokenId);
       trailRef.current = isGroupDrag && leadMove
         ? extendMovementTrail(trail, leadMove, terrain, sqMeters, leadTok.size, Infinity, () => true)
@@ -6327,6 +6346,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         shiftFree: role === 'gm' && !campaign.combat.active && e.shiftKey,
                         grabX, grabY,
                       });
+                      groupTrails.current.clear();
                       trailRef.current = startMovementTrail(tok);
                     } else if (tool === 'ruler') {
                       setRulerStart({ x: tok.x, y: tok.y });
@@ -8354,7 +8374,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                     : marker.kind === 'item'
                       ? '#38bdf8'
                       : marker.kind === 'trap'
-                        ? '#ef4444'
+                        ? marker.trapDisarmed?'#7fb7a3':marker.trapTriggered?'#a29584':'#e69b6b'
                         : '#a855f7';
               const markerTooltip =
                 role === 'gm'
@@ -8369,6 +8389,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                 <div
                   key={marker.id}
                   data-map-chest={marker.kind==='chest'?marker.id:undefined}
+                  data-map-trap={marker.kind==='trap'?marker.id:undefined}
                   data-map-door={marker.kind==='door'?marker.id:undefined}
                   onMouseDown={!hasTokenOnMarker ? handleMarkerMouseDown : undefined}
                   style={{
@@ -8397,7 +8418,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         : 'w-[74%] h-[74%] rounded-md bg-[#0a0c14]/95 border-2 flex items-center justify-center relative shadow-[0_6px_16px_rgba(0,0,0,0.9)] transition-transform hover:scale-110'
                     }
                     style={{
-                      ...(marker.kind==='door'?{borderRadius:'48% 48% 12% 12%'}:{}),
+                      ...(marker.kind==='trap'?{borderRadius:'50%'}:marker.kind==='door'?{borderRadius:'48% 48% 12% 12%'}:{}),
                       borderColor: markerAccent,
                       boxShadow: `0 0 12px ${markerAccent}55, inset 0 0 8px ${markerAccent}33`,
                     }}
@@ -8416,24 +8437,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                           strokeWidth="1.8"
                         />
                       )}
-                      {marker.kind === 'trap' && (
-                        <>
-                          <circle
-                            cx="12"
-                            cy="12"
-                            r="6.5"
-                            fill="#450a0a"
-                            stroke="#f87171"
-                            strokeWidth="1.8"
-                          />
-                          <path
-                            d="M12 2V6M12 18V22M2 12H6M18 12H22M4.9 4.9L7.8 7.8M16.2 16.2L19.1 19.1M19.1 4.9L16.2 7.8M7.8 16.2L4.9 19.1"
-                            stroke="#fca5a5"
-                            strokeWidth="1.8"
-                            strokeLinecap="round"
-                          />
-                        </>
-                      )}
+                      {marker.kind==='trap'&&<g color={markerAccent}><TrapGlyph marker={marker}/></g>}
                       {marker.kind === 'secret' && (
                         <>
                           <path
@@ -8503,12 +8507,13 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         </button>
                       </div>
                       {marker.kind==='door'&&<MapDoor door={marker} map={activeMap}/>}
+                      {marker.kind==='trap'&&<MapTrap map={activeMap} marker={marker}/>}
                       {marker.kind==='secret'&&marker.targetMapId&&<button className="rpg-btn-primary py-1" onClick={()=>{
                         setSelectedMarkerId(null);
                         triggerSecretPassage(marker.id,activeMap.tokens.find(t=>t.type==='character'&&t.referenceId===myCharacter?.id));
                       }}>Examinar passagem</button>}
 
-                      {marker.kind !== 'door' &&
+                      {marker.kind !== 'trap' && marker.kind !== 'door' &&
                         marker.kind !== 'light' &&
                         (hasLoot ? (
                           <MapTreasure marker={marker} map={activeMap} onEmpty={()=>setSelectedMarkerId(null)}/>
@@ -8534,7 +8539,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                     <MarkerPanel gm>
                       <div className="flex items-center justify-between border-b pb-1" style={{ borderColor: 'var(--border-subtle)' }}>
                         <span className="text-[10px] font-display font-bold uppercase tracking-wider text-amber-300">
-                          {marker.kind==='door'?'Porta do mapa':marker.kind==='chest'?'Baú do mapa':marker.kind==='item'?'Item do mapa':'Segredo do mestre'}
+                          {marker.kind==='trap'?'Armadilha do mapa':marker.kind==='door'?'Porta do mapa':marker.kind==='chest'?'Baú do mapa':marker.kind==='item'?'Item do mapa':'Segredo do mestre'}
                         </span>
                         <button
                           onClick={() => setSelectedMarkerId(null)}
@@ -8559,114 +8564,15 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         placeholder="Nome do segredo..."
                       />
 
-                      {marker.kind === 'trap' && (
-                        <div className="space-y-1.5 p-2 rounded bg-red-950/35 border border-red-500/35 text-[10px]">
-                          <div className="flex items-center justify-between font-display font-bold text-red-300">
-                            <span>Armadilha Automática</span>
-                            <span>{marker.trapTriggered ? 'Disparada' : 'Armada'}</span>
-                          </div>
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <label className="block">
-                              <span className="opacity-75">CD</span>
-                              <input
-                                type="number"
-                                value={marker.trapDc ?? 13}
-                                onChange={(e) => {
-                                  const v = Math.max(5, Number(e.target.value) || 13);
-                                  updateActiveMap((m) => ({
-                                    ...m,
-                                    gmMarkers: (m.gmMarkers || []).map((gm) =>
-                                      gm.id === marker.id ? { ...gm, trapDc: v } : gm
-                                    ),
-                                  }));
-                                }}
-                                className="rpg-input w-full py-0.5 text-center"
-                              />
-                            </label>
-                            <label className="block">
-                              <span className="opacity-75">Salvaguarda</span>
-                              <select
-                                value={marker.trapSaveSkillId || 'reflexos'}
-                                onChange={(e) => {
-                                  const v = e.target.value;
-                                  updateActiveMap((m) => ({
-                                    ...m,
-                                    gmMarkers: (m.gmMarkers || []).map((gm) =>
-                                      gm.id === marker.id ? { ...gm, trapSaveSkillId: v } : gm
-                                    ),
-                                  }));
-                                }}
-                                className="rpg-input w-full py-0.5 text-[10px]"
-                              >
-                                <option value="salv-forca">Vigor Físico (FOR)</option>
-                                <option value="reflexos">Reflexos (DES)</option>
-                                <option value="fortitude">Resiliência (CON)</option>
-                                <option value="salv-inteligencia">Lucidez (INT)</option>
-                                <option value="vontade">Vontade (SAB)</option>
-                                <option value="salv-carisma">Presença (CAR)</option>
-                              </select>
-                            </label>
-                          </div>
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <label className="block">
-                              <span className="opacity-75">Dano</span>
-                              <input
-                                value={marker.trapDamageFormula || '2d6'}
-                                onChange={(e) => {
-                                  const v = e.target.value;
-                                  updateActiveMap((m) => ({
-                                    ...m,
-                                    gmMarkers: (m.gmMarkers || []).map((gm) =>
-                                      gm.id === marker.id ? { ...gm, trapDamageFormula: v } : gm
-                                    ),
-                                  }));
-                                }}
-                                className="rpg-input w-full py-0.5 font-mono-dice"
-                              />
-                            </label>
-                            <label className="block">
-                              <span className="opacity-75">Tipo</span>
-                              <select
-                                value={marker.trapDamageType || 'Perfuração'}
-                                onChange={(e) => {
-                                  const v = e.target.value;
-                                  updateActiveMap((m) => ({
-                                    ...m,
-                                    gmMarkers: (m.gmMarkers || []).map((gm) =>
-                                      gm.id === marker.id ? { ...gm, trapDamageType: v } : gm
-                                    ),
-                                  }));
-                                }}
-                                className="rpg-input w-full py-0.5 text-[10px]"
-                              >
-                                {DAMAGE_TYPE_OPTIONS.map((dt) => (
-                                  <option key={dt} value={dt}>
-                                    {dt}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          </div>
-                          {marker.trapTriggered && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateActiveMap((m) => ({
-                                  ...m,
-                                  gmMarkers: (m.gmMarkers || []).map((gm) =>
-                                    gm.id === marker.id
-                                      ? { ...gm, trapTriggered: false, revealed: false }
-                                      : gm
-                                  ),
-                                }))
-                              }
-                              className="w-full rpg-card py-1 rounded font-display font-bold text-amber-200 cursor-pointer hover:border-amber-400/60"
-                            >
-                              Rearmar &amp; Ocultar Armadilha
-                            </button>
-                          )}
-                        </div>
-                      )}
+                      {(marker.kind==='trap'||marker.kind==='secret')&&<textarea
+                        className="rpg-input w-full text-xs px-2 py-1 rounded resize-y" rows={2}
+                        placeholder="O que os jogadores percebem…" aria-label="Descrição da descoberta"
+                        value={marker.description??''} onChange={e=>{
+                          const description=e.target.value;
+                          updateActiveMap(m=>({...m,gmMarkers:m.gmMarkers?.map(d=>d.id===marker.id?{...d,description}:d)}));
+                        }}/>}
+                      {marker.kind==='trap'&&<MapTrap map={activeMap} marker={marker} damageTypes={DAMAGE_TYPE_OPTIONS}
+                        edit={patch=>updateActiveMap(m=>({...m,gmMarkers:m.gmMarkers?.map(d=>d.id===marker.id?{...d,...patch}:d)}))}/>}
 
                       {/* Secret Passage Target Map Link & Connected Destination Passage */}
                       {marker.kind === 'secret' && (() => {
