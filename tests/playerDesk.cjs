@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.124').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.125').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -3268,6 +3268,51 @@ app.whenReady().then(async () => {
     const tab="[...document.querySelectorAll('button[aria-pressed]')].find(b=>b.textContent.includes('Inventário'))";
     await until(()=>run("!!"+tab+" && "+inventory+"[0].id==='bag-0'"),'player inventory');
     await run(tab+".click()");
+    if(process.argv.includes('--satchel')){
+      await gm.run(`table.updateCampaign(c=>{
+        const relic={id:'star',type:'Item Mágico',slot:'amulet',name:'Talismã do Poente',description:'Uma lasca de sol presa em bronze.',weight:0.2,valueGold:32,maxCharges:4,rechargeType:'short-rest',grantedAbilityId:'ember'};
+        const letter={id:'mail',type:'Carta',name:'Carta de Lyria',description:'A cera azul traz a marca da lua.',weight:0,valueGold:0};
+        const add=['star','item-pocao-cura','mail','star'].map((itemId,i)=>({id:'piece'+i,itemId,quantity:i===1?3:1,equipped:!i,chargesRemaining:i?0:3,customNotes:i===3?'Relíquia de Íris':''}));
+        return {...c,compendium:{...c.compendium,items:[...c.compendium.items,relic,letter],abilities:[...c.compendium.abilities,{...c.compendium.abilities[0],id:'ember',name:'Luz de Âmbar'}]},
+          characters:c.characters.map((h,i)=>i?h:{...h,inventory:[...add,...h.inventory]})};
+      })`);
+      await until(()=>run("document.querySelectorAll('.satchel-row').length===7"),'mixed inventory');
+      const snap=await gm.run(inventory);
+      const list=()=>run("[...document.querySelectorAll('.satchel-name')].map(b=>b.textContent)");
+      const filter=label=>click('.satchel-tabs [aria-label="'+label+'"]');
+      const reset=()=>click('.satchel [aria-label="Limpar filtros"]');
+      const find=async text=>run("(()=>{const el=document.querySelector('.satchel input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,"+JSON.stringify(text)+");el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+      await run("document.querySelector('.armory-pack').scrollIntoView({block:'start'})");
+      for(let n=0;n<5;n++){await player.w.webContents.capturePage();await wait(210)}
+      const rect=await run("(()=>{const b=document.querySelector('.armory-pack').getBoundingClientRect();return {x:Math.floor(b.x)-6,y:Math.floor(b.y)-6,width:Math.ceil(b.width)+12,height:Math.ceil(b.height)+12}})()");
+      fs.writeFileSync('release/previews/pack125.png',(await player.w.webContents.capturePage(rect)).toPNG());
+      await filter('Cartas');
+      assert.deepEqual(await list(),['Carta de Lyria']);
+      assert.doesNotMatch(await run("document.querySelector('.satchel-row').innerText"),/Anel|Equipar/);
+      await filter('Consumíveis');
+      assert.equal((await list()).length,1);
+      await filter('Acessórios');
+      for(let i=0;i<4;i++){await player.w.webContents.capturePage();await wait(170)}
+      fs.writeFileSync('release/previews/charges125.png',(await player.w.webContents.capturePage(rect)).toPNG());
+      assert.equal((await list()).length,2);
+      await click('.satchel-search button:nth-of-type(2)');
+      await click('.satchel-search button:nth-of-type(3)');
+      assert.deepEqual(await list(),['Talismã do Poente']);
+      assert.match(await run("document.querySelector('.satchel-power').innerText"),/3\/4 cargas/);
+      await reset();await find('iris');
+      await until(async()=>(await list()).length===1,'note filter');
+      assert.match(await run("document.querySelector('.satchel-power').innerText"),/0\/4 cargas/);
+      await find('ambar');
+      await until(async()=>(await list()).length===2,'power search');
+      await reset();await click('.satchel-search button:first-of-type');
+      assert.equal((await list()).length,2);
+      await reset();
+      await run("document.querySelector('.armory-pack').style.width='320px'");
+      await wait(200);
+      assert.ok(await run("['.satchel-search','.satchel-tabs','.armory-pack-list'].every(sel=>{const el=document.querySelector(sel);return el.scrollWidth<=el.clientWidth+1})"),'narrow inventory');
+      assert.deepEqual(await gm.run(inventory),snap);
+      console.log('PASS inventory categories, charges per copy, equipped, letters, notes, powers and private filters');return;
+    }
     await until(()=>run("document.querySelectorAll('.gear-toggle').length===3"),'three weapons');
     const before=await gm.run(inventory);
     await run("document.querySelectorAll('.gear-toggle')[1].click()");

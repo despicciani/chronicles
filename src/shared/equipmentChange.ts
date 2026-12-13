@@ -1,5 +1,5 @@
 import type {CampaignState,Character,EquipSlot,ItemDef} from './types';
-import {computeCharacterStats,resolveItemEquipSlot} from './rulesEngine';
+import {computeCharacterStats,itemCharges,resolveItemEquipSlot} from './rulesEngine';
 import {damagePreview,weaponAccess,weaponAttackFormula} from './weaponRules';
 import {criticalFaces,criticalMultiplier} from './criticalDice';
 
@@ -70,9 +70,8 @@ export function compareEquipment(hero:Character,c:CampaignState,id:string){
     const untrained=weaponAccess(h,item.id,c.compendium).untrained;
     const attack=item.attackFormula&&[weaponAttackFormula(item.attackFormula,stats,h,untrained),
       ...stats.attackBonusExtra?[stats.attackBonusExtra]:[],...stats.attackDiceBonuses].join(' + ').replace(/\+\s*-/g,'− ');
-    const max=Math.max(0,Math.floor(item.maxCharges??0));
-    const charges=max?Math.max(0,Math.min(max,entry?.chargesRemaining??max))+'/'+max+' cargas':undefined;
-    const recharge=max?(item.rechargeType==='consumable'?'Consome ao esgotar':item.rechargeType==='short-rest'?'Descanso curto':'Descanso longo'):undefined;
+    const {maxCharges,chargesRemaining,recharge}=itemCharges(item,entry!);
+    const charges=maxCharges?chargesRemaining+'/'+maxCharges+' cargas':undefined;
     const power=c.compendium.abilities.find(a=>a.id===item.grantedAbilityId&&a.actionType!=='Passiva')?.name;
     return {item,name:item.name,charges,recharge,power,attack,untrained,damage:attack&&damagePreview(item,stats,h).label,
       range:attack&&(item.range||'Corpo a corpo (1,5 m)'),

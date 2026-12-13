@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 125 · Mochila
+
+Em **Ficha → Inventário**, selecione uma categoria pelos ícones. Os números contam entradas da mochila, com as pilhas agrupadas. Combine a busca por nome, efeito, técnica ou anotação com **Equipados**, **Mágicos** e **Com cargas**. A seta circular limpa a busca e os filtros.
+
+Cada cópia de uma peça com cargas mostra a própria reserva e a regra de recarga. **Comparar** continua disponível logo abaixo do peso e do valor da peça.
+
 ## Vigília 124 · Na forja
 
 Na ficha, abra **Inventário → Comparar**. Use as setas ou a lista para testar outras peças do mesmo espaço. Os filtros da mochila se aplicam às alternativas. A peça equipada permanece como referência, mesmo quando o filtro a oculta.

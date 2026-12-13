@@ -569,6 +569,15 @@ export interface InventoryChargedAbility {
   quantity: number;
 }
 
+export function itemCharges(item:ItemDef,entry:Character['inventory'][number]) {
+  const maxCharges = Math.max(0, Math.floor(item.maxCharges ?? 0));
+  const chargesRemaining = typeof entry.chargesRemaining === 'number'
+    ? Math.max(0, Math.min(maxCharges, entry.chargesRemaining)) : maxCharges;
+  const recharge = item.rechargeType==='consumable'?'Consome ao esgotar':
+    item.rechargeType==='short-rest'?'Descanso curto':'Descanso longo';
+  return {maxCharges,chargesRemaining,recharge};
+}
+
 export function getInventoryChargedAbilities(
   character: Character | undefined | null,
   campaign: Pick<CampaignState, 'compendium'>
@@ -581,13 +590,7 @@ export function getInventoryChargedAbilities(
     if (!itemDef?.grantedAbilityId) continue;
     const ab = campaign.compendium.abilities.find((a) => a.id === itemDef.grantedAbilityId);
     if (!ab || ab.actionType === 'Passiva') continue;
-    const maxCharges = Math.max(0, Math.floor(itemDef.maxCharges ?? 0));
-    const chargesRemaining =
-      maxCharges > 0
-        ? typeof entry.chargesRemaining === 'number'
-          ? Math.max(0, Math.min(maxCharges, entry.chargesRemaining))
-          : maxCharges
-        : 0;
+    const {maxCharges,chargesRemaining}=itemCharges(itemDef,entry);
     results.push({
       inventoryEntryId: entry.id,
       itemDef,

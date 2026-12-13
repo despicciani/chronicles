@@ -1,0 +1,57 @@
+.armory-pack{container-type:inline-size}
+.armory-pack .satchel{position:static;background:#181618;padding:0;border:1px solid #796042;border-radius:14px 4px 0 0;overflow:hidden}
+.satchel-search,.satchel-search label,.satchel button{display:flex;align-items:center;gap:5px}
+.satchel-search{flex-wrap:wrap;padding:6px;gap:3px;background:linear-gradient(110deg,#342921,#171619)}
+.satchel-search label{flex:1 1 145px;padding-left:9px;background:#100f11;color:#c6aa78;border-radius:9px 2px;border:1px solid #705839}
+.satchel-search input{width:100%;min-width:0;background:none;color:#f3e4d1;padding:5px;font:13px Alegreya,serif}
+.satchel button{cursor:pointer;color:#d4c7b4;font:600 13px Alegreya,serif;justify-content:center;min-width:0}
+.satchel-search button{padding:6px;border-radius:4px;min-height:31px}
+.satchel-search button:disabled{opacity:.4;cursor:default}
+.satchel button:enabled:hover,.satchel button[aria-pressed=true]{color:#ffe5ac;background:#60452969}
+.satchel button:focus-visible{outline:1px solid #ffdb93;outline-offset:-2px}
+.satchel-tabs{display:flex;background:linear-gradient(#151416,#211f20);border-top:1px solid #977d4a55}
+.satchel-tabs button{position:relative;flex:1;gap:4px;padding:8px 0;border-right:1px solid #96794b30;flex-wrap:wrap}
+.satchel-tabs button span{display:none}
+.satchel-tabs button b{font:600 12px Alegreya,serif}
+.satchel-tabs button:after{content:"";position:absolute;bottom:0;width:100%;height:2px;background:linear-gradient(90deg,transparent,#f6ce88,transparent);transform:scaleX(0)}
+.satchel-tabs button[aria-pressed=true]:after{transform:scaleX(1)}
+.satchel-tabs button[data-empty=true]:not(:hover,[aria-pressed=true]){color:#958b81}
+.satchel-tabs button[aria-pressed=true] span{display:block}
+.satchel-tabs button[aria-pressed=true]{flex:0 1 128px}
+.armory-pack .armory-pack-list{display:block;max-height:clamp(216px,39vh,470px);scrollbar-gutter:auto;border-bottom:1px solid #806442}
+.armory-pack .armory-pack-list>.satchel-row{padding:10px 10px 8px;border-radius:0;border:none;border-bottom:1px solid #9c784646;background:linear-gradient(100deg,#222022,#17171a);box-shadow:none;overflow-wrap:anywhere}
+.armory-pack .armory-pack-list>.satchel-row[data-worn=true]{background:linear-gradient(100deg,#243232,#171719);box-shadow:inset 2px 0 #8fbab1}
+.satchel-row .pack-item{gap:7px}
+.satchel-row button.gear-toggle{padding:3px 0 0}
+.satchel-row .pack-item p:empty{display:none}
+.satchel-mark{position:relative;display:grid;place-items:center;width:40px;height:44px;flex:none;color:#dec597;background:radial-gradient(#493b2e,#191514);border:1px solid #84653f;box-shadow:inset 0 0 0 2px #100f10;border-radius:11px 3px}
+.satchel-mark[data-magic=true]{background:radial-gradient(#343c59,#141720);border-color:#798da8;color:#bad5f7}
+.satchel-mark img{width:100%;height:42px;object-fit:cover;border-radius:inherit}
+.satchel-mark svg:nth-child(2){position:absolute;right:-4px;bottom:-4px;background:#142723;border:1px solid #80bdaf;color:#9cdec9;border-radius:50%}
+.satchel-name{font:700 17px/1.14 Alegreya,serif;color:#fde2b3}
+.satchel-worn{color:#a3d9c9;font-size:11px}
+.satchel-power{display:flex;align-items:center;gap:3px 7px;flex-wrap:wrap;font-size:12px;color:#cfbd9f;margin-top:4px}
+.satchel-power strong{color:#d2deef}
+.satchel-power b{color:#9dcce3}
+.satchel-power[data-empty=true] b{color:#eda490}
+.satchel-power span{display:flex;gap:5px;padding-inline:2px}
+.satchel-power i{width:7px;height:7px;transform:rotate(45deg);border:1px solid #7a859a}
+.satchel-power i[data-lit=true]{background:#86cbe9;border-color:#cdedff;box-shadow:0 0 6px #5cbee566}
+@container(max-width:510px){
+  .satchel-search label{flex-basis:100%}
+  .satchel-tabs button[aria-pressed=true] span{display:none}
+  .satchel-tabs button[aria-pressed=true]{flex:1}
+  .satchel-row>div:first-child{flex-wrap:wrap}
+  .satchel-row>div:first-child>.pack-item{flex-basis:100%}
+  .satchel-row>div:first-child>div:nth-child(2){flex-direction:row;flex-wrap:wrap;max-width:100%}
+}
+@media(prefers-reduced-motion:no-preference){
+  .satchel-tabs button:after{transition:transform .22s ease}
+  .satchel button[aria-pressed=true] svg{animation:pack-stamp .32s ease-out}
+  .satchel-row:nth-child(-n+6) .satchel-mark{animation:pack-stamp .35s ease-out backwards}
+  .satchel-row:nth-child(2) .satchel-mark{animation-delay:.055s}
+  .satchel-row:nth-child(3) .satchel-mark{animation-delay:.11s}
+  .satchel-power i[data-lit=true]{animation:pack-gem .65s ease-out}
+}
+@keyframes pack-stamp{from{translate:0 -4px;opacity:.4;rotate:-8deg}60%{filter:brightness(1.45)}}
+@keyframes pack-gem{from{scale:.45;filter:brightness(2.1)}}
