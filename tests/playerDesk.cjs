@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.134').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.135').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -1636,12 +1636,13 @@ app.whenReady().then(async () => {
     await run("table.setMyPlayerName('Gabriel')");
     await gm.run(`table.updateCampaign(c=>{
       const [a,b]=c.characters;
-      const heroes=[a,{...b,ownerPlayerId:'away'},{...b,id:'third',name:'Argos',ownerPlayerId:'missing'}].map(h=>({...h,inspirationPoints:0}));
+      const heroes=[a,{...b,ownerPlayerId:'away'},{...b,id:'third',name:'Argos',ownerPlayerId:'missing',damageResistances:['Fogo'],tempHp:1}].map(h=>({...h,inspirationPoints:0}));
       return {...c,characters:heroes,maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,tokens:[
         m.tokens[1],{...m.tokens[1],id:'t2',referenceId:'third',name:'Argos',x:5},m.tokens[0]]})}
     })`);
     await until(()=>run("table.campaign.characters[2]?.id==='third'"),'three targets');
-    await gm.run("Math.random=()=>0.25;table.startTacticalSavePrompt({kind:'aoe',title:'Tempestade de Cinzas',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:19,damageType:'Fogo',damageFormula:'3',halfOnSuccess:true,tokens:table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens});void 0");
+    const mixed=process.argv.includes('--mixed-save');
+    await gm.run("Math.random=()=>0.25;table.startTacticalSavePrompt({kind:'aoe',title:'Tempestade de Cinzas',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:19,damageType:'"+(mixed?'Fogo + Gelo':'Fogo')+"',damageFormula:'3',halfOnSuccess:true,tokens:table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens});void 0");
     const action=sel=>gm.run("document.querySelector("+JSON.stringify(sel)+").click()");
     await until(()=>gm.run("document.querySelector('.save-absent')?.innerText.includes('(2)')"),'two offline heroes');
     assert.ok(await run("document.querySelector('.save-entry')?.dataset.mine==='true'&&!document.querySelector('.save-absent')"));
@@ -1672,6 +1673,19 @@ app.whenReady().then(async () => {
     await gm.run("table.rollAllPendingSaveTargets()");
     await until(()=>gm.run("table.activeSavePrompt.targets.every(t=>t.applied) && document.querySelectorAll('.save-entry').length===3"),'all results');
     assert.deepEqual(await gm.run("table.activeSavePrompt.targets.map(t=>t.status)"),['failed','failed','passed']);
+    await until(()=>gm.run("document.querySelectorAll('button.save-verdict').length===3"),'three receipts');
+    await gm.run("document.querySelectorAll('button.save-verdict')[1].click()");
+    await until(()=>gm.run("!!document.querySelector('.save-breakdown')"),'breakdown');
+    assert.equal(await gm.run("document.querySelector('.save-breakdown .duel-net strong').innerText"),mixed?'−1 PV':'0 PV');
+    if(mixed)assert.deepEqual(await gm.run("Array.from(document.querySelectorAll('.save-breakdown .damage-shares strong'),s=>s.innerText)"),['1','1']);
+    else assert.match(await gm.run("document.querySelector('.save-breakdown').innerText"),/Após resistência/);
+    assert.ok(await gm.run("Array.from(document.querySelectorAll('.save-entry')).every(b=>b.scrollWidth<=b.clientWidth+1)"));
+    for(let i=0;i<5;i++){await gm.w.webContents.capturePage();await wait(160)}
+    const bounds=await gm.run("(()=>{const r=document.querySelector('.save-chamber').getBoundingClientRect();return {x:Math.floor(r.left)-8,y:Math.floor(r.top)-8,width:Math.ceil(r.width)+16,height:Math.ceil(r.height)+16}})()");
+    fs.writeFileSync('release/previews/'+(mixed?'mista135':'area135')+'.png',(await gm.w.webContents.capturePage(bounds)).toPNG());
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t2'?{...t,hideHpFromPlayers:true}:t)}))}))");
+    await until(()=>run("document.querySelectorAll('button.save-verdict').length===2"),'hidden receipt');
+    assert.equal(await gm.run("document.querySelectorAll('button.save-verdict').length"),3);
     console.log('PASS save roster, owner first, unfinished warning, offline batch, return, live filters and natural 20');return;
   }
   if(process.argv.includes('--reactors')){

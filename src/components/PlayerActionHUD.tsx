@@ -85,6 +85,7 @@ import {
 import { ActionEconomyCost, NpcEntry, } from '../shared/types';
 import {showRule} from './RuleDesk';
 import {SaveRoster} from './SaveRoster';
+import {SaveOverview,SaveVerdict} from './SaveVerdict';
 import { DraggablePanel, DragGripBadge } from './DraggablePanel';
 import { OrnateFrame, SculptedHealthBar } from './OrnateFrame';
 import { TokenPortrait } from './TokenPortrait';
@@ -923,27 +924,17 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 <button className="rpg-card px-3 py-2 mr-2" onClick={()=>confirmAbandon(undefined)}>Continuar teste</button>
                 <button className="rpg-btn-crimson px-3 py-2" onClick={()=>{confirmAbandon(undefined);dismissSavePrompt();}}>Abandonar magia</button>
               </div>}
-              <div className="roll-threshold"><span>CD</span><strong>{activeSavePrompt.dc}</strong></div>
-              <span className="font-display font-bold text-amber-200">{activeSavePrompt.saveLabel}
-                {activeSavePrompt.targets.length > 1 && <span role="status"> · {activeSavePrompt.targets.filter(t => t.status !== 'pending').length}/{activeSavePrompt.targets.length} com resultado</span>}
-              </span>
-              {activeSavePrompt.rolledRawDamage !== undefined && activeSavePrompt.rolledRawDamage > 0 && (
-                <span className="rpg-socket px-2 py-0.5 rounded font-mono-dice font-bold text-red-300 border border-red-500/40">
-                  Dano Base: {activeSavePrompt.rolledRawDamage} ({activeSavePrompt.damageType || 'Dano'})
-                  {activeSavePrompt.halfOnSuccess ? ' • ½ se passar' : ''}
-                </span>
-              )}
+              <SaveOverview prompt={activeSavePrompt}/>
             </div>
 
             {activeSavePrompt.conditionSeries && <ConditionSeries prompt={activeSavePrompt} log={campaign.combatLog}/>}
             <SaveRoster key={activeSavePrompt.id} prompt={activeSavePrompt}>
-              {(t,owner) => {
+              {(t,owner,receipt) => {
                 const canPlayerRoll =
                   t.status === 'pending' &&
                   (role === 'gm' || (myCharacter && t.characterId === myCharacter.id));
-                const saveTok = campaign.maps
-                  .flatMap((m) => m.tokens)
-                  .find((x) => x.id === t.tokenId);
+                const saveTok = campaign.maps.find(m=>m.id===(activeSavePrompt.mapId||campaign.activeMapId))
+                  ?.tokens.find(x=>x.id===t.tokenId);
                 const displaySaveName =
                   role !== 'gm' && isTokenNameHiddenFromPlayers(saveTok, campaign)
                     ? '???'
@@ -994,28 +985,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                         )
                       ) : (
                         <div className="text-right">
-                          <div
-                            className={`px-2 py-0.5 rounded text-[10px] font-display font-bold border ${
-                              t.status === 'passed'
-                                ? 'bg-emerald-950/85 border-emerald-400/70 text-emerald-200'
-                                : 'bg-red-950/85 border-red-400/70 text-red-200'
-                            }`}
-                          >
-                            {activeSavePrompt.kind === 'concentration'
-                              ? t.status === 'passed'
-                                ? 'Passou · manteve'
-                                : t.applied ? 'Falhou · perdeu' : 'Falhou · aguardando decisão'
-                              : activeSavePrompt.kind === 'condition-save'
-                                ? t.status === 'passed'
-                                  ? 'Passou · livrou-se'
-                                  : t.applied?'Falhou · continua':'Falhou · aguardando decisão'
-                                : t.status === 'passed'
-                                  ? `Passou${t.damageToApply > 0 ? ` (-${t.damageToApply})` : ' (0)'}`
-                                  : `Falhou (-${t.damageToApply})`}
-                          </div>
-                          {t.applied && (
-                            <div className="text-[9px] text-emerald-300 mt-0.5">Aplicado ✓</div>
-                          )}
+                          <SaveVerdict prompt={activeSavePrompt} target={t} receipt={receipt}/>
                           {t.status === 'failed' &&
                             !t.applied &&
                             t.characterId &&

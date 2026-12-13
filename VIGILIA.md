@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 135 · Salvaguardas por alvo
+
+A barra da salvaguarda mostra quantos testes foram concluídos. Cada resultado distingue a perda de PV da absorção por PV temporários. Clique em Passou ou Falhou para conferir o cálculo daquele alvo, incluindo danos mistos. A conta só abre quando há um registro visível. Enquanto aguarda uma decisão, o painel identifica o valor como base.
+
 ## Vigília 134 · Dano por tipo
 
 Golpes com vários tipos de dano mostram, na rolagem e na Crônica, a parcela de cada tipo antes e depois da defesa. A barra fina marca a parcela inicial e a colorida marca a efetiva. Passe o mouse para ler a conta. A soma vem antes da absorção por PV temporários.

@@ -3,16 +3,29 @@ import {Hourglass, List, ShieldCheck, ShieldX, UserRound} from 'lucide-react';
 import {useCampaignFields} from '../context/campaign/useCampaign';
 import {saveController,waitsForInspiration} from '../shared/tacticalSaves';
 import type {TacticalSavePrompt,TacticalSaveTargetEntry} from '../shared/types';
+import {saveReceipt,type SaveReceipt} from './SaveVerdict';
+import {DuelImpact} from './DuelImpact';
 import './save-roster.css';
+
+// A stable ref scrolls only when a receipt opens, never on unrelated campaign updates.
+function revealBreakdown(node:HTMLDivElement|null){
+  const row=node?.parentElement;
+  const list=row?.parentElement;
+  if(!node||!row||!list)return;
+  const view=list.getBoundingClientRect();
+  const bottom=node.getBoundingClientRect().bottom-view.bottom;
+  if(bottom>0)list.scrollTop+=Math.min(bottom,Math.max(0,row.getBoundingClientRect().top-view.top));
+}
 
 type Props={
   prompt:TacticalSavePrompt;
-  children:(entry:TacticalSaveTargetEntry,owner:ReactNode)=>ReactNode;
+  children:(entry:TacticalSaveTargetEntry,owner:ReactNode,receipt:SaveReceipt)=>ReactNode;
 };
 export function SaveRoster({prompt,children}:Props){
   const {role,campaign,connectedPlayers,myCharacter,rollAllPendingSaveTargets}=useCampaignFields(
     'role','campaign','connectedPlayers','myCharacter','rollAllPendingSaveTargets');
   const [filter,setFilter]=useState('all');
+  const [expanded,expand]=useState<string>();
   const gm=role==='gm';
   const rows=prompt.targets.map(entry=>{
     const hero=campaign.characters.find(h=>h.id===entry.characterId);
@@ -22,7 +35,9 @@ export function SaveRoster({prompt,children}:Props){
     const group=held?'pending':entry.status;
     const away=gm&&entry.status==='pending'&&!controller;
     const owner=mine?'Seu herói':gm&&hero?controller?controller.playerName||'Na mesa':hero.ownerPlayerId?'Jogador offline':'Mestre':null;
-    return {entry,mine,group,away,owner,held};
+    const receipt=saveReceipt(prompt,entry,campaign,gm,expanded===entry.tokenId,
+      ()=>expand(id=>id===entry.tokenId?undefined:entry.tokenId));
+    return {entry,mine,group,away,owner,held,receipt};
   });
   if(!gm)rows.sort((a,b)=>Number(b.mine)-Number(a.mine));
   const away=rows.filter(r=>r.away).length;
@@ -43,10 +58,13 @@ export function SaveRoster({prompt,children}:Props){
       })}
     </div>}
     <div className="save-entries" key={selected} data-no-drag="true">
-      {rows.filter(r=>selected==='all'||r.group===selected).map(({entry,mine,group,owner,held})=>
+      {rows.filter(r=>selected==='all'||r.group===selected).map(({entry,mine,group,owner,held,receipt})=>
         <div key={entry.tokenId} data-result={group} data-mine={mine} className="save-entry">
           {children(entry,<>{many&&owner&&<small className="save-owner"><UserRound size={11}/>{owner}</small>}
-            {held&&(gm||mine)&&<small className="save-inspiration-choice">Decidir Inspiração</small>}</>)}
+            {held&&(gm||mine)&&<small className="save-inspiration-choice">Decidir Inspiração</small>}</>,receipt)}
+          {receipt.expanded&&receipt.impact&&<div className="save-breakdown" ref={revealBreakdown}>
+            <DuelImpact impact={receipt.impact}/>
+          </div>}
         </div>
       )}
     </div>
