@@ -42,3 +42,14 @@
 .v-ranks .v-rank-reveal svg{margin-inline:6px}
 .v-ranks ol li[data-invalid=true] b{color:#ef867a}
 .v-ranks .v-rank-load svg{color:#c49b61}
+
+.v-ranks .rank-trigger {padding:8px;border-block:1px solid #806c4b66;background:#171c2088}
+.v-ranks .rank-trigger label {flex-wrap:wrap;color:#ebcb96}
+.v-ranks .rank-trigger small{margin-top:5px}
+.v-ranks .rank-due {color:#9bd5c3}
+.v-ranks .v-rank-load {overflow-wrap:anywhere;white-space:normal;text-align:left}
+.v-ranks .rank-all {margin-top:6px;width:100%;justify-content:center;color:#add5d2}
+
+.v-ranks[data-reminder=true] {--rank-top:max(clamp(64px,14vh,145px),var(--rank-rail,0px));top:var(--rank-top);max-height:calc(100dvh - var(--rank-top) - 32px)}
+.v-ranks[data-reminder=true] header strong {font-size:16px}
+.v-ranks[data-reminder=true] small {overflow-wrap:anywhere}

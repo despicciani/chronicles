@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.99').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.100').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -145,6 +145,45 @@ app.whenReady().then(async () => {
     await press('.clock-desk button[title^=Reiniciar]');
     await press('.clock-entry>div button:last-child');
     await until(()=>run("table.campaign.storyClocks[0].filled===0&&table.campaign.storyClocks[1].filled===5"),'reset');
+    await press('.clock-desk header button');
+    const prepare=async()=>{
+      await gm.run("window.dispatchEvent(new CustomEvent('vigilia:deploy',{detail:{monsterId:'mon-esqueleto'}}))");
+      await until(()=>gm.run("!!document.querySelector('.rank-trigger select')"),'link to clock');
+      await gm.run("(()=>{const el=document.querySelector('.rank-trigger select');el.selectedIndex=2;el.dispatchEvent(new Event('change',{bubbles:true}))})()");
+      await wait(100);await press('.v-rank-save');await press('.v-ranks header button:last-child');
+    };
+    await prepare();await prepare();
+    assert.equal(await gm.run("!!document.querySelector('.v-ranks')"),false);
+    const complete=()=>press('.v-clock button[aria-label="Avançar O portal se abre"]');
+    await complete();
+    await until(()=>gm.run("!!document.querySelector('.rank-all')"),'both waves');
+    assert.equal(await run("!!document.querySelector('.v-ranks')"),false);
+    assert.equal(await run("table.campaign.combat.combatants.length"),2);
+    await press('.v-ranks header button:last-child');
+    assert.equal(await gm.run("!!document.querySelector('.rank-all')"),false);
+    await press('.v-clock button[aria-label="Recuar O portal se abre"]');
+    assert.equal(await gm.run("!!document.querySelector('.v-ranks')"),false);
+    await complete();
+    await until(()=>gm.run("!!document.querySelector('.rank-all')"),'rearmed');
+    for(let i=0;i<3;i++){await gm.w.webContents.capturePage();await wait(130)}
+    assert.ok(await gm.run("document.querySelector('.v-ranks').getBoundingClientRect().top>document.querySelector('.initiative-rail').getBoundingClientRect().bottom"));
+    fs.writeFileSync('release/previews/waves100.png',(await gm.w.webContents.capturePage()).toPNG());
+    await press('.v-ranks .v-rank-load');
+    assert.equal(await run("!!document.querySelector('.v-rank-preview')"),false);
+    const acting="table.campaign.combat.combatants[table.campaign.combat.currentTurnIndex].id";
+    const turn=await gm.run(acting);
+    await press('.v-rank-go');
+    for(const user of [gm,player]){
+      await until(()=>user.run("table.campaign.combat.combatants.length===3"),'confirmed wave');
+      assert.equal(await user.run(acting),turn);
+    }
+    await press('.v-ranks .v-rank-load');
+    assert.equal(await gm.run("document.querySelector('.v-rank-go').disabled"),true);
+    await press('.v-rank-fix');
+    assert.equal(await gm.run("document.querySelector('.v-rank-go').disabled"),false);
+    await gm.run("table.runGmCommand({kind:'tick',id:table.campaign.storyClocks[1].id,delta:'remove'})");
+    await until(()=>gm.run("document.querySelector('.v-rank-save').disabled"),'missing clock');
+    console.log('PASS private reinforcement reminders, multiple groups, rearm, occupied squares and missing clock');
     console.log('PASS two clocks, stale tick, player controls, local collapse, warning, completion and reset');return;
   }
   if(process.argv.includes('--radar')){

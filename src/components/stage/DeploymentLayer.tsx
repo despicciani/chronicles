@@ -1,6 +1,6 @@
-import {useEffect,useRef,useState,type MouseEvent} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type MouseEvent} from 'react';
 import {createPortal} from 'react-dom';
-import {ArrowLeftRight,Check,Eye,EyeOff,Flag,MapPin,Minus,Plus,RotateCw,Save,Shield,Swords,Trash2,X} from 'lucide-react';
+import {ArrowLeftRight,Check,Eye,EyeOff,Flag,Hourglass,MapPin,Minus,Plus,RotateCw,Save,Shield,Swords,Trash2,X} from 'lucide-react';
 import {useCampaignFields} from '../../context/campaign/useCampaign';
 import {checkPositions,clearSpaces,expandRoster,formRanks,type Formation,type Position} from '../../shared/encounter';
 import type {DeploymentCell,TacticalMap} from '../../shared/types';
@@ -9,7 +9,7 @@ import {TokenPortrait} from '../TokenPortrait';
 import './deployment.css';
 
 import type {DeploymentSource} from '../../services/deployment';
-type Draft={id:string;title:string;cells:DeploymentCell[];round:number;shape:Formation;turn:number;gap:number;origin:Position;hidden:boolean};
+type Draft={clockId?:string;id:string;title:string;cells:DeploymentCell[];round:number;shape:Formation;turn:number;gap:number;origin:Position;hidden:boolean};
 const shapes={ranks:'Bloco',line:'Linha',wedge:'Cunha',circle:'Círculo'};
 const marks:Record<Formation,number[][]>={
   ranks:[[10,5],[19,5],[28,5],[10,13],[19,13],[28,13]],
@@ -41,8 +41,43 @@ export function DeploymentLayer({map,cell}:{map:TacticalMap;cell:number}){
   const live=campaign.activeMapId===map.id;
   const combat=live?campaign.combat:campaign.pausedMapCombats?.[map.id];
   const round=combat?.active?combat.round:0;
-  const due=live&&round?shelf.filter(d=>d.round&&d.round<=round&&!dismissed.includes(d.id)):[];
+  const clocks=campaign.storyClocks?.filter(c=>c.mapId===map.id)??[];
+  const linked=(d:Draft)=>clocks.find(c=>c.id===d.clockId);
+  const reminder=(d:Draft)=>{
+    if(!d.clockId)return d.round&&d.round<=round?d.id:undefined;
+    const clock=linked(d);
+    return clock&&clock.filled===clock.steps?JSON.stringify([d.id,d.clockId]):undefined;
+  };
+  const due=live?shelf.filter(d=>{
+    const id=reminder(d);
+    return id&&!dismissed.includes(id);
+  }):[];
+  const pending=JSON.stringify(shelf.map(reminder).filter(Boolean));
+  const missing=!!draft?.clockId&&!linked(draft);
   const ready=due[0];
+  const panel=useRef<HTMLElement>(null);
+  const reminderVisible=!open&&!!ready;
+  useLayoutEffect(()=>{
+    const node=panel.current;
+    const rail=document.querySelector('.initiative-rail');
+    if(!node||!rail||!reminderVisible)return;
+    const align=()=>{
+      const bounds=rail.getBoundingClientRect();
+      const box=node.getBoundingClientRect();
+      const below=box.left<bounds.right&&box.right>bounds.left?bounds.bottom+12:0;
+      node.style.setProperty('--rank-rail',below+'px');
+    };
+    const observer=new ResizeObserver(align);
+    observer.observe(rail);observer.observe(node);
+    window.addEventListener('resize',align);
+    rail.addEventListener('animationend',align);
+    align();
+    return ()=>{
+      observer.disconnect();window.removeEventListener('resize',align);
+      rail.removeEventListener('animationend',align);
+      node.style.removeProperty('--rank-rail');
+    };
+  },[reminderVisible,left,!!round]);
   const cells=draft?.cells||[];
   const issues=cells.length?checkPositions(map,monsters,cells):[];
   const hidden=new Map<string,TacticalMap['tokens']>();
@@ -110,7 +145,7 @@ export function DeploymentLayer({map,cell}:{map:TacticalMap;cell:number}){
     return {x:Math.floor((e.clientX-b.left)*map.gridWidth/b.width),y:Math.floor((e.clientY-b.top)*map.gridHeight/b.height)};
   }
   function save(){
-    if(!draft||invalid||!draft.title.trim())return;
+    if(!draft||invalid||missing||!draft.title.trim())return;
     if(write([...shelf.filter(s=>s.id!==draft.id),{...draft,title:draft.title.trim()}])){
       setDraft(undefined);setError('');setSelected(undefined);
       showTacticalAlert('Formação guardada neste mapa.');
@@ -139,7 +174,10 @@ export function DeploymentLayer({map,cell}:{map:TacticalMap;cell:number}){
     window.addEventListener('keydown',escape,true);
     return ()=>{window.removeEventListener('vigilia:deploy',summon);window.removeEventListener('keydown',escape,true);};
   },[open,campaign,selected]);
-  useEffect(()=>{if(!round)setDismissed([]);},[round]);
+  useEffect(()=>{
+    const active=new Set<string>(JSON.parse(pending));
+    setDismissed(prev=>prev.filter(id=>active.has(id)));
+  },[pending]);
   if(!open&&!ready)return null;
   return <>
     {open&&draft&&<div className="v-rank-preview" onMouseMove={e=>{e.stopPropagation();if(!fixed)move(point(e));}}
@@ -158,11 +196,13 @@ export function DeploymentLayer({map,cell}:{map:TacticalMap;cell:number}){
         </button>;
       })}
     </div>}
-    {createPortal(<aside className="v-ranks" data-left={left} data-reminder={!open}
+    {createPortal(<aside ref={panel} className="v-ranks" data-left={left} data-reminder={!open}
       onMouseDown={e=>e.stopPropagation()} onMouseUp={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
-      {!open&&ready?<><header><Flag/><strong>Rodada {ready.round}</strong>
-        <button title="Dispensar lembrete" onClick={()=>setDismissed([...dismissed,ready.id])}><X/></button></header>
-        <button className="v-rank-load" onClick={()=>pick(ready)}>Posicionar {ready.title} · {ready.cells.length}</button></>:
+      {!open&&ready?<><header>{ready.clockId?<Hourglass/>:<Flag/>}<strong>{ready.clockId?'Relógio completo':'Rodada '+ready.round}</strong>
+        <button title="Dispensar lembrete" onClick={()=>setDismissed([...dismissed,reminder(ready)!])}><X/></button></header>
+        <small>{linked(ready)?.title||map.name} · Só o mestre vê</small>
+        <button className="v-rank-load" onClick={()=>pick(ready)}>Conferir {ready.title} · {ready.cells.length}</button>
+        {due.length>1&&<button className="rank-all" onClick={()=>begin()}>Ver os {due.length} grupos prontos</button>}</>:
       <><header><Shield/><strong>{draft?'Formação':'Reforços'}</strong>
         <button title="Mudar painel de lado" onClick={()=>setLeft(!left)}><ArrowLeftRight/></button>
         <button title="Cancelar e voltar ao mapa" disabled={busy} onClick={close}><X/></button></header>
@@ -186,7 +226,9 @@ export function DeploymentLayer({map,cell}:{map:TacticalMap;cell:number}){
           <h4>Preparados neste mapa</h4>
           {!shelf.length&&<p>Escolha um grupo e guarde as posições para usar durante a sessão.</p>}
           {shelf.map(d=><div className="v-rank-row" key={d.id}>
-            <button className="v-rank-load" onClick={()=>pick(d)}><Flag/>{d.title} · {d.cells.length}{d.round?' · R'+d.round:''}</button>
+            <button className="v-rank-load" onClick={()=>pick(d)}>{d.clockId?<Hourglass/>:<Flag/>}<span>{d.title} · {d.cells.length}
+              {d.clockId?<small>{linked(d)?.title??'Relógio removido'}{linked(d)?' · '+linked(d)!.filled+'/'+linked(d)!.steps:''}</small>:d.round?' · R'+d.round:''}
+              {reminder(d)&&<small className="rank-due">Pronto para conferir</small>}</span></button>
             <button title="Excluir formação" onClick={()=>remove===d.id?write(shelf.filter(s=>s.id!==d.id)):setRemove(d.id)}>{remove===d.id?'Excluir?':<Trash2/>}</button>
           </div>)}
         </div>:<fieldset disabled={busy}>
@@ -216,10 +258,22 @@ export function DeploymentLayer({map,cell}:{map:TacticalMap;cell:number}){
           {invalid>0&&<button className="v-rank-fix" onClick={()=>{change({cells:clearSpaces(map,monsters,cells)});setFixed(true);setSelected(undefined);}}>Ajustar posições bloqueadas ({invalid})</button>}
           <p>{selected!==undefined?'Clique no destino de nº '+(selected+1)+'. Esc cancela a seleção.':fixed?'Clique numa criatura para movê-la ou no mapa para deslocar o grupo.':'Clique no mapa para fixar a prévia. A mesa só verá o grupo depois da confirmação.'}</p>
           <div className="v-rank-row"><button aria-pressed={draft.hidden} title="Visibilidade ao entrar no mapa" onClick={()=>change({hidden:!draft.hidden})}>{draft.hidden?<EyeOff/>:<Eye/>}{draft.hidden?'Ocultos':'Visíveis'}</button>
-            <label>Lembrar na rodada<input aria-label="Rodada do lembrete" type="number" min={1} max={999} placeholder="—" value={draft.round||''}
-              onChange={e=>change({round:Math.max(0,Math.min(999,Math.trunc(Number(e.target.value))))})}/></label>
+            {!draft.clockId&&<label>Lembrar na rodada<input aria-label="Rodada do lembrete" type="number" min={1} max={999} placeholder="—" value={draft.round||''}
+              onChange={e=>change({round:Math.max(0,Math.min(999,Math.trunc(Number(e.target.value))))})}/></label>}
           </div>
-          <button className="v-rank-save" disabled={!!invalid||!draft.title.trim()||selected!==undefined} onClick={save}><Save/>Guardar para depois</button>
+          {(clocks.length>0||draft.clockId)&&<div className="rank-trigger">
+            <label><Hourglass/>Lembrete privado
+              <select aria-label="Lembrar ao completar o relógio" value={draft.clockId??''}
+                onChange={e=>change({clockId:e.target.value||undefined,round:0})}>
+                <option value="">Por rodada ou sem aviso</option>
+                {missing&&<option disabled value={draft.clockId}>Relógio removido</option>}
+                {clocks.map(c=><option key={c.id} value={c.id}>{c.title} · {c.filled}/{c.steps}</option>)}
+              </select>
+            </label>
+            {draft.clockId&&<small role="status">{missing?'Escolha outro relógio ou retire o vínculo.':
+              reminder(draft)?'Relógio completo. O grupo já pode entrar.':'Ao completar, você recebe um aviso. A entrada é manual.'}</small>}
+          </div>}
+          <button className="v-rank-save" disabled={missing||!!invalid||!draft.title.trim()||selected!==undefined} onClick={save}><Save/>Guardar para depois</button>
           <button className="v-rank-go" disabled={!!invalid||selected!==undefined} onClick={()=>commit(false)}><Check/>{round?'Entrar na iniciativa':'Colocar no mapa'} · {cells.length}</button>
           {!round&&live&&!draft.hidden&&<button disabled={!!invalid||selected!==undefined} onClick={()=>commit(true)}><Swords/>Colocar e iniciar combate</button>}
           {round>0&&<small>Rodada {round} · O turno atual continua.</small>}

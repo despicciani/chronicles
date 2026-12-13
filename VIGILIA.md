@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 100 · Reforços da cena
+
+Crie um relógio no mapa e abra **Ctrl+K → Reforços e emboscadas**. Prepare as criaturas, escolha o relógio em **Lembrete privado** e clique em **Guardar para depois**. A formação e o vínculo ficam neste computador. O título e o progresso do relógio são públicos.
+
+Quando a última etapa se completar, só o mestre verá o lembrete. Abra a prévia para conferir as casas e a visibilidade antes de confirmar a entrada. Se vários grupos estiverem prontos, use a lista para escolher. Dispensar um aviso mantém a formação salva. Recuar o relógio e completá-lo novamente reativa o lembrete. Se o relógio for removido, a formação permanece disponível para outro vínculo.
+
 ## Vigília 99 · Ritmo de combate
 
 Em **Ctrl+K → Relógio de tensão**, marque **Avançar uma etapa a cada nova rodada neste mapa**. Para mudar um relógio existente, abra a pena e use as setas circulares. O indicador **Rodada** mostra quais são automáticos. O padrão continua manual.
