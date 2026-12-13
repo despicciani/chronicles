@@ -21,3 +21,18 @@
 .v-chat-warning{font:13px/1.35 var(--font-ui);color:#ffc59b}
 .chat-transcript [data-channel] p{overflow-wrap:anywhere}
 .chat-composer [aria-label="Destinatário da mensagem"]{font-size:13px}
+
+.chat-drafts{display:flex;align-items:center;gap:5px;flex-wrap:wrap;max-height:64px;overflow:auto;scrollbar-width:thin;scrollbar-color:#816b48 transparent}
+.chat-drafts strong{font:600 15px Alegreya,Georgia,serif;color:#d9b984;margin-right:3px}
+.chat-drafts button{display:flex;align-items:center;gap:5px;min-width:0;max-width:100%;padding:4px 8px;font:12px var(--font-ui);color:#f0d9af;background:linear-gradient(100deg,#4937208c,transparent);border:1px solid #a881494f;border-radius:9px 2px;cursor:pointer}
+.chat-drafts button:has(.lucide-lock){color:#e3cbfc;background:linear-gradient(100deg,#49325799,transparent);border-color:#b591d85c}
+.chat-drafts button:hover,.chat-drafts button:focus-visible{border-color:currentColor}
+.chat-drafts svg{width:13px;height:13px;flex:none}
+.chat-drafts span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-drafts button:disabled{opacity:.5;cursor:wait}
+@media(prefers-reduced-motion:no-preference){
+ .chat-drafts button{animation:chat-fold .23s ease-out;transition:border-color .15s}
+ @keyframes chat-fold{from{opacity:0;transform:translateY(4px)}}
+}
+.chat-composer{max-height:76%;overflow-y:auto;scrollbar-color:#906e42 transparent;scrollbar-width:thin}
+@media(max-height:670px){.chat-drafts{flex-wrap:nowrap;overflow-x:auto;padding-bottom:3px}.chat-drafts button{flex:none;max-width:68%}}

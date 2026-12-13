@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.141').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.142').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -1631,6 +1631,56 @@ app.whenReady().then(async () => {
     assert.equal((await saveBox())[0],start[0]+40);
     assert.equal((await box())[0],original[0]);
     console.log('PASS old offsets, mouse drag, Escape, resize, restore, keyboard, double click, Ctrl+K and animated saves');return;
+  }
+  if(process.argv.includes('--drafts')){
+    const compact=process.argv.includes('--compact');
+    if(compact){w.setContentSize(940,620);await wait(300)}
+    const witness=await open('player','witness');
+    await run("window.chatTest=true;table.setSecretRoll(true)");
+    await click('.ledger-masthead button:nth-child(3)');
+    await gm.run("table.sendChatMessage('A porta da cripta range.')");
+    await witness.run("table.sendChatMessage('A chave não é de ferro. Guarde isso.',undefined,undefined,{recipientKey:'player:player'})");
+    const reply='.chat-transcript [data-channel=whisper] .v-chat-reply';
+    await until(()=>run("!!document.querySelector("+JSON.stringify(reply)+")"),'whisper');
+    const set=async(value,select=false)=>{
+      await run("(()=>{const el=document.querySelector("+JSON.stringify(select?'.chat-composer select':'.chat-composer input[type=text]')+");Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,"+JSON.stringify(value)+");el.dispatchEvent(new Event("+JSON.stringify(select?'change':'input')+",{bubbles:true}))})()");
+      await wait(100);
+    };
+    const current=()=>run("document.querySelector('.chat-composer input[type=text]').value");
+    const publicLine='Vigio a entrada.';
+    const whispered='Esconda o selo.';
+    await set(publicLine);
+    await click(reply);
+    assert.equal(await current(),'');
+    await set(whispered);
+    await run("(()=>{const input=document.querySelector('.chat-composer input[type=file]'),data=new DataTransfer();data.items.add(new File([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='),c=>c.charCodeAt(0))],'selo.png',{type:'image/png'}));input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await until(()=>run("!!document.querySelector('.chat-composer img')"),'seal');
+    await set('gm',true);
+    assert.equal(await current(),'');
+    assert.equal(await run("!!document.querySelector('.chat-composer img')"),false);
+    await set('Quero investigar o altar.');
+    assert.equal(await run("document.querySelectorAll('.chat-drafts button').length"),2);
+    assert.equal(await run("document.querySelector('.chat-drafts').textContent.includes('Esconda')"),false);
+    for(let i=0;i<5;i++){await w.webContents.capturePage();await wait(160)}
+    const rect=await run("(()=>{const r=document.querySelector('.session-chronicle').getBoundingClientRect();return {x:Math.floor(r.left),y:Math.floor(r.top),width:Math.ceil(r.width),height:Math.ceil(r.height)}})()");
+    assert.equal(await run("document.querySelector('.chat-composer').scrollWidth<=document.querySelector('.chat-composer').clientWidth"),true);
+    assert.equal(await run("!!document.querySelector('.chat-drafts [aria-label=\"Com imagem\"]')"),true);
+    fs.writeFileSync('release/previews/'+(compact?'small-drafts142':'drafts142')+'.png',(await w.webContents.capturePage(rect)).toPNG());
+    await click('.chat-drafts button');
+    assert.equal(await current(),publicLine);
+    await click('.chat-composer button[type=submit]');
+    await until(()=>witness.run("table.chatMessages.some(m=>m.text==='Vigio a entrada.'&&!m.isWhisper&&!m.imageUrl)"),'public only');
+    await click('.chat-drafts button');
+    assert.equal(await current(),whispered);
+    assert.ok(await run("!!document.querySelector('.chat-composer img')"));
+    await click('.chat-composer button[type=submit]');
+    await until(()=>witness.run("table.chatMessages.some(m=>m.text==='Esconda o selo.'&&m.isWhisper&&m.imageUrl)"),'whisper and image');
+    await click('.chat-drafts button');
+    assert.equal(await current(),'Quero investigar o altar.');
+    await click('.chat-composer button[type=submit]');
+    await until(()=>gm.run("table.chatMessages.some(m=>m.text==='Quero investigar o altar.'&&m.isWhisper)"),'GM');
+    assert.equal(await witness.run("table.chatMessages.some(m=>m.text==='Quero investigar o altar.')"),false);
+    console.log('PASS table, player, GM, reply, attachment and private drafts');return;
   }
   if(process.argv.includes('--archive')){
     await gm.run("window.chatTest=true;window.watchMap=true;table.setSecretRoll(true)");

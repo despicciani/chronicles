@@ -18,7 +18,7 @@ import {
   EyeOff,
   Flame,
   Heart,
-  ImagePlus,
+  ImagePlus, Image as ChatAttachment,
   Loader2,
   Lock,
   Maximize2,
@@ -35,7 +35,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { searchText } from '../utils/searchText';
@@ -112,6 +112,9 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
   useEffect(()=>{watch(undefined);filterFilms(false);setHistoryQuery('');},[campaign.id,role,myPlayerId]);
   useEffect(()=>{if(!open||activeTab!=='combat')watch(undefined);},[open,activeTab]);
   const [combatFilter, setCombatFilter] = useState<'all' | 'combat' | 'effects'>('all');
+  type Draft={text:string;image:{url:string;name:string}|null;speaker:string;label:string;private:boolean};
+  const [drafts,storeDrafts]=useState(new Map<string,Draft>());
+  const chatSession=useRef(0);
   const [chatInput, setChatInput] = useState('');
   const [chatRecipient, setChatRecipient] = useState<string>('');
   const [chatSearch,setChatSearch]=useState('');
@@ -128,9 +131,11 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
   );
   const [uploadingChatImage, setUploadingChatImage] = useState(false);
   const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
-  useEffect(()=>{
+  useLayoutEffect(()=>{
+    storeDrafts(new Map());setSending(false);setUploadingChatImage(false);
     setChatRecipient('');setChatInput('');setPendingChatImage(null);setGmSpeakerKey('');
     setChatSearch('');setOnlyWhispers(false);chatError('');setLightboxImageUrl(null);setSpeech(false);
+    return ()=>{chatSession.current++};
   },[campaign.id,role,myPlayerId]);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const chatImageInputRef = useRef<HTMLInputElement | null>(null);
@@ -268,17 +273,33 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
   const transcript=chatMessages.filter(m=>(!onlyWhispers||m.isWhisper)&&(!chatSearch.trim()||
     searchText([maskHiddenNameForRole(m.senderName,role,campaign,m.speakerTokenId),m.recipientName,m.text].join(' ')).includes(searchText(chatSearch))));
   function address(key:string){
+    if(sending||uploadingChatImage)return;
+    if(key!==chatRecipient){
+      const saved=drafts.get(key);
+      const next=new Map(drafts);
+      next.delete(key);
+      if(chatInput.trim()||pendingChatImage){
+        next.set(chatRecipient,{text:chatInput,image:pendingChatImage,speaker:gmSpeakerKey,
+          private:plan.whisper,label:plan.to?.label||(plan.whisper?'Sussurro':'Mesa')});
+      }
+      storeDrafts(next);
+      setChatInput(saved?.text??'');
+      setPendingChatImage(saved?.image??null);
+      setGmSpeakerKey(saved?.speaker??'');
+    }
     setChatRecipient(key);
     chatError('');
     entryField.current?.focus();
   }
 
   const uploadChatImageFile = (file: File) => {
-    if (!file || !file.type.startsWith('image/')) return;
+    if (sending||uploadingChatImage||!file||!file.type.startsWith('image/'))return;
+    const scope=chatSession.current;
     setUploadingChatImage(true);
     const fallbackName = file.name || `imagem-${Date.now()}.png`;
     const reader = new FileReader();
     reader.onload = async () => {
+      if(scope!==chatSession.current)return;
       const dataUrl = String(reader.result || '');
       if (!dataUrl) {
         setUploadingChatImage(false);
@@ -291,19 +312,21 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ filename: fallbackName, dataUrl }),
         });
+        if(scope!==chatSession.current)return;
         if (res.ok) {
           const data = (await res.json()) as { url: string; filename?: string };
+          if(scope!==chatSession.current)return;
           setPendingChatImage({ url: data.url, name: data.filename || fallbackName });
         } else {
           setPendingChatImage({ url: dataUrl, name: fallbackName });
         }
       } catch {
-        setPendingChatImage({ url: dataUrl, name: fallbackName });
+        if(scope===chatSession.current)setPendingChatImage({ url: dataUrl, name: fallbackName });
       } finally {
-        setUploadingChatImage(false);
+        if(scope===chatSession.current)setUploadingChatImage(false);
       }
     };
-    reader.onerror = () => setUploadingChatImage(false);
+    reader.onerror = () => {if(scope===chatSession.current)setUploadingChatImage(false)};
     reader.readAsDataURL(file);
   };
 
@@ -388,12 +411,14 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
         ? gmSpeakerOptions.find((o) => o.key === gmSpeakerKey)
         : undefined;
     if(plan.error||sending)return;
+    const scope=chatSession.current;
     setSending(true);
     const outgoing=speech&&!plan.whisper&&!plan.say&&trimmed?'/falar '+trimmed:trimmed;
     const error=await sendChatMessage(outgoing,undefined,pendingChatImage?.url,{
       recipientKey:chatRecipient,
       speakerOverride:selectedSpeaker?{...selectedSpeaker,fireBubble:true}:undefined,
     });
+    if(scope!==chatSession.current)return;
     setSending(false);
     if(error){chatError(error);return;}
     chatError('');
@@ -1017,7 +1042,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                       )}
                     </div>
                     {reply&&<button type="button" className="v-chat-reply" title={'Sussurrar para '+reply.label}
-                      disabled={sending||!!chatInput.trim()||!!pendingChatImage||uploadingChatImage} onClick={()=>address(reply.key)}><Reply/></button>}
+                      disabled={sending||uploadingChatImage} onClick={()=>address(reply.key)}><Reply/></button>}
                     <span className="text-[10px] text-[#b7a995] font-mono-dice shrink-0">
                       {msg.timestamp}
                     </span>
@@ -1118,7 +1143,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                 <select
                   value={chatRecipient}
                   aria-label="Destinatário da mensagem"
-                  disabled={sending}
+                  disabled={sending||uploadingChatImage}
                   onChange={(e) => address(e.target.value)}
                   className="rpg-input w-full py-1 text-[11px]"
                 >
@@ -1131,6 +1156,16 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                   ))}
                 </select>
               </div>
+              {drafts.size>0&&<nav className="chat-drafts" aria-label="Rascunhos desta sessão">
+                <strong>Rascunhos</strong>
+                {Array.from(drafts,([key,d])=>{
+                  const name=recipientOptions.find(o=>o.key===key)?.label||d.label;
+                  return <button type="button" key={key} title={'Retomar · '+name+(d.image?' · Com imagem':'')} disabled={sending||uploadingChatImage} onClick={()=>address(key)}>
+                    {d.private?<Lock/>:<MessageSquare/>}<span>{name}</span>
+                    {d.image&&<ChatAttachment aria-label="Com imagem"/>}
+                  </button>
+                })}
+              </nav>}
               {(uploadingChatImage || pendingChatImage) && (
                 <div className="flex items-center gap-2 p-1.5 rounded bg-[#121622] border border-[#b89146]/35">
                   {uploadingChatImage ? (

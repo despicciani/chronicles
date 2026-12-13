@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 142 · Rascunhos do chat
+
+Ao trocar o destinatário na lista ou responder pela seta de uma mensagem, o texto, a imagem e a voz do mestre ficam no rascunho anterior. Clique no nome em **Rascunhos** para retomar. A mesa usa dourado e os sussurros usam violeta. O cadeado marca a conversa privada e a paisagem indica uma imagem.
+
+Os rascunhos ficam na memória desta sessão e são descartados ao sair ou trocar de campanha. O atalho /w continua funcionando no campo em que foi digitado. O mestre também recebe os sussurros entre jogadores.
+
 ## Vigília 141 · Reaproveitar uma rolagem
 
 Em **Dados → Histórico**, abra os dados e escolha **Usar na bandeja**. A bandeja recebe a fórmula compatível e a CD exibida. Revise os valores e o modo de rolagem antes de preparar. Os números fixos permanecem iguais e as variáveis usam a ficha selecionada. A cópia não repete o ataque nem aplica dano.
