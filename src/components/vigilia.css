@@ -445,3 +445,41 @@
 
 .v-index header input{min-width:0;flex:1}
 .v-results .v-command>button:first-child{padding-block:10px}
+
+/* Reserve the actual camera strip before positioning the cast guide. */
+.v-aim-lane {
+  position:fixed; z-index:40; pointer-events:none; inset-inline:12px;
+  bottom:calc(22px + var(--v-dock-height,70px));
+  display:flex; flex-wrap:wrap-reverse; align-items:flex-end; gap:10px;
+}
+.v-aim-lane::before {
+  content:''; flex:0 0 min(100%,var(--v-controls-width,460px));
+  height:var(--v-controls-height,32px);
+}
+.v-aim-lane .targeting-guide {
+  position:static; transform:none; pointer-events:auto;
+  width:fit-content; max-width:min(100%,530px); margin-right:auto;
+}
+.v-aim-lane [role=status] { min-width:0; overflow-wrap:anywhere }
+.v-aim-lane .prepared-cost { flex-wrap:wrap; row-gap:2px }
+.v-aim-lane button { flex:none }
+.v-aim-angle,.v-aim-angle b {display:flex;align-items:center;gap:5px}
+.v-aim-angle {flex-wrap:wrap; margin:4px 0 0;column-gap:10px}
+.v-aim-angle b {color:#efc990;font:600 13px var(--font-ui);font-variant-numeric:tabular-nums;min-width:49px}
+.v-aim-angle span {white-space:nowrap}
+.v-focus .v-aim-lane {visibility:hidden}
+.table-interior:has(.v-aim-lane) .session-chronicle { bottom:calc(22px + var(--v-dock-height,70px)) }
+@media(min-width:720px) {
+  .table-interior:has(.session-chronicle) .v-aim-lane {right:384px}
+}
+@media(min-width:720px) and (max-width:940px) {
+  .table-interior:has(.session-chronicle):has(.v-aim-lane) .v-map-controls {
+    max-width:calc(100vw - 396px);
+  }
+  .table-interior:has(.session-chronicle):has(.v-aim-lane) .v-map-title { display:none }
+  .table-interior:has(.session-chronicle):has(.v-aim-lane) .v-home { font-size:0; gap:0 }
+  .table-interior:has(.session-chronicle) .v-aim-lane .prepared-emblem { display:none }
+}
+@media(max-width:719px) {
+  .table-interior:has(.v-aim-lane) .session-chronicle {bottom:calc(212px + var(--v-dock-height,70px))}
+}

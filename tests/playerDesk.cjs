@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.62').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.63').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -49,7 +49,7 @@ app.whenReady().then(async () => {
     if(!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
-    if(process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
+    if(process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
     if(process.argv.includes('--bookmarks'))await run('window.watchMap=true');
     if(process.argv.includes('--save-roster')||process.argv.includes('--cues'))await run('window.watchMap=true;window.csTest=true');
     if(process.argv.includes('--seats'))await run(role==='gm'?'window.watchMap=true':'window.seatTest=true');
@@ -58,7 +58,7 @@ app.whenReady().then(async () => {
     if(process.argv.includes('--reactors')||process.argv.includes('--paid-duel')||process.argv.includes('--counter-panel')||process.argv.includes('--heal-detail'))await run('window.csTest=true');
     if(process.argv.includes('--visit')||process.argv.includes('--cluster')||process.argv.includes('--turn-guard')||process.argv.includes('--outcomes'))await run('window.turnTest=true');
     if(reconnect && role==='gm')await run('window.gmRoster=true');
-    if(process.argv.includes('--ranged')||process.argv.includes('--melee')||process.argv.includes('--area-scene')||process.argv.includes('--outcomes'))await run("window.testCombat=true;window.drawer=false");
+    if(process.argv.includes('--aim-layout')||process.argv.includes('--ranged')||process.argv.includes('--melee')||process.argv.includes('--area-scene')||process.argv.includes('--outcomes'))await run("window.testCombat=true;window.drawer=false");
     await run(result.outputFiles[0].text);
     await until(()=>run('Boolean(window.table?.isConnected)'),role+' connected');
     await run('table.setInLobby(false)');
@@ -797,6 +797,59 @@ app.whenReady().then(async () => {
     await until(()=>guest.run("table.myCharacter?.ownerPlayerId==='guest'"),'new owner');
     assert.equal(await guest.run("table.myCharacter.hp"),hp);
     console.log('PASS reserved hero, duplicate import, reconnect and approved transfer');return;
+  }
+  if(process.argv.includes('--aim-layout')){
+    const start="table.setPendingAttackChoice({attackerCharacterId:table.myCharacter.id,attackerTokenId:'t0',actionTitle:'Sopro do dragão de inverno',range:'12m',aoeShape:'cone',aoeSizeMeters:6,damageFormula:'8d6',damageType:'Frio',costMp:3,actionCost:'Padrão'});void 0";
+    await run(start);
+    await until(()=>run("!!document.querySelector('.v-aim-angle')"),'cone');
+    const grid="document.querySelector('[data-route-grid]')";
+    const width=()=>run(grid+".getBoundingClientRect().width");
+    const angle=()=>run("document.querySelector('.v-aim-angle b').innerText");
+    const wheel=async(delta,shift=true)=>{await run(grid+".dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,shiftKey:"+shift+",deltaY:"+delta+"}))");await wait(100)};
+    const key=async shift=>{await run("window.dispatchEvent(new KeyboardEvent('keydown',{bubbles:true,key:'r',shiftKey:"+shift+"}))");await wait(100)};
+    const base=await width();
+    await wheel(-8);assert.equal(await angle(),'0°');
+    await wheel(-100);
+    assert.equal(await angle(),'345°');
+    await key(false);assert.equal(await angle(),'30°');
+    await key(true);assert.equal(await angle(),'345°');
+    await wheel(100);assert.equal(await angle(),'0°');
+    assert.equal(await width(),base);
+    await wheel(-100,false);assert.ok(await width()>base);
+    await wheel(100);assert.equal(await angle(),'15°');
+    async function layout(size,preview=false){
+      w.setContentSize(size,size<=900?620:800);
+      await w.webContents.capturePage();await wait(270);
+      const problems=await run(`(()=>{
+        const rect=s=>document.querySelector(s)?.getBoundingClientRect();
+        const a=rect('.targeting-guide');
+        const issues=['.v-map-controls','.hud-dock-shell','.session-chronicle'].filter(s=>{
+          const b=rect(s);
+          return b && a.left<b.right+4 && a.right>b.left-4 && a.bottom>b.top-4 && a.top<b.bottom+4
+        });
+        if(a.left<0||a.top<0||a.right>innerWidth||a.bottom>innerHeight)issues.push('outside');
+        const cancel=rect('.targeting-guide button');
+        if(!document.elementFromPoint(cancel.x+4,cancel.y+6)?.closest('.targeting-guide button'))issues.push('cancel');
+        return issues
+      })()`);
+      if(preview)fs.writeFileSync('release/previews/'+preview+'.png',(await w.webContents.capturePage()).toPNG());
+      assert.deepEqual(problems,[],size+' '+JSON.stringify(problems));
+    }
+    await layout(1366);await layout(1024,'mira63');await layout(760);
+    await click('div.v-chronicle-toggle button');
+    await until(()=>run("!!document.querySelector('.session-chronicle')"),'log open');
+    await layout(760,'compacta63');await layout(1024);await layout(1366);await layout(1920);
+    await click('.targeting-guide button');
+    await until(()=>run('!table.pendingAttackChoice'),'cancel');
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,templates:[{id:'line',shape:'line',x:5,y:5,radiusSquares:4,angleDeg:0,color:'#fedda2',label:'Raio'}]}))}))");
+    const line="document.querySelector('[data-wheel-template] svg g[transform]')";
+    await until(()=>gm.run("!!"+line),'gm line');
+    const original=await gm.run(grid+".getBoundingClientRect().width");
+    await gm.run(line+".dispatchEvent(new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:100}))");
+    await until(()=>run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).templates[0]?.angleDeg===15"),'synced line');
+    assert.equal(await gm.run(grid+".getBoundingClientRect().width"),original);
+    console.log('PASS template rotates on both maps without changing zoom');
+    console.log('PASS clockwise and reverse, precision wheel, zoom, targeting HUD fits with and without log');return;
   }
   if(process.argv.includes('--layout')){
     await until(()=>run("!!document.querySelector('.action-dock')"),'dock');

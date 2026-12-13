@@ -79,6 +79,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
         title.style.maxWidth=(room>=80?Math.min(room,140):140)+'px';
       }
       const row=controls.getBoundingClientRect();
+      document.body.style.setProperty('--v-controls-width', Math.ceil(row.width)+'px');
       document.body.style.setProperty('--v-controls-height',row.height+'px');
       const anchor=(bar?.getClientRects().length?bar:fold)?.getBoundingClientRect();
       if(shell&&anchor?.height&&row.right+10<=shell.left){
@@ -96,6 +97,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
       controls?.style.removeProperty('--map-row-bottom');
       document.body.style.removeProperty('--v-dock-height');
       document.body.style.removeProperty('--v-controls-height');
+      document.body.style.removeProperty('--v-controls-width');
     };
   },[role,myCharacter?.id,viewedMapId]);
   function close() {

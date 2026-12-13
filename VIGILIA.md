@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 63 · Mira de precisão
+
+- Aponte um cone ou linha e segure **Shift** enquanto gira a roda do mouse para ajustar de 15° em 15°. **R** gira 45° e **Shift + R** volta 45°. O painel mostra a direção atual.
+- Para o mestre, a roda sobre um molde direcional já colocado gira apenas o molde. A câmera permanece no mesmo zoom.
+- A mira reserva espaço para os controles do mapa, a barra de ações e a Crônica. Em janelas estreitas com a Crônica aberta, o mapa e o atalho do herói usam só os ícones durante a mira.
+
 ## Vigília 62 · Fogo amigo
 
 Ao mirar uma magia de dano em área, procure o escudo de alerta sobre cada aliado exposto. O aviso inclui o próprio conjurador. A contagem de alvos visíveis fica ao lado do custo, sem cobrir o mapa. Jogadores também veem se o ponto está fora do alcance ou atrás de uma parede antes de clicar. O mestre mantém a liberdade de posicionar a área.

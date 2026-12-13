@@ -426,6 +426,11 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     y: 5,
     angleDeg: 0,
   });
+  const directionalAim = !choosingDestination &&
+    (pendingAttackChoice?.aoeShape === 'line' || pendingAttackChoice?.aoeShape === 'cone');
+  const turnAim = React.useCallback((step: number) => {
+    setAoeAimPos(p => ({...p, angleDeg: (p.angleDeg + step + 360) % 360}));
+  }, []);
   const [teleportHoverCell, setTeleportHoverCell] = useState<{ x: number; y: number } | null>(null);
   const [treasureDraftItemId, setTreasureDraftItemId] = useState(
     campaign.compendium.items[0]?.id || ''
@@ -491,11 +496,11 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       if (document.querySelector('[data-modal-overlay="true"], [data-prompt-dialog="true"]')) {
         return;
       }
-      if ((ev.key === 'r' || ev.key === 'R') && pendingAttackChoice?.aoeShape) {
-        const activeTag = (document.activeElement?.tagName || '').toLowerCase();
-        if (activeTag !== 'input' && activeTag !== 'textarea' && activeTag !== 'select') {
+      if ((ev.key === 'r' || ev.key === 'R') && directionalAim && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.isComposing) {
+        const active = document.activeElement as HTMLElement | null;
+        if (!active?.matches('input, textarea, select') && !active?.isContentEditable) {
           ev.preventDefault();
-          setAoeAimPos((p) => ({ ...p, angleDeg: (p.angleDeg + 45) % 360 }));
+          turnAim(ev.shiftKey ? -45 : 45);
           return;
         }
       }
@@ -554,7 +559,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
-    pendingAttackChoice,
+    pendingAttackChoice, directionalAim, turnAim,
     setPendingAttackChoice,
     secretMarkerKind,
     role,
@@ -624,10 +629,26 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
+    let fineDelta = 0;
+    let lastWheel = -Infinity;
     const onNativeWheel = (e: WheelEvent) => {
       const targetEl = e.target as HTMLElement | null;
       if (targetEl?.closest('.overflow-y-auto')) return;
       e.preventDefault();
+      // The native listener runs before React dispatches the template wheel handler.
+      if (targetEl?.closest('[data-wheel-template]')) return;
+      if (directionalAim && e.shiftKey) {
+        const delta = e.deltaY || e.deltaX;
+        // Accumulate small touchpad deltas instead of turning once per pixel.
+        if (e.timeStamp - lastWheel > 180 || fineDelta * delta < 0) fineDelta = 0;
+        lastWheel = e.timeStamp;
+        fineDelta += delta;
+        if (delta && (e.deltaMode !== 0 || Math.abs(fineDelta) >= 24)) {
+          turnAim(Math.sign(delta) * 15);
+          fineDelta = 0;
+        }
+        return;
+      }
       const oldZoom = zoomRef.current;
       const step = oldZoom <= 0.35 ? 0.04 : 0.1;
       const delta = e.deltaY < 0 ? step : -step;
@@ -649,7 +670,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     };
     el.addEventListener('wheel', onNativeWheel, { passive: false });
     return () => el.removeEventListener('wheel', onNativeWheel);
-  }, []);
+  }, [directionalAim, turnAim]);
 
   // Ensure marquee selection box never gets stuck if mouse is released outside the viewport
   useEffect(() => {
@@ -4070,7 +4091,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       >
         <div className={role === 'gm' ? 'relative z-10 flex flex-wrap items-center gap-1.5' : 'contents'}>
         <div className="rpg-rail rounded-md h-8 px-2 flex items-center gap-1.5">
-          <MapIcon className="w-3.5 h-3.5 text-[#d4ad5c] shrink-0" />
+          <MapIcon aria-label={activeMap.name} className="w-3.5 h-3.5 text-[#d4ad5c] shrink-0" />
           {role === 'gm' ? (
             <MapAtlas maps={campaign.maps} current={activeMap} mode={campaign.settings.mapViewMode || 'follow-gm'}
               rename={(id,name) => updateCampaign(prev => renameMap(prev,id,name))}
@@ -4336,7 +4357,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         </div>
       </div>
 
-      {pendingAttackChoice && <TargetingGuide action={pendingAttackChoice} squareMeters={sqMeters} targets={aimNames} relations={[...areaTargets.values()]} exposed={[...exposed.values()]} blocked={blockedArea}
+      {pendingAttackChoice && <TargetingGuide angle={aoeAimPos.angleDeg} action={pendingAttackChoice} squareMeters={sqMeters} targets={aimNames} relations={[...areaTargets.values()]} exposed={[...exposed.values()]} blocked={blockedArea}
         icon={aimingAbility && <AbilityIcon ability={aimingAbility} resolveAssetUrl={resolveAssetUrl} size={26}/>}
         resource={pendingAttackChoice.costResourceId === 'hp' ? 'PV' : campaign.compendium.customResources?.find(r => r.id === pendingAttackChoice.costResourceId)?.shortName || campaign.settings.resourceShort}
         onCancel={() => setPendingAttackChoice(null)} />}
@@ -5908,7 +5929,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
               return (
                 <div
                   key={tmpl.id}
-                  onWheel={handleTemplateWheel}
+                  data-wheel-template={editable && isRotatable ? true : undefined}
+                  onWheel={editable && isRotatable ? handleTemplateWheel : undefined}
                   className="absolute select-none pointer-events-none"
                   style={{
                     left: originPxX - sizePx / 2,
