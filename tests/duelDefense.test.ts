@@ -1,4 +1,4 @@
-import {criticalFormula} from '../src/shared/criticalDice';
+import {criticalFormula,criticalOdds,criticalFaces,hasCriticalDie} from '../src/shared/criticalDice';
 import {evaluateFormula} from '../src/shared/rulesEngine';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,4 +63,19 @@ test('critical preview and resolved damage count only dice, never the flat modif
   }
   assert.equal(criticalFormula('4 + @des',3),'4 + @des');
   assert.equal(evaluateFormula('1d12+4',undefined,undefined,{critMultiplier:3}).resolvedFormula,'1d12+4');
+});
+
+test('d20 critical odds match all pairs and the actual eligible die',()=>{
+  for(const threshold of [15,16,17,18,19,20]){
+    let high=0,low=0;
+    for(let a=1;a<=20;a++)for(let b=1;b<=20;b++){
+      if(Math.max(a,b)>=threshold)high++;
+      if(Math.min(a,b)>=threshold)low++;
+    }
+    assert.deepEqual(criticalOdds(threshold),{normal:(21-threshold)*5,advantage:high/4,disadvantage:low/4});
+  }
+  assert.equal(criticalFaces(14),'15–20');
+  assert.equal(criticalFaces(24),'20');
+  assert.ok(hasCriticalDie('2 + 1d20 + @for'));
+  assert.ok(!hasCriticalDie('2d20 + 1d6'));
 });

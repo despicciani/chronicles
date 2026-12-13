@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.77').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.78').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -851,6 +851,10 @@ app.whenReady().then(async () => {
     await until(()=>run("!!table.pendingAttackChoice"),'targeting');
     await run("Math.random=()=>0.6;table.startCombatDuel(table.pendingAttackChoice,table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[1]);void 0");
     await until(()=>run("table.activeDuel?.phase==='ready-attack'"),'axe duel');
+    assert.match(await run("document.querySelector('.duel-critical-rule').innerText"),/Crítico se acertar.*×2/);
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,items:c.compendium.items.map(i=>i.id==='item-machado-guerra'?{...i,critRange:19,critMultiplier:3}:i)}}))");
+    await until(()=>run("table.campaign.compendium.items.find(i=>i.id==='item-machado-guerra').critMultiplier===3"),'edited while ready');
+    assert.equal(await run("table.activeDuel.critMultiplier"),2);
     await run('table.rollDuelAttack()');
     await until(()=>run("table.activeDuel?.phase==='attack-result'"),'critical');
     for(const c of [player,gm]){
@@ -867,6 +871,22 @@ app.whenReady().then(async () => {
       assert.equal(await c.run("table.activeDuel.damageTotal"),await c.run("table.activeDuel.damageRolledDice.reduce((s,d)=>s+d.value,0)+Number(table.activeDuel.resolvedDamageFormula.slice(4))"));
     }
     await shot('dano77');
+    await run("table.dismissDuel()");
+    await until(()=>gm.run("!table.activeDuel"),'first duel closed');
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,tokens:[...m.tokens,{...m.tokens[1],id:'t2',type:'monster',referenceId:'mon-esqueleto',name:'Esqueleto',x:2,y:3,hp:40,maxHp:40,activeConditionIds:[]}]}),combat:{...c.combat,combatants:c.combat.combatants.map(b=>({...b,actionAvailable:true,actionsRemaining:1}))}}))");
+    await until(()=>run("!table.activeDuel && table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.some(t=>t.id==='t2') && table.campaign.combat.combatants[0].actionAvailable"),'new attack');
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'a'}));void 0");
+    await click(axe);
+    await until(()=>run("table.pendingAttackChoice?.critRange===19"),'critical range refreshed');
+    await run("Math.random=()=>0.91;table.startCombatDuel(table.pendingAttackChoice,table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.find(t=>t.id==='t2'));void 0");
+    await until(()=>run("table.activeDuel?.phase==='ready-attack'"),'next attack ready');
+    assert.match(await run("document.querySelector('.duel-critical-rule').innerText"),/19–20.*10%.*×3/);
+    await run("table.rollDuelAttack()");
+    for(const user of [gm,player]){
+      await until(()=>user.run("table.activeDuel?.phase==='attack-result'"),'natural 19');
+      assert.ok(await user.run("table.activeDuel.d20Natural===19 && table.activeDuel.isCrit && !table.activeDuel.autoCritOnHit && table.activeDuel.critMultiplier===3"));
+    }
+    console.log('PASS in-flight 20/2 unchanged, following 19/3 reaches both clients');
     console.log('PASS hero resource, granted ability uses, axe vs paralysis, 2d12 plus one flat modifier on GM and player');return;
   }
   if(process.argv.includes('--scene-cast')){

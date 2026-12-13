@@ -1,5 +1,5 @@
 import {attackRange} from '../shared/attackRange';
-import {criticalFormula,criticalMultiplier} from '../shared/criticalDice';
+import {criticalFormula,criticalMultiplier,criticalFaces} from '../shared/criticalDice';
 import {formatFormulaForDisplay,teleportRange} from '../shared/rulesEngine';
 import {planCost} from '../shared/turnPlan';
 import type {CampaignState,Character,PendingAttackChoice} from '../shared/types';
@@ -29,11 +29,11 @@ export function actionFacts(a:Source,hero:Character,campaign:CampaignState,kind:
   }
   if(kind==='weapon'&&a.damageFormula){
     const multiplier=criticalMultiplier(a.critMultiplier);
-    const threshold=Math.max(15,Math.min(20,Math.floor(a.critRange||20)));
+    const faces=criticalFaces(a.critRange);
     const critical=criticalFormula(a.damageFormula,multiplier);
     if(critical!==a.damageFormula){
       tags.push('Crítico ×'+multiplier);
-      hints.push('Crítico ('+(threshold===20?'20':threshold+'–20')+' no d20) · dados ×'+multiplier+' · '+formatFormulaForDisplay(critical));
+      hints.push('Crítico ('+faces+' no d20) · dados ×'+multiplier+' · '+formatFormulaForDisplay(critical));
     }
   }
   if(kind==='ability'&&a.costMp&&a.costMp>0){

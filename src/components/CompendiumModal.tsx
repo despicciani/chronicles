@@ -1,6 +1,7 @@
 import {AttackRangeField} from './AttackRangeField';
 import { grantsCounterspell } from '../shared/counterspell';
 import { needsTrainingReview, weaponClass } from '../shared/weaponRules';
+import {WeaponCritical} from './compendium/WeaponCritical';
 import { ClassWeaponFields, ItemWeaponFields } from './compendium/WeaponFields';
 import { inventoryCategories, inventoryCategory, isMagical } from '../shared/weaponRules';
 import {openDeployment,type DeploymentSource} from '../services/deployment';
@@ -2560,7 +2561,7 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                           )}
                         </EditorPage>
                         <EditorPage title="Equipamento" icon={Swords}>
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                          <div className="grid grid-cols-2 gap-2.5">
                             <div>
                               <label className="block mb-1">Peso (kg)</label>
                               <input
@@ -2601,6 +2602,7 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                               />
                             </div>
                           </div>
+                          {inventoryCategory(item)==='Arma'&&<WeaponCritical item={item} disabled={!canEdit} patch={patch}/>}
                           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                             <div>
                               <label className="block mb-1">Tipo de Dano / Efeito</label>

@@ -24,7 +24,7 @@ app.whenReady().then(async () => {
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHRONICLES_DIST_DIR:path.resolve('dist'),PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:dataDir}});
   server.stderr.pipe(process.stderr);
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.77').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.78').then(r=>r.ok).catch(()=>false),'server');
 
   const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{backgroundThrottling:false,...(legacy?{preload:path.resolve('electron/legacy-preload.cjs')}:{})}});
   if(legacy)require('../electron/legacy-library.cjs').installLibrary(require('electron').ipcMain,w,url,temp);
@@ -121,7 +121,7 @@ app.whenReady().then(async () => {
   await click('.campaign-volume-actions button');
   await wait(2800);
 
-  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.77').then(r=>r.json());
+  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.78').then(r=>r.json());
   const beforeWave=await snapshot();
   if(process.argv.includes('--look')){
     await click('.v-open');
@@ -184,6 +184,29 @@ app.whenReady().then(async () => {
     await update('');
     console.log('PASS independent cutscene backdrop, private animation and default restoration');
     return;
+  }
+  if(process.argv.includes('--critical-editor')){
+    await click('[title^="Abrir Grimório"]');
+    await click('.grimoire-index button');
+    await run("Array.from(document.querySelectorAll('.book-tabs button')).find(b=>b.textContent.includes('Itens')).click()");
+    await click('[aria-label="Machado de Guerra"]');
+    await click('.codex-seal ~ button');
+    await run("Array.from(document.querySelectorAll('.editor-pages nav button')).find(b=>b.textContent.includes('Equipamento')).click()");
+    await until(()=>run("!!document.querySelector('.weapon-critical')"),'critical controls');
+    const inspect=async()=>{const a=(await snapshot()).compendium.items.find(i=>i.id==='item-machado-guerra');return [a.critRange,a.critMultiplier].join('/')};
+    const choose=async (index,value)=>run("(()=>{const el=document.querySelectorAll('.weapon-critical select')["+index+"];el.value="+value+";el.dispatchEvent(new Event('change',{bubbles:true}));})()");
+    assert.equal(await inspect(),'20/2');
+    await choose(0,19);
+    await until(async()=>await inspect()==='19/2','threshold saved');
+    await choose(1,3);
+    await until(async()=>await inspect()==='19/3','dice saved');
+    assert.ok(await run("document.querySelector('.weapon-critical-values').textContent.includes('3d12')"));
+    assert.ok(await run("document.querySelector('.weapon-critical-odds').textContent.includes('19%')"));
+    await click('.weapon-critical-settings button');
+    await until(async()=>await inspect()==='20/2','reset critical');
+    await run("document.querySelector('.weapon-critical').scrollIntoView({block:'center'})");
+    await snap('release/previews/critico78');
+    console.log('PASS editor, normal and critical formulas, advantage odds and reset to 20/2');return;
   }
   if(process.argv.includes('--range-editor')){
     await click('[title^="Abrir Grimório"]');
@@ -335,7 +358,7 @@ app.whenReady().then(async () => {
   const resultMap=waveMap(await snapshot());
   assert.equal(resultMap.tokens.length,originalCount+4);
   assert.equal(resultMap.tokens.filter(t=>t.id.startsWith('wave-')&&t.isHidden).length,4);
-  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.77&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
+  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.78&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
   console.log('PASS preview, move one, save, reopen and deploy four hidden reinforcements');
   await run("window.dispatchEvent(new Event('vigilia:deploy'))");
   await click('.v-rank-reveal');

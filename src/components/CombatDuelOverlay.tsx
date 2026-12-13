@@ -1,4 +1,4 @@
-import {criticalFormula,criticalMultiplier} from '../shared/criticalDice';
+import {criticalFormula,criticalMultiplier,criticalFaces,criticalOdds,hasCriticalDie} from '../shared/criticalDice';
 import {DuelImpact} from './DuelImpact';
 import {duelImpact} from '../shared/duelImpact';
 import {concealHealth} from '../shared/combatOutcome';
@@ -419,6 +419,11 @@ export const CombatDuelOverlay: React.FC = () => {
               </div>
               </div>
               <div className="roll-equation"><span aria-hidden="true"/><code>{formatFormulaForDisplay(activeDuel.attackFormula || activeDuel.rawAttackFormula || '1d20')}</code><span aria-hidden="true"/></div>
+              {activeDuel.isWeaponAttack&&hasCriticalDie(activeDuel.rawAttackFormula)&&<div className="duel-critical-rule">
+                {activeDuel.autoCritOnHit?'Crítico se acertar':
+                  'Crítico com '+criticalFaces(activeDuel.critRange)+' no d20 · '+criticalOdds(activeDuel.critRange)[activeDuel.effectiveAdvantageMode||'normal'].toLocaleString('pt-BR')+'%'}
+                {' · Dados ×'+criticalMultiplier(activeDuel.critMultiplier)}
+              </div>}
               {canRollDuel ? (
                 <div className="space-y-1.5">
                   <button

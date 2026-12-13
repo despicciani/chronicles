@@ -6918,7 +6918,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         );
       }
 
-      const matchedWeaponDef = char
+      const matchedWeaponDef = char && choice.isWeaponAttack
         ? char.inventory
             .filter((inv) => inv.equipped)
             .map((inv) => currCampaign.compendium.items.find((i) => i.id === inv.itemId))
@@ -6926,6 +6926,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               (item) =>
                 item &&
                 item.type === 'Arma' &&
+                (!choice.weaponItemId || item.id === choice.weaponItemId) &&
                 normalizeAbilityKey(item.name) === normalizeAbilityKey(choice.actionTitle)
             )
         : undefined;

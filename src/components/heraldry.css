@@ -112,3 +112,5 @@
 
 .hud-skill-hint .skill-facts {font:600 12px/1.5 var(--font-ui);color:#b3cfda;padding:5px 0;margin-top:4px;border-block:1px solid #c7ab742b}
 .skill-inscription > span.action-reach {font-size:11px;color:#b7cbd4}
+
+.duel-critical-rule{font:600 12px/1.35 var(--font-ui);color:#ecd09c;text-wrap:balance}

@@ -2,7 +2,7 @@ import {RescueButton} from './Rescue';
 import {FateButton} from './Fate';
 import { grantsCounterspell } from '../shared/counterspell';
 import { WeaponTrainingWarning } from './WeaponTrainingWarning';
-import { criticalFormula,criticalMultiplier } from '../shared/criticalDice';
+import { criticalFaces,criticalFormula,criticalMultiplier } from '../shared/criticalDice';
 import { inventoryCategories, inventoryCategory, isMagical, weaponAccess, weaponAttackFormula, type InventoryCategory } from '../shared/weaponRules';
 import { HeroCostumePicker } from './HeroCostumePicker';
 import { MATERIALS } from '../shared/materials';
@@ -1872,7 +1872,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                           <div>Acerto: {weaponAttackFormula(item!.attackFormula || '', stats, character, untrained)}</div>
                           <div>Dano: {formatFormulaForDisplay(item!.damageFormula || '', stats, character)} ({item!.damageType})</div>
                           {item!.damageFormula&&/d\d+/i.test(item!.damageFormula)&&<div style={{color:'var(--gold, #e0c48b)'}}>
-                            Crítico ×{criticalMultiplier(item!.critMultiplier)} · {formatFormulaForDisplay(criticalFormula(item!.damageFormula,item!.critMultiplier),stats,character)}
+                            Crítico {criticalFaces(item!.critRange)} no d20 · ×{criticalMultiplier(item!.critMultiplier)} · {formatFormulaForDisplay(criticalFormula(item!.damageFormula,item!.critMultiplier),stats,character)}
                           </div>}
                           <div>Alcance: {item!.range || 'Corpo a Corpo (1,5m)'}</div>
                         </div>

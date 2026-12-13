@@ -1,4 +1,4 @@
-import {criticalFormula,criticalMultiplier} from './criticalDice';
+import {criticalFormula,criticalMultiplier,criticalThreshold} from './criticalDice';
 import {attackRange,rangedAttack,linkedRange} from './attackRange';
 import {validLook} from './strikeHero';
 import { creatureAbility, npcSkillManaCost } from './npcMana';
@@ -1597,7 +1597,7 @@ export function evaluateFormula(
         count *= mult;
       }
 
-      const critThreshold = Math.max(15, Math.min(20, Math.floor(options?.critRange || 20)));
+      const critThreshold = criticalThreshold(options?.critRange);
 
       if (idx === primaryD20 && sides === 20 && count === 1 && options?.advantageMode && options.advantageMode !== 'normal') {
         const r1 = Math.floor(Math.random() * 20) + 1;
