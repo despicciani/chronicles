@@ -266,7 +266,7 @@ export interface CampaignContextValue {
   dismissFallDamagePrompt: () => void;
   counterspellPrompt: CounterspellPrompt | null;
   triggerCounterspellReaction: (reactorTokenId: string) => void;
-  dismissCounterspellPrompt: () => void;
+  dismissCounterspellPrompt: (pass?: {promptId:string;tokenId?:string}) => void;
   activeCutIn: CutInCinematicEvent | null;
   triggerUltimateCutIn: (params: {
     kind?: CutInCinematicEvent['kind'];

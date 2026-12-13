@@ -266,23 +266,37 @@ export function useCounterspell({
       openManualRoll, pendingCounterspellActionRef, pushCombatLog, roleRef, sendRoll, updateCampaign]
   );
 
-  const dismissCounterspellPrompt = useCallback(() => {
-    const currPrompt = counterspellPromptRef.current;
-    if (!currPrompt) return;
-    if (currPrompt.resolved) { emitCounterspellPrompt(null); return; }
-    if (socketRef.current?.connected && roleRef.current !== 'gm') {
-      socketRef.current.emit('counterspell:pass', currPrompt.id);
+  const dismissCounterspellPrompt = useCallback((pass?:{promptId:string;tokenId?:string}) => {
+    const prompt=counterspellPromptRef.current;
+    if(!prompt || (pass && prompt.id!==pass.promptId))return;
+    const socket=socketRef.current;
+    const clear=()=>{
+      counterspellPromptRef.current=null;
+      setCounterspellPrompt(null);
+      if(socket?.connected && roleRef.current==='gm')socket.emit('counterspell:finish',prompt.id);
+    };
+    if(prompt.resolved){clear();return;}
+    const token=pass?.tokenId;
+    if(socket && !socket.connected)return;
+    if(token!==undefined){
+      if(roleRef.current!=='gm'||!prompt.reactors.some(r=>r.tokenId===token))return;
+      if(socket){socket.emit('counterspell:pass',prompt.id,token);return;}
+      if(prompt.reactors.length>1){
+        emitCounterspellPrompt({...prompt,reactors:prompt.reactors.filter(r=>r.tokenId!==token)});
+        return;
+      }
+    }
+    if(socket && roleRef.current!=='gm'){
+      socket.emit('counterspell:pass',prompt.id);
       return;
     }
-    claimDecision(currPrompt.id, null, () => {
-      const pendingProceed = pendingCounterspellActionRef.current;
-      pendingCounterspellActionRef.current = null;
-      emitCounterspellPrompt(null);
-      if (pendingProceed) {
-        window.setTimeout(() => pendingProceed(), 60);
-      }
+    claimDecision(prompt.id,null,()=>{
+      const resume=pendingCounterspellActionRef.current;
+      pendingCounterspellActionRef.current=null;
+      clear();
+      if(resume)window.setTimeout(resume,60);
     });
-  }, [claimDecision, counterspellPromptRef, emitCounterspellPrompt, pendingCounterspellActionRef]);
+  },[claimDecision,counterspellPromptRef,emitCounterspellPrompt,pendingCounterspellActionRef,roleRef,setCounterspellPrompt,socketRef]);
 
   return {
     finishOriginalCast, checkAndTriggerCounterspell,

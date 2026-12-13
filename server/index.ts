@@ -3904,12 +3904,30 @@ io.on('connection', (socket) => {
     liveCounterspell = prompt;
     io.emit('counterspell:prompt', prompt);
   };
-  socket.on('counterspell:prompt',updateCounterspell);
-  socket.on('counterspell:pass',(id:string) => {
+  socket.on('counterspell:prompt',(prompt:CounterspellPrompt|null)=>{
+    // Only a claimed reaction can settle the live spell. Passing goes through
+    // the scoped event below, never through a replacement list or a null prompt.
+    if(!prompt?.id)return;
+    if(prompt.resolved){
+      if(!liveCounterspell || liveCounterspell.id!==prompt.id || liveCounterspell.resolved ||
+          counterspellClaimed!==socket.id)return;
+      updateCounterspell({...liveCounterspell,resolved:prompt.resolved});
+    }else if(prompt.id!==liveCounterspell?.id){
+      updateCounterspell(prompt);
+    }
+  });
+  socket.on('counterspell:finish',(id:string)=>{
+    if(!isSocketGm(socket.id)||!liveCounterspell||liveCounterspell.id!==id)return;
+    if(liveCounterspell.resolved||counterspellClaimed===socket.id)updateCounterspell(null);
+  });
+  socket.on('counterspell:pass',(id:string,tokenId?:string) => {
     if (!liveCounterspell || liveCounterspell.id !== id || liveCounterspell.resolved || counterspellClaimed) return;
-    const player = connectedPlayers.get(socket.id);
-    if (!isSocketGm(socket.id)) {
-      const remaining = liveCounterspell.reactors.filter(r => r.characterId !== player?.characterId);
+    const gm=isSocketGm(socket.id);
+    const player=connectedPlayers.get(socket.id);
+    if(tokenId!==undefined && (!gm||typeof tokenId!=='string'))return;
+    if(!gm && !player?.characterId)return;
+    if(tokenId!==undefined || !gm){
+      const remaining=liveCounterspell.reactors.filter(r=>gm?r.tokenId!==tokenId:r.characterId!==player?.characterId);
       if (remaining.length === liveCounterspell.reactors.length) return;
       if (remaining.length) { updateCounterspell({...liveCounterspell,reactors:remaining}); return; }
     }

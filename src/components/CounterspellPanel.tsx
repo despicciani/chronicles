@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {Dices,Hourglass,ShieldCheck,ShieldX,X} from 'lucide-react';
+import {CornerDownRight,Dices,Hourglass,ShieldCheck,ShieldX,X} from 'lucide-react';
 import {useCampaignFields} from '../context/campaign/useCampaign';
 import {counterspellBlock} from '../shared/counterspell';
 import {maskHiddenNameForRole,maskHiddenNamesInText} from '../shared/rulesEngine';
@@ -8,9 +8,9 @@ import {TokenPortrait} from './TokenPortrait';
 import './counterspell.css';
 
 export function CounterspellPanel(){
-  const {campaign,role,myCharacter,counterspellPrompt:p,triggerCounterspellReaction,
+  const {campaign,connectedPlayers,role,myCharacter,counterspellPrompt:p,triggerCounterspellReaction,
     dismissCounterspellPrompt,pendingManualRoll,activeDuel}=useCampaignFields(
-    'campaign','role','myCharacter','counterspellPrompt','triggerCounterspellReaction',
+    'campaign','connectedPlayers','role','myCharacter','counterspellPrompt','triggerCounterspellReaction',
     'dismissCounterspellPrompt','pendingManualRoll','activeDuel');
   const [seen,setSeen]=useState<string>();
   useEffect(()=>{
@@ -39,7 +39,7 @@ export function CounterspellPanel(){
   }
   const automatic=p.spellLevel<=3;
   return <div className="cs-veil" data-modal-overlay="true">
-    <section className="cs-dialog" role="dialog" aria-modal="true" aria-label="Contramágica">
+    <section className="cs-dialog" data-gm={gm} role="dialog" aria-modal="true" aria-label="Contramágica">
       <header>
         <svg aria-hidden viewBox="0 0 72 72" fill="none" stroke="currentColor">
           <circle cx="36" cy="36" r="29" strokeDasharray="1 3"/>
@@ -52,6 +52,7 @@ export function CounterspellPanel(){
         </div>
       </header>
       <div className="cs-rule">{automatic?<><ShieldCheck/>Anulação automática</>:<><Dices/>Teste de conjuração <b>CD {10+p.spellLevel}</b></>}</div>
+      {gm&&choices.length>1&&<div className="cs-count" role="status">{choices.length} reações pendentes</div>}
       <div className="cs-options">
         {choices.map(r=>{
           const hero=campaign.characters.find(h=>h.id===r.characterId);
@@ -59,16 +60,26 @@ export function CounterspellPanel(){
           const cost=hero&&planCost(hero,campaign,r.costResourceId||'mp',r.mpCost);
           const name=maskHiddenNameForRole(r.name,role,campaign,r.tokenId);
           const reason=cost?.warning||blocked;
-          return <button key={r.tokenId} type="button" disabled={!!blocked} title={blocked}
+          const player=gm&&connectedPlayers.find(u=>u.role==='player'&&!u.inLobby && u.characterId===r.characterId);
+          const controller=player?player.playerName||'Na mesa':hero?.ownerPlayerId?'Jogador offline':'Mestre';
+          return <div className="cs-choice" key={r.tokenId}>
+            <button type="button" disabled={!!blocked} title={blocked}
             onClick={()=>triggerCounterspellReaction(r.tokenId)}>
             <TokenPortrait name={name} playerColor={r.color} sizePx={36} frameStyle={hero?.tokenFrameStyle} imageUrl={hero?.portraitUrl}/>
-            <span><strong>{name}</strong><small>{r.mpCost? r.mpCost+' '+(cost?.label||'')+' · Saldo '+(cost?.available??'—'):'Sem custo adicional'} · Reação</small></span>
+            <span><strong>{name}</strong>
+              {gm&&<small className="cs-controller" data-away={!!hero?.ownerPlayerId&&!player}>{controller}</small>}
+              <small>{r.mpCost? r.mpCost+' '+(cost?.label||'')+' · Saldo '+(cost?.available??'—'):'Sem custo adicional'} · Reação</small></span>
             <b>{reason||(automatic?'Anular':'Rolar 1d20 '+(r.spellcastingMod<0?'− ':'+ ')+Math.abs(r.spellcastingMod))}</b>
-          </button>;
+            </button>
+            {gm&&choices.length>1&&<button className="cs-skip" type="button" aria-label={'Passar apenas a reação de '+name}
+              onClick={event=>{if(event.detail<2)dismissCounterspellPrompt({promptId:p.id,tokenId:r.tokenId})}}>
+              <CornerDownRight size={16}/>Passar
+            </button>}
+          </div>;
         })}
       </div>
-      <footer><button type="button" onClick={dismissCounterspellPrompt}>
-        {gm?'Deixar a magia passar':p.reactors.length>choices.length?'Passar minha reação':'Deixar a magia passar'}
+      <footer><button type="button" onClick={()=>dismissCounterspellPrompt({promptId:p.id})}>
+        {gm?(choices.length>1?'Passar todas as reações':'Deixar a magia passar'):p.reactors.length>choices.length?'Passar minha reação':'Deixar a magia passar'}
       </button>{!automatic&&<small>O custo é pago ao rolar, mesmo em caso de falha.</small>}</footer>
     </section>
   </div>;
