@@ -98,6 +98,7 @@ import {
   syncCampaignDerivedCharacterStats,
   validateTeleportDestination,
 } from '../shared/rulesEngine';
+import { changeFocus, focusChanges } from '../shared/focusChanges';
 import { createStarterCampaign } from '../shared/starterSeed';
 import {
   normalizeAbilityKey,
@@ -7794,32 +7795,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (broken) showConcentrationResult(characterId, 'broken');
       const currChar = campaignRef.current.characters.find((c) => c.id === characterId);
       const prevSpell = currChar?.concentratingSpell || null;
-      const concEffectsToClear =
-        spellName === null
-          ? (currChar?.activeTrackedEffects || []).filter((e) => e.isConcentration)
-          : [];
-
-      updateCampaign((prev) => {
-        const base =
-          concEffectsToClear.length > 0
-            ? removeTrackedEffectsFromState(prev, characterId, concEffectsToClear)
-            : prev;
-        return {
-          ...base,
-          characters: base.characters.map((c) =>
-            c.id === characterId ? { ...c, concentratingSpell: spellName } : c
-          ),
-          combat: {
-            ...base.combat,
-            combatants: base.combat.combatants.map((cb) =>
-              cb.referenceId === characterId ? { ...cb, concentratingSpell: spellName } : cb
-            ),
-          },
-        };
-      });
+      const current = campaignRef.current;
+      updateCampaign(prev => changeFocus(prev,characterId,spellName));
 
       if (spellName === null && prevSpell && currChar) {
-        const affectedNames = concEffectsToClear.flatMap((e) => e.targetNames).filter(Boolean);
+        const affectedNames = [...new Set(focusChanges(current,currChar,null).filter(row=>!row.kept).map(row=>row.name))];
         const sourceToken=source?.targets.find(t=>t.characterId===characterId);
         const loss=abandoned?'abandonou o teste de concentração em ':broken?'perdeu a concentração em ':'encerrou concentração em ';
         pushCombatLog({

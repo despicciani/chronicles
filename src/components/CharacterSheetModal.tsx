@@ -40,6 +40,7 @@ import {
   X,
 } from 'lucide-react';
 import React, { useRef, useState } from 'react';
+import { FocusControl } from './FocusControl';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { openAlertDialog, openConfirmDialog, openTextPrompt } from '../services/dialogs';
 import { triggerHeroJsonDownload } from '../services/heroVaultStorage';
@@ -118,7 +119,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
     savedHeroes,
     lastSavedHeroFeedback,
     resolveAssetUrl,
-    setCharacterConcentration,
+
     switchCharacterForm,
     triggerUltimateCutIn,
   } = useCampaignFields(
@@ -128,7 +129,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
     'adjustHeroInspiration', 'spendHeroInspiration', 'useChargedItemAbility', 'useConsumable',
     'sendRoll', 'playCharacterTheme', 'sendPlayerRequest', 'saveCharacterToVault',
     'importSavedHeroIntoCampaign', 'savedHeroes', 'lastSavedHeroFeedback', 'resolveAssetUrl',
-    'setCharacterConcentration', 'switchCharacterForm', 'triggerUltimateCutIn'
+    'switchCharacterForm', 'triggerUltimateCutIn'
   );
 
   const heroFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -941,44 +942,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
               <div className="sheet-turn-tools">
                           <div className="flex items-center gap-1 shrink-0">
             <Sparkles className="w-3 h-3 text-sky-400 shrink-0" />
-            {role === 'gm' ? (
-              <select
-                value={character.concentratingSpell || ''}
-                onChange={(e) =>
-                  setCharacterConcentration(character.id, e.target.value ? e.target.value : null)
-                }
-                title="Concentração D&D 5e: selecione uma magia/habilidade da ficha para manter em concentração"
-                className={`px-2 py-0.5 rounded-md text-[11px] font-display font-bold border transition cursor-pointer bg-[#0c0e16] ${
-                  character.concentratingSpell
-                    ? 'border-sky-400/80 text-sky-200'
-                    : 'border-white/15 text-slate-300 hover:border-sky-400/50'
-                }`}
-              >
-                <option value="">Sem Concentração</option>
-                {Array.from(
-                  new Set([
-                    ...(character.knownAbilityIds || [])
-                      .map((id) => campaign.compendium.abilities.find((a) => a.id === id)?.name)
-                      .filter((n): n is string => Boolean(n)),
-                    ...(character.customAbilities || []).map((a) => a.name),
-                    ...(character.concentratingSpell ? [character.concentratingSpell] : []),
-                  ])
-                ).map((spName) => (
-                  <option key={spName} value={spName}>
-                    Conc: {spName}
-                  </option>
-                ))}
-              </select>
-            ) : character.concentratingSpell ? (
-              <button
-                type="button"
-                onClick={() => setCharacterConcentration(character.id, null)}
-                title="Clique para encerrar sua Concentração voluntariamente"
-                className="px-2 py-0.5 rounded-md text-[11px] font-display font-bold border border-sky-400/80 text-sky-200 bg-[#0c0e16] hover:bg-red-950/60 hover:border-red-400/70 cursor-pointer transition"
-              >
-                ✨ Conc: {character.concentratingSpell} ✕
-              </button>
-            ) : (
+            {role==='gm'||character.concentratingSpell ? <FocusControl hero={character} sheet/> : (
               <span className="px-2 py-0.5 rounded-md text-[11px] font-display border border-white/10 text-slate-400 bg-black/30">
                 Sem Concentração
               </span>

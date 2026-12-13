@@ -53,6 +53,7 @@ import {
   Zap,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import { FocusControl } from './FocusControl';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { openConfirmDialog, openTextPrompt } from '../services/dialogs';
 import { openEntitySheet, openInspectEntity } from '../services/entityWindows';
@@ -155,7 +156,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     rollAllPendingSaveTargets,
     applySavePromptDamages,
     dismissSavePrompt,
-    setCharacterConcentration,
+
     unreadChatCount,
     openManualRoll,
     switchCharacterForm,
@@ -175,7 +176,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     'pendingAttackChoice', 'setPendingAttackChoice', 'applyDamage',
     'setCharacterNextAttackOverride', 'saveCharacterToVault', 'lastSavedHeroFeedback',
     'activeSavePrompt', 'rollSavePromptTarget', 'rollAllPendingSaveTargets',
-    'applySavePromptDamages', 'dismissSavePrompt', 'setCharacterConcentration', 'unreadChatCount',
+    'applySavePromptDamages', 'dismissSavePrompt', 'unreadChatCount',
     'openManualRoll', 'switchCharacterForm', 'enterRpSpotlight', 'clearRpSpotlight', 'rpSpotlight'
   );
 
@@ -196,7 +197,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     else dismissSavePrompt();
   };
   const [showRestMenu, setShowRestMenu] = useState(false);
-  const [showConcMenu, setShowConcMenu] = useState(false);
+
   const [showPlayerActions, setShowPlayerActions] = useState(false);
   const [showSkillsMenu, setShowSkillsMenu] = useState(false);
   const [skillSearch, setSkillSearch] = useState('');
@@ -3755,7 +3756,8 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     category: 'spells',
                     hotkey: hotkey <= 9 ? hotkey : undefined,
                     title: ab.name,
-                    description: [hitDamage?.formula, ab.description].filter(Boolean).join(' • '),
+                    description: [ab.requiresConcentration && (hero.concentratingSpell && hero.concentratingSpell!==ab.name
+                      ? 'Substitui a concentração em '+hero.concentratingSpell : 'Exige concentração'), hitDamage?.formula, ab.description].filter(Boolean).join(' • '),
                     subtitle: hitDamage && !isSel ? hitDamage.label : isSel
                       ? 'Cancelar'
                       : remUses !== null
@@ -4158,7 +4160,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     type="button"
                     onClick={() => {
                       setShowRestMenu(false);
-                      setShowConcMenu(false);
+
                       setShowPlayerActions((v) => !v);
                     }}
                     className={`h-10 px-3.5 rounded-md text-[13px] font-semibold flex items-center gap-2 cursor-pointer shrink-0 transition ${
@@ -4403,23 +4405,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 );
               })()}
 
-              {/* Concentration Active Indicator */}
-              {hero.concentratingSpell && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCharacterConcentration(hero.id, null);
-                    setShowConcMenu(false);
-                  }}
-                  className="h-10 px-2 rounded bg-[#1d142c] border border-[#9561ce]/65 text-[#d9c0f5] hover:border-[#9e2427]/70 flex items-center gap-1 text-[10px] font-display font-semibold cursor-pointer transition"
-                  title={`Concentrando em: ${hero.concentratingSpell} (Clique para encerrar)`}
-                >
-                  <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden xl:inline max-w-[78px] truncate">
-                    {hero.concentratingSpell}
-                  </span>
-                </button>
-              )}
+              {hero.concentratingSpell && <FocusControl hero={hero}/>}
 
               {/* Favorite Skills & Saving Throws 1-Click 3D Roll Popover (Clearly Separated!) */}
               {stats && (() => {
@@ -4966,7 +4952,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   type="button"
                   disabled={hero.hp <= 0}
                   onClick={() => {
-                    setShowConcMenu(false);
+
                     setShowRestMenu((v) => !v);
                   }}
                   className="rpg-card h-10 px-2 rounded text-[11px] font-display font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-35"

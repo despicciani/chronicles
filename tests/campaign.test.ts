@@ -11,6 +11,7 @@ import {
 } from '../src/shared/abilityResources';
 import { reconcileCampaignSnapshot } from '../src/shared/campaignSync';
 import { addLateCombatants } from '../src/shared/lateCombatants';
+import { changeFocus, focusChanges } from '../src/shared/focusChanges';
 import { removeTrackedEffectsFromState } from '../src/shared/trackedEffects';
 import { campaignFixture, tokenFixture } from './fixtures';
 
@@ -155,6 +156,12 @@ test('ending one of two blessings preserves the other caster, including on long 
     caster.activeTrackedEffects = [effect];
   }
   target.activeConditionIds = [effect.conditionId];
+  assert.equal(focusChanges(state,first,null)[0].kept,true);
+  const changed=changeFocus(state,first.id,'Voo');
+  assert.equal(changed.characters[0].concentratingSpell,'Voo');
+  assert.deepEqual(changed.characters[0].activeTrackedEffects,[]);
+  assert.equal(focusChanges(changed,changed.characters[1],null)[0].kept,false);
+  assert.ok(!changeFocus(changed,second.id,'Voo').characters[2].activeConditionIds.includes(effect.conditionId));
   for (const next of [removeTrackedEffectsFromState(state,first.id,[effect]),applyCharacterRestToState(state,first.id,'long')!.nextState]) {
     const synced = syncCampaignDerivedCharacterStats(next,state);
     assert.equal(synced.characters[1].concentratingSpell,effect.abilityName);

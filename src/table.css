@@ -224,3 +224,36 @@ dialog.map-atlas {position:fixed;inset:0;margin:auto;padding:0;width:min(660px,c
   position-anchor: --turn-order;
   top: calc(anchor(bottom) + 8px);
 }
+
+/* Concentração */
+.focus-trigger {
+  display:inline-flex; align-items:center; gap:6px; height:40px; padding:0 9px;
+  color:#e1ccff; background:#1c1726; border:1px solid #765d91; border-radius:7px;
+  font-size:12px; cursor:pointer;
+}
+.focus-trigger span {max-width:90px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+select.focus-trigger,.focus-trigger[data-sheet=true] {height:26px;max-width:190px}
+.focus-trigger:hover {border-color:#c7a7eb}
+@media(max-width:1279px){.focus-trigger[data-sheet=false] span {display:none}}
+dialog.focus-review {
+  position:fixed; inset:0; margin:auto; padding:0; width:min(392px,94vw);
+  max-height:90vh; overflow:auto; color:#ede1ce; background:#14131b;
+  border:1px solid #917954; border-radius:18px 4px; box-shadow:0 15px 65px #000c;
+}
+.focus-review::backdrop {background:#07060b88}
+.focus-review section {padding:24px; background:radial-gradient(ellipse 80% 140px at top,#413553aa,transparent);overflow-wrap:anywhere}
+.focus-review header,.focus-review footer {display:flex;align-items:center;justify-content:center;gap:9px}
+.focus-review header {color:#d4b8ef; letter-spacing:.11em; text-transform:uppercase; font-size:10px;font-weight:700}
+.focus-review h2 {font-family:var(--font-display,Georgia);font-size:26px;text-align:center;margin:7px 0}
+.focus-review p {text-align:center; font-size:13px;color:#d7cfc4;margin:8px 0}
+.focus-review ul {margin:17px 0;padding:0;max-height:34vh;overflow:auto}
+.focus-review li {display:grid;grid-template-columns:16px 1fr minmax(0,48%);gap:8px;align-items:center;padding:10px 0;border-top:1px solid #e0c29630;font-size:12px}
+.focus-review li:last-child {border-bottom:1px solid #e0c29630}
+.focus-review li span {text-align:right}
+.focus-review li :is(svg,span),.focus-review [role=alert] {color:#ffb095}
+.focus-review li[data-kept=true] :is(svg,span) {color:#9edabf}
+.focus-review footer {margin-top:19px}
+.focus-review footer button {flex:1;cursor:pointer;font-size:13px;font-weight:600;background:#292435;border:1px solid #867395;border-radius:6px;padding:8px}
+.focus-review footer button:last-child {background:#351f22;border-color:#975248;color:#ffc8b7}
+.focus-review footer button:hover {filter:brightness(1.3)}
+.focus-review footer button:disabled {opacity:.45;cursor:default}

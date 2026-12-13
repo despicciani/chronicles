@@ -67,6 +67,20 @@ export function removeTrackedEffectsFromState(
 
   // A shared condition lasts until the last effect sustaining it on that target ends.
   const tokens = prev.maps.flatMap(map => map.tokens);
+  // Old saves may track only one side of the character/token link.
+  for (const token of tokens) {
+    if (token.type !== 'character' || !token.referenceId) continue;
+    const ids=condRemovalsByToken.get(token.id);
+    if (!ids) continue;
+    const hero=condRemovalsByChar.get(token.referenceId) || new Set<string>();
+    ids.forEach(id=>hero.add(id));
+    condRemovalsByChar.set(token.referenceId,hero);
+  }
+  for (const token of tokens) {
+    if (token.type !== 'character' || !token.referenceId) continue;
+    const ids=condRemovalsByChar.get(token.referenceId);
+    if (ids) condRemovalsByToken.set(token.id,new Set(ids));
+  }
   for (const caster of prev.characters) {
     for (const effect of caster.activeTrackedEffects || []) {
       if (!effect.conditionId || (caster.id === casterCharId && removeKeys.has(effect.abilityKey))) continue;
@@ -83,6 +97,16 @@ export function removeTrackedEffectsFromState(
       }
     }
   }
+  const cleanCombat = (combat: CampaignState['combat']) => ({
+    ...combat,
+    combatants: combat.combatants.map(cb => {
+      const local = cb.tokenId ? condRemovalsByToken.get(cb.tokenId) : undefined;
+      const hero = cb.type === 'character' && cb.referenceId ? condRemovalsByChar.get(cb.referenceId) : undefined;
+      if (!local?.size && !hero?.size) return cb;
+      return {...cb, effects: cb.effects.filter(ef =>
+        !ef.conditionId || (!local?.has(ef.conditionId) && !hero?.has(ef.conditionId)))};
+    }),
+  });
   return {
     ...prev,
     characters: prev.characters.map((c) => {
@@ -117,29 +141,9 @@ export function removeTrackedEffectsFromState(
       });
       return changed ? { ...m, tokens: nextTokens } : m;
     }),
-    combat: prev.combat.active
-      ? {
-          ...prev.combat,
-          combatants: prev.combat.combatants.map((cb) => {
-            const toRemTok = cb.tokenId ? condRemovalsByToken.get(cb.tokenId) : undefined;
-            const toRemChar = cb.referenceId ? condRemovalsByChar.get(cb.referenceId) : undefined;
-            if ((!toRemTok || toRemTok.size === 0) && (!toRemChar || toRemChar.size === 0)) {
-              return cb;
-            }
-            return {
-              ...cb,
-              effects: cb.effects.filter(
-                (ef) =>
-                  !(
-                    ef.conditionId &&
-                    ((toRemTok && toRemTok.has(ef.conditionId)) ||
-                      (toRemChar && toRemChar.has(ef.conditionId)))
-                  )
-              ),
-            };
-          }),
-        }
-      : prev.combat,
+    combat: cleanCombat(prev.combat),
+    pausedMapCombats: prev.pausedMapCombats && Object.fromEntries(
+      Object.entries(prev.pausedMapCombats).map(([id, combat]) => [id, cleanCombat(combat)])),
   };
 }
 

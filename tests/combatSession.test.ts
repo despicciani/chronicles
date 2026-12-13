@@ -1,3 +1,4 @@
+import { changeFocus } from '../src/shared/focusChanges';
 import { prepareMapArrival } from '../src/shared/mapArrival';
 import { revealFogCellsAroundToken } from '../src/shared/mapLighting';
 import { getCastAreaTargets, getTokensInsideTemplate } from '../src/shared/rulesEngine';
@@ -209,4 +210,25 @@ test('reused spell templates preserve cast geometry, visibility and caster targe
     assert.deepEqual(expected.map(t=>t.id), ['inside']);
     assert.deepEqual(getTokensInsideTemplate(map,template), expected);
   }
+});
+
+test('switching focus clears token-only links and paused turns without erasing unrelated effects',()=>{
+  const state=campaignFixture();
+  const hero=state.characters[0], id='cond-abencoado';
+  hero.activeConditionIds=[id];
+  hero.concentratingSpell='Bênção';
+  hero.activeTrackedEffects=[{abilityKey:'bênção',abilityName:'Bênção',conditionId:id,isConcentration:true,
+    targetTokenIds:['caster'],targetCharacterIds:[],targetNames:[hero.name]}];
+  state.maps[0].tokens=[tokenFixture('caster',{type:'character',referenceId:hero.id,activeConditionIds:[id]})];
+  const {combatants}=buildCombatInitiative(state,undefined)!;
+  combatants[0].effects=[{id:'bless',label:'Bênção',conditionId:id,remainingRounds:2},
+    {id:'other',label:'Outro',remainingRounds:1}];
+  state.pausedMapCombats={cave:{active:true,round:3,currentTurnIndex:0,combatants}};
+  const after=changeFocus(state,hero.id,'Luar');
+  const paused=after.pausedMapCombats!.cave.combatants[0];
+  assert.equal(paused.concentratingSpell,'Luar');
+  assert.deepEqual(paused.effects.map(e=>e.id),['other']);
+  assert.deepEqual(after.maps[0].tokens[0].activeConditionIds,[]);
+  assert.deepEqual(after.characters[0].activeConditionIds,[]);
+  assert.deepEqual(hero.activeConditionIds,[id]);
 });
