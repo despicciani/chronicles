@@ -155,6 +155,7 @@ export interface CampaignContextValue {
   executeManualRoll: (chosenMode?: RollAdvantageMode, optionalDc?: number) => void;
   activeAmbientName: string | null;
   listenToRoom:()=>void;
+  interactDoor:(cmd:import('../../shared/door').DoorCommand)=>Promise<import('../../shared/door').DoorResult>;
   activeThemeBanner: ThemeMusicBanner | null;
   pings: MapPing[];
   tokenSpeeches: Record<string, TokenSpeechEvent & {waiting:number}>;

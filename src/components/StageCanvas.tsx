@@ -96,6 +96,9 @@ import {RouteGuide,RouteToolbar} from './stage/MapRoute';
 import { SignalMenu, SignalBadge, SignalLocators, type SignalPoint } from './stage/Signals';
 import { SceneCues } from './SceneCues';
 import { useCampaignFields } from '../context/campaign/useCampaign';
+import {MarkerPanel} from './MarkerPanel';
+import {MapDoor,DoorGlyph} from './MapDoor';
+import {doorNames} from '../shared/door';
 import { GearOffer } from './GearOffer';
 import { openConfirmDialog, openTextPrompt } from '../services/dialogs';
 import { openEntitySheet, openInspectEntity } from '../services/entityWindows';
@@ -112,7 +115,7 @@ import {
   buildPendingAttackFromMonsterAttack,
   computeAdaptiveMapGrid,
   computeCharacterStats,
-  consumeCombatantEconomy,
+
   DAMAGE_TYPE_OPTIONS,
   doesObserverDetectStealthedToken,
   doesTokenCollideAt,
@@ -131,7 +134,7 @@ import {
   getEffectiveFlankingMode,
   getEffectiveTerrainCells,
   getEffectiveWallMeta,
-  getGridSpanDistance,
+
   getMonsterWoundStatus,
   getToken3DDistance,
   getTokenFaction,
@@ -701,20 +704,6 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     if (!activeMap?.fogEnabled || role === 'gm') return null;
     return new Set(activeMap.revealedCells || []);
   }, [activeMap?.fogEnabled, activeMap?.revealedCells, role]);
-
-  const revealFogAfterDoorOpen = (mapObj: TacticalMap): string[] => {
-    if (!mapObj.fogEnabled) return mapObj.revealedCells;
-    let nextMap = mapObj;
-    for (const t of mapObj.tokens) {
-      if (t.isHidden) continue;
-      const { sharedRadiusM } = resolveTokenLightForViewer(t, campaign, 'gm');
-      if (t.type === 'character' || sharedRadiusM > 0) {
-        const updatedCells = revealFogCellsAroundToken(nextMap, t, sqMeters, campaign);
-        nextMap = { ...nextMap, revealedCells: updatedCells };
-      }
-    }
-    return nextMap.revealedCells;
-  };
 
   const darknessLitCells = useMemo(() => {
     if (!activeMap?.darknessEnabled) return null;
@@ -8228,7 +8217,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                                           : 'bg-black/30 border-white/15 opacity-70 hover:opacity-100'
                                       }`}
                                     >
-                                      {canSee ? '👁️ ' : ''}{ch.name}
+                                      {canSee&&<Eye size={11} className="inline mr-1"/>}{ch.name}
                                     </button>
                                   );
                                 })}
@@ -8388,6 +8377,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
               return (
                 <div
                   key={marker.id}
+                  data-map-door={marker.kind==='door'?marker.id:undefined}
                   onMouseDown={!hasTokenOnMarker ? handleMarkerMouseDown : undefined}
                   style={{
                     left: marker.x * cellPx,
@@ -8415,13 +8405,14 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         : 'w-[74%] h-[74%] rounded-md bg-[#0a0c14]/95 border-2 flex items-center justify-center relative shadow-[0_6px_16px_rgba(0,0,0,0.9)] transition-transform hover:scale-110'
                     }
                     style={{
+                      ...(marker.kind==='door'?{borderRadius:'48% 48% 12% 12%'}:{}),
                       borderColor: markerAccent,
                       boxShadow: `0 0 12px ${markerAccent}55, inset 0 0 8px ${markerAccent}33`,
                     }}
                   >
                     <svg
                       viewBox="0 0 24 24"
-                      className={hasTokenOnMarker ? 'w-3.5 h-3.5' : 'w-4/6 h-4/6'}
+                      className={marker.kind==='door'?'w-[92%] h-[92%]':hasTokenOnMarker ? 'w-3.5 h-3.5' : 'w-4/6 h-4/6'}
                       fill="none"
                     >
                       {marker.kind === 'chest' && (
@@ -8502,26 +8493,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                           />
                         </>
                       )}
-                      {marker.kind === 'door' && (
-                        <>
-                          <rect
-                            x="5"
-                            y="3"
-                            width="14"
-                            height="18"
-                            rx="1.5"
-                            fill={marker.doorState === 'open' ? 'rgba(34,197,94,0.2)' : '#451a03'}
-                            stroke={marker.doorState === 'open' ? '#4ade80' : '#f59e0b'}
-                            strokeWidth="1.8"
-                            strokeDasharray={marker.doorState === 'open' ? '3 2' : undefined}
-                          />
-                          {marker.doorState === 'locked' ? (
-                            <circle cx="12" cy="12" r="2.6" fill="#fbbf24" stroke="#78350f" strokeWidth="1" />
-                          ) : marker.doorState !== 'open' ? (
-                            <circle cx="15.5" cy="12" r="1.4" fill="#fde047" />
-                          ) : null}
-                        </>
-                      )}
+                      {marker.kind==='door'&&<DoorGlyph state={marker.doorState??'closed'}/>}
                     </svg>
                   </div>
 
@@ -8529,7 +8501,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   {!hasTokenOnMarker && (
                     <div
                       className="absolute -top-3.5 px-1.5 py-0.2 rounded-xs bg-[#090b12]/95 border text-[8px] font-display font-bold whitespace-nowrap flex items-center gap-1 pointer-events-none shadow"
-                      style={{ borderColor: markerAccent, color: '#fef3c7' }}
+                      style={{ borderColor: markerAccent, color: '#fef3c7',...(marker.kind==='door'?{top:'100%',maxWidth:174,fontSize:10}:{}) }}
                     >
                       {!marker.revealed && role === 'gm' && (
                         <span className="text-amber-300">[SECRETO]</span>
@@ -8537,7 +8509,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       {!marker.revealed && role !== 'gm' && isSpottedByMe && (
                         <span className="text-purple-300" title="Percebido por você">👁️</span>
                       )}
-                      <span>{marker.title}</span>
+                      <span className="truncate">{marker.title}{marker.kind==='door'?' · '+doorNames[marker.doorState??'closed']:''}</span>
                       {hasLoot && (
                         <span className="text-emerald-300">
                           •{(marker.lootItems?.length || 0) + ((marker.lootGold || 0) > 0 ? 1 : 0)}
@@ -8548,10 +8520,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
 
                   {/* Player Treasure / Interactive Door Popover */}
                   {role !== 'gm' && isSelected && isVisibleToPlayer && (
-                    <div
-                      onMouseDown={(e) => e.stopPropagation()}
-                      className="pointer-events-auto absolute bottom-[110%] left-1/2 -translate-x-1/2 w-60 rpg-glass-panel rounded-lg p-3 space-y-2 text-xs shadow-2xl z-50 cursor-default"
-                    >
+                    <MarkerPanel>
                       <div className="flex items-center justify-between border-b pb-1" style={{ borderColor: 'var(--border-subtle)' }}>
                         <span className="font-display font-bold text-amber-300 truncate">
                           {marker.title}
@@ -8563,188 +8532,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                           ✕
                         </button>
                       </div>
-                      {marker.kind === 'door' && (() => {
-                        const myHeroTok = myCharacter
-                          ? activeMap.tokens.find(
-                              (t) => t.type === 'character' && t.referenceId === myCharacter.id
-                            )
-                          : undefined;
-                        const distSq = myHeroTok
-                          ? getGridSpanDistance(
-                              myHeroTok.x,
-                              myHeroTok.y,
-                              myHeroTok.size || 1,
-                              marker.x,
-                              marker.y,
-                              1,
-                              sqMeters
-                            ).squares
-                          : 99;
-                        const isAdjacent = distSq <= 1;
-                        const dState = marker.doorState || 'closed';
-                        const myHeroIncap = (myCharacter?.activeConditionIds || [])
-                          .map((cid) => campaign.compendium.conditions.find((c) => c.id === cid))
-                          .find(
-                            (c) =>
-                              c &&
-                              /paralisad|atordoad|petrificad|inconscient|incapacitad/i.test(c.name)
-                          );
-                        const myDoorCb =
-                          campaign.combat.active && myCharacter
-                            ? campaign.combat.combatants.find((cb) => cb.referenceId === myCharacter.id)
-                            : undefined;
-                        const isNotMyCombatTurn = Boolean(
-                          campaign.combat.active &&
-                            activeTurnCombatant &&
-                            (!myDoorCb || activeTurnCombatant.id !== myDoorCb.id)
-                        );
-                        const cannotInteractReason =
-                          !myCharacter || myCharacter.hp <= 0
-                            ? 'Você está caído (0 PV) e não pode interagir.'
-                            : myHeroIncap
-                              ? `Incapacitado (${myHeroIncap.name}) — não pode interagir.`
-                              : isNotMyCombatTurn
-                                ? `Aguarde seu turno (${turnDisplayName}) para interagir.`
-                                : !isAdjacent
-                                  ? 'Aproxime-se (adjacente) para interagir com esta porta.'
-                                  : null;
-                        return (
-                          <div className="space-y-1.5">
-                            <div className="text-[11px] opacity-80">
-                              Estado:{' '}
-                              <strong className="text-amber-200">
-                                {dState === 'open'
-                                  ? 'Aberta'
-                                  : dState === 'locked'
-                                    ? `Trancada (Ladinagem CD ${marker.lockDc ?? 13})`
-                                    : 'Fechada'}
-                              </strong>
-                            </div>
-                            {cannotInteractReason ? (
-                              <div className="text-[10px] text-amber-300/80 italic">
-                                {cannotInteractReason}
-                              </div>
-                            ) : dState === 'locked' ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (!myCharacter) return;
-                                  if (
-                                    campaign.combat.active &&
-                                    myDoorCb &&
-                                    myDoorCb.actionAvailable === false
-                                  ) {
-                                    showTacticalAlert(
-                                      'Você já gastou sua Ação Padrão neste turno (Arrombar custa 1 Ação)!'
-                                    );
-                                    return;
-                                  }
-                                  const st = computeCharacterStats(myCharacter, campaign);
-                                  const bonus =
-                                    st.skills['ladinagem']?.total ??
-                                    st.skills['prestidigitacao']?.total ??
-                                    st.attributes['des']?.mod ??
-                                    0;
-                                  const dc = marker.lockDc ?? 13;
-                                  const d20 = Math.floor(Math.random() * 20) + 1;
-                                  const total = d20 + bonus;
-                                  const ok = total >= dc;
-                                  updateCampaign((prev) => ({
-                                    ...prev,
-                                    maps: ok
-                                      ? prev.maps.map((m) => {
-                                          if (m.id !== activeMap.id) return m;
-                                          const withOpenDoor: TacticalMap = {
-                                            ...m,
-                                            gmMarkers: (m.gmMarkers || []).map((gm) =>
-                                              gm.id === marker.id
-                                                ? { ...gm, doorState: 'open', revealed: true }
-                                                : gm
-                                            ),
-                                          };
-                                          return withOpenDoor.fogEnabled
-                                            ? {
-                                                ...withOpenDoor,
-                                                revealedCells: revealFogAfterDoorOpen(withOpenDoor),
-                                              }
-                                            : withOpenDoor;
-                                        })
-                                      : prev.maps,
-                                    combat:
-                                      prev.combat.active && myDoorCb
-                                        ? {
-                                            ...prev.combat,
-                                            combatants: prev.combat.combatants.map((cb) =>
-                                              cb.id === myDoorCb.id
-                                                ? consumeCombatantEconomy(cb, 'Padrão')
-                                                : cb
-                                            ),
-                                          }
-                                        : prev.combat,
-                                  }));
-                                  pushCombatLog({
-                                    category: 'system',
-                                    actorName: myCharacter.name,
-                                    actorKind: 'hero',
-                                    actorColor: myCharacter.playerColor || myCharacter.tokenColor,
-                                    summary: ok
-                                      ? `destrancou e abriu ${marker.title} (Ladinagem ${total} vs CD ${dc})!`
-                                      : `falhou ao tentar arrombar ${marker.title} (Ladinagem ${total} vs CD ${dc}).`,
-                                  });
-                                  showTacticalAlert(
-                                    ok
-                                      ? `🔓 ${myCharacter.name} destrancou ${marker.title} (${total} vs CD ${dc})!`
-                                      : `🔒 Falhou ao arrombar ${marker.title} (${total} vs CD ${dc}).`
-                                  );
-                                  setSelectedMarkerId(null);
-                                }}
-                                className="w-full rpg-btn-primary py-1.5 rounded text-xs font-display font-bold cursor-pointer"
-                              >
-                                🔓 Tentar Arrombar (CD {marker.lockDc ?? 13}
-                                {campaign.combat.active ? ' • Ação' : ''})
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const nextState = dState === 'open' ? 'closed' : 'open';
-                                  updateActiveMap((m) => {
-                                    const nextMap: TacticalMap = {
-                                      ...m,
-                                      gmMarkers: (m.gmMarkers || []).map((gm) =>
-                                        gm.id === marker.id
-                                          ? {
-                                              ...gm,
-                                              doorState: nextState,
-                                              ...(nextState === 'open' ? { revealed: true } : {}),
-                                            }
-                                          : gm
-                                      ),
-                                    };
-                                    return nextState === 'open' && nextMap.fogEnabled
-                                      ? {
-                                          ...nextMap,
-                                          revealedCells: revealFogAfterDoorOpen(nextMap),
-                                        }
-                                      : nextMap;
-                                  });
-                                  pushCombatLog({
-                                    category: 'system',
-                                    actorName: myCharacter?.name || 'Herói',
-                                    actorKind: 'hero',
-                                    summary: `${nextState === 'open' ? 'abriu' : 'fechou'} ${marker.title}.`,
-                                  });
-                                  setSelectedMarkerId(null);
-                                }}
-                                className="w-full rpg-btn-primary py-1.5 rounded text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                              >
-                                <DoorOpen className="w-3.5 h-3.5" />
-                                <span>{dState === 'open' ? 'Fechar Porta' : 'Abrir Porta'}</span>
-                              </button>
-                            )}
-                          </div>
-                        );
-                      })()}
+                      {marker.kind==='door'&&<MapDoor door={marker} map={activeMap}/>}
 
                       {marker.kind !== 'door' &&
                         marker.kind !== 'light' &&
@@ -8793,18 +8581,15 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                             <span>Você percebeu este detalhe oculto no ambiente.</span>
                           </div>
                         ))}
-                    </div>
+                    </MarkerPanel>
                   )}
 
                   {/* GM Interactive Popover to Rename, Add Loot/Gold, Reveal/Hide, or Remove */}
                   {role === 'gm' && isSelected && (
-                    <div
-                      onMouseDown={(e) => e.stopPropagation()}
-                      className="pointer-events-auto absolute bottom-[110%] left-1/2 -translate-x-1/2 w-64 rpg-glass-panel rounded-lg p-2.5 space-y-2 text-xs shadow-2xl z-50 cursor-default"
-                    >
+                    <MarkerPanel gm>
                       <div className="flex items-center justify-between border-b pb-1" style={{ borderColor: 'var(--border-subtle)' }}>
                         <span className="text-[10px] font-display font-bold uppercase tracking-wider text-amber-300">
-                          Segredo / Tesouro do Mestre
+                          {marker.kind==='door'?'Porta do mapa':'Segredo / Tesouro do Mestre'}
                         </span>
                         <button
                           onClick={() => setSelectedMarkerId(null)}
@@ -9262,84 +9047,14 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         </div>
                       )}
 
-                      {/* Interactive Door Controls (GM) */}
-                      {marker.kind === 'door' && (
-                        <div className="rpg-card p-2 rounded-lg space-y-1.5 text-[10px]">
-                          <div className="font-display font-bold text-amber-300">
-                            🚪 Estado da Porta (bloqueia visão, luz e movimento se fechada)
-                          </div>
-                          <div className="grid grid-cols-3 gap-1">
-                            {(
-                              [
-                                { id: 'open', label: 'Aberta' },
-                                { id: 'closed', label: 'Fechada' },
-                                { id: 'locked', label: '🔒 Trancada' },
-                              ] as const
-                            ).map((st) => (
-                              <button
-                                key={st.id}
-                                type="button"
-                                onClick={() =>
-                                  updateActiveMap((m) => {
-                                    const nextMap: TacticalMap = {
-                                      ...m,
-                                      gmMarkers: (m.gmMarkers || []).map((gm) =>
-                                        gm.id === marker.id
-                                          ? {
-                                              ...gm,
-                                              doorState: st.id,
-                                              ...(st.id === 'open' ? { revealed: true } : {}),
-                                            }
-                                          : gm
-                                      ),
-                                    };
-                                    return st.id === 'open' && nextMap.fogEnabled
-                                      ? {
-                                          ...nextMap,
-                                          revealedCells: revealFogAfterDoorOpen(nextMap),
-                                        }
-                                      : nextMap;
-                                  })
-                                }
-                                className={`py-1 rounded border cursor-pointer font-display font-bold ${
-                                  (marker.doorState || 'closed') === st.id
-                                    ? 'bg-amber-600/40 border-amber-400 text-amber-100'
-                                    : 'bg-black/35 border-white/15 opacity-75 hover:opacity-100'
-                                }`}
-                              >
-                                {st.label}
-                              </button>
-                            ))}
-                          </div>
-                          {(marker.doorState || 'closed') === 'locked' && (
-                            <label className="flex items-center justify-between gap-2">
-                              <span className="opacity-80">CD para Arrombar (Ladinagem):</span>
-                              <input
-                                type="number"
-                                min={1}
-                                max={35}
-                                value={marker.lockDc ?? 13}
-                                onChange={(e) => {
-                                  const dc = Math.max(1, Number(e.target.value) || 13);
-                                  updateActiveMap((m) => ({
-                                    ...m,
-                                    gmMarkers: (m.gmMarkers || []).map((gm) =>
-                                      gm.id === marker.id ? { ...gm, lockDc: dc } : gm
-                                    ),
-                                  }));
-                                }}
-                                className="rpg-input w-14 py-0.5 text-center font-mono-dice"
-                              />
-                            </label>
-                          )}
-                        </div>
-                      )}
+                      {marker.kind==='door'&&<MapDoor door={marker} map={activeMap}
+                        changeDc={dc=>updateActiveMap(m=>({...m,gmMarkers:m.gmMarkers?.map(d=>d.id===marker.id?{...d,lockDc:dc}:d)}))}/>}
 
                       {/* Selective Per-Player Visibility & Perception DC */}
                       <div className="rpg-card p-2 rounded-lg space-y-1.5 text-[10px]">
                         <div className="flex items-center justify-between gap-1.5">
                           <span className="font-display font-bold text-purple-300">
-                            👁️ Percepção / Visível só para:
+                            <Eye size={13} className="inline mr-1"/>{marker.revealed?'Ao ocultar, manter para':'Visível para'}
                           </span>
                           <label className="flex items-center gap-1">
                             <span className="opacity-75">CD</span>
@@ -9371,6 +9086,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                               return (
                                 <button
                                   key={`mk-vis-${ch.id}`}
+                                  aria-pressed={canSee}
                                   type="button"
                                   onClick={() =>
                                     updateActiveMap((m) => ({
@@ -9483,7 +9199,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                    </div>
+                    </MarkerPanel>
                   )}
                 </div>
               );

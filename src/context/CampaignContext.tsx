@@ -7,6 +7,7 @@ import {useStrikeReels} from './campaign/useStrikeReels';
 import { npcMana, npcManaError } from '../shared/npcMana';
 import {resolveCamp} from '../shared/campRest';
 import {lootProblem} from '../shared/parcel';
+import {operateDoor,type DoorResult} from '../shared/door';
 import { collectTreasure } from '../shared/collectTreasure';
 import { duelUnavailable } from '../shared/duelAvailability';
 import { claimLoot, type LootClaim } from '../shared/lootClaims';
@@ -1544,6 +1545,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setHandouts(prev => prev.some(c => c.id === handout.id) ? prev : [...prev, handout]);
     });
 
+    socket.on('markers:spotted',(names:string[])=>{
+      if(mounted&&!inLobbyRef.current&&names.length)showTacticalAlertRef.current?.('Percepção · '+names.join(' · '));
+    });
     socket.on('music:resume',(track:RoomScore|null,manual=false)=>{
       if(!mounted||inLobbyRef.current)return;
       if(!track){
@@ -2245,7 +2249,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     // Auto-reveal hidden GM markers with perceptionDc when a hero rolls Percepção >= perceptionDc!
-    if (!full.fromTray && /percep/i.test(full.title) && typeof full.total === 'number') {
+    if ((roleRef.current==='gm'||!socketRef.current?.connected) && !full.fromTray && /percep/i.test(full.title) && typeof full.total === 'number') {
       const currCamp = campaignRef.current;
       const rollingHero =
         currCamp.characters.find((c) => c.id === activeCharRef.current && c.name === full.rollerName) ||
@@ -11127,6 +11131,20 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         sendHandout,
         triggerSound,
         listenToRoom,
+        interactDoor:async cmd=>{
+          const socket=socketRef.current;
+          if(!socket){
+            const {state,result}=operateDoor(campaignRef.current,cmd,role==='gm',myCharacter?.id,crypto.randomUUID());
+            if(!result.error)updateCampaign(()=>state);
+            return result;
+          }
+          if(!socket.connected)return {error:'Aguarde a reconexão.'};
+          return new Promise<DoorResult>(resolve=>{
+            socket.timeout(6000).emit('door:operate',cmd,(error:Error|null,result:DoorResult)=>{
+              resolve(error?{error:'Sem confirmação. Confira o estado da porta.'}:result);
+            });
+          });
+        },
         playCharacterTheme,
         announceBoss,
         sendPing,sendRoute,confirmSignal,

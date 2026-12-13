@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.153').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.154').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -60,6 +60,7 @@ app.whenReady().then(async () => {
     w.webContents.on('console-message',(_,level,message)=>{if(level>=3)console.log(message)});
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
+    if(process.argv.includes('--doors'))await run('window.watchMap=true');
     if(process.argv.includes('--music-return')||process.argv.includes('--foley')||process.argv.includes('--music-blend'))await run('window.soundTest=true;window.watchMap=true');
     if(!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
@@ -112,6 +113,62 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--doors')){
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,fogEnabled:false,darknessEnabled:false,gmMarkers:[{id:'d',kind:'door',title:'Portão da vigília',doorState:'locked',lockDc:13,x:2,y:3,revealed:true},{id:'secret',kind:'door',title:'Câmara oculta',doorState:'locked',perceptionDc:15,x:1,y:2,revealed:false}]})}))");
+    const marker="document.querySelector('[data-map-door=d]')";
+    await until(()=>run("!!"+marker),'door appears');
+    assert.ok(await run("!document.querySelector('[data-map-door=secret]')"));
+    const cmd={id:'d',from:'locked',to:'open',dc:13,revision:0};
+    const use=(c,options)=>c.run('table.interactDoor({...'+JSON.stringify({...cmd,...options})+',mapId:table.campaign.activeMapId})');
+    assert.ok((await use(player,{id:'secret'})).error);
+    const select=async c=>{await c.run(marker+".dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))");await wait(350)};
+    const snap=async(c,name)=>{
+      await c.w.webContents.capturePage();await wait(240);
+      const rect=await c.run("(()=>{const b=document.querySelector('.door-desk').parentElement.getBoundingClientRect();return {x:Math.floor(b.left),y:Math.floor(b.top),width:Math.ceil(b.width),height:Math.ceil(b.height)}})()");
+      assert.ok(rect.x>=0&&rect.y>=0&&rect.x+rect.width<=1366&&rect.y+rect.height<=768,JSON.stringify(rect));
+      const image=await c.w.webContents.capturePage({x:Math.max(0,rect.x-82),y:Math.max(0,rect.y-8),width:rect.width+92,height:rect.height+16});
+      fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
+    };
+    await select(player);
+    await snap(player,'porta154');
+    await select(gm);
+    await snap(gm,'mestre154');
+    const replies=await Promise.all([use(player,{}),use(player,{})]);
+    assert.equal(replies.filter(x=>x.roll).length,1,JSON.stringify(replies));
+    await until(()=>gm.run("table.campaign.combat.combatants[0].actionsRemaining===0"),'spent one action');
+    assert.equal(await gm.run("table.campaign.combatLog.filter(e=>e.summary.includes('Portão da vigília')).length"),1);
+    if(!replies.find(x=>x.roll).roll.passed){
+      assert.ok((await use(player,{revision:1})).error);
+      await gm.run("document.querySelector('[data-door=open]').click()");
+    }
+    await until(()=>run("document.querySelector('.door-desk').dataset.state==='open'"),'open for both');
+    await run("document.querySelector('.door-act').click()");
+    await until(()=>gm.run("document.querySelector('.door-desk').dataset.state==='closed'"),'free close');
+    await gm.run("document.querySelector('[data-door=locked]').click()");
+    await until(()=>run("!!document.querySelector('.door-test')"),'GM relocked door');
+    await gm.run("(()=>{const input=document.querySelector('.door-desk input');input.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'35');input.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await wait(140);
+    await gm.run("document.querySelector('.door-desk input').dispatchEvent(new FocusEvent('focusout',{bubbles:true}))");
+    await until(()=>run("document.querySelector('.door-test').textContent.includes('35')"),'new difficulty on player');
+    await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,combatants:c.combat.combatants.map(b=>({...b,actionAvailable:true,actionsRemaining:1}))}}))");
+    await until(()=>run("!document.querySelector('.door-act').disabled"),'action available');
+    await run("document.querySelector('.door-act').click()");
+    await until(()=>run("document.querySelector('.door-roll')?.dataset.pass==='false'"),'show die and failure');
+    await snap(player,'tentativa154');
+    assert.equal(await run("document.querySelector('.door-act').disabled"),true);
+    gm.w.setContentSize(800,500);
+    await wait(400);
+    assert.ok(await gm.run("(()=>{const r=document.querySelector('.marker-panel').getBoundingClientRect();return r.bottom<=innerHeight&&r.right<=innerWidth&&r.top>=0&&r.left>=0})()"),'compact map inspector');
+    const witness=await open('player','door-witness');
+    const spot=async total=>run("table.sendRoll({title:'Teste de Percepção',total:"+total+",rollerName:table.myCharacter.name,rollerRole:'player',individualRolls:[],formula:'1d20'},false)");
+    await spot(14);await wait(350);
+    assert.ok(await run("!document.querySelector('[data-map-door=secret]')"),'below DC');
+    await spot(15);
+    await until(()=>run("!!document.querySelector('[data-map-door=secret]')"),'secret seen at exact DC');
+    await until(()=>gm.run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).gmMarkers.find(d=>d.id==='secret').visibleToCharacterIds?.length===1"),'GM sees discovery');
+    assert.ok(await witness.run("!table.campaign.maps.some(m=>m.gmMarkers.some(d=>d.id==='secret'))"),'other player receives no marker');
+    console.log('PASS private perception, secret, competing door commands, action, log, opening and closing, editing DC, live die, compact GM panel');return;
+  }
   if(process.argv.includes('--music-return')){
     const drop=async()=>{
       offline=true;

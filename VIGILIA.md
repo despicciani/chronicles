@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 154 · Portas da masmorra
+
+Clique na porta para ver o estado, a distância e, se trancada, o bônus, a chance de sucesso e o custo da Ladinagem. Em combate, arrombar consome uma ação mesmo na falha. Abrir e fechar uma porta destrancada continua livre no seu turno. O mestre controla o estado e a CD. Libere o vão antes de fechar, inclusive se houver uma criatura grande. Abrir uma porta oculta revela a passagem. A Percepção de um herói revela para ele os marcadores que atingem a CD no seu mapa. Os painéis de marcadores se posicionam ao lado do alvo e mantêm tamanho de leitura ao mudar o zoom.
+
 ## Vigília 153 · Retomar a trilha
 
 Quem entra ou volta à sala acompanha a música em andamento. A posição é estimada pelo tempo de reprodução da sala, sem reenviar anúncios de herói ou sons avulsos. Uma pausa local é preservada se a mesma faixa continua tocando. Na Mesa de Som, **Retomar trilha** (jogador) ou **Ressincronizar** (mestre) recarrega apenas a sua reprodução. A barra mostra a posição local. Ajustes individuais de velocidade e posição não são compartilhados. Domínios mantêm a trilha original em segundo plano. Ao sair ou fechar uma cena, volta a camada musical que estava em andamento.

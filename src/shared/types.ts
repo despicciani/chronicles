@@ -702,6 +702,7 @@ export interface GmMapMarker {
   revealed: boolean;
   visibleToCharacterIds?: string[];
   perceptionDc?: number;
+  doorRevision?:number;
   doorState?: 'open' | 'closed' | 'locked';
   lockDc?: number;
   lightRadiusMeters?: number;

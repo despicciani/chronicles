@@ -1,3 +1,5 @@
+import {spotMarkers} from '../src/shared/spotMarkers';
+import {operateDoor,preserveDoors,type DoorCommand,type DoorResult} from '../src/shared/door';
 import { RoomMusic } from '../src/shared/roomMusic';
 import {SignalReceipts} from '../src/shared/mapSignals';
 import {impactInitiative} from '../src/shared/impactInitiative';
@@ -2106,9 +2108,10 @@ io.on('connection', (socket) => {
         priorCombat.openingId!==nextState.combat.openingId){
         nextState={...nextState,combat:{...nextState.combat,openingId:priorCombat.openingId}};
       }
-      const incomingSafe = isSocketGm(socket.id)
+      const incomingView = isSocketGm(socket.id)
         ? nextState
         : preserveGmSecretsOnPlayerPatch(nextState, campaignState, connectedPlayers.get(socket.id));
+      const incomingSafe=preserveDoors(campaignState,incomingView,isSocketGm(socket.id));
       const encounter = preserveNewCombatants(campaignState, switchCombatMap(campaignState, incomingSafe), base);
       const reconciled = addLateCombatants(campaignState, encounter).next;
       const normalized = normalizeCampaign(reconciled);
@@ -2475,6 +2478,16 @@ io.on('connection', (socket) => {
       const previous = campaignState;
       if (canContribute) campaignState = recordChallengeRoll(campaignState, entry);
       const challengeChanged = previous !== campaignState;
+      const observer=!isSocketGm(socket.id)&&player&&!player.inLobby&&campaignState.characters.find(c=>
+        c.id===player.characterId&&c.ownerPlayerId===player.playerId);
+      if(observer&&!previous.rollLog.some(r=>r.id===entry.id)){
+        const spotted=spotMarkers(campaignState,observer,entry);
+        if(spotted.state!==campaignState){
+          campaignState=spotted.state;
+          socket.emit('markers:spotted',spotted.names);
+          broadcastCampaignUpdated();
+        }
+      }
       campaignState = {
         ...campaignState,
         rollLog: [entry, ...campaignState.rollLog].slice(0, 120),
@@ -3754,6 +3767,22 @@ io.on('connection', (socket) => {
     void persistState().catch(console.error);
     reply(true);
   });
+  socket.on('door:operate',(cmd:DoorCommand,reply:(result:DoorResult)=>void)=>{
+    if(!cmd||typeof reply!=='function')return;
+    const member=connectedPlayers.get(socket.id);
+    const gm=isSocketGm(socket.id);
+    const hero=campaignState.characters.find(h=>h.id===member?.characterId);
+    if(!member||member.inLobby||(!gm&&(!hero||hero.ownerPlayerId!==member.playerId)))
+      return reply({error:'Escolha um herói nesta sala.'});
+    const {state,result}=operateDoor(campaignState,cmd,gm,gm?undefined:hero?.id,crypto.randomUUID());
+    if(state!==campaignState){
+      campaignState=state;
+      broadcastCampaignUpdated();
+      void persistState().catch(console.error);
+    }
+    reply(result);
+  });
+
   socket.on('treasure:collect', (mapId: string, markerId: string, heroId: string, reply: (ok: boolean) => void) => {
     if (typeof reply !== 'function') return;
     const gm = isSocketGm(socket.id);

@@ -1,0 +1,30 @@
+.door-glyph .door-leaf{transform-origin:4px 12px;transform-box:view-box}
+.door-glyph[data-state=open] .door-leaf{transform:scaleX(.28) skewY(-6deg)}
+.door-desk{--edge:#cfa664;background:linear-gradient(135deg,#36281e55,transparent 70%),#171618;border-block:1px solid #856b43;padding:8px 6px;color:#e7d9c0;font:600 12px/1.3 var(--font-ui,Georgia);display:grid;gap:7px}
+.door-desk[data-state=open]{--edge:#9acbab}
+.door-desk[data-state=locked]{--edge:#e2ae74}
+.door-desk header,.door-desk p,.door-desk button,.door-roll,.door-desk label{display:flex;align-items:center;gap:6px}
+.door-desk header svg{flex:none;filter:drop-shadow(0 2px 4px #0009)}
+.door-desk header strong{display:block;font:600 16px var(--font-display,Georgia);color:var(--edge)}
+.door-desk small,.door-desk p{font-size:11px;color:#d1c4ae}
+.door-choices,.door-test{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+.door-desk button{justify-content:center;cursor:pointer;background:#252124;border:1px solid #6c5941;border-radius:9px 2px;padding:6px 2px;font-weight:600}
+.door-choices button{flex-direction:column;font-size:11px;gap:3px}
+.door-desk button:disabled{opacity:.55;cursor:default}
+.door-desk button[aria-pressed=true],.door-desk .door-act{opacity:1;color:var(--edge);border-color:var(--edge);background:linear-gradient(120deg,#483827,#242123)}
+.door-desk button:is(:hover,:focus-visible):enabled{background:#4c3825;border-color:#ffe0a2;color:#fff0d5}
+.door-desk label{justify-content:space-between}
+.door-desk input{width:56px;background:#100f11;border:1px solid #765c43;text-align:center;padding:3px;font:600 14px var(--font-display,Georgia)}
+.door-test{align-items:center;font-size:11px;text-align:center;padding:7px 0;border-block:1px solid #9b794744}
+.door-test b{font-size:14px;color:#efd6a5}
+.door-test span:nth-child(2){border-inline:1px solid #a4875455}
+.door-test span:nth-child(2) b{font:600 21px var(--font-display,Georgia)}
+.door-roll{justify-content:center;gap:10px;color:#f4b09c}
+.door-roll[data-pass=true]{color:#a6debb}
+@media(prefers-reduced-motion:no-preference){
+ .door-glyph .door-leaf{transition:transform .45s cubic-bezier(.2,.7,.2,1)}
+ .door-lock,.door-roll{animation:key-drop .34s ease-out}
+ .door-desk{animation:door-arrive .25s ease-out}
+ @keyframes key-drop{from{opacity:.2;transform:translateY(-4px)}70%{transform:translateY(1px)}}
+ @keyframes door-arrive{from{opacity:.4;transform:translateY(5px)}}
+}
