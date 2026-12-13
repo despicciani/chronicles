@@ -1,3 +1,4 @@
+import './fieldBookArchive.test';
 import './encounter.test';
 import './spotlight.test';
 import './speech.test';

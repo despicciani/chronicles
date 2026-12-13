@@ -1,0 +1,22 @@
+.v-pages .book-tools{margin-top:auto;flex-shrink:0}
+.book-transfer{padding:clamp(16px,3vw,42px);background:linear-gradient(120deg,#44352535,transparent 70%)}
+.book-transfer small,.book-transfer label{display:flex;align-items:center;gap:8px}
+.book-transfer h2,.book-transfer h3{font-family:var(--font-title);color:#ecd199;margin:12px 0}
+.book-transfer h2{font-size:28px}
+.book-transfer p{line-height:1.5;color:#d7cdbc;margin:10px 0 16px}
+.book-transfer .v-line{flex-wrap:wrap}
+.book-transfer section{border-top:1px solid #c69d5552;margin-top:22px;padding-top:6px}
+.book-transfer [role=alert]{color:#fba697}
+.book-transfer input[type=file]{display:none}
+.book-transfer input[type=checkbox]{accent-color:#ddbb80;width:16px}
+.book-inspect{margin:14px 0;overflow-wrap:anywhere}
+.book-inspect details{border-bottom:1px solid #c69d5536;padding:9px 0}
+.book-inspect summary{cursor:pointer;color:#d7be88}
+.book-inspect p{white-space:pre-wrap;margin-left:18px}
+.book-transfer button:disabled{opacity:.5;cursor:default}
+.book-transfer .book-apply:enabled{background:#193c36;border-color:#90c2ad;color:#cef4e6}
+
+.book-transfer .v-line[hidden]{display:none}
+.book-transfer:has(.book-confirm){padding:22px 32px 0}
+.book-transfer .book-confirm{position:sticky;bottom:0;padding:10px 0;background:#161618;border-top:1px solid #c69d5566}
+.book-transfer section{margin-top:10px}

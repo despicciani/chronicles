@@ -1,12 +1,13 @@
 import {useMemo, useState, useSyncExternalStore} from 'react';
-import {MapPin,Quote,BookMarked, Check, Compass, Feather, LockKeyhole, Search, Trash2, X} from 'lucide-react';
+import {FolderSync,MapPin,Quote,BookMarked, Check, Compass, Feather, LockKeyhole, Search, Trash2, X} from 'lucide-react';
 import type {HandoutPayload,QuestEntry} from '../shared/types';
 import {useCampaignFields} from '../context/campaign/useCampaign';
 import {searchText} from '../utils/searchText';
 import {ClueArtifact} from './ClueArtifact';
 
-type Evidence={place?:string;clue:HandoutPayload;note:string;quest?:string;saved:number};
-type PersonalBook={evidence:Evidence[];tracking?:string};
+import type {Evidence,PersonalBook} from '../utils/fieldBookArchive';
+import {BookTransfer} from './BookTransfer';
+
 const event='vigilia:fieldbook';
 function subscribe(render:()=>void) {
   window.addEventListener(event,render);
@@ -34,7 +35,7 @@ function useBook(enabled=true){
       return true;
     } catch {setError('Não foi possível salvar no dispositivo. Confira o espaço disponível.');return false;}
   }
-  return {book,save,error};
+  return {book,save,error,key,owner:{campaign:campaign.id,role,hero:role==='gm'?null:myCharacter?.id??null},name:campaign.name+' · '+(role==='gm'?'Mestre':myCharacter?.name||'Jogador')};
 }
 
 export function useVoiceBookmarks(enabled:boolean){
@@ -87,7 +88,8 @@ export function QuestCompass({open}:{open:(id:string)=>void}){
 
 export function FieldBook({close,initial}:{close:()=>void;initial?:string}){
   const {campaign,resolveAssetUrl}=useCampaignFields('campaign','resolveAssetUrl');
-  const {book,save,error}=useBook();
+  const {book,save,error,key,owner,name}=useBook();
+  const [transfer,openTransfer]=useState(false);
   const [term,search]=useState('');
   const [id,select]=useState(initial||'');
   const [voices,onlyVoices]=useState(false);
@@ -109,12 +111,15 @@ export function FieldBook({close,initial}:{close:()=>void;initial?:string}){
         </select>
         {(voices||book.evidence.some(e=>e.place))&&<button type="button" className="clue-quotes" aria-pressed={voices} onClick={()=>onlyVoices(!voices)}><Quote/>Só falas guardadas</button>}
         <small>Somente neste computador · {rows.length}</small>
-        <nav>{rows.map(e=><button key={e.clue.id} aria-current={item?.id===e.clue.id} onClick={()=>{select(e.clue.id);confirm('');}}>
+        <nav>{rows.map(e=><button key={e.clue.id} aria-current={!transfer&&item?.id===e.clue.id} onClick={()=>{openTransfer(false);select(e.clue.id);confirm('');}}>
           {e.place?<Quote/>:e.clue.recipientCharacterIds?.length||e.clue.targetPlayerName?<LockKeyhole/>:<Feather/>}
           <span>{e.clue.title||'Pista sem título'}{e.place&&<small>{e.clue.text?.slice(0,56)}{(e.clue.text?.length??0)>56?'…':''}</small>}<small>{new Date(e.saved).toLocaleDateString('pt-BR')} · {e.clue.sentAt}</small></span>
         </button>)}</nav>
+        <button className="book-tools" aria-pressed={transfer} onClick={()=>{openTransfer(!transfer);confirm('');}}><FolderSync/>{transfer?'Voltar às pistas':'Cópia do caderno'}</button>
       </aside>
-      <article key={item?.id} className="v-evidence">
+      {transfer?<BookTransfer key={key} owner={owner} book={book} name={name} error={error} save={save} done={target=>{
+        search('');filter('');onlyVoices(false);select(target||'');openTransfer(false);
+      }}/>:<article key={item?.id} className="v-evidence">
         {item?<>{row.place?<figure className="clue-voice">
             <figcaption><Quote/> {item.title}</figcaption>
             <blockquote>{item.text}</blockquote>
@@ -133,7 +138,7 @@ export function FieldBook({close,initial}:{close:()=>void;initial?:string}){
           }}><Trash2/>{discard===item.id?'Excluir pista e notas locais?':'Retirar do arquivo'}</button>
           {discard===item.id&&<button onClick={()=>confirm('')}>Cancelar</button>}</div>
         </>:<div className="v-empty"><Feather/>{book.evidence.length?'Nenhuma pista com esses filtros.':'Ao receber uma pista, escolha “Guardar nas minhas pistas” para reler e anotar aqui.'}</div>}
-      </article>
+      </article>}
     </div>
   </section>;
 }

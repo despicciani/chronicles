@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.103').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.104').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -153,6 +153,27 @@ app.whenReady().then(async () => {
     await click('.clue-quotes');
     await run("(()=>{const el=document.querySelector('.v-evidence textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'Levar uma tocha e procurar marcas na pedra.');el.dispatchEvent(new Event('input',{bubbles:true}))})()");
     await wait(180);await shot('quote103');
+    await click('.book-tools');
+    const savePath=path.join(temp,'pistas.json');
+    w.webContents.session.once('will-download',(_e,item)=>item.setSavePath(savePath));
+    await click('.book-transfer button');
+    await until(()=>fs.existsSync(savePath),'download clues');
+    const backup=JSON.parse(fs.readFileSync(savePath,'utf8'));
+    assert.ok(backup.book.evidence[0].note.includes('tocha'));
+    const upload=async data=>run("(()=>{const input=document.querySelector('.book-transfer input[type=file]');const transfer=new DataTransfer();transfer.items.add(new File(["+JSON.stringify(JSON.stringify(data))+"],'test.json'));input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await upload({...backup,owner:{...backup.owner,role:'gm'}});
+    await until(()=>run("!!document.querySelector('.book-transfer [role=alert]')"),'wrong role');
+    const prior=backup.book.evidence[0];
+    backup.book.evidence=[{...prior,note:'Investigar o altar.'},{...prior,clue:{...prior.clue,id:'extra',title:'O barqueiro',text:'A maré sobe à meia-noite.'},note:''}];
+    await upload(backup);
+    await click('.book-inspect details:last-child summary');
+    await click('.book-transfer input[type=checkbox]');
+    await shot('transfer104');
+    await click('.book-apply');
+    await until(()=>run("document.querySelectorAll('.v-pages nav button').length===2"),'fresh clue');
+    await click('.v-evidence button');await click('.v-evidence button');
+    await until(()=>run("document.querySelector('.v-evidence textarea')?.value.includes('Investigar o altar.')"),'merged notes');
+    assert.ok(await run("document.querySelector('.v-evidence textarea').value.includes('tocha')"));
     for(const [query,count] of [['taverna',0],['cripta',1],['saida',1]]){
       await run("(()=>{const el=document.querySelector('.v-pages aside input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,"+JSON.stringify(query)+");el.dispatchEvent(new Event('input',{bubbles:true}))})()");
       await until(()=>run("document.querySelectorAll('.v-pages nav button').length==="+count),'clue search '+query);

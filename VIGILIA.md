@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 104 · Cópia do caderno
+
+Em Minhas pistas → Cópia do caderno, baixe o JSON particular e abra no outro computador na mesma campanha, com o mesmo personagem e papel. Confira as pistas antes de importar. Deduções diferentes só são acrescentadas se você marcar a opção. A missão acompanhada no destino tem prioridade. A cópia inclui as referências às imagens da mesa, que dependem do servidor do mestre. Links externos são ignorados na importação. O arquivo contém texto sem criptografia.
+
 ## Vigília 103 · Falas no caderno de pistas
 
 Em Falas recentes, clique no marcador ao lado de uma frase para guardá-la. Clique de novo para abrir Minhas pistas, anotar uma dedução ou associar a fala a uma missão. Busque por nome, lugar ou trecho da fala. A cópia preserva a identidade exibida e fica neste computador para a campanha e o personagem atuais, mesmo se você limpar as falas recentes.
