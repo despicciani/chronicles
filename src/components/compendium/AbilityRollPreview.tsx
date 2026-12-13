@@ -2,6 +2,7 @@ import {AlertTriangle,ChevronRight,Crosshair,Flame,Heart,Scan,Shield,Move,Hourgl
 import type {AbilityDef,CampaignState} from '../../shared/types';
 import {abilityRollPlan} from '../../shared/abilityRollPlan';
 import './abilityRollPreview.css';
+import {AbilityRehearsal} from './AbilityRehearsal';
 
 const icons={attack:Crosshair,save:Shield,damage:Flame,heal:Heart,area:Scan,move:Move,effect:Hourglass};
 
@@ -31,5 +32,7 @@ export function AbilityRollPreview({ability:a,book,patch}:{
         <option value="half">Metade do dano</option><option value="none">Nenhum dano</option>
       </select>
     </label>}
+    {!errors.length&&steps.some(s=>['attack','damage','heal','save'].includes(s.kind))&&<AbilityRehearsal key={a.id} ability={a}/>}
+    {errors.length>0&&<small>Use até 100 dados por fórmula, de 1 a 10.000 faces. Exemplo · 2d6 + FOR</small>}
   </section>;
 }

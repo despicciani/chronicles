@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.105').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.106').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -2756,10 +2756,30 @@ app.whenReady().then(async () => {
     await until(()=>gm.run("!!document.querySelector('.roll-plan-actions')"),'conflict');
     const preview=()=>gm.run("document.querySelector('.roll-plan').innerText");
     assert.match(await preview(),/Acerto contra CA/);
+    const snapshot="[table.campaign.characters.map(c=>[c.hp,c.mp]),table.campaign.rollLog,table.campaign.combatLog,table.activeDuel,table.activeSavePrompt,table.counterspellPrompt]";
+    const beforePractice=await Promise.all([gm.run(snapshot),run(snapshot)]);
+    await gm.run(button('Ensaiar habilidade')+".click()");
+    await until(()=>gm.run("!!document.querySelector('.practice-roll')"),'rehearsal');
+    await gm.run("(()=>{const el=document.querySelector('.practice-fields input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'10');el.dispatchEvent(new Event('input',{bubbles:true}));const s=document.querySelector('.practice-fields label:last-child select');s.value='advantage';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await wait(120);
+    await gm.run("(()=>{const random=Math.random;try{const sequence=[.25,.72,.65,.32];Math.random=()=>sequence.shift()??.72;document.querySelector('.practice-roll').click()}finally{Math.random=random}})()");
+    await until(()=>gm.run("!!document.querySelector('.ability-rehearsal output')"),'private result');
+    assert.match(await preview(),/vs CA 10/);
+    assert.equal(await gm.run("document.querySelectorAll('.practice-face').length"),4);
+    await gm.run("document.querySelector('.practice-roll').scrollIntoView({block:'center'})");
+    for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(300)}
+    fs.writeFileSync('release/previews/rehearsal106.png',(await gm.w.webContents.capturePage()).toPNG());
+    assert.deepEqual(await Promise.all([gm.run(snapshot),run(snapshot)]),beforePractice);
+    assert.ok(!await run("document.querySelector('.ability-rehearsal')!==null"));
     assert.equal(await gm.run("document.querySelector('.editor-leaf option[value=Frio]')?.selected"),true);
     await gm.run(button('Remover acerto e usar salvaguarda')+".click()");
     await until(()=>gm.run("!!document.querySelector('.roll-plan select')"),'save control');
     assert.match(await preview(),/CD 16/);
+    assert.equal(await gm.run("!!document.querySelector('.ability-rehearsal output')"),false);
+    await gm.run("document.querySelector('.practice-roll').click()");
+    await until(async()=>/vs CD 16/.test(await preview()),'private saving throw');
+    await gm.run(button('Fechar ensaio')+".click()");
+    console.log('PASS private practice attack, no resources, history or public prompt, fresh saving throw');
     await gm.run("(()=>{const s=document.querySelector('.roll-plan select');s.value='none';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
     await until(()=>run("table.campaign.compendium.abilities.some(a=>a.id==='spark' && !a.attackFormula && a.halfOnSuccess===false)"),'player receives mode');
     for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(300)}

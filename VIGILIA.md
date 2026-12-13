@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 106 · Ensaio de habilidades
+
+No Compêndio, abra Poderes & Magias → Editar entrada → Rolagens → Ensaiar habilidade. Escolha um herói ou uma criatura do mapa. Defina a CA ou o bônus de salvaguarda de um alvo fictício e role em privado. A simulação usa os atributos da ficha e, em criaturas, os valores do ataque vinculado quando disponível. Mostra o dano antes de resistências, sem efeitos do mapa, bônus adicionais de combate, consumo de recursos ou registro na Crônica. As edições da habilidade continuam valendo para a mesa normalmente.
+
+A validação de fórmulas segue os limites da bandeja de dados. Cada fórmula aceita até 512 caracteres, 100 dados e 10.000 faces por dado.
+
 ## Vigília 105 · Confirmação da rolagem de ataque
 
 A mesa mostra quando alguém já pediu a rolagem. Se a confirmação inicial se perder, após 4,5 segundos o botão volta a ficar disponível e a tela explica como tentar de novo. A reserva pertence à tentativa, evitando que uma mensagem atrasada cancele a próxima. Depois de uma interrupção, “Retomar ataque” identifica custos já pagos.

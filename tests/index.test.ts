@@ -1,4 +1,5 @@
 import './fieldBookArchive.test';
+import './abilityRehearsal.test';
 import './encounter.test';
 import './spotlight.test';
 import './speech.test';

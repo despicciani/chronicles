@@ -1,3 +1,4 @@
+import {forecast} from './rollForecast';
 import {coneSlope} from './areaGeometry';
 import {criticalFormula,criticalMultiplier,criticalThreshold} from './criticalDice';
 import {attackRange,rangedAttack,linkedRange} from './attackRange';
@@ -1514,8 +1515,9 @@ export function attackDiceFormula(formula?:string){
 }
 
 export function validDiceFormula(formula: string) {
-  const raw = formula.toLowerCase().replace(FORMULA_VAR_REGEX, (_, prefix: string) => prefix + '1').replace(/\s/g, '').replace(/\+-|-\+/g, '-').replace(/--|\+\+/g, '+');
-  return /^[+-]?(?:\d*d[1-9]\d*|\d+)(?:[+-](?:\d*d[1-9]\d*|\d+))*$/.test(raw);
+  if(formula.length>512)return false;
+  const raw = formula.toLowerCase().replace(FORMULA_VAR_REGEX, (_, prefix: string) => prefix + '1');
+  return !!forecast(raw,'normal');
 }
 
 export function evaluateFormula(
