@@ -9,6 +9,8 @@ import {useNameplates} from './stage/useNameplates';
 import {RecentVoices} from './stage/RecentVoices';
 import { VoiceLayer, VoiceControls } from './stage/VoiceLayer';
 import {OutcomeMark,useOutcomeReview} from './stage/OutcomeReview';
+import {TokenEffects} from './stage/TokenEffects';
+import {tokenEffects} from '../shared/tokenEffects';
 import {concealHealth,outcomeText} from '../shared/combatOutcome';
 import { TokenImpacts } from './stage/TokenImpacts';
 import { weaponAccess } from '../shared/weaponRules';
@@ -6690,34 +6692,15 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                     </div>
                   )}
 
-                  {hoveredTokenId === tok.id && !pendingAttackChoice && (() => {
-                    const cb = campaign.combat.active ? findTokenCombatant(tok) : undefined;
-                    const definitions = campaign.compendium.conditions;
-                    const conditions = new Set([...(linkedChar?.activeConditionIds || []), ...(tok.activeConditionIds || [])]);
-                    const rows: string[] = [];
-                    if (linkedChar?.tempHp) rows.push(linkedChar.tempHp + " PV temporários");
-                    const timed = new Set<string>();
-                    for (const effect of cb?.effects || []) {
-                      const id = effect.conditionId || definitions.find(c => c.name.toLowerCase() === effect.label.toLowerCase())?.id;
-                      if (id && !conditions.has(id)) continue;
-                      if (id) timed.add(id);
-                      const n = effect.remainingRounds;
-                      rows.push(n > 0 ? `${effect.label} · ${n} ${n === 1 ? 'rodada' : 'rodadas'} (início do turno)` : effect.label);
-                    }
-                    for (const id of conditions) {
-                      const condition = definitions.find(c => c.id === id);
-                      if (!condition) continue;
-                      if (!timed.has(id)) rows.push(condition.name);
-                      if (condition.endOfTurnSave?.skillId) rows.push(`${condition.name} · teste no fim do turno`);
-                    }
-                    const spell = linkedChar?.concentratingSpell || cb?.concentratingSpell;
-                    if ((tok.elevationMeters || 0) > 0) rows.push('Elevação · ' + tok.elevationMeters + ' m');
-                    if (spell) rows.push(`Concentrando · ${spell}`);
-                    if(outcome){
-                      const summary=outcomeText(outcome,hideHealth);
-                      if(summary)rows.unshift((reviewing?'Crônica · ':'')+summary);
-                    }
-                    return rows.length > 0 && <div className="token-effects">{rows.map((row, i) => <span key={i}>{row}</span>)}</div>;
+                  {hoveredTokenId === tok.id && !pendingAttackChoice && !draggingTokenId && !isMenuOpen && (() => {
+                    const cb=findTokenCombatant(tok);
+                    const rows=tokenEffects(campaign,tok,linkedChar,cb,role==='gm'||isOwnControlledTok);
+                    const spell=linkedChar?.concentratingSpell||cb?.concentratingSpell;
+                    const temp=linkedChar?.tempHp;
+                    const result=outcome&&outcomeText(outcome,hideHealth);
+                    const summary=result?(reviewing?'Crônica · ':'')+result:undefined;
+                    if(!rows.length&&!temp&&!spell&&!summary&&!(tok.elevationMeters||0))return null;
+                    return <TokenEffects rows={rows} temp={temp} spell={spell} height={tok.elevationMeters} summary={summary}/>;
                   })()}
                   {/* Carved Brass Nameplate */}
                   <div data-rank={hoveredTokenId===tok.id?5:isTarget?4:isCurrentTurn?3:isOwnControlledTok?2:0} data-context-name={role === 'gm' && !alwaysShowNames && !isCurrentTurn && !isTarget && !isMenuOpen && hoveredTokenId !== tok.id && !selectedTokenIds.includes(tok.id)} data-subdued={campaign.combat.active && role !== 'gm' && !isCurrentTurn && !isTarget && !isMenuOpen && hoveredTokenId !== tok.id && !isOwnControlledTok}

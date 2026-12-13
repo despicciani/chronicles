@@ -1,3 +1,5 @@
+import {EffectLine} from './stage/TokenEffects';
+import {tokenEffects} from '../shared/tokenEffects';
 import { Activity, BookOpen, Heart, Ruler, Shield, ShieldCheck, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
@@ -134,10 +136,9 @@ export const InspectEntityModal: React.FC = () => {
             : false;
   const hideAc = role !== 'gm' && (isEnemyMonster || isNpc) && effectiveHideAc;
 
-  const activeCondIds = char ? char.activeConditionIds : tok.activeConditionIds || [];
-  const activeConds = activeCondIds
-    .map((id) => campaign.compendium.conditions.find((c) => c.id === id))
-    .filter((c): c is NonNullable<typeof c> => Boolean(c));
+  const cb=campaign.combat.active?campaign.combat.combatants.find(c=>c.tokenId===tok.id||
+    (char&&c.type==='character'&&c.referenceId===char.id)):undefined;
+  const activeConds=tokenEffects(campaign,tok,char,cb,role==='gm'||!!myCharacter&&(myCharacter.id===char?.id||myCharacter.id===tok.controlledByCharacterId));
 
   const resistances = char?.damageResistances || mon?.damageResistances || npc?.damageResistances || [];
   const immunities = char?.damageImmunities || mon?.damageImmunities || npc?.damageImmunities || [];
@@ -268,14 +269,7 @@ export const InspectEntityModal: React.FC = () => {
                 <div className="text-[11px] italic opacity-60">Nenhuma condição ativa no momento.</div>
               ) : (
                 <div className="space-y-1">
-                  {activeConds.map((c) => (
-                    <div key={c.id} className="inspection-condition">
-                      <div className="font-display font-bold text-amber-100">
-                        {c.icon} {c.name}
-                      </div>
-                      <p>{c.description}</p>
-                    </div>
-                  ))}
+                  {activeConds.map(row=><EffectLine key={row.id} row={row} full/>)}
                 </div>
               )}
             </section>

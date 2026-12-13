@@ -453,8 +453,8 @@
   display:grid; place-items:center; width:23px; height:23px; border-radius:50%;
   color:#ffe0b9; background:#641f17; border:1px solid #ffc494; box-shadow:0 1px 5px #000,0 0 9px #fd632b77;
 }
-.token-effects span { display:block; }
-.token-effects { position:absolute; top:100%; margin-top:7px; width:max-content; max-width:210px; background:#19191df5; color:#eadbc0; border:1px solid #857258; border-radius:7px; padding:3px 7px; font:11px/1.5 var(--font-ui); pointer-events:none; z-index:30; }
+
+
 .map-miniature[data-area-target]::before { content:''; position:absolute; inset:-3%; border-radius:50%; border:3px double #ead9ba; pointer-events:none; }
 .map-miniature[data-area-target="ally"]::before { border-color:#8fcacd; }
 .map-miniature[data-area-target="enemy"]::before { border-color:#eb9b81; }

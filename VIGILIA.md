@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 145 · Efeitos no mapa
+
+Passe o mouse sobre uma criatura para consultar duração, concentração, elevação e efeitos de início e fim de turno. A prévia mostra até três condições, priorizando as de menor duração. O tamanho do texto permanece estável ao alterar o zoom.
+
+Pressione **I** para inspecionar a lista completa. A contagem das rodadas avança no início do turno. Os valores dos efeitos periódicos e as dificuldades de resistência aparecem para o mestre, para quem controla a criatura e nas condições públicas.
+
 ## Vigília 144 · Mensagens não lidas
 
 A Crônica registra as mensagens recebidas ao vivo que ainda não ficaram em vista. **Ver primeira** leva até a mais antiga e limpa a busca ou o filtro se necessário. O destinatário do rascunho permanece o mesmo. Em **Sussurros**, a lista de conversas mostra quantas mensagens novas há em cada uma.

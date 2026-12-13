@@ -30,6 +30,7 @@ import './impact.test';
 import './recap.test';
 import './rollForecast.test';
 import './chat.test';
+import './tokenEffects.test';
 import './sessionRecovery.test';
 import './partyTravel.test';
 import './storyClock.test';
