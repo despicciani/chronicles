@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.52').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.53').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -122,6 +122,8 @@ app.whenReady().then(async () => {
     return;
   }
   if(process.argv.includes('--bookmarks')){
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,abilities:c.compendium.abilities.map(a=>a.name==='Bola de Fogo'?{...a,publicToPlayers:true}:a)}}))");
+    await until(()=>run("table.campaign.compendium.abilities.some(a=>a.name==='Bola de Fogo'&&a.publicToPlayers)"),'publish ability');
     const showMenu=async (client)=>{
       await client.run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true}));void 0");
       await until(()=>client.run("!!document.querySelector('.v-results button')"),'command menu');
@@ -152,6 +154,31 @@ app.whenReady().then(async () => {
     await keys(player,'d',true);
     await keys(player,'Enter');
     await until(()=>run("document.querySelector('.v-index article')?.innerText.includes('Bola de Fogo')"),'bookmark detail');
+    const article="document.querySelector('.rule-reference')?.innerText";
+    const initial=await run(article);
+    console.log(initial);
+    assert.match(initial,/8–48/);assert.match(initial,/CD \d+/);assert.match(initial,/metade/);
+    const before=await run("[table.myCharacter.mp,table.campaign.rollLog.length]");
+    await w.webContents.capturePage();await wait(160);
+    const card=await run("(()=>{const r=document.querySelector('.v-index').getBoundingClientRect();return {x:Math.floor(r.left)-12,y:Math.floor(r.top)-12,width:Math.ceil(r.width)+24,height:Math.ceil(r.height)+24}})()");
+    fs.writeFileSync('release/previews/consulta53.png',(await w.webContents.capturePage(card)).toPNG());
+    await click('.rule-link');
+    assert.match(await run(article),/Destreza/);
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));void 0");
+    await until(()=>run(article+"?.includes('Bola de Fogo')"),'return to spell');
+    const edit=changes=>gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,customResources:[{id:'ember',name:'Cinzas',shortName:'CZ',baseMax:7,perLevel:0,resetOn:'long',color:'#fff'}],abilities:c.compendium.abilities.map(a=>a.name==='Bola de Fogo'?{...a,..."+JSON.stringify(changes)+"}:a)}}))");
+    await edit({costResourceId:'ember',costMp:2,halfOnSuccess:false});
+    await until(()=>run(article+"?.includes('2 CZ')"),'live cost');
+    assert.match(await run(article),/evita o dano/);
+    await edit({publicToPlayers:false});
+    await until(()=>run("document.querySelector('.v-index article')?.innerText.includes('não está mais disponível')"),'withdrawn rule');
+    assert.ok(!await run("document.querySelector('.v-index').innerText.includes('Bola de Fogo')"));
+    await search(gm,'fogo bola');
+    assert.equal(await gm.run(selected),'Bola de Fogo');
+    await edit({publicToPlayers:true,costResourceId:'mp',costMp:5,halfOnSuccess:true});
+    await until(()=>run(article+"?.includes('Bola de Fogo')"),'republished rule');
+    assert.deepEqual(await run("[table.myCharacter.mp,table.campaign.rollLog.length]"),before);
+
     await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));void 0");
     await until(()=>run("document.querySelector('.v-index input')?.value==='fogo bola'"),'back');
     await search(player,'2d6 + 3');

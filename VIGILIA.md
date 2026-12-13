@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 53 · Consulta de regras
+
+- No Ctrl+K, abra uma habilidade, item, condição ou perícia. A referência usa a ficha atual do jogador para estimar a CD e a faixa de dano base. O mestre vê as fórmulas. Consultar não faz rolagens nem consome recursos.
+- Siga os vínculos de condições, habilidades e salvaguardas. Esc retorna à página anterior e depois à busca.
+- Habilidades, itens e condições privados ficam fora da busca dos jogadores, inclusive quando já estavam nos favoritos. A consulta se atualiza se o mestre editar ou ocultar uma entrada.
+
 ## Vigília 52 · Favoritos da mesa
 
 - Abra Ctrl+K e clique na estrela ou use Ctrl+D na linha selecionada. Ferramentas, missões e referências fixadas aparecem primeiro. Para remover, repita o gesto.

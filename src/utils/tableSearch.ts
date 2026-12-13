@@ -45,7 +45,7 @@ export function tableSearch<T extends Entry>(entries:T[],query:string,pins:strin
       else if(title.startsWith(term))score=1;
       else if(title.includes(term))score=2;
       else {
-        const hint=searchText(entry.hint);
+        const hint=searchText(entry.hint+' '+(entry.bookmark?.includes('/')?entry.bookmark.split('/')[0]:''));
         const extra=aliases[entry.bookmark||'']||'';
         const keys=words(title+' '+extra);
         if(!terms.length&&!hint.includes(term))continue;

@@ -1,4 +1,5 @@
-import { useLayoutEffect, useEffect, useRef, useState } from 'react';
+import { useMemo, useLayoutEffect, useEffect, useRef, useState } from 'react';
+import {RuleReference,RuleMark,ruleIndex,ruleKind,type Rule} from './RuleReference';
 import {restoreTablePanels} from './DraggablePanel';
 import {PackDelivery} from './PackDelivery';
 import {PartyTravel} from './stage/PartyTravel';
@@ -23,7 +24,7 @@ const moods = [
   { title:'Neve ao anoitecer', weather:'snow', timeOfDay:'dusk', Icon:Moon },
   { title:'Céu limpo', weather:'none', timeOfDay:'none', Icon:Sun },
 ] as const;
-type Action = { bookmark?:string; title:string; hint:string; Icon:LucideIcon; run?:()=>void; detail?:string };
+type Action = { rule?:string; bookmark?:string; title:string; hint:string; Icon:LucideIcon; run?:()=>void; detail?:string };
 type Props = { open:(id:ActiveModalType)=>void; chronicle:()=>void; blocked:boolean };
 
 export function Vigil({open, chronicle, blocked}: Props) {
@@ -38,13 +39,18 @@ export function Vigil({open, chronicle, blocked}: Props) {
   const [query,setQuery] = useState('');
   const [cursor,setCursor] = useState(0);
   const [page,setPage] = useState<Action>();
+  const [trail,setTrail]=useState<string[]>([]);
+  function back(){
+    if(trail.length)setTrail(stack=>stack.slice(0,-1));
+    else setPage(undefined);
+  }
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const gm = role==='gm';
   const bookmarkKey=JSON.stringify(['vigilia:bookmarks',campaign.id,role,myPlayerId]);
   const [saved,setSaved]=useState(()=>({key:bookmarkKey,ids:readBookmarks(bookmarkKey)}));
   const pins=saved.key===bookmarkKey?saved.ids:readBookmarks(bookmarkKey);
-  function toggleBookmark(action?:Action){
+  function toggleBookmark(action?:Pick<Action,"bookmark">){
     const id=action?.bookmark;
     if(!id)return;
     const ids=pins.includes(id)?pins.filter(key=>key!==id):[id,...pins];
@@ -94,6 +100,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
   function close() {
     dialog.current?.close();
     setMode(null);
+    setTrail([]);
     setQuery('');
     setPage(undefined);
     setCursor(0);
@@ -116,7 +123,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
         if (event.key==='Escape') {
           event.preventDefault();
           event.stopPropagation();
-          if (page) setPage(undefined); else close();
+          if (page) back(); else close();
         }
         return;
       }
@@ -133,7 +140,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
     window.addEventListener('keydown',keydown,true);
     window.addEventListener('vigilia:open',summon);
     return ()=>{window.removeEventListener('keydown',keydown,true);window.removeEventListener('vigilia:open',summon);};
-  },[mode,blocked,focus,page]);
+  },[mode,blocked,focus,page,trail]);
   useEffect(()=>{
     document.body.classList.toggle('v-focus',focus);
     return ()=>document.body.classList.remove('v-focus');
@@ -141,10 +148,12 @@ export function Vigil({open, chronicle, blocked}: Props) {
   useEffect(()=>{dialog.current?.querySelector('[aria-current="true"]')?.scrollIntoView({block:'nearest'});},[cursor,query,page]);
   function choose(action?:Action) {
     if (!action) return;
-    if (action.detail!==undefined) {setPage(action);return;}
+    if (action.rule||action.detail!==undefined) {setPage(action);return;}
     close();
     action.run?.();
   }
+  const rules=useMemo(()=>mode==='index'?ruleIndex(campaign.compendium,gm):new Map<string,Rule>(),[mode,campaign.compendium,gm]);
+  const ruleId=trail[trail.length-1]||page?.rule;
   function results() {
     const list:Action[]=[];
     if (gm && map) list.push({bookmark:'clock',title:clock?'Gerenciar relógio':'Relógio de tensão',hint:'Progresso compartilhado neste mapa',Icon:Hourglass,run:()=>setMode('clock')});
@@ -189,27 +198,23 @@ export function Vigil({open, chronicle, blocked}: Props) {
           title:encounter.name,hint:'Encontro · Posicionar no mapa',Icon:MapPin,run:()=>openDeployment({encounterId:encounter.id})});
         for(const m of book.monsters)add({bookmark:"monster/"+m.id,title:m.name,hint:'Bestiário · ND '+m.cr+' · Posicionar',Icon:MapPin,run:()=>openDeployment({monsterId:m.id})});
       }
-      for (const [kind, entries] of [['Condição',book.conditions],['Habilidade',book.abilities],['Item',book.items],['Perícia',book.skills]] as const) {
-        for (const entry of entries) {
-          const bookmark=kind+'/'+entry.id;
-          if(!term&&!pins.includes(bookmark))continue;
-          const facts=[kind];
-          const info:string[]=[];
-          if ('costMp' in entry && entry.costMp) {
-            const id=entry.costResourceId||'mp';
-            const label=id==='mp'?campaign.settings.resourceShort||'PM':id==='hp'?'PV':book.customResources?.find(res=>res.id===id)?.shortName;
-            if(label)info.push(entry.costMp+' '+label);
-          }
-          if ('damageFormula' in entry && entry.damageFormula) info.push(entry.damageFormula+' '+(entry.damageType||''));
-          if ('range' in entry && entry.range) info.push(entry.range);
-          add({bookmark,title:entry.name,Icon:BookOpen,hint:[...facts,...info].join(' · '),detail:entry.description||'Sem descrição no compêndio.'});
+      for(const [bookmark,entry] of rules){
+        if(!term&&!pins.includes(bookmark))continue;
+        const info=[ruleKind(entry)];
+        if ('costMp' in entry && entry.costMp) {
+          const id=entry.costResourceId||'mp';
+          const label=id==='mp'?campaign.settings.resourceShort||'PM':id==='hp'?'PV':book.customResources?.find(res=>res.id===id)?.shortName;
+          if(label)info.push(entry.costMp+' '+label);
         }
+        if ('damageFormula' in entry && entry.damageFormula) info.push(entry.damageFormula+' '+(entry.damageType||''));
+        if ('range' in entry && entry.range) info.push(entry.range);
+        add({bookmark,rule:bookmark,title:entry.name,Icon:BookOpen,hint:info.join(' · ')});
       }
     }
     const matches=tableSearch(list,term,pins);
     return roll?[roll,...matches]:matches;
   }
-  const rows=mode==='index'?results():[];
+  const rows=mode==='index'&&!page?results():[];
   const selected=Math.min(cursor,Math.max(0,rows.length-1));
   const pinned=(row:Action)=>!!row.bookmark&&pins.includes(row.bookmark);
   const hasPins=!query.trim()&&rows.some(pinned);
@@ -244,7 +249,9 @@ export function Vigil({open, chronicle, blocked}: Props) {
         </div>
       </section> : mode==='director' && gm ? <Director close={close}/> :
         <section className="v-index">
-          {page ? <article><header><BookOpen/>{page.title}<button aria-label="Fechar" onClick={close}><X/></button></header>
+          {ruleId ? <RuleReference key={ruleId} id={ruleId} rules={rules} back={back} close={close}
+            depth={trail.length} visit={next=>setTrail(stack=>next===page?.rule?[]:stack.includes(next)?stack.slice(0,stack.indexOf(next)+1):[...stack,next])}
+            pinned={pins.includes(ruleId)} toggle={()=>toggleBookmark({bookmark:ruleId})}/> : page ? <article><header><BookOpen/>{page.title}<button aria-label="Fechar" onClick={close}><X/></button></header>
             <strong>{page.hint}</strong><p>{page.detail}</p><button onClick={()=>setPage(undefined)}>Voltar à busca</button></article> :
           <>
           <header><Search/><input ref={input} value={query} aria-label="Buscar na mesa" placeholder="Buscar ações, regras, itens ou rolar 2d6+3" onChange={e=>{setQuery(e.target.value);setCursor(0);}}
@@ -264,7 +271,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
               {hasPins&&i>0&&pinned(rows[i-1])&&!pinned(row)&&<div className="v-section">Na mesa</div>}
               <div className="v-command">
                 <button aria-current={i===selected} onClick={()=>choose(row)}>
-                  <row.Icon/><span>{row.title}</span><small>{row.hint}</small>
+                  {row.rule?<RuleMark entry={rules.get(row.rule)!}/>:<row.Icon/>}<span>{row.title}</span><small>{row.hint}</small>
                 </button>
                 {row.bookmark&&<button className="v-bookmark" aria-pressed={pinned(row)}
                   aria-label={(pinned(row)?'Desafixar ':'Fixar ')+row.title}
