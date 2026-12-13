@@ -1,5 +1,5 @@
 import {seesInitiative} from '../shared/initiativeVisibility';
-import {canStrikeInMelee,rangedAttack,linkedRange} from '../shared/attackRange';
+import {canStrikeInMelee,rangedAttack} from '../shared/attackRange';
 import {useMapVisit} from './stage/MapVisit';
 import {needsAid} from '../shared/rescue';
 import {RescueButton} from './Rescue';
@@ -808,28 +808,16 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     );
   };
 
+  const creatureOpportunities=(token:MapToken,attacks:import('../shared/types').MonsterAttack[])=>
+    attacks.map(attack=>buildPendingAttackFromMonsterAttack({token,attack,campaign,actionCostOverride:'Reação'}))
+      .filter(choice=>choice.attackFormula&&canStrikeInMelee(choice.range,choice.actionTitle))
+      .map(choice=>({...choice,actionTitle:choice.actionTitle+' (Oportunidade)'}));
+
   const buildMeleeOpportunityAttacks = (reactor: MapToken): PendingAttackChoice[] => {
     if (reactor.type === 'monster' && reactor.referenceId) {
       const mon = campaign.compendium.monsters.find((m) => m.id === reactor.referenceId);
       if (mon) {
-        const melee = mon.attacks
-          .filter((atk) => canStrikeInMelee(linkedRange(atk,campaign.compendium)||atk.range,atk.name))
-          .map((atk) => ({
-            attackerTokenId: reactor.id,
-            attackerName: reactor.name,
-            attackerColor: reactor.color,
-            attackerImageUrl: reactor.imageUrl,
-            attackerFrame: reactor.frameStyle || 'crimson',
-            diceSkin: 'blood' as const,
-            actionTitle: `${atk.name} (Oportunidade)`,
-            attackFormula: `1d20 + ${atk.attackBonus}`,
-            damageFormula: atk.damageFormula,
-            damageType: atk.damageType,
-            range: linkedRange(atk,campaign.compendium) || atk.range || 'Corpo a Corpo (1,5m)',
-            actionCost: 'Reação' as const,
-            applyConditionId: atk.applyConditionId,
-            conditionDurationRounds: atk.conditionDurationRounds,
-          }));
+        const melee = creatureOpportunities(reactor,mon.attacks);
         if (melee.length > 0) return melee;
         return [
           {
@@ -853,23 +841,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       const npc = reactor.referenceId
         ? campaign.npcs.find((n) => n.id === reactor.referenceId)
         : undefined;
-      const npcMelee = (npc?.attacks || [])
-        .filter((atk) => canStrikeInMelee(linkedRange(atk,campaign.compendium)||atk.range,atk.name))
-        .map((atk) => ({
-          attackerTokenId: reactor.id,
-          attackerName: reactor.name,
-          attackerColor: reactor.color,
-          attackerImageUrl: reactor.imageUrl || npc?.imageUrl,
-          attackerFrame: reactor.frameStyle || 'crimson',
-          diceSkin: 'blood' as const,
-          costMp: npcSkillManaCost(creatureAbility(atk, campaign.compendium.abilities)),
-          actionTitle: `${atk.name} (Oportunidade)`,
-          attackFormula: `1d20 + ${atk.attackBonus}`,
-          damageFormula: atk.damageFormula,
-          damageType: atk.damageType,
-          range: linkedRange(atk,campaign.compendium) || atk.range || 'Corpo a Corpo (1,5m)',
-          actionCost: 'Reação' as const,
-        }));
+      const npcMelee = creatureOpportunities(reactor,npc?.attacks||[]);
       if (npcMelee.length > 0) return npcMelee;
       const strMod = Math.floor(((npc?.attributes?.for ?? npc?.attributes?.FOR ?? 12) - 10) / 2);
       return [
@@ -6930,7 +6902,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         onSheet={linkedChar && onOpenSheet && (role === 'gm' || myCharacter?.id === linkedChar.id)
                           ? () => { setActiveCharacterId(linkedChar.id); setSelectedTokenId(null); onOpenSheet(); }
                           : role === 'gm' && tok.referenceId && (tok.type === 'npc' || tok.type === 'monster')
-                            ? () => { setSelectedTokenId(null); openEntitySheet({kind: tok.type === 'monster' ? 'monster' : 'npc', id: tok.referenceId!}); }
+                            ? () => { setSelectedTokenId(null); openEntitySheet({kind: tok.type === 'monster' ? 'monster' : 'npc', id: tok.referenceId!, tokenId:tok.id}); }
                             : undefined}
                         onLocate={() => {
                           const half = Math.max(1, tok.size || 1) / 2;

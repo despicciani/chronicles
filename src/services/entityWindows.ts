@@ -1,6 +1,7 @@
 export interface EntitySheetTarget {
   kind: 'monster' | 'npc';
   id: string;
+  tokenId?: string;
 }
 
 let entitySheetListener: ((target: EntitySheetTarget | null) => void) | null = null;

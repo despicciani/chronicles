@@ -52,6 +52,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 83 · Ações pela ficha da criatura
+
+- Ao abrir a ficha pelo token, use Mirar ou Posicionar em Ataques & Poderes para jogar no mapa. A rolagem avulsa continua disponível e usa os dados de cura ou dano direto quando não há teste de ataque.
+- Condições alteradas pela ficha aberta pelo token afetam apenas aquela cópia. A ficha geral do bestiário continua permitindo aplicar condições em grupo.
+- O bônus da criatura é preservado ao alternar entre salvaguarda e ataque. Dano e CD usam os atributos da criatura. Confira a faixa e a fórmula no repertório.
+- Ações sem teste de acerto deixam de aparecer como ataques de oportunidade.
+
 ## Vigília 82 · Prévia das rolagens no compêndio
 
 - Em Poderes & Magias, abra Editar entrada → Rolagens. A prévia do herói mostra acerto, salvaguarda, dano, cura e condição conforme a configuração. Se acerto e salvaguarda competirem, o mestre pode remover um dos dois.

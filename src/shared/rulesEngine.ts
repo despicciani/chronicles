@@ -3749,18 +3749,10 @@ export function buildMonsterAttackFromAbility(
   defaultAttackBonus: number
 ): MonsterAttack {
   const hasNoDamage = !ab.damageType;
-  const isHeal = ab.damageType?.toLowerCase() === 'cura';
-  const cleanDamage = hasNoDamage
-    ? ''
-    : (ab.damageFormula || '')
-        .replace(/@\w+/g, '0')
-        .replace(/\+\s*0\b/g, '')
-        .replace(/-\s*0\b/g, '')
-        .trim() || '1d8';
   return {
     name: ab.name,
-    attackBonus: hasNoDamage || isHeal || ab.aoeShape || ab.saveSkillId ? 0 : defaultAttackBonus,
-    damageFormula: cleanDamage,
+    attackBonus: defaultAttackBonus,
+    damageFormula: hasNoDamage ? '' : ab.damageFormula?.trim() || '',
     damageType: ab.damageType || '',
     range: ab.range || (ab.aoeShape ? 'Distância Média (18m)' : 'Pessoal'),
     sourceAbilityId: ab.id,
@@ -3783,6 +3775,31 @@ export function buildMonsterAttackFromAbility(
     teleportRequiresSight: ab.teleportRequiresSight,
     teleportAoeOrigin: ab.teleportAoeOrigin,
   };
+}
+
+export function creatureDamageFormula(attack:MonsterAttack,ability?:AbilityDef){
+  // Older imports of a linked power stripped every @modifier. Restore only that known projection.
+  const source=ability?.damageFormula;
+  if(source && attack.sourceAbilityId===ability?.id && /@/.test(source)){
+    const stripped=source.replace(/@\w+/g,'0').replace(/\+\s*0\b/g,'').replace(/-\s*0\b/g,'').trim();
+    if(attack.damageFormula===stripped)return source;
+  }
+  return attack.damageFormula || (attack.damageType||ability?.damageType ? source : undefined);
+}
+
+// A creature keeps its own bonus even while a linked power temporarily uses a save.
+export function creatureRoll(attack:MonsterAttack,ability?:AbilityDef){
+  const source=attack.sourceAbilityId && ability?.id===attack.sourceAbilityId ? ability : undefined;
+  const bonus=Number.isFinite(attack.attackBonus)?attack.attackBonus:0;
+  const heal=(attack.damageType||ability?.damageType)?.toLowerCase()==='cura';
+  const area=attack.aoeShape||ability?.aoeShape;
+  const move=attack.isTeleport??ability?.isTeleport;
+  const conditionOnly=!(attack.damageType||ability?.damageType) && !!(attack.applyConditionId||ability?.applyConditionId);
+  const save=attack.saveSkillId||ability?.saveSkillId;
+  const check=!area&&!move&&!heal&&!conditionOnly && (source
+    ? !!attackDiceFormula(source.attackFormula) : !save||bonus!==0);
+  const formula=check ? '1d20 + '+bonus : undefined;
+  return {bonus,formula,heal,area,move,conditionOnly,saveId:!check&&!heal?save:undefined};
 }
 
 /**
@@ -3812,7 +3829,6 @@ export function buildPendingAttackFromMonsterAttack(params: {
   const resolvedAoeTargetFilter = attack.sourceAbilityId && linkedAb?.id===attack.sourceAbilityId
     ? linkedAb.aoeTargetFilter ?? attack.aoeTargetFilter
     : attack.aoeTargetFilter ?? linkedAb?.aoeTargetFilter;
-  const resolvedSaveSkillId = attack.saveSkillId || linkedAb?.saveSkillId;
   const resolvedSaveDcFormula = attack.saveDcFormula || linkedAb?.saveDcFormula;
   const resolvedHalfOnSuccess =
     attack.halfOnSuccess !== undefined ? attack.halfOnSuccess : linkedAb?.halfOnSuccess;
@@ -3824,16 +3840,9 @@ export function buildPendingAttackFromMonsterAttack(params: {
   const resolvedTeleportAoeOrigin =
     attack.teleportAoeOrigin ?? linkedAb?.teleportAoeOrigin ?? 'departure';
   const resolvedDamageType = attack.damageType || linkedAb?.damageType || '';
-  const resolvedDamageFormula =
-    attack.damageFormula ||
-    (resolvedDamageType
-      ? (linkedAb?.damageFormula || '')
-          .replace(/@\w+/g, '0')
-          .replace(/\+\s*0\b/g, '')
-          .trim()
-      : '');
+  const resolvedDamageFormula = creatureDamageFormula(attack,linkedAb);
   const isCondOnly = Boolean(!resolvedDamageType && resolvedApplyConditionId);
-  const isHeal = resolvedDamageType.toLowerCase() === 'cura';
+
   const parsedDur = parseAbilityDuration(
     linkedAb?.duration,
     attack.conditionDurationRounds ?? linkedAb?.conditionDurationRounds
@@ -3845,13 +3854,11 @@ export function buildPendingAttackFromMonsterAttack(params: {
       : linkedAb?.actionType
         ? normalizeActionEconomyCost(linkedAb.actionType)
         : 'Padrão');
-  const skipAttackRoll = Boolean(
-    resolvedAoeShape ||
-      resolvedIsTeleport ||
-      isCondOnly ||
-      isHeal ||
-      (resolvedSaveSkillId && (!attack.attackBonus || attack.attackBonus === 0))
-  );
+  const roll=creatureRoll(attack,linkedAb);
+  const entity=token.type==='npc'?campaign.npcs.find(n=>n.id===token.referenceId):
+    campaign.compendium.monsters.find(m=>m.id===token.referenceId);
+  const stats=computeSyntheticEntityStats(entity,campaign);
+  const numeric=(formula?:string)=>formula?resolveFormulaVariablesToRaw(formula,stats).replace(/\(-(\d+)\)/g,'-$1'):undefined;
 
   return {
     sourceAbilityId: attack.sourceAbilityId,
@@ -3863,8 +3870,8 @@ export function buildPendingAttackFromMonsterAttack(params: {
     diceSkin: diceSkin || 'blood',
     costMp: token.type === 'npc' ? npcSkillManaCost(linkedAb) : undefined,
     actionTitle: titlePrefix ? `${titlePrefix}${attack.name}` : attack.name,
-    attackFormula: skipAttackRoll ? undefined : `1d20 + ${Number.isFinite(attack.attackBonus)?attack.attackBonus:0}`,
-    damageFormula: isCondOnly ? undefined : resolvedDamageFormula || undefined,
+    attackFormula: roll.formula,
+    damageFormula: isCondOnly ? undefined : numeric(resolvedDamageFormula),
     damageType: resolvedDamageType || undefined,
     range: linkedRange(attack,campaign.compendium) || attack.range || linkedAb?.range || (resolvedAoeShape ? 'Distância Média (18m)' : 'Corpo a Corpo (1,5m)'),
     actionCost: resolvedActionCost,
@@ -3874,8 +3881,8 @@ export function buildPendingAttackFromMonsterAttack(params: {
     conditionDurationFormula: parsedDur.isDiceFormula ? parsedDur.formula : undefined,
     requiresConcentration: Boolean(linkedAb?.requiresConcentration),
     singleTargetOnly: Boolean(linkedAb?.singleTargetOnly),
-    saveSkillId: resolvedSaveSkillId,
-    saveDcFormula: resolvedSaveDcFormula,
+    saveSkillId: roll.saveId,
+    saveDcFormula: numeric(resolvedSaveDcFormula),
     halfOnSuccess: resolvedHalfOnSuccess,
     aoeShape: resolvedAoeShape,
     aoeSizeMeters: resolvedAoeSizeMeters,
@@ -3896,15 +3903,10 @@ export function formatMonsterAttackSummary(
   atk: MonsterAttack,
   campaign: CampaignState
 ): string {
-  const normName = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
-  const linkedAb =
-    (atk.sourceAbilityId
-      ? campaign.compendium.abilities.find((a) => a.id === atk.sourceAbilityId)
-      : undefined) ||
-    campaign.compendium.abilities.find((a) => normName(a.name) === normName(atk.name));
+  const linkedAb=creatureAbility(atk,campaign.compendium.abilities);
   const shape = atk.aoeShape || linkedAb?.aoeShape;
   const sizeM = atk.aoeSizeMeters ?? linkedAb?.aoeSizeMeters ?? 6;
-  const dmg = atk.damageFormula || linkedAb?.damageFormula || '';
+  const dmg = creatureDamageFormula(atk,linkedAb);
   if (shape) {
     const shapeNames: Record<string, string> = {
       sphere: 'Esfera',
@@ -3914,14 +3916,10 @@ export function formatMonsterAttackSummary(
     };
     return `${shapeNames[shape] || 'Área'} ${sizeM}m${dmg ? ` • ${dmg}` : ''}`;
   }
-  const saveId = atk.saveSkillId || linkedAb?.saveSkillId;
-  if (saveId && (!atk.attackBonus || atk.attackBonus === 0)) {
-    return `Salvaguarda${dmg ? ` • ${dmg}` : ''}`;
-  }
-  if (!atk.damageType && atk.applyConditionId) {
-    return 'Condição';
-  }
-  return `+${atk.attackBonus} • ${atk.damageFormula || '—'}`;
+  const roll=creatureRoll(atk,linkedAb);
+  const label=roll.saveId?'Salvaguarda':roll.heal?'Cura':roll.move?'Teleporte':roll.conditionOnly?'Condição':
+    roll.formula?formatSigned(roll.bonus):'Direto';
+  return label+(dmg?' • '+dmg:'');
 }
 
 

@@ -1469,12 +1469,7 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                   const patch = (next: Partial<AbilityDef>) => {
                     const updatedAbility: AbilityDef = { ...item, ...next };
                     const hasNoDamage = !updatedAbility.damageType;
-                    const cleanDamageFormula = hasNoDamage
-                      ? ''
-                      : (updatedAbility.damageFormula || '')
-                          .replace(/@\w+/g, '0')
-                          .replace(/\+\s*0\b/g, '')
-                          .trim();
+                    const cleanDamageFormula = hasNoDamage ? '' : updatedAbility.damageFormula?.trim() || '';
                     const syncAttack = (atk: import('../shared/types').MonsterAttack) => {
                       if (atk.sourceAbilityId !== item.id) return atk;
                       if ('halfOnSuccess' in next && Object.keys(next).length===1)
@@ -1484,13 +1479,6 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                       return {
                         ...atk,
                         name: updatedAbility.name,
-                        attackBonus:
-                          hasNoDamage ||
-                          updatedAbility.damageType?.toLowerCase() === 'cura' ||
-                          updatedAbility.aoeShape ||
-                          updatedAbility.saveSkillId
-                            ? 0
-                            : atk.attackBonus,
                         damageFormula: cleanDamageFormula,
                         damageType: updatedAbility.damageType || '',
                         range: updatedAbility.range || atk.range,

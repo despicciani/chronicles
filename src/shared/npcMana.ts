@@ -2,8 +2,10 @@ import type { AbilityDef, MonsterAttack, NpcEntry } from './types';
 
 export function creatureAbility(attack: MonsterAttack, abilities: AbilityDef[]) {
   const name = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
-  return abilities.find(a => a.id === attack.sourceAbilityId) ||
-    abilities.find(a => name(a.name) === name(attack.name));
+  if(attack.sourceAbilityId)return abilities.find(a=>a.id===attack.sourceAbilityId);
+  if(attack.sourceItemId)return undefined;
+  const matches=abilities.filter(a=>name(a.name)===name(attack.name));
+  return matches.length===1?matches[0]:undefined;
 }
 
 export function npcSkillManaCost(ability?: AbilityDef) {

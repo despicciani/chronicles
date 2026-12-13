@@ -4,6 +4,7 @@ import {advanceTimers,clockRows,setTimer} from '../src/shared/effectClock';
 import { changeFocus } from '../src/shared/focusChanges';
 import { prepareMapArrival } from '../src/shared/mapArrival';
 import { revealFogCellsAroundToken } from '../src/shared/mapLighting';
+import {creatureAbility} from '../src/shared/npcMana';
 import { castAreaSize, buildMonsterAttackFromAbility, buildPendingAttackFromMonsterAttack, getCastAreaTargets, getTokensInsideTemplate } from '../src/shared/rulesEngine';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -318,4 +319,34 @@ test('linked NPC casts respect revised caster filter even with a stale attack co
   const choice=buildPendingAttackFromMonsterAttack({token,attack,campaign,titlePrefix:'Reação · '});
   const map={...campaign.maps[0],terrainCells:{},gmMarkers:[],tokens:[token,tokenFixture('other',{referenceId:'npc-1'})]};
   assert.deepEqual(getCastAreaTargets(map,[],choice,2.5,2.5,3,0).map(t=>t.id),['other']);
+});
+
+test('creatures preserve bonuses and use their own modifiers for linked attacks, saves and healing',()=>{
+  const campaign=campaignFixture(),mon=campaign.compendium.monsters[0];
+  mon.attributes={...mon.attributes,int:18,for:8};
+  const token=tokenFixture('caster',{referenceId:mon.id});
+  const ability={...campaign.compendium.abilities[0],id:'custom-83',name:'Luz do norte',
+    aoeShape:undefined,isTeleport:false,attackFormula:'1d20 + @int',damageFormula:'2d6 + @int',damageType:'Frio',
+    saveSkillId:'ref',saveDcFormula:'10 + @int'};
+  campaign.compendium.abilities.push(ability);
+  const attack=buildMonsterAttackFromAbility(ability,7);
+  const aim=()=>buildPendingAttackFromMonsterAttack({token,attack,campaign});
+  assert.equal(aim().attackFormula,'1d20 + 7');
+  assert.equal(aim().saveSkillId,undefined);
+  attack.damageFormula='2d6';
+  assert.equal(aim().damageFormula,'2d6 + 4');
+  attack.damageFormula='3d4 + @for';
+  assert.equal(aim().damageFormula,'3d4 - 1');
+  ability.attackFormula='';
+  assert.equal(aim().saveSkillId,'ref');
+  assert.equal(aim().attackFormula,undefined);
+  assert.equal(aim().saveDcFormula,'10 + 4');
+  ability.attackFormula='1d20';
+  assert.equal(aim().attackFormula,'1d20 + 7');
+  attack.damageType='Cura';
+  assert.equal(aim().attackFormula,undefined);
+  assert.equal(aim().saveSkillId,undefined);
+  assert.equal(creatureAbility(attack,[{...ability,id:'same-name'}]),undefined);
+  assert.equal(creatureAbility({...attack,sourceAbilityId:undefined},[ability,{...ability,id:'other'}]),undefined);
+  assert.equal(creatureAbility({...attack,sourceAbilityId:undefined,sourceItemId:'item'},[ability]),undefined);
 });

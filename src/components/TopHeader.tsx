@@ -181,12 +181,12 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
       const tok = activeMap?.tokens.find((t) => t.id === targetTokenId);
       if (tok?.type === 'monster' && tok.referenceId) {
         setActiveModal(null);
-        openEntitySheet({ kind: 'monster', id: tok.referenceId });
+        openEntitySheet({ kind: 'monster', id: tok.referenceId, tokenId:tok.id });
         return;
       }
       if (tok?.type === 'npc' && tok.referenceId) {
         setActiveModal(null);
-        openEntitySheet({ kind: 'npc', id: tok.referenceId });
+        openEntitySheet({ kind: 'npc', id: tok.referenceId, tokenId:tok.id });
         return;
       }
       if (tok?.type === 'character' && tok.referenceId) {

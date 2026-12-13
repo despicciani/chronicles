@@ -23,6 +23,9 @@ import { useCampaignFields } from '../context/campaign/useCampaign';
 import { openInspectNpc } from '../services/entityWindows';
 import {
   buildMonsterAttackFromAbility,
+  buildPendingAttackFromMonsterAttack,
+  creatureRoll, creatureDamageFormula, computeSyntheticEntityStats, resolveFormulaVariablesToRaw,
+  isTokenIncapacitated,
   formatSigned,
   getAttrMod,
   getCampaignDamageTypes,
@@ -84,7 +87,7 @@ const SignedIntInput: React.FC<{
 };
 
 export const EntitySheetHost: React.FC = () => {
-  const { campaign, role, updateCampaign, quickRollFormula, resolveAssetUrl, spendNpcMana } = useCampaignFields('campaign', 'role', 'updateCampaign', 'quickRollFormula', 'resolveAssetUrl', 'spendNpcMana');
+  const { campaign, role, updateCampaign, quickRollFormula, resolveAssetUrl, spendNpcMana, setPendingAttackChoice, setTargetTokenId, activeDuel, activeSavePrompt, counterspellPrompt } = useCampaignFields('campaign', 'role', 'updateCampaign', 'quickRollFormula', 'resolveAssetUrl', 'spendNpcMana', 'setPendingAttackChoice', 'setTargetTokenId', 'activeDuel', 'activeSavePrompt', 'counterspellPrompt');
   const [editingActions, setEditingActions] = useState(false);
   const [target, setTarget] = useState<EntitySheetTarget | null>(null);
   const [tab, setTab] = useState<'combat' | 'actions' | 'skills-loot' | 'lore'>('combat');
@@ -137,9 +140,30 @@ export const EntitySheetHost: React.FC = () => {
   const saves = (monster ? monster.saves : npc!.saves) || { fort: 0, ref: 0, von: 0 };
   const attacks: MonsterAttack[] = (monster ? monster.attacks : npc!.attacks) || [];
   const abilities: string[] = (monster ? monster.abilities : npc!.abilities) || [];
-  const rollAttack = (atk: MonsterAttack) =>
-    quickRollFormula(`${entityName}: ${atk.name}`, `1d20 + ${atk.attackBonus}`, entityName, atk.damageFormula, atk.damageType, undefined,
-      npc ? () => spendNpcMana(npc.id, npcSkillManaCost(creatureAbility(atk, campaign.compendium.abilities))) : undefined);
+  const origin=campaign.maps.find(m=>m.id===campaign.activeMapId)?.tokens.find(t=>
+    t.id===target.tokenId && t.type===target.kind && t.referenceId===target.id);
+  const blocked=!origin?'O token saiu do mapa.':origin.hp<=0?'Token sem PV.':
+    isTokenIncapacitated(origin,undefined,campaign.compendium.conditions)?'Token incapacitado.':
+    activeDuel||activeSavePrompt||(counterspellPrompt&&!counterspellPrompt.resolved)?'Conclua a rolagem em andamento.':undefined;
+  const aim=(attack:MonsterAttack)=>{
+    if(!origin||blocked)return;
+    setTargetTokenId(null);
+    setPendingAttackChoice(buildPendingAttackFromMonsterAttack({token:origin,attack,campaign,
+      diceSkin:npc?'gold':'blood',frameFallback:npc?'gold':'crimson'}));
+    setTarget(null);
+  };
+  const stats=computeSyntheticEntityStats(monster||npc,campaign);
+  const resolveDice=(formula?:string)=>resolveFormulaVariablesToRaw(formula||'',stats).replace(/\(-(\d+)\)/g,'-$1');
+  const rollAttack = (atk: MonsterAttack) => {
+    const ability=creatureAbility(atk,campaign.compendium.abilities);
+    const roll=creatureRoll(atk,ability);
+    const damage=resolveDice(creatureDamageFormula(atk,ability));
+    const formula=roll.formula||damage;
+    if(!formula)return;
+    const name=origin?.name||entityName;
+    quickRollFormula(name+' · '+atk.name,formula,name,roll.formula?damage:undefined,atk.damageType,undefined,
+      npc ? () => spendNpcMana(npc.id,npcSkillManaCost(ability)) : undefined);
+  };
   const skills: string[] = (monster ? monster.skills : npc!.skills) || [];
   const loot: string = (monster ? monster.loot : npc!.loot) || '';
   const damageResistances = (monster ? monster.damageResistances : npc!.damageResistances) || [];
@@ -720,7 +744,7 @@ export const EntitySheetHost: React.FC = () => {
                   const activeMap =
                     campaign.maps.find((m) => m.id === campaign.activeMapId) || campaign.maps[0];
                   const matchingTokens = (activeMap?.tokens || []).filter(
-                    (t) => t.type === (isMonster ? 'monster' : 'npc') && t.referenceId === target.id
+                    t => t.type===target.kind && t.referenceId===target.id && (!target.tokenId || t.id===target.tokenId)
                   );
                   const activeCondIds = new Set(
                     matchingTokens.flatMap((t) => t.activeConditionIds || [])
@@ -732,7 +756,7 @@ export const EntitySheetHost: React.FC = () => {
                           Condições Ativas
                         </span>
                         <span className="text-[10px] opacity-70">
-                          {matchingTokens.length > 0
+                          {target.tokenId ? origin?.name || 'Token fora do mapa' : matchingTokens.length > 0
                             ? `${matchingTokens.length} token(s) no mapa atual`
                             : 'Invoque no mapa para aplicar condições'}
                         </span>
@@ -757,7 +781,7 @@ export const EntitySheetHost: React.FC = () => {
                                           tokens: m.tokens.map((t) => {
                                             if (
                                               t.type !== (isMonster ? 'monster' : 'npc') ||
-                                              t.referenceId !== target.id
+                                              t.referenceId !== target.id || (target.tokenId && t.id!==target.tokenId)
                                             ) {
                                               return t;
                                             }
@@ -801,7 +825,7 @@ export const EntitySheetHost: React.FC = () => {
                   <button type="button" aria-pressed={editingActions} onClick={() => setEditingActions(true)}><Pencil size={14}/> Editar repertório</button>
                 </div>
                 {!editingActions ? <CreatureActionList npc={npc} attacks={attacks} traits={abilities} compendium={campaign.compendium}
-                  roll={rollAttack} resolveAssetUrl={resolveAssetUrl}/> : <>
+                  roll={rollAttack} resolveDice={resolveDice} resolveAssetUrl={resolveAssetUrl} mapAction={target.tokenId?{name:origin?.name||entityName,blocked,aim}:undefined}/> : <>
                 {/* Attacks */}
                 <div className="rpg-card rounded-lg p-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -917,7 +941,7 @@ export const EntitySheetHost: React.FC = () => {
                             className="rpg-input sm:col-span-3 py-1 font-semibold disabled:opacity-70"
                           />
                           <input
-                            disabled={!canEdit || isLinked || isNoDamage}
+                            disabled={!canEdit || isNoDamage || !creatureRoll(atk,creatureAbility(atk,campaign.compendium.abilities)).formula}
                             type="number"
                             value={isNoDamage ? 0 : atk.attackBonus}
                             onChange={(e) =>

@@ -3412,11 +3412,11 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   type="button"
                   onClick={() => {
                     if (gmInspectedMonster) {
-                      openEntitySheet({ kind: 'monster', id: gmInspectedMonster.id });
+                      openEntitySheet({ kind: 'monster', id: gmInspectedMonster.id, tokenId:gmInspectedToken?.id });
                       return;
                     }
                     if (gmInspectedNpc) {
-                      openEntitySheet({ kind: 'npc', id: gmInspectedNpc.id });
+                      openEntitySheet({ kind: 'npc', id: gmInspectedNpc.id, tokenId:gmInspectedToken?.id });
                       return;
                     }
                     if (gmInspectedChar) {
