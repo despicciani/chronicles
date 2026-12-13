@@ -76,7 +76,7 @@ export function legendaryAdjustment(beforeHp: number, beforeTemp: number, priorD
   return { hp: hpLoss(priorDamage) - hpLoss(replacement), temp: Math.min(beforeTemp, priorDamage) - Math.min(beforeTemp, replacement) };
 }
 
-export function resolveLegendaryResistance(curr: CampaignState, prompt: TacticalSavePrompt, tokenId: string) {
+export function legendaryPreview(curr: CampaignState, prompt: TacticalSavePrompt, tokenId: string) {
   const activeMap = impactMap(curr,tokenId,prompt.mapId);
   const tok = activeMap?.tokens.find((t) => t.id === tokenId);
   if (!activeMap||!tok || !tok.isBoss) return;
@@ -86,16 +86,24 @@ export function resolveLegendaryResistance(curr: CampaignState, prompt: Tactical
   const entry = prompt.targets.find((t) => t.tokenId === tokenId);
   if (!entry || entry.status !== 'failed' || prompt.kind === 'concentration') return;
   const rawDmg = prompt.rolledRawDamage || 0;
+  const record=entry.applied?curr.combatLog?.find(row=>row.eventId===prompt.id&&row.eventTargetId===tokenId&&
+    row.category==='damage'&&!row.correctionOf&&row.vitality)?.vitality:undefined;
   const prevAppliedDmg = entry.applied ? entry.damageToApply : 0;
   const newDmg =
     rawDmg > 0 ? (prompt.halfOnSuccess ? Math.floor(rawDmg / 2) : 0) : 0;
   const bossChar = tok.type === 'character' ? curr.characters.find(c => c.id === tok.referenceId) : undefined;
   const snapshot = legendarySaveSnapshot(curr, tok, prompt.damageType);
-  const affinity = entry.applied ? entry.saveAffinity ?? snapshot.saveAffinity : snapshot.saveAffinity;
-  const change = legendaryAdjustment(
+  const affinity = entry.applied ? record?.affinity ?? entry.saveAffinity ?? snapshot.saveAffinity : snapshot.saveAffinity;
+  const effective=adjustedDamage(newDmg,affinity??'normal');
+  // Corrections and intervening heals can cap the amount actually restored.
+  const used=record?Math.min(effective,record.tempBefore):0;
+  const change = record?{
+    hp:-Math.min(record.hpBefore,effective-used)-record.hpApplied,
+    temp:-used-record.tempApplied
+  }:legendaryAdjustment(
     entry.applied ? entry.hpBeforeSave ?? tok.maxHp : tok.hp,
     entry.applied ? entry.tempBeforeSave ?? 0 : bossChar?.tempHp ?? 0,
-    adjustedDamage(prevAppliedDmg, affinity ?? 'normal'), adjustedDamage(newDmg, affinity ?? 'normal')
+    adjustedDamage(prevAppliedDmg, affinity ?? 'normal'), effective
   );
   const computeResolvedHp = (hp: number, max: number) => Math.max(0, Math.min(max, hp + change.hp));
   const failedCondition = prompt.applyConditionId;
@@ -110,6 +118,23 @@ export function resolveLegendaryResistance(curr: CampaignState, prompt: Tactical
   const restoreTimer = undoFailure && failedCondition !== prompt.removeConditionOnPassId && liveEffect?.sourceEventId === prompt.id;
   const priorTimers = restoreTimer ? entry.effectsBeforeSave?.filter(ef => ef.conditionId === failedCondition) || [] : [];
 
+  const hp=bossChar?.hp??tok.hp;
+  const temp=bossChar?.tempHp??0;
+  const hpAfter=computeResolvedHp(hp,tok.maxHp);
+  const tempAfter=Math.max(0,temp+change.temp);
+  const removed=[...condsToStrip].filter(id=>snapshot.conditionsBeforeSave?.includes(id));
+  const restored=priorTimers.map(t=>[t.conditionId,t.remainingRounds]);
+  const stamp=JSON.stringify([prompt.id,activeMap.id,tokenId,rem,entry.applied,hp,hpAfter,temp,tempAfter,
+    newDmg,effective,removed,restored,record?.revision]);
+  return {activeMap,tok,rem,newDmg,bossChar,change,computeResolvedHp,here,encounter,condsToStrip,
+    restoreTimer,liveEffect,priorTimers,hp,hpAfter,temp,tempAfter,removed,effective,stamp};
+}
+
+export function resolveLegendaryResistance(curr:CampaignState,prompt:TacticalSavePrompt,tokenId:string,expected?:string){
+  const plan=legendaryPreview(curr,prompt,tokenId);
+  if(!plan||(expected!==undefined&&plan.stamp!==expected))return;
+  const {activeMap,tok,rem,newDmg,bossChar,change,computeResolvedHp,here,encounter,condsToStrip,
+    restoreTimer,liveEffect,priorTimers,effective:revisedDamage}=plan;
   const revised=encounter?{
       ...encounter,
       combatants: encounter.combatants.map((cb) =>
@@ -164,14 +189,14 @@ export function resolveLegendaryResistance(curr: CampaignState, prompt: Tactical
     ...prompt,
     targets: prompt.targets.map((t) =>
       t.tokenId === tokenId
-        ? { ...t, status: 'passed', damageToApply: newDmg, applied: true }
+        ? { ...t, status: 'passed', legendarySuccess:true, damageToApply: newDmg, applied: true }
         : t
     ),
   };
 
-  const revisedDamage = adjustedDamage(newDmg, affinity ?? 'normal');
+
   const history = (state.combatLog || []).map(row => {
-    if (row.eventId !== prompt.id || row.eventTargetId !== tokenId || !row.vitality || row.category !== 'damage') return row;
+    if (row.eventId !== prompt.id || row.eventTargetId !== tokenId || row.correctionOf || !row.vitality || row.category !== 'damage') return row;
     const v = row.vitality;
     return {...row, actualDamage: revisedDamage, detail: undefined,
       summary: 'sofreu ' + revisedDamage + ' de dano após Resistência Lendária',

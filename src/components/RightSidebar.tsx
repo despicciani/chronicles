@@ -703,7 +703,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                             <div className="chronicle-target-body"><strong>{name}</strong>
                             {save && <span data-save={save.status}>{entry.conditionVerdict==='skipped'?'Teste dispensado · condição mantida':
                               save.status === 'pending' ? 'Aguardando teste' : save.status === 'passed'
-                                ? <><ShieldCheck size={14}/> {entry.conditionVerdict==='ended'?'Passou · condição encerrada':'Passou'}</>
+                                ? <><ShieldCheck size={14}/> {save.legendarySuccess?'Resistência Lendária':entry.conditionVerdict==='ended'?'Passou · condição encerrada':'Passou'}</>
                                 : <><ShieldX size={14}/> {entry.conditionVerdict==='kept'?'Falhou · condição mantida':entry.conditionVerdict==='choice'?'Falhou · aguardando decisão':'Falhou'}</>}{save.total !== undefined && ' · ' + save.total}</span>}
                             <div className="chronicle-impact" data-linked={!!concentration && calculated!==undefined}>
                             {!hideHealth&&(hp!==undefined?<div className="chronicle-vitals">

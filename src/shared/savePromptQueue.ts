@@ -72,8 +72,8 @@ export function saveHistoryEntry(prompt: TacticalSavePrompt): CombatLogEntry {
         id: 'save-log-' + prompt.id, timestamp: new Date().toISOString(),
         category: prompt.kind === 'aoe' ? 'spell' : 'condition', actorKind: 'system',
         actorName: prompt.casterName || 'Mesa', summary: prompt.title + ' · ' + prompt.saveLabel + ' (CD ' + prompt.dc + ')',
-        saveResults: prompt.targets.map(({ tokenId, name, status, total, damageToApply, applied }) =>
-          ({ tokenId, name, status, total, damageToApply, applied })),
+        saveResults: prompt.targets.map(({ tokenId, name, status, total, damageToApply, applied, legendarySuccess }) =>
+          ({ tokenId, name, status, total, damageToApply, applied, ...(legendarySuccess&&{legendarySuccess}) })),
   };
 }
 

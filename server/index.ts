@@ -4235,8 +4235,8 @@ io.on('connection', (socket) => {
   };
   socket.on('save-prompt:legendary', (request, ack) => {
     const prompt = tacticalSaveQueue.current;
-    const result = isSocketGm(socket.id) && prompt && prompt.id === request?.promptId
-      ? resolveLegendaryResistance(campaignState, prompt, request.tokenId) : undefined;
+    const result = isSocketGm(socket.id) && prompt && prompt.id === request?.promptId && typeof request.stamp==='string'
+      ? resolveLegendaryResistance(campaignState, prompt, request.tokenId,request.stamp) : undefined;
     if (result) {
       campaignState = syncCampaignDerivedCharacterStats(result.state, campaignState);
       broadcastCampaignUpdated();

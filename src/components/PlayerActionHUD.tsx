@@ -147,7 +147,6 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     activeSecretPassage,
     dismissSecretPassage,
     moveTokensToMap,
-    useBossLegendaryResistance,
     resolveAssetUrl,
     sendRoll,
     triggerSlashVfx,
@@ -179,7 +178,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     'acceptFailedSaveTarget', 'spendNpcMana', 'quickRollFormula', 'sendPlayerRequest', 'pendingRequests',
     'resolvePlayerRequest', 'requestToast', 'advantageMode', 'setAdvantageMode', 'updateCampaign',
     'deleteCharacter', 'rollDeathSave', 'assistDeathSave', 'gmResolveDeathSave',
-    'activeSecretPassage', 'dismissSecretPassage', 'moveTokensToMap', 'useBossLegendaryResistance',
+    'activeSecretPassage', 'dismissSecretPassage', 'moveTokensToMap',
     'resolveAssetUrl', 'sendRoll', 'triggerSlashVfx', 'tacticalAlert', 'performCombatManeuver',
     'pendingAttackChoice', 'setPendingAttackChoice', 'applyDamage',
     'setCharacterNextAttackOverride', 'saveCharacterToVault', 'lastSavedHeroFeedback',
@@ -1013,31 +1012,6 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                     Aceitar
                                   </button>
                                 </div>
-                              );
-                            })()}
-                          {role === 'gm' &&
-                            t.status === 'failed' &&
-                            activeSavePrompt.kind !== 'concentration' &&
-                            (() => {
-                              const bossTok = campaign.maps
-                                .flatMap((m) => m.tokens)
-                                .find((x) => x.id === t.tokenId);
-                              const legRem =
-                                bossTok?.isBoss
-                                  ? bossTok.legendaryResistancesRemaining ??
-                                    bossTok.legendaryResistancesMax ??
-                                    0
-                                  : 0;
-                              if (legRem <= 0) return null;
-                              return (
-                                <button
-                                  type="button"
-                                  onClick={() => useBossLegendaryResistance(t.tokenId)}
-                                  className="mt-1 px-2 py-0.5 rounded bg-sky-950/90 border border-sky-400/70 text-[9px] font-display font-bold text-sky-200 hover:bg-sky-900 cursor-pointer"
-                                  title="Gasta 1 Resistência Lendária para transformar esta falha em SUCESSO automático!"
-                                >
-                                  ⚡ Resist. Lendária ({legRem})
-                                </button>
                               );
                             })()}
                         </div>

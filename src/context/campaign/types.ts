@@ -403,7 +403,7 @@ export interface CampaignContextValue {
     tokenIds: string[] | 'all-heroes',
     targetMarkerId?: string
   ) => void;
-  useBossLegendaryResistance: (tokenId: string) => void;
+  useBossLegendaryResistance: (tokenId:string,stamp:string) => Promise<boolean>;
   sendParcel: (parcel: import('../../shared/parcel').Parcel) => Promise<void>;
   claimChest: (claim: import('../../shared/lootClaims').LootClaim) => void;
   claimTreasureMarker: (markerId: string) => void;

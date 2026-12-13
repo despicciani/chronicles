@@ -9,7 +9,7 @@ import { passesRequestedCheck } from '../src/shared/skillChallenge';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { questPreview, applyXp, availableAttributePoints, completeQuest, levelAttributeBalance } from '../src/shared/partyRewards';
-import { findShield, grantsShield, legendaryAdjustment, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../src/shared/tacticalSaves';
+import { legendaryPreview, findShield, grantsShield, legendaryAdjustment, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../src/shared/tacticalSaves';
 import { computeCharacterStats, getXpThresholds, resolveDamageWithAffinities } from '../src/shared/rulesEngine';
 import type { TacticalSavePrompt } from '../src/shared/types';
 import { campaignFixture, tokenFixture } from './fixtures';
@@ -256,4 +256,27 @@ test('quest confirmation binds rewards and recipients and keeps its original rec
   const closed=completeQuest({...paid,questLog:[{...paid.questLog![0],status:'active'}]},'q');
   assert.deepEqual(closed.characters,paid.characters);
   assert.equal(closed.questLog![0].delivery,receipt);
+});
+
+test('Resistência Lendária considera o dano já corrigido e recusa uma prévia antiga',()=>{
+  const c=campaignFixture(),map=c.maps[0];
+  const boss=tokenFixture('warden',{hp:10,maxHp:20,isBoss:true,legendaryResistancesRemaining:1});
+  map.tokens=[boss];
+  const prompt:TacticalSavePrompt={id:'storm',kind:'aoe',mapId:map.id,title:'Tempestade',
+    saveSkillId:'reflexos',saveLabel:'Reflexos',dc:16,rolledRawDamage:10,halfOnSuccess:true,
+    targets:[{tokenId:boss.id,name:boss.name,type:'monster',color:'red',status:'failed',total:7,
+      damageToApply:10,hpBeforeSave:20,applied:true}]};
+  c.combatLog=[{id:'hit',actorName:boss.name,actorKind:'monster',timestamp:'',category:'damage',summary:'',
+    eventId:'storm',eventTargetId:boss.id,actualDamage:10,vitality:{mapId:map.id,tokenId:boss.id,
+      hpBefore:20,maxHpBefore:20,tempBefore:0,tempApplied:0,hpApplied:-10,amount:10,revision:0,affinity:'normal'}}];
+  const first=legendaryPreview(c,prompt,boss.id)!;
+  const fixed=correctVitality(c,'hit',0,8);
+  assert.equal(resolveLegendaryResistance(fixed,prompt,boss.id,first.stamp),undefined);
+  const plan=legendaryPreview(fixed,prompt,boss.id)!;
+  assert.deepEqual([plan.rem,plan.hp,plan.hpAfter],[1,12,15]);
+  const result=resolveLegendaryResistance(fixed,prompt,boss.id,plan.stamp)!;
+  assert.equal(result.state.maps[0].tokens[0].hp,15);
+  assert.equal(result.state.combatLog![0].vitality!.hpApplied,-5);
+  assert.equal(result.prompt.targets[0].legendarySuccess,true);
+  assert.equal(resolveLegendaryResistance(result.state,prompt,boss.id,plan.stamp),undefined);
 });

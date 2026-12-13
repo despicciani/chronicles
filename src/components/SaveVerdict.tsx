@@ -1,4 +1,4 @@
-import {ChevronDown,Heart,Shield,ShieldCheck,ShieldX} from 'lucide-react';
+import {Crown,ChevronDown,Heart,Shield,ShieldCheck,ShieldX} from 'lucide-react';
 import type {CampaignState,TacticalSavePrompt,TacticalSaveTargetEntry} from '../shared/types';
 import {duelImpact} from '../shared/duelImpact';
 import {concealHealth} from '../shared/combatOutcome';
@@ -39,7 +39,8 @@ export function SaveOverview({prompt:p}:{prompt:Prompt}){
 
 export function SaveVerdict({target:t,prompt,receipt:r}:{target:Target;prompt:Prompt;receipt:SaveReceipt}){
   const pass=t.status==='passed';
-  const Icon=pass?ShieldCheck:ShieldX;
+  const Icon=t.legendarySuccess?Crown:pass?ShieldCheck:ShieldX;
+  const verdict=t.legendarySuccess?'Sucesso lendário':pass?'Passou':'Falhou';
   const hp=r.impact?.hp;
   const ward=r.impact?.ward;
   const status=!t.applied?'Em decisão':
@@ -48,14 +49,14 @@ export function SaveVerdict({target:t,prompt,receipt:r}:{target:Target;prompt:Pr
     r.concealed||!r.damaging?'Concluído':
     hp===undefined?(t.damageToApply?'Base '+t.damageToApply:'Sem dano'):
     r.impact?.immune?'Imune':hp===0?(ward?'Absorvido':'Sem perda de PV'):undefined;
-  const content=<><strong><Icon size={14}/>{pass?'Passou':'Falhou'}{r.impact&&<ChevronDown size={12}/>}</strong>
+  const content=<><strong><Icon size={14}/>{verdict}{r.impact&&<ChevronDown size={12}/>}</strong>
     <span>{status}
       {!t.applied&&!r.concealed&&r.damaging&&' · Base '+t.damageToApply}
       {!!hp&&<b><Heart size={11}/>{hp<0?'−':'+'}{Math.abs(hp)} PV</b>}
       {!!ward&&<b><Shield size={11}/>−{ward} temp.</b>}
     </span></>;
   return r.impact?<button type="button" data-pass={pass} aria-expanded={r.expanded} className="save-verdict"
-    aria-label={(pass?'Passou':'Falhou')+' · '+(status||hp+' PV')+' · '+(r.expanded?'Recolher cálculo':'Ver cálculo do dano')}
+    aria-label={verdict+' · '+(status||hp+' PV')+' · '+(r.expanded?'Recolher cálculo':'Ver cálculo do dano')}
     title={r.expanded?'Recolher cálculo':'Ver cálculo do dano'} onClick={r.toggle}>{content}</button>:
     <div data-pass={pass} className="save-verdict">{content}</div>;
 }

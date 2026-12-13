@@ -7575,20 +7575,25 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [updateCampaign]);
 
   const useBossLegendaryResistance = useCallback(
-    (tokenId: string) => {
-      const prompt = activeSavePromptRef.current;
-      if (!prompt) return;
-      if (socketRef.current?.connected) {
-        socketRef.current.emit('save-prompt:legendary', { promptId: prompt.id, tokenId }, (ok: boolean) => {
-          if (ok) playSyncedAbilitySfx({ explicitSfxPreset: 'shield', title: 'Resistência Lendária' });
+    async (tokenId:string,stamp:string) => {
+      const prompt=activeSavePromptRef.current;
+      if(!prompt||roleRef.current!=='gm')return false;
+      const socket=socketRef.current;
+      if(socket){
+        if(!socket.connected)return false;
+        const ok=await new Promise<boolean>(resolve=>{
+          socket.timeout(5000).emit('save-prompt:legendary',{promptId:prompt.id,tokenId,stamp},
+            (error:Error|null,accepted:boolean)=>resolve(!error&&accepted));
         });
-        return;
+        if(!ok)return false;
+      }else{
+        const result=resolveLegendaryResistance(campaignRef.current,prompt,tokenId,stamp);
+        if(!result)return false;
+        updateCampaign(()=>result.state);
+        emitSavePromptState(result.prompt);
       }
-      const result = resolveLegendaryResistance(campaignRef.current, prompt, tokenId);
-      if (!result) return;
-      updateCampaign(() => result.state);
-      emitSavePromptState(result.prompt);
-      playSyncedAbilitySfx({ explicitSfxPreset: 'shield', title: 'Resistência Lendária' });
+      playSyncedAbilitySfx({explicitSfxPreset:'shield',title:'Resistência Lendária'});
+      return true;
     },
     [emitSavePromptState, playSyncedAbilitySfx, updateCampaign]
   );

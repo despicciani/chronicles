@@ -1,0 +1,29 @@
+.legend-choice{
+  margin:0 3px;background:linear-gradient(100deg,#2d2320,#17161c 75%);
+  border:1px solid #836640;border-top:none;border-radius:0 0 13px 3px;
+  font:500 14px/1.2 Alegreya,Georgia,serif;color:#efd29c
+}
+.legend-open,.legend-balance,.legend-balance span,.legend-actions,.legend-choice p{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap
+}
+.legend-choice button{cursor:pointer}
+.legend-choice button:disabled{cursor:wait;opacity:.7}
+.legend-open{width:100%;font-weight:600;padding:6px 12px}
+.legend-open:hover,.legend-open:focus-visible{color:#fff5dc;background:#c5a56510}
+.legend-open span{margin-left:auto;font:500 12px var(--font-ui)}
+.legend-preview{margin:0 12px;padding:9px 0;border-top:1px solid #bb945866}
+.legend-balance{gap:5px 15px;color:#bcddeb}
+.legend-balance span:first-child{color:#a8e4bd}
+.legend-balance span:nth-child(2){color:#ffcfbf}
+.legend-preview svg{width:14px;height:14px}
+.legend-choice p{margin-top:5px;color:#e1d3bb}
+.legend-choice p[role]{color:#ffca79}
+.legend-actions{justify-content:flex-end;margin-top:8px}
+.legend-actions button{padding:5px 11px;border-radius:8px 2px}
+.legend-actions button:first-child:hover{text-decoration:underline}
+@media(prefers-reduced-motion:no-preference){
+  .legend-preview{animation:legend-reveal .23s ease-out}
+  .legend-open[aria-expanded=true] svg{animation:legend-crown .5s ease-out}
+  @keyframes legend-reveal{from{transform:translateY(-5px);opacity:.2}}
+  @keyframes legend-crown{45%{transform:translateY(-2px);filter:drop-shadow(0 0 4px #ffbd52)}}
+}

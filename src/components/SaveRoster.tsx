@@ -4,6 +4,7 @@ import {useCampaignFields} from '../context/campaign/useCampaign';
 import {saveController,waitsForInspiration} from '../shared/tacticalSaves';
 import type {TacticalSavePrompt,TacticalSaveTargetEntry} from '../shared/types';
 import {saveReceipt,type SaveReceipt} from './SaveVerdict';
+import {LegendaryChoice} from './LegendaryChoice';
 import {DuelImpact} from './DuelImpact';
 import './save-roster.css';
 
@@ -62,6 +63,8 @@ export function SaveRoster({prompt,children}:Props){
         <div key={entry.tokenId} data-result={group} data-mine={mine} className="save-entry">
           {children(entry,<>{many&&owner&&<small className="save-owner"><UserRound size={11}/>{owner}</small>}
             {held&&(gm||mine)&&<small className="save-inspiration-choice">Decidir Inspiração</small>}</>,receipt)}
+          {gm&&entry.status==='failed'&&prompt.kind!=='concentration'&&
+            <LegendaryChoice prompt={prompt} tokenId={entry.tokenId} reveal={revealBreakdown}/>}
           {receipt.expanded&&receipt.impact&&<div className="save-breakdown" ref={revealBreakdown}>
             <DuelImpact impact={receipt.impact}/>
           </div>}

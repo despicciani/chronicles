@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.135').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.136').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -1631,6 +1631,40 @@ app.whenReady().then(async () => {
     assert.equal((await saveBox())[0],start[0]+40);
     assert.equal((await box())[0],original[0]);
     console.log('PASS old offsets, mouse drag, Escape, resize, restore, keyboard, double click, Ctrl+K and animated saves');return;
+  }
+  if(process.argv.includes('--legend')){
+    await gm.run("window.watchMap=true;table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t1'?{...t,isBoss:true,legendaryResistancesRemaining:2,legendaryResistancesMax:2}:t)}))}))");
+    const boss="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.find(t=>t.id==='t1')";
+    await until(()=>run(boss+".isBoss"),'boss synced');
+    await gm.run("Math.random=()=>0.25;table.startTacticalSavePrompt({kind:'aoe',title:'Tempestade de Cinzas',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:25,damageType:'Fogo',damageFormula:'10',halfOnSuccess:true,applyConditionId:'cond-caido',conditionDurationRounds:2,tokens:["+boss+"]});void 0");
+    await until(()=>gm.run("!!document.querySelector('.legend-open')"),'legendary failure');
+    await until(()=>gm.run(boss+".hp===12 && "+boss+".activeConditionIds.includes('cond-caido')"),'damage and condition');
+    assert.equal(await run("!!document.querySelector('.legend-open')"),false);
+    const press=sel=>gm.run("document.querySelector('"+sel+"').click()");
+    await press('.legend-open');
+    await until(()=>gm.run("!!document.querySelector('.legend-preview')"),'preview');
+    assert.match(await gm.run("document.querySelector('.legend-preview').textContent"),/Remove /);
+    const confirm='.legend-actions .rpg-btn-primary';
+    await press('.legend-actions button');
+    assert.equal(await gm.run(boss+'.legendaryResistancesRemaining'),2);
+    await press('.legend-open');
+    await gm.run("table.applyDamage('t1',2,true);void 0");
+    await until(()=>gm.run("document.querySelector('.legend-preview')?.textContent.includes('Atualizar prévia')"),'stale preview');
+    await press(confirm);
+    for(let i=0;i<5;i++){await gm.w.webContents.capturePage();await wait(160)}
+    const rect=await gm.run("(()=>{const r=document.querySelector('.save-chamber').getBoundingClientRect();return {x:Math.floor(r.left)-8,y:Math.floor(r.top)-8,width:Math.ceil(r.width)+16,height:Math.ceil(r.height)+16}})()");
+    fs.writeFileSync('release/previews/lenda136.png',(await gm.w.webContents.capturePage(rect)).toPNG());
+    const hp=await gm.run(boss+'.hp');
+    assert.equal(hp,14);
+    await gm.run("document.querySelector('"+confirm+"').click();document.querySelector('"+confirm+"')?.click()");
+    for(const user of [gm,player]){
+      await until(()=>user.run(boss+'.legendaryResistancesRemaining===1'),'spent');
+      assert.equal(await user.run(boss+'.hp'),hp+5);
+      assert.equal(await user.run(boss+".activeConditionIds.includes('cond-caido')"),false);
+      assert.equal(await user.run("table.campaign.combatLog.filter(r=>r.id.startsWith('resistance-')).length"),1);
+    }
+    await until(()=>run("!!table.campaign.combatLog.find(r=>r.saveResults?.some(t=>t.legendarySuccess&&t.total===8))"),'legendary record');
+    console.log('PASS GM only, cancel, repricing after heal, duplicate spend and history');return;
   }
   if(process.argv.includes('--save-roster')){
     await run("table.setMyPlayerName('Gabriel')");
