@@ -1,0 +1,18 @@
+.legacy-shelf{display:grid;gap:14px;padding:clamp(18px,3vw,34px);color:#dacdb6;font:14px/1.55 var(--font-ui)}
+.legacy-shelf header,.legacy-shelf footer,.legacy-details,.legacy-shelf button,.legacy-shelf span{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.legacy-shelf header{justify-content:space-between}
+.legacy-shelf h2,.legacy-shelf h3{font:600 clamp(22px,2.2vw,32px)/1.3 var(--font-display,Georgia,serif);color:#f5e4bf;overflow-wrap:anywhere}
+.legacy-shelf h3{font-size:21px;margin:3px 0 9px}
+.legacy-shelf small{color:#daba87;font:600 12px var(--font-ui);letter-spacing:.04em}
+.legacy-shelf article{border-block-start:1px solid #b38d6059;padding:16px 12px;background:linear-gradient(120deg,#7652301f,transparent)}
+.legacy-shelf svg{width:16px;height:16px;flex:none}
+.legacy-shelf button{padding:8px 13px;font:600 13px var(--font-ui);border-radius:4px;cursor:pointer}
+.legacy-shelf button:not(.rpg-btn-primary){border:1px solid #a6885b77;color:#edcc95;background:#231c17}
+.legacy-shelf button:hover:enabled{filter:brightness(1.24)}
+.legacy-shelf button:disabled{opacity:.6;cursor:wait}
+.legacy-shelf footer{justify-content:flex-end;gap:14px;margin-top:12px}
+.legacy-shelf footer span{margin-right:auto;color:#acdfc4}
+.legacy-shelf section{border-left:2px solid #b5905a;padding-left:14px;margin-top:15px}
+.legacy-details{gap:6px 18px;font-size:13px;color:#cebea9}
+.legacy-details svg{color:#c5a67b}
+.legacy-shelf .legacy-warning,.legacy-shelf [role=alert]{color:#efab8b;margin-top:5px}

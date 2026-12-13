@@ -1,4 +1,5 @@
 import { RoomDirectory, type DiscoveredRoom } from './lobby/RoomDirectory';
+import { LegacyLibrary } from './lobby/LegacyLibrary';
 import { CampaignLibrary } from './lobby/CampaignLibrary';
 import { TABLE_VERSION } from '../shared/version';
 import { soundEngine } from '../utils/soundEngine';
@@ -81,7 +82,7 @@ export const LobbyScreen: React.FC = () => {
     setSceneIndex(next);
     soundEngine.playSfxPreset('lobby-page');
   };
-  const [gmTab, setGmTab] = useState<'continue' | 'create' | 'heroes'>('continue');
+  const [gmTab, setGmTab] = useState<'continue' | 'create' | 'heroes' | 'legacy'>('continue');
   const heroUploadRef = useRef<HTMLInputElement | null>(null);
   const [heroVaultToast, setHeroVaultToast] = useState<string | null>(null);
 
@@ -263,10 +264,15 @@ export const LobbyScreen: React.FC = () => {
               <Swords className="w-4 h-4" />
               <span>Cofre de Heróis ({savedHeroes.length})</span>
             </button>
+            {window.legacyLibrary&&<button data-legacy-tab type="button" aria-pressed={gmTab==='legacy'}
+              onClick={()=>setGmTab('legacy')} className="px-5 py-2.5 rounded-md text-xs font-display font-bold flex items-center gap-2 cursor-pointer">
+              <Download size={16}/>Trazer do Chronicles
+            </button>}
           </div>
 
           </aside>
 
+          {gmTab==='legacy'&&<LegacyLibrary refresh={refreshSavedCampaigns} open={loadSavedCampaign}/>}
           {gmTab === 'continue' && (
             <OrnateFrame className="rpg-glass-panel rounded-lg p-6 space-y-4">
               {savedCampaigns.length === 0 ? (

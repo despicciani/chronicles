@@ -52,6 +52,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 46 · Trazer do Chronicles
+
+- No aplicativo do computador que hospeda a mesa, abra **Mestrar → Trazer do Chronicles**. Escolha a campanha, confira os arquivos e confirme a cópia. Use **Abrir cópia** quando quiser começar.
+- Cada campanha recebe uma nova identidade e fichas próprias no cofre. Os jogadores escolhem seus heróis novamente. A biblioteca principal permanece intacta.
+- Somente as mídias locais referenciadas pela campanha são copiadas. Se alguma faltar, restaure os arquivos na edição principal e clique em Atualizar ou escolha copiar mesmo assim. As notas privadas e os heróis avulsos do cofre antigo ficam na edição de origem.
+- Repetir a importação do mesmo arquivo oferece a cópia já existente. Se o arquivo original mudar, a próxima importação gera uma nova cópia independente.
+
 ## Vigília 45 · Abertura do combate
 
 - A abertura mostra o d20, o modificador, o total e o desempate pelo dado. “Ver ordem” pula a animação. “Meu lugar” centraliza o seu herói na lista visível.

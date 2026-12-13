@@ -18,13 +18,16 @@ async function until(fn, label) {
 }
 let server;
 app.whenReady().then(async () => {
+  const legacy=process.argv.includes('--legacy');
+  const dataDir=legacy?path.join(temp,'Chronicles Vigilia','data'):path.join(temp,'campaign');
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
-  server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHRONICLES_DIST_DIR:path.resolve('dist'),PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
+  server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHRONICLES_DIST_DIR:path.resolve('dist'),PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:dataDir}});
   server.stderr.pipe(process.stderr);
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.45').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.46').then(r=>r.ok).catch(()=>false),'server');
 
-  const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{backgroundThrottling:false}});
+  const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{backgroundThrottling:false,...(legacy?{preload:path.resolve('electron/legacy-preload.cjs')}:{})}});
+  if(legacy)require('../electron/legacy-library.cjs').installLibrary(require('electron').ipcMain,w,url,temp);
   w.webContents.setAudioMuted(true);
   const run=code=>w.webContents.executeJavaScript(code);
   async function click(selector) {
@@ -48,10 +51,77 @@ app.whenReady().then(async () => {
   await w.webContents.insertCSS('.v-live,.v-ballot i {animation:none!important}');
   await click('button[data-role=master]');
   await until(()=>run("!!document.querySelector('.campaign-volume-actions button')"),'starter campaign with heroes');
+  if(legacy){
+    const root=path.join(temp,'Chronicles','data');
+    const catalog=path.join(root,'campaigns');
+    fs.mkdirSync(catalog,{recursive:true});
+    fs.mkdirSync(path.join(root,'uploads'),{recursive:true});
+    const active=path.join(dataDir,'active-campaign.txt');
+    const originalId=fs.readFileSync(active,'utf8').trim();
+    const original=path.join(dataDir,'campaigns',originalId+'.json');
+    const campaign=JSON.parse(fs.readFileSync(original,'utf8'));
+    const beforeName=campaign.name;
+    campaign.name='Os sinos de Dunamar';
+    campaign.characters[0].ownerPlayerId='former';
+    campaign.characters[0].vaultId='vault-original';
+    campaign.maps[0].backgroundUrl='/uploads/mural.png';
+    campaign.characters[0].portraitUrl='/uploads/mural.png';
+    const source=path.join(catalog,originalId+'.json');
+    const raw=JSON.stringify(campaign);
+    fs.writeFileSync(source,raw);
+    fs.writeFileSync(path.join(catalog,'corrupt.json'),'{');
+    fs.writeFileSync(path.join(root,'uploads','mural.png'),'antigo');
+    fs.writeFileSync(path.join(dataDir,'uploads','mural.png'),'atual');
+    await click('[data-legacy-tab]');
+    await until(()=>run("!!document.querySelector('.legacy-shelf article button')"),'legacy list');
+    assert.ok(await run("document.querySelector('.legacy-shelf').innerText.includes('ilegível')"));
+    await click('.legacy-shelf article button');
+    await w.webContents.capturePage();await wait(200);
+    fs.writeFileSync('release/previews/biblioteca46.png',(await w.webContents.capturePage()).toPNG());
+    await click('.legacy-shelf section .rpg-btn-primary');
+    await until(()=>run("document.querySelector('.legacy-shelf article').innerText.includes('Abrir cópia')"),'copied');
+    const result=await run("window.legacyLibrary.list()");
+    const id=result.list[0].copied;
+    assert.ok(id&&id!==originalId);
+    assert.equal(fs.readFileSync(active,'utf8').trim(),originalId);
+    const file=path.join(dataDir,'campaigns',id+'.json');
+    const copy=JSON.parse(fs.readFileSync(file,'utf8'));
+    assert.notEqual(copy.characters[0].vaultId,'vault-original');
+    assert.equal(copy.characters[0].ownerPlayerId,undefined);
+    assert.equal(copy.characters[0].id,campaign.characters[0].id);
+    assert.equal(copy.maps[0].backgroundUrl,copy.characters[0].portraitUrl);
+    assert.equal(fs.readFileSync(path.join(dataDir,copy.maps[0].backgroundUrl),'utf8'),'antigo');
+    assert.equal(fs.readFileSync(path.join(dataDir,'uploads','mural.png'),'utf8'),'atual');
+    await click('.legacy-shelf article .rpg-btn-primary');
+    await until(()=>fs.readFileSync(active,'utf8').trim()===id,'load copy');
+    assert.equal(JSON.parse(fs.readFileSync(original,'utf8')).name,beforeName);
+    assert.equal(fs.readFileSync(source,'utf8'),raw);
+    const {library}=require('../electron/legacy-library.cjs');
+    const archive=library(temp);
+    const saved=fs.readFileSync(file,'utf8');
+    assert.equal((await archive.copy(result.list[0].key)).id,id);
+    assert.equal(fs.readFileSync(file,'utf8'),saved);
+    campaign.coverUrl='/uploads/absent.png';
+    campaign.name='Outra sessão';
+    fs.writeFileSync(source,JSON.stringify(campaign));
+    const pending=(await archive.list()).list[0];
+    assert.equal(pending.missing,1);
+    assert.equal(pending.copied,undefined);
+    const [first,second]=await Promise.all([archive.copy(pending.key),archive.copy(pending.key)]);
+    assert.equal(first.id,second.id);
+    assert.notEqual(first.id,id);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir,'campaigns',first.id+'.json'))).coverUrl,'');
+    fs.writeFileSync(path.join(root,'uploads','absent.png'),'recovered');
+    await assert.rejects(archive.copy(pending.key));
+    assert.equal((await archive.list()).list[0].missing,0);
+    console.log('PASS missing media, stale preview, concurrent copy and saved progress preserved');
+    console.log('PASS desktop import, same ID, private vault, duplicate image, corrupt neighbor, opening and original unchanged');
+    return;
+  }
   await click('.campaign-volume-actions button');
   await wait(2800);
 
-  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.45').then(r=>r.json());
+  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.46').then(r=>r.json());
   const beforeWave=await snapshot();
   if(process.argv.includes('--look')){
     await click('.v-open');
@@ -249,7 +319,7 @@ app.whenReady().then(async () => {
   const resultMap=waveMap(await snapshot());
   assert.equal(resultMap.tokens.length,originalCount+4);
   assert.equal(resultMap.tokens.filter(t=>t.id.startsWith('wave-')&&t.isHidden).length,4);
-  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.45&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
+  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.46&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
   console.log('PASS preview, move one, save, reopen and deploy four hidden reinforcements');
   await run("window.dispatchEvent(new Event('vigilia:deploy'))");
   await click('.v-rank-reveal');

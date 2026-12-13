@@ -1,4 +1,5 @@
-const { app, BrowserWindow, dialog, shell } = require('electron');
+const {installLibrary}=require('./legacy-library.cjs');
+const { app, BrowserWindow, dialog, shell, ipcMain } = require('electron');
 const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -239,11 +240,13 @@ async function createDesktopWindow() {
     autoHideMenuBar: true,
     ...(fs.existsSync(iconCandidate) ? { icon: iconCandidate } : {}),
     webPreferences: {
+      preload:path.join(__dirname,'legacy-preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
     },
   });
 
+  installLibrary(ipcMain,mainWindow,'http://localhost:'+SERVER_PORT,app.getPath('appData'));
   mainWindow.loadURL(`http://localhost:${SERVER_PORT}`);
   mainWindow.show();
   mainWindow.focus();
