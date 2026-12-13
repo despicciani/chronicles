@@ -3,6 +3,7 @@ import { ChevronDown, ImagePlus, MapPin, VenetianMask, X } from 'lucide-react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { validSceneAsset, type SceneDraft } from '../shared/interlude';
 import './scene-cast.css';
+import {VeiledPortrait} from './stage/VeiledPortrait';
 
 export function Speaker({draft}:{draft:SceneDraft}) {
   const {resolveAssetUrl}=useCampaignFields('resolveAssetUrl');
@@ -12,7 +13,7 @@ export function Speaker({draft}:{draft:SceneDraft}) {
   return <div className="scene-speaker">
     <span aria-hidden="true">{src && failed!==src
       ? <img src={src} alt="" onError={()=>setFailed(src)}/>
-      : Array.from(name||'◆')[0].toUpperCase()}</span>
+      : <VeiledPortrait/>}</span>
     <strong>{name}</strong>
   </div>;
 }

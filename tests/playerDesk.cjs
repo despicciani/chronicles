@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.117').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.118').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -758,11 +758,24 @@ app.whenReady().then(async () => {
     await until(()=>gm.run("!table.rpSpotlight.right"),'leave');
     await gm.run(opening);await press(openBook);
     assert.equal(await gm.run("document.querySelectorAll('.cue-book li').length"),2);
+    assert.equal(await run("!!document.querySelector('.stage-recall')"),false);
+    await run("document.querySelector('.v-speaker button[title^=Recolher]').click()");
+    await until(()=>run("!!document.querySelector('.v-speaker[data-fold=true]')"),'local fold');
     await press('.cue-send');
     await until(()=>run("table.rpSpotlight.right?.dialogue==='A carta tem o selo do rei morto.'&&table.rpSpotlight.right.tone==='whisper'"),'confirmed line');
     await until(()=>gm.run("document.querySelectorAll('.cue-book [data-spoken=true]').length===1"),'one marked');
     assert.equal(await run("JSON.stringify([table.rpSpotlight,table.campaign,localStorage]).includes('rio trouxe')"),false);
-    await gm.w.webContents.capturePage();await wait(160);
+    await until(()=>run("!!document.querySelector('.stage-news')"),'local unread');
+    await run("document.querySelector('.v-speaker button[title^=Expandir]').click()");
+    await until(()=>run("!!document.querySelector('.stage-recall button')&&!document.querySelector('.stage-news')"),'read');
+    await run("document.querySelector('.stage-recall button').click()");
+    await until(()=>run("document.querySelector('.stage-recall li')?.textContent==='Venham mais perto.'"),'previous line');
+    assert.equal(await run("document.querySelector('.v-speaker').innerText.includes('rio trouxe')"),false);
+    assert.equal(await gm.run("!!document.querySelector('.stage-recall ol')"),false);
+    for(let i=0;i<4;i++){await w.webContents.capturePage();await wait(170)}
+    const shot=await run("(()=>{const r=document.querySelector('.v-speaker').getBoundingClientRect();return {x:Math.floor(r.left)-12,y:Math.floor(r.top)-12,width:Math.ceil(r.width)+24,height:Math.ceil(r.height)+24}})()");
+    fs.writeFileSync('release/previews/voices118.png',(await w.webContents.capturePage(shot)).toPNG());
+    for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(170)}
     const box=await gm.run("(()=>{const r=document.querySelector('.v-speaker').getBoundingClientRect();return {x:Math.floor(r.left)-12,y:Math.floor(r.top)-12,width:Math.ceil(r.width)+24,height:Math.ceil(r.height)+24}})()");
     fs.writeFileSync('release/previews/falas57.png',(await gm.w.webContents.capturePage(box)).toPNG());
     await press('.cue-filter');
@@ -784,6 +797,10 @@ app.whenReady().then(async () => {
       await gm.run(opening);
       await until(()=>gm.run("!!table.rpSpotlight.right"),'restored');
     };
+    const [screenW,screenH]=w.getContentSize();
+    w.setContentSize(620,580);await wait(420);
+    assert.ok(await run("(()=>{const mini=document.querySelector('.stage-mini'),card=document.querySelector('.v-script');return mini.offsetWidth>0&&card.scrollWidth<=card.clientWidth+1&&card.getBoundingClientRect().top>0})()"));
+    w.setContentSize(screenW,screenH);
     await press('.cue-book [title="Editar fala"]');
     await compose('Não atravessem o rio.');
     await press(reply);
@@ -791,6 +808,7 @@ app.whenReady().then(async () => {
     await gm.run("(()=>{const e=document.querySelector('.v-answer select');e.value='intense';e.dispatchEvent(new Event('change',{bubbles:true}))})()");
     await gm.run("window.oldActor=table.rpSpotlight.right;table.enterRpSpotlight({slot:'right',characterId:table.campaign.characters[0].id,dialogue:'O que houve?',tone:'normal'})");
     await until(()=>gm.run("table.rpSpotlight.right?.characterId===table.campaign.characters[0].id"),'another portrait');
+    assert.equal(await gm.run("!!document.querySelector('.stage-recall')"),false);
     await press(reply);
     assert.equal(await gm.run("document.querySelector('.v-answer textarea').value"),'');
     assert.equal(await gm.run("new Promise(resolve=>table.enterRpSpotlight({...oldActor,dialogue:'A ponte acordou.'},resolve))"),false);
@@ -839,6 +857,16 @@ app.whenReady().then(async () => {
       assert.equal(await gm.run("JSON.stringify([table.rpSpotlight,table.campaign,localStorage]).includes('Eu vi as ruínas.')"),false);
       console.log('PASS actual player disconnect, portrait removed while offline, private reply recovered');
     }
+    for(let i=1;i<=8;i++){
+      await gm.run("table.enterRpSpotlight({...table.rpSpotlight.right,dialogue:'Linha "+i+"'})");
+      await until(()=>run("document.querySelector('.v-speaker p')?.textContent==='Linha "+i+"'"),'line '+i);
+    }
+    await run("document.querySelector('.stage-recall button').click()");
+    await until(()=>run("document.querySelectorAll('.stage-recall li').length===6"),'last six');
+    assert.deepEqual(await run("Array.from(document.querySelectorAll('.stage-recall li'),el=>el.textContent)"),[7,6,5,4,3,2].map(i=>'Linha '+i));
+    await gm.run("table.clearRpSpotlight('right')");
+    await until(()=>run("!document.querySelector('.stage-recall')"),'forget');
+    console.log('PASS private recall, local fold, compact portrait, latest six, stage exit');
     console.log('PASS separate drafts, speaker swap, stale sender, tone, undo, failure and confirmed cleanup');
     console.log('PASS private cues, batch, length, edit, undo, reorder, re-entry, confirmed tone and single reveal');return;
   }
@@ -3940,6 +3968,7 @@ app.whenReady().then(async () => {
   const newcomer=await open('player','late-stage');
   await until(()=>newcomer.run("table.rpSpotlight.left?.dialogue==='Mostre o caminho.'"),'late arrival in scene');
   assert.equal(await newcomer.run("table.rpSpotlight.right"),null);
+  assert.equal(await newcomer.run("!!document.querySelector('.stage-recall')"),false);
   await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,playerColor:'#cc9966'})}))");
   await until(()=>newcomer.run("table.rpSpotlight.left?.color==='#cc9966'&&table.rpSpotlight.left.dialogue==='Mostre o caminho.'"),'appearance refresh preserves the line');
   newcomer.w.destroy();

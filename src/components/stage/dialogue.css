@@ -44,3 +44,66 @@ body:has(.v-target):has(.v-clock) .v-dialogue{--dialogue-gap:262px}
 .v-script p{animation:unveilPortrait .24s ease-out both}
 @keyframes unveilPortrait{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 }
+
+/* The light follows the tone, the frame stays still while the line changes. */
+.v-dialogue .v-script{background:radial-gradient(ellipse at 10% 0%,color-mix(in srgb,var(--ink) 11%,transparent),transparent 78%),linear-gradient(115deg,#1a191bf9,#111217fc);border-color:color-mix(in srgb,var(--light) 64%,#352b25)}
+.v-dialogue [data-side=right] .v-script{background-position:right top}
+.v-speaker .v-script header{flex-wrap:wrap}
+.v-script header strong{min-width:min(84px,100%);flex:1}
+.v-script .v-rubric{gap:5px;color:var(--light);margin-top:2px;flex-wrap:wrap}
+.v-rubric b::before{display:none}
+.v-script .v-rubric span{color:#d3c3a6;margin-right:6px}
+.v-effigy .stage-face,.stage-dust{position:absolute;inset:0;overflow:hidden;clip-path:polygon(4% 99%,4% 37%,8% 25%,16% 17%,32% 8%,50% 2%,68% 8%,84% 17%,92% 25%,96% 37%,96% 99%)}
+.stage-face>img,.stage-mini img{width:100%;height:100%;object-fit:cover;object-position:center 20%}
+.stage-face .veiled-face{position:absolute;width:100%;bottom:0;left:0;filter:drop-shadow(0 2px 6px #000)}
+.stage-face:after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 65%,#120f165c)}
+.stage-mini{display:none;width:28px;height:30px;flex:none;overflow:hidden;border-radius:49% 49% 4px 4px;border:1px solid var(--light);color:var(--light);background:#1e1c22}
+.stage-mini svg{width:100%}
+.v-speaker[data-fold=true] .stage-mini{display:block}
+.v-speaker[data-fold=true]{max-width:100%}
+.v-speaker[data-fold=true] .v-script{margin-inline:0}
+.stage-rule{margin:7px 0 0;height:1px;position:relative;background:linear-gradient(90deg,var(--light),#af8c5530 76%,transparent);transform-origin:left}
+.stage-rule i{position:absolute;top:-2px;left:0;width:5px;height:5px;background:var(--light);rotate:45deg}
+.v-script [aria-live] p{border:none;margin:0;padding-top:8px}
+.v-script .stage-recall{margin-top:5px}
+.stage-recall button,.stage-news{font:600 11px var(--font-ui);gap:6px;padding:2px 5px}
+.stage-recall ol{border-inline-start:1px solid #ae936660;padding:0 0 0 10px;margin:2px 4px;max-height:18vh;overflow:auto;scrollbar-width:thin;list-style:none}
+.stage-recall li{font:15px/1.34 'Alegreya',Georgia,serif;color:#dfd2bb;padding:5px 0;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.stage-recall li+li{border-top:1px solid #b7986633}
+.stage-news{display:flex;align-items:center;color:var(--light)}
+.stage-news svg{width:14px;height:14px}
+.v-answer footer{flex-wrap:wrap}
+.v-dialogue .v-script button:focus-visible{outline:1px solid var(--light);outline-offset:-1px}
+@media(max-width:850px){
+ .v-effigy .stage-face,.v-effigy .stage-dust{transform:none}
+}
+@media(max-width:740px){
+ .v-speaker .stage-mini{display:block}
+ .v-dialogue:not(:has(.v-speaker+.v-speaker)){grid-template-columns:minmax(0,1fr)}
+ .v-dialogue:not(:has(.v-speaker+.v-speaker)) .v-speaker{grid-column:1}
+ .v-dialogue .v-script{padding:8px 10px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .stage-rule{animation:voice-thread .46s ease-out both}
+ .stage-face,.stage-mini,.stage-recall ol,.stage-news,.v-answer{animation:unveilPortrait .28s ease-out both}
+ .v-speaker[data-tone=whisper] .v-script [aria-live] p{animation:whisper-in .51s ease-out both}
+ .v-speaker[data-tone=intense] .v-script [aria-live] p{animation:voice-strike .24s ease-out both}
+ .v-speaker[data-tone=epic] .v-script [aria-live] p{animation:voice-crown .75s ease-out both}
+ .v-speaker[data-tone=serious] .v-script [aria-live] p{animation:voice-oath .32s ease-out both}
+ .stage-dust i{position:absolute;width:2px;height:2px;left:14%;bottom:12%;background:var(--light);box-shadow:0 0 4px var(--ink);animation:voice-ember 4s linear infinite}
+ .stage-dust i:nth-child(2){left:85%;animation-delay:-1.4s}
+ .stage-dust i:nth-child(3){left:24%;animation-delay:-2.8s}
+ .stage-dust i:nth-child(4){left:74%;animation-delay:-3.6s}
+ .stage-dust i:nth-child(5){left:91%;animation-delay:-.5s}
+ [data-tone=intense] .stage-dust i{animation-duration:1.65s}
+ [data-tone=whisper] .stage-dust i{animation-direction:reverse;animation-duration:5.5s}
+ .v-speaker[data-live=true] .v-rubric svg{animation:voice-light 1s ease-in-out infinite alternate}
+ .veiled-face .veil-eyes{animation:voice-light 2.8s ease-in-out infinite alternate}
+ @keyframes voice-ember{0%,100%{opacity:0}35%{opacity:.9;translate:3px -24px}100%{translate:-4px -80px}}
+ @keyframes voice-thread{from{scale:0 1}}
+ @keyframes voice-light{from{opacity:.55}to{filter:drop-shadow(0 0 3px currentColor)}}
+ @keyframes whisper-in{from{opacity:.1;filter:blur(2px)}}
+ @keyframes voice-strike{from{opacity:.6;translate:-5px 0}65%{translate:1px 0}}
+ @keyframes voice-crown{from{opacity:.45;translate:0 4px;text-shadow:0 0 8px #ffce7e}}
+ @keyframes voice-oath{from{opacity:.4;translate:0 -3px}}
+}

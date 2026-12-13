@@ -18,3 +18,12 @@
   .v-live .scene-speaker {animation:scene-voice .5s ease-out both}
   @keyframes scene-voice {from{opacity:0;transform:translateY(7px)}}
 }
+
+.scene-speaker .veiled-face{width:88%;height:88%;clip-path:circle(49%);color:#ecd19d}
+.scene-speaker strong{overflow-wrap:anywhere;max-width:100%}
+.scene-cast summary{padding:6px 0}
+@media(prefers-reduced-motion:no-preference){
+ .scene-cast summary svg:last-child{transition:transform .24s}
+ .scene-cast[open] :is(.v-media,select){animation:scene-voice .29s ease-out both}
+ .scene-cast[open] .v-media:last-of-type{animation-delay:.08s}
+}
