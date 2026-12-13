@@ -1,3 +1,4 @@
+import { surfaceSummary, type SurfaceTrigger } from '../src/shared/groundSurface';
 import {heroSeat,matchingHero} from '../src/shared/heroSeat';
 import {playerInitiative,privateTurnId} from '../src/shared/initiativeVisibility';
 import {changeStage,stageView,type StageChange} from '../src/shared/spotlight';
@@ -2438,6 +2439,7 @@ io.on('connection', (socket) => {
       killerPortraitUrl?: string;
       suppressExecution?: boolean;
       skipRevivePenalty?: boolean;
+      surfaceTrigger?: SurfaceTrigger;
     }) => {
       try {
       if (!payload || !payload.targetTokenId || typeof payload.amount !== 'number' || !Number.isFinite(payload.amount)) {
@@ -2854,7 +2856,8 @@ io.on('connection', (socket) => {
                 detail: !isHeal ? describeDamage(amount, damageType, effectiveAmount, affinityModifier, tempHpAbsorbed, prevHpForLog - nextHpForLog) : undefined,
                 summary: isHeal
                   ? `recuperou +${healed} PV`
-                  : `sofreu -${effectiveAmount} de dano${damageType ? ` (${damageType})` : ''}${affinityNote ? ` (${affinityNote})` : ''}`,
+                  : surfaceSummary(payload.surfaceTrigger, damageType, prevHpForLog-nextHpForLog, tempHpAbsorbed,
+                      `sofreu -${effectiveAmount} de dano${damageType ? ` (${damageType})` : ''}${affinityNote ? ` (${affinityNote})` : ''}`),
               },
             ];
       if (!isTargetHidden && !isConditionOnlyZeroAmount && !isHeal && prevHpForLog > 0 && nextHpForLog <= 0) {

@@ -6,8 +6,8 @@ import {jumpRangeMeters} from '../../shared/combatManeuvers';
 import {attackRange} from '../../shared/attackRange';
 import type { PendingAttackChoice } from '../../shared/types';
 
-export function TargetingGuide({ action, landing, placed, angle, squareMeters, targets, relations = [], exposed = [], blocked, resource, icon, onCancel }: {
-  landing?: Landing; placed: boolean; angle: number; relations?: string[]; exposed?: string[]; blocked?: string; targets: string[]; icon: React.ReactNode; resource: string; action: PendingAttackChoice; squareMeters: number; onCancel: () => void;
+export function TargetingGuide({ action, landing, terrain, placed, angle, squareMeters, targets, relations = [], exposed = [], blocked, resource, icon, onCancel }: {
+  terrain?: React.ReactNode; landing?: Landing; placed: boolean; angle: number; relations?: string[]; exposed?: string[]; blocked?: string; targets: string[]; icon: React.ReactNode; resource: string; action: PendingAttackChoice; squareMeters: number; onCancel: () => void;
 }) {
   const details = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -58,6 +58,7 @@ export function TargetingGuide({ action, landing, placed, angle, squareMeters, t
         {!!action.costMp && <small>{action.costMp} {resource}</small>}
       </div>
       <span className={landing ? 'landing-status' : undefined} data-valid={landing?.valid}>{hint} {action.isTeleport && !action.jumpMapId && !landing && 'Sem ataque de oportunidade.'}</span>
+      {terrain}
       {landing?.valid && tally && <span>{action.teleportAoeOrigin === 'arrival' ? 'Na chegada' : 'Na saída'} · {tally}</span>}
       {rotates && <div className="v-aim-angle">
         <b><Scan size={13} aria-hidden="true"/>{angle}°</b>

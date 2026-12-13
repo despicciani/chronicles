@@ -1,3 +1,4 @@
+import { surfaceSummary, type SurfaceTrigger } from '../shared/groundSurface';
 import {areaStrike,saveStrike} from '../shared/weaponRules';
 import {useStrikeReels} from './campaign/useStrikeReels';
 import { npcMana, npcManaError } from '../shared/npcMana';
@@ -3247,6 +3248,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         duelImpactId?: string;
         suppressExecution?: boolean;
         skipRevivePenalty?: boolean;
+        surfaceTrigger?: SurfaceTrigger;
         eventId?: string;
         healerCharacterId?: string;
         killerName?: string;
@@ -3294,6 +3296,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           isCrit,
           suppressExecution: options?.suppressExecution,
           skipRevivePenalty: options?.skipRevivePenalty,
+          surfaceTrigger: options?.surfaceTrigger,
           eventId: options?.eventId,
           healerCharacterId: options?.healerCharacterId,
           killerName: resolvedKillerName,
@@ -3591,7 +3594,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                     hpBefore: char?.hp ?? tok!.hp, maxHpBefore: char ? computeCharacterStats(char, working).maxHp : tok!.maxHp,
                     tempBefore: char?.tempHp || 0, tempApplied: -tempAbsorbed,
                     hpApplied: hpChange },
-                  summary: isHeal ? `recuperou +${Math.max(0,hpChange)} PV` : `perdeu ${Math.min(char?.hp ?? tok?.hp ?? 0, dmgAfterTemp)} PV`,
+                  summary: isHeal ? `recuperou +${Math.max(0,hpChange)} PV` : surfaceSummary(options?.surfaceTrigger, damageType, -hpChange, tempAbsorbed, `perdeu ${Math.min(char?.hp ?? tok?.hp ?? 0, dmgAfterTemp)} PV`),
                   detail: isHeal ? undefined : describeDamage(amount, damageType, finalAmt, modifier, tempAbsorbed, Math.min(char?.hp ?? tok?.hp ?? 0, dmgAfterTemp)),
                 }]
               : working.combatLog,

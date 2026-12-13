@@ -1,3 +1,4 @@
+import { groundSurface, surfaceFormula } from '../shared/groundSurface';
 import {useInitiativeTrace} from './stage/useInitiativeTrace';
 import {LocateTurn} from './stage/MapVisit';
 import {privateTurn,seesInitiative} from '../shared/initiativeVisibility';
@@ -522,30 +523,15 @@ export const InitiativeBar: React.FC = () => {
           }
 
           // Elemental Surface start-of-turn damage (Fire / Acid — flying tokens above ground are immune!)
-          const standingSurf =
-            (nextTok.elevationMeters || 0) <= 0
-              ? nextTokMap.elementalSurfaces?.[`${nextTok.x},${nextTok.y}`]
-              : undefined;
+          const standingSurf = groundSurface(nextTokMap, nextTok, [nextTok]);
           if (standingSurf === 'fire' || standingSurf === 'acid') {
-            const surfFormula =
-              standingSurf === 'fire'
-                ? nextTokMap.surfaceConfig?.fireDamageFormula || '1d6'
-                : nextTokMap.surfaceConfig?.acidDamageFormula || '1d4';
+            const surfFormula = surfaceFormula(standingSurf,nextTokMap.surfaceConfig);
             const surfDmg = Math.max(1, evaluateFormula(surfFormula).total);
             const surfDmgType = standingSurf === 'fire' ? 'Fogo' : 'Ácido';
             window.setTimeout(() => {
-              applyDamage(nextTok.id, surfDmg, false, undefined, surfDmgType);
+              applyDamage(nextTok.id, surfDmg, false, undefined, surfDmgType, undefined, undefined, false, {surfaceTrigger:'turn'});
               triggerSlashVfx(nextTok.id, 'hit');
             }, 240);
-            window.setTimeout(() => {
-              pushCombatLog({
-                category: 'damage',
-                actorName: activeCombatant.name,
-                actorKind: activeCombatant.type === 'character' ? 'hero' : 'monster',
-                actorColor: activeCombatant.color,
-                summary: `iniciou o turno sobre ${surfDmgType} e sofreu -${surfDmg} de dano (${surfFormula})!`,
-              });
-            }, 520);
           }
 
           // Tactical Weather: Rain applies Molhado on turn start when weatherEffectsEnabled is active (staggered after damage to avoid Socket.IO patch race!)

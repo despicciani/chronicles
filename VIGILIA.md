@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 66 · Terreno elemental
+
+- Fogo, gelo, ácido e água têm padrões próprios. As casas contíguas do mesmo elemento compartilham o contorno.
+- Ao arrastar uma miniatura, o custo e o efeito do terreno visível aparecem juntos. Voltar ao início cancela a prévia. O salto considera só a chegada. No teletransporte, fogo e ácido indicam o risco no início do turno.
+- A Crônica registra uma única perda de PV por contato com fogo ou ácido, descontando resistências e PV temporários. No início do turno, a verificação abrange todas as casas da criatura e aplica no máximo um dano de superfície.
+
 ## Vigília 65 · Salto e teletransporte
 
 - A mira de salto mostra a trajetória, o retrato no destino e os inimigos visíveis que podem reagir. Se não der para saltar, o painel explica o impedimento.

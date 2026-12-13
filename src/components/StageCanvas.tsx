@@ -17,6 +17,8 @@ import { NpcSkillButton } from './NpcSkillButton';
 import { creatureAbility, npcMana, npcSkillManaCost } from '../shared/npcMana';
 import { SelectionFaces, TokenQuickActions } from './stage/TokenCommands';
 import { HeroRadar, locateRadarHero } from './stage/HeroRadar';
+import { groundSurface, surfaceFormula } from '../shared/groundSurface';
+import { SurfaceLayer, SurfaceHint } from './stage/SurfaceLayer';
 import { LandingAim, previewLanding } from './stage/LandingAim';
 import { SpellAim } from './stage/SpellAim';
 import {StrikeBackdrop} from './stage/StrikeBackdrop';
@@ -1083,39 +1085,13 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
 
     // 3. Floor Elemental Surfaces along dense walked path (flying tokens fly OVER floor fire/acid/ice/water!)
     if (!isFlyingAboveGround && finalTok.hp > 0 && activeMap.elementalSurfaces) {
-      const tokSz = Math.max(1, finalTok.size || 1);
-      let encounteredSurface: ElementalSurfaceKind | undefined;
-      // Prefer hazard priority along walked path (fire/acid > ice > water)
-      if ((finalTok.elevationMeters || 0) <= 0) {
-        for (let i = 1; i < denseWalkedSteps.length; i++) {
-          const step = denseWalkedSteps[i];
-          for (let dx = 0; dx < tokSz; dx++) {
-            for (let dy = 0; dy < tokSz; dy++) {
-              const sKind = activeMap.elementalSurfaces[`${step.x + dx},${step.y + dy}`];
-              if (!sKind) continue;
-              if (
-                !encounteredSurface ||
-                ((sKind === 'fire' || sKind === 'acid') &&
-                  encounteredSurface !== 'fire' &&
-                  encounteredSurface !== 'acid') ||
-                (sKind === 'ice' && encounteredSurface === 'water')
-              ) {
-                encounteredSurface = sKind;
-              }
-            }
-          }
-        }
-      }
-
+      const encounteredSurface = groundSurface(activeMap, finalTok, denseWalkedSteps.slice(1));
       if (encounteredSurface) {
         const entityKind =
           finalTok.type === 'character' ? 'hero' : finalTok.type === 'npc' ? 'npc' : 'monster';
         const surfCfg = activeMap.surfaceConfig;
         if (encounteredSurface === 'fire' || encounteredSurface === 'acid') {
-          const formula =
-            encounteredSurface === 'fire'
-              ? surfCfg?.fireDamageFormula || '1d6'
-              : surfCfg?.acidDamageFormula || '1d4';
+          const formula = surfaceFormula(encounteredSurface,surfCfg);
           const dmg = Math.max(1, evaluateFormula(formula).total);
           const dmgType = encounteredSurface === 'fire' ? 'Fogo' : 'Ácido';
           const acidCondId =
@@ -1144,19 +1120,12 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
               undefined,
               dmgType,
               acidCondId,
-              acidCondId ? 2 : undefined
+              acidCondId ? 2 : undefined,
+              false,
+              {surfaceTrigger:'entry'}
             );
             triggerSlashVfx(finalTok.id, 'hit');
           }, 60);
-          window.setTimeout(() => {
-            pushCombatLog({
-              category: 'damage',
-              actorName: finalTok.name,
-              actorKind: entityKind,
-              actorColor: finalTok.color,
-              summary: `atravessou superfície de ${dmgType} (${formula}) e sofreu -${dmg} de dano${acidCondId ? ' + Corroído (-2 CA)' : ''}!`,
-            });
-          }, 340);
         } else if (encounteredSurface === 'ice') {
           const iceDc = surfCfg?.iceSaveDc ?? 12;
           let saveBonus = 0;
@@ -2463,6 +2432,9 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     ?? activeMap.tokens.find(t => pendingAttackChoice.attackerCharacterId && t.type === 'character' && t.referenceId === pendingAttackChoice.attackerCharacterId));
   const landing = caster && pendingAttackChoice && teleportHoverCell
     ? previewLanding(campaign, activeMap, pendingAttackChoice, caster, teleportHoverCell, role === 'gm') : undefined;
+  const surfaceVisible = (key:string) => role === 'gm' ||
+    ((!revealedFogSet || revealedFogSet.has(key)) && (!darknessLitCells || darknessLitCells.has(key)));
+  const landingSurface = landing?.valid ? groundSurface(activeMap, landing.token, [landing.point], surfaceVisible) : undefined;
   const aoeAimPos = choosingDestination ? (landing?.valid ? landing.origin : null) : aimPoint;
   const areaAngle = choosingDestination ? 0 : aimAngle;
   const opportunityReactors = new Set<string>();
@@ -4369,7 +4341,9 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         </div>
       </div>
 
-      {pendingAttackChoice && <TargetingGuide landing={landing} placed={!!aimPoint} angle={aimAngle} action={pendingAttackChoice} squareMeters={sqMeters} targets={aimNames} relations={[...areaTargets.values()]} exposed={[...exposed.values()]} blocked={blockedArea}
+      {pendingAttackChoice && <TargetingGuide
+        terrain={landingSurface && <SurfaceHint kind={landingSurface} config={activeMap.surfaceConfig} teleport={!landing?.jumping}/>}
+        landing={landing} placed={!!aimPoint} angle={aimAngle} action={pendingAttackChoice} squareMeters={sqMeters} targets={aimNames} relations={[...areaTargets.values()]} exposed={[...exposed.values()]} blocked={blockedArea}
         icon={aimingAbility && <AbilityIcon ability={aimingAbility} resolveAssetUrl={resolveAssetUrl} size={26}/>}
         resource={pendingAttackChoice.costResourceId === 'hp' ? 'PV' : campaign.compendium.customResources?.find(r => r.id === pendingAttackChoice.costResourceId)?.shortName || campaign.settings.resourceShort}
         onCancel={() => setPendingAttackChoice(null)} />}
@@ -5021,60 +4995,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   />
                 )}
 
-                {/* Elemental Surfaces (BG3-style Fire, Ice, Acid, Water tiles) */}
-                {activeMap.elementalSurfaces &&
-                  Object.entries(activeMap.elementalSurfaces).map(([key, surf]) => {
-                    const [sx, sy] = key.split(',').map(Number);
-                    if (isNaN(sx) || isNaN(sy)) return null;
-                    const fireLbl = activeMap.surfaceConfig?.fireDamageFormula || '1d6';
-                    const iceDcLbl = activeMap.surfaceConfig?.iceSaveDc ?? 12;
-                    const acidLbl = activeMap.surfaceConfig?.acidDamageFormula || '1d4';
-                    const cfg =
-                      surf === 'fire'
-                        ? {
-                            bg: 'rgba(249, 115, 22, 0.34)',
-                            border: 'rgba(251, 146, 60, 0.7)',
-                            icon: '🔥',
-                            label: `Fogo (${fireLbl} ao pisar / início do turno)`,
-                          }
-                        : surf === 'ice'
-                          ? {
-                              bg: 'rgba(56, 189, 248, 0.28)',
-                              border: 'rgba(125, 211, 252, 0.7)',
-                              icon: '❄️',
-                              label: `Gelo (Reflexos CD ${iceDcLbl} ou Caído)`,
-                            }
-                          : surf === 'acid'
-                            ? {
-                                bg: 'rgba(34, 197, 94, 0.30)',
-                                border: 'rgba(74, 222, 128, 0.7)',
-                                icon: '🧪',
-                                label: `Ácido (${acidLbl} + Corroído -2 CA)`,
-                              }
-                            : {
-                                bg: 'rgba(37, 99, 235, 0.28)',
-                                border: 'rgba(96, 165, 250, 0.65)',
-                                icon: '💧',
-                                label: 'Água (Molhado — 2× Raio/Gelo)',
-                              };
-                    return (
-                      <div
-                        key={`surf-${key}`}
-                        className="absolute pointer-events-none z-5 flex items-center justify-center rounded-xs"
-                        style={{
-                          left: sx * cellPx,
-                          top: sy * cellPx,
-                          width: cellPx,
-                          height: cellPx,
-                          backgroundColor: cfg.bg,
-                          border: `1px solid ${cfg.border}`,
-                        }}
-                        title={cfg.label}
-                      >
-                        <span className="text-xs opacity-80 select-none">{cfg.icon}</span>
-                      </div>
-                    );
-                  })}
+                <SurfaceLayer cells={activeMap.elementalSurfaces} unit={cellPx}
+                  fog={revealedFogSet} lit={role === 'gm' ? null : darknessLitCells}/>
 
                 {/* Sculpted Dark-Fantasy Masonry Walls SVG Layer (Full, Half, Thin Edge, Diagonal, Pillar + Opacity) */}
                 {(() => {
@@ -5480,22 +5402,14 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   const pointsAttr = pts.map((p) => `${p.x},${p.y}`).join(' ');
                   const lastPt = pts[pts.length - 1];
                   const cb = findTokenCombatant(dragTok);
-                  const maxMove = cb
-                    ? cb.remainingMoveMeters ?? cb.speedMeters ?? 9
-                    : (() => {
-                        if (dragTok.type === 'character' && dragTok.referenceId) {
-                          const ch = campaign.characters.find((c) => c.id === dragTok.referenceId);
-                          if (ch) return computeCharacterStats(ch, campaign).speed;
-                        }
-                        if (dragTok.type === 'monster' && dragTok.referenceId) {
-                          const mon = campaign.compendium.monsters.find((m) => m.id === dragTok.referenceId);
-                          if (mon) return mon.speed ?? 9;
-                        }
-                        return 9;
-                      })();
+                  const maxMove = cb?.remainingMoveMeters ?? cb?.speedMeters ?? 9;
+                  const squares = densePts.length - 1;
+                  const feet = Math.round(squares * sqMeters / 1.5 * 5);
                   const movedMeters = trailRef.current?.meters ?? 0;
                   const freeMove = campaign.combat.active && isGmReposition(dragTok);
-                  const overBudget = !freeMove && movedMeters > maxMove + 0.05;
+                  const contact = !dragOrigin.shiftFree && dragTok.hp>0 && densePts.length>1
+                    ? groundSurface(activeMap, dragTok, densePts.slice(1), surfaceVisible) : undefined;
+                  const overBudget = campaign.combat.active && !freeMove && movedMeters > maxMove + 0.05;
                   const strokeCol = overBudget ? '#ef4444' : '#fbbf24';
                   return (
                     <>
@@ -5526,15 +5440,14 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                           />
                         ))}
                       </svg>
-                      <div
-                        className={`absolute pointer-events-none z-35 px-2 py-0.5 rounded-full text-[11px] font-mono-dice font-bold border shadow-xl whitespace-nowrap -translate-x-1/2 ${
-                          overBudget
-                            ? 'bg-red-950/95 border-red-400 text-red-100'
-                            : 'bg-black/90 border-amber-400/80 text-amber-200'
-                        }`}
-                        style={{ left: lastPt.x, top: Math.max(4, lastPt.y - half - 26) }}
-                      >
-                        {movedMeters}m{freeMove ? ' · Mestre' : ` / ${maxMove}m`}
+                      <div className="trail-cost" data-over={overBudget}
+                        style={{left:Math.max(75,Math.min(totalW-75,lastPt.x)),
+                          top:lastPt.y-half < (contact ? 88 : 63) ? lastPt.y+half+18 : lastPt.y-half-(contact ? 85 : 64)}}>
+                        <div>{movedMeters.toLocaleString('pt-BR')} m{freeMove ? ' · Mestre' : campaign.combat.active ? ' / '+maxMove.toLocaleString('pt-BR')+' m' : ''}</div>
+                        {campaign.combat.active && !freeMove && squares>0 && <small>
+                          {squares} {squares===1?'casa':'casas'} · {feet} ft{trailRef.current?.difficultSquares ? ' · Terreno difícil' : ''}
+                        </small>}
+                        {contact && <SurfaceHint kind={contact} config={activeMap.surfaceConfig}/>}
                       </div>
                     </>
                   );
@@ -5655,7 +5568,6 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
               const cb = findTokenCombatant(dragTok);
               const remMeters = cb ? cb.remainingMoveMeters ?? cb.speedMeters ?? 9 : 0;
               const maxSq = Math.max(0, Math.floor(remMeters / sqMeters));
-              const used = { squares: Math.max(0, dragPath.length - 1), meters: trailRef.current?.meters ?? 0 };
               const minX = Math.max(0, dragOrigin.x - maxSq);
               const minY = Math.max(0, dragOrigin.y - maxSq);
               const maxX = Math.min(activeMap.gridWidth - dragTok.size, dragOrigin.x + maxSq) + dragTok.size;
@@ -5672,16 +5584,6 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       height: (maxY - minY) * cellPx,
                     }}
                   />
-                  <div
-                    className="absolute pointer-events-none z-35 bg-black/90 border border-emerald-400/70 text-emerald-200 px-2 py-0.5 rounded text-[10px] font-mono-dice whitespace-nowrap shadow-xl"
-                    style={{
-                      left: (dragTok.x + dragTok.size / 2) * cellPx,
-                      top: Math.max(4, dragTok.y * cellPx - 28),
-                      transform: 'translateX(-50%)',
-                    }}
-                  >
-                    {used.meters}m / {remMeters}m • {Math.round((used.meters / 1.5) * 5)} ft ({used.squares}q)
-                  </div>
                 </>
               );
             })()}

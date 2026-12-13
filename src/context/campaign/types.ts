@@ -1,3 +1,4 @@
+import { type SurfaceTrigger } from '../../shared/groundSurface';
 import type { GmTableCommand } from '../../shared/types';
 import type { StartCombatOptions } from '../../shared/combatInitiative';
 import type { RollAdvantageMode } from '../../shared/rulesEngine';
@@ -469,6 +470,7 @@ export interface CampaignContextValue {
       duelImpactId?: string;
       suppressExecution?: boolean;
       skipRevivePenalty?: boolean;
+      surfaceTrigger?: SurfaceTrigger;
       eventId?: string;
       healerCharacterId?: string;
       killerName?: string;

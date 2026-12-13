@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.65').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.66').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -56,7 +56,7 @@ app.whenReady().then(async () => {
     if(process.argv.includes('--opening'))await run('window.openingTest=true;window.watchMap=true');
     if(process.argv.includes('--fall-panel'))await run('window.fallTest=true');
     if(process.argv.includes('--map-press')||process.argv.includes('--reactors')||process.argv.includes('--paid-duel')||process.argv.includes('--counter-panel')||process.argv.includes('--heal-detail'))await run('window.csTest=true');
-    if(process.argv.includes('--visit')||process.argv.includes('--cluster')||process.argv.includes('--turn-guard')||process.argv.includes('--outcomes'))await run('window.turnTest=true');
+    if(process.argv.includes('--ground')||process.argv.includes('--visit')||process.argv.includes('--cluster')||process.argv.includes('--turn-guard')||process.argv.includes('--outcomes'))await run('window.turnTest=true');
     if(reconnect && role==='gm')await run('window.gmRoster=true');
     if(process.argv.includes('--aim-layout')||process.argv.includes('--ranged')||process.argv.includes('--melee')||process.argv.includes('--area-scene')||process.argv.includes('--outcomes'))await run("window.testCombat=true;window.drawer=false");
     await run(result.outputFiles[0].text);
@@ -797,6 +797,66 @@ app.whenReady().then(async () => {
     await until(()=>guest.run("table.myCharacter?.ownerPlayerId==='guest'"),'new owner');
     assert.equal(await guest.run("table.myCharacter.hp"),hp);
     console.log('PASS reserved hero, duplicate import, reconnect and approved transfer');return;
+  }
+  if(process.argv.includes('--ground')){
+    const map="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId)";
+    await gm.run(`table.updateCampaign(c=>{
+      const elementalSurfaces={'9,5':'fire','14,7':'acid','14,8':'acid','4,9':'ice'};
+      for(const [kind,x,y] of [['water',5,5],['fire',9,4],['ice',6,8],['acid',12,8]])for(let i=0;i<3;i++)
+        for(let j=0;j<2;j++)if(i+j!==3)elementalSurfaces[(x+i)+','+(y+j)]=kind;
+      return {...c,settings:{...c.settings,gridSquareMeters:1},characters:c.characters.map((h,i)=>i?h:{...h,tempHp:1,damageResistances:['Fogo']}),
+        combat:{...c.combat,combatants:c.combat.combatants.map(b=>({...b,remainingMoveMeters:9,speedMeters:9}))},
+        maps:c.maps.map(m=>({...m,gridWidth:20,gridHeight:14,fogEnabled:false,darknessEnabled:false,elementalSurfaces,
+          surfaceConfig:{fireDamageFormula:'6',iceSaveDc:18,acidDamageFormula:'2'},
+          tokens:m.tokens.map((t,i)=>({...t,x:i?13:8,y:i?6:5,size:i?2:1}))}))}
+    })`);
+    await until(()=>run("document.querySelectorAll('[data-surface]').length===4"),'surface styles');
+    const point=async(x,y,type='mousemove',selector='[data-route-grid]')=>{
+      await run(`(()=>{const g=document.querySelector('[data-route-grid]'),r=g.getBoundingClientRect();document.querySelector('${selector}').dispatchEvent(new MouseEvent('${type}',{bubbles:true,button:0,buttons:${type==='mouseup'?0:1},clientX:r.left+(${x}+.5)*r.width/20,clientY:r.top+(${y}+.5)*r.height/14}))})()`);
+      await wait(120);
+    };
+    const start=await run("table.campaign.characters.map(h=>h.hp)");
+    const prepare=async args=>{await run("table.setPendingAttackChoice({attackerTokenId:'t0',attackerCharacterId:table.myCharacter.id,actionTitle:'Saltar',range:'3m',..."+JSON.stringify(args)+"});void 0");await wait(120)};
+    const hints=()=>run("document.querySelector('.surface-hint')?.innerText||''");
+    await prepare({jumpMapId:await run(map+".id")});
+    await point(7,8);assert.match(await hints(),/Gelo.*18/);
+    await point(7,5);assert.match(await hints(),/Água/);
+    await point(11,5);assert.equal(await hints(),'','jump crosses fire');
+    await point(10,5);assert.match(await hints(),/Fogo.*6/);
+    await shot('terreno66');
+    await prepare({actionTitle:'Passo',isTeleport:true,range:'9m'});
+    await point(10,5);assert.match(await hints(),/início do turno/);
+    await click('.targeting-guide button');
+    await point(8,5,'mousedown','[data-voice-anchor=t0]');
+    await point(11,5);assert.match(await hints(),/Fogo/);
+    await point(8,5);assert.equal(await hints(),'');
+    assert.equal(await run('table.myCharacter.hp'),start[0]);
+    await point(11,5);await shot('caminho66');
+    await point(11,5,'mouseup');
+    const hp=i=>"table.campaign.characters["+i+"].hp";
+    await until(()=>run(hp(0)+"==="+(start[0]-2)),'resisted fire');
+    await wait(640);
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',cancelable:true}));void 0");
+    await until(()=>run(hp(1)+"==="+(start[1]-2)),'acid at corner of large creature');
+    await wait(690);
+    for(const c of [player,gm]){
+      const logs=await c.run("table.campaign.combatLog.filter(e=>e.category==='damage').map(e=>[e.summary,e.vitality?.hpApplied,e.vitality?.tempApplied])");
+      console.log(logs);
+      assert.equal(logs.length,2);
+      assert.ok(logs.some(([msg,hp,tmp])=>msg.includes('entrou em Fogo · 2 PV perdidos · 1 PV temporário')&&
+        (c===gm ? hp===-2&&tmp===-1 : hp===undefined&&tmp===undefined)));
+      assert.ok(logs.some(([msg,hp])=>msg.includes('iniciou o turno sobre Ácido · 2 PV perdidos')&&(c===gm ? hp===-2 : hp===undefined)));
+      assert.deepEqual(await c.run('table.campaign.characters.map(h=>h.hp)'),start.map((n,i)=>i<2?n-2:n));
+    }
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,fogEnabled:true,revealedCells:['8,5','11,5','7,5']}))}))");
+    await until(()=>run("!document.querySelector('[data-surface=fire]')&&!!document.querySelector('[data-surface=water]')"),'fog filters hidden cells');
+    await prepare({actionTitle:'Passo sem visão',isTeleport:true,teleportRequiresSight:false,range:'9m'});
+    await point(10,5);assert.equal(await hints(),'','unseen fire remains secret');
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,fogEnabled:false,tokens:m.tokens.map(t=>({...t,elevationMeters:3}))}))}))");
+    await until(()=>run(map+".tokens[0].elevationMeters===3&&!!document.querySelector('[data-surface=fire]')"),'flight');
+    await point(10,5);assert.equal(await hints(),'','flight skips visible hazards');
+    console.log('PASS fog and flight');
+    console.log('PASS surfaces, landing, walking preview, backtrack, resistance, temp HP, 2x2 turn, single records');return;
   }
   if(process.argv.includes('--landing')){
     const map="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId)";
