@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 52" width="600" height="156" shape-rendering="crispEdges">
+<defs>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#131525"/><stop offset=".58" stop-color="#743d45"/><stop offset="1" stop-color="#df875b"/></linearGradient>
+  <radialGradient id="halo"><stop stop-color="#fff3af"/><stop offset=".25" stop-color="#e99954" stop-opacity=".84"/><stop offset="1" stop-color="#cf5430" stop-opacity="0"/></radialGradient>
+  <path id="star" fill="#ffedb8" d="M0 -2h1v2h2v1h-2v2h-1v-2h-2v-1h2Z"/>
+  <path id="peak" d="M0 45V34h4v-4h4v-5h3v-6h2v-5h2v-3h2v4h3v6h3v3h2v6h4v3h4v5h6v7Z"/>
+</defs>
+<style>
+@media(prefers-reduced-motion:no-preference){
+ #dawn{animation:rise 2.5s ease-out both} #mist{animation:mist 13s ease-in-out infinite alternate}
+ .spark{animation:ember 3s linear infinite} .later{animation-delay:-1.2s}
+ #lights{animation:shine 2.1s ease-in-out infinite alternate}
+}
+@keyframes rise{from{transform:translateY(12px);opacity:.35}}
+@keyframes mist{to{transform:translateX(-16px)}}
+@keyframes ember{0%,100%{opacity:0}42%{opacity:1}to{transform:translate(3px,-17px)}}
+@keyframes shine{from{opacity:.45}}
+</style>
+<path fill="url(#sky)" d="M0 0h200v52H0z"/>
+<g id="dawn"><circle cx="155" cy="24" r="39" fill="url(#halo)"/>
+<path fill="#ffdb91" d="M151 14h8v1h2v2h2v3h2v8h-2v3h-2v2h-2v1h-8v-1h-2v-2h-2v-3h-2v-8h2v-3h2v-2h2Z"/>
+<circle fill="none" stroke="#ffe2a4" stroke-opacity=".54" r="13" cx="155" cy="24"/></g>
+<g id="lights"><use href="#star" x="124" y="9"/><use href="#star" x="181" y="16"/><use href="#star" x="108" y="28"/>
+<path fill="#ffcd8b" d="M135 14h1v1h-1zM171 4h1v1h-1zM114 12h1v1h-1zM190 9h1v1h-1zM162 6h1v1h-1z"/></g>
+<g fill="#543540"><use href="#peak" x="107" y="2"/><use href="#peak" x="158" y="3"/><use href="#peak" x="180" y="-6"/></g>
+<path id="mist" fill="#f9be78" opacity=".55" d="M96 28h34v-2h8v1h10v1h10v1H96zM163 22h12v-2h13v1h21v2h-46zM125 34h69v1h-69z"/>
+<path fill="#292034" d="M0 35h101v-4h9v-6h5v-6h3v3h3v7h4v4h9v5h11v3h17v-3h10v-4h8v-4h5v-5h3v-5h4v5h8v27H0z"/>
+<path fill="#10121d" d="M0 41h122v2h10v-2h5v-1h6v-3h4v-2h3v-3h3v-7h1v-3h-1v-2h1v-1h2v1h1v2h-1v2h1v2h1v3h2v2h3v1h-6v4h4v2h5v2h6v3h9v-3h7v-3h6v-3h6v18H0Z"/>
+<path fill="#ae6943" d="M150 35h3v1h-3zM147 37h3v1h-3zM143 40h4v1h-4zM156 24h1v3h-1z"/>
+<g fill="#ffe4a7"><path class="spark" d="M130 43h1v1h-1zM161 40h1v1h-1zM184 46h1v1h-1z"/><path class="spark later" d="M144 46h1v1h-1zM167 38h1v1h-1zM178 48h1v1h-1z"/></g></svg>

@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 123 · Avanço de nível
+
+O aviso individual mostra a evolução da ficha, técnicas com custos, pontos disponíveis e a experiência para o próximo nível. Em combate começa recolhido. Ao receber avanços seguidos, use **Ver nível** para consultar o próximo. O aviso aguarda o encerramento de uma cena, pista ou rolagem aberta.
+
+Na ficha, use **Progressão da classe** ao lado da experiência. A lista em Retrato e história mostra as etapas em ordem e permite expandir as técnicas vinculadas.
+
 ## Vigília 122 · Entrega das missões
 
 Antes de confirmar, o mestre vê os destinatários, as mudanças de nível previstas e os objetivos que serão encerrados. Se o grupo ou a recompensa mudar, confira novamente a prévia. Quem está caído e vivo recebe normalmente. Sem heróis vivos, a entrega com recompensa continua pendente.

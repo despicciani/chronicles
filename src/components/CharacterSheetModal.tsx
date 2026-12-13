@@ -44,6 +44,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import {ClassPath} from './ClassPath';
 import React, { useRef, useState } from 'react';
 import { FocusControl } from './FocusControl';
 import { useCampaignFields } from '../context/campaign/useCampaign';
@@ -137,6 +138,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
     'switchCharacterForm', 'triggerUltimateCutIn'
   );
 
+  const jumpToClass=useRef(false);
   const heroFileInputRef = useRef<HTMLInputElement | null>(null);
   const [readingLetterItem, setReadingLetterItem] = useState<{
     name: string;
@@ -828,6 +830,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                       }}
                     />
                   </div>
+                  <button type="button" className="class-shortcut" onClick={()=>{jumpToClass.current=true;setTab('bio');}}><BookOpen size={14}/>Progressão da classe</button>
                   <small>{nextXp != null ? `${Math.max(0, nextXp - curXp).toLocaleString('pt-BR')} XP para o nível ${character.level + 1}` : 'Último nível alcançado'}</small>
                 </div>
               );
@@ -3565,35 +3568,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                 </div>
               </div>
 
-              <div className="rpg-card rounded-xl p-4 space-y-3">
-                <h3 className="font-display font-bold text-sm">
-                  Progressão da Classe ({charClass?.name || 'Personalizada'})
-                </h3>
-                <div className="space-y-2 max-h-[460px] overflow-y-auto pr-1">
-                  {charClass?.levelFeatures.map((feat, idx) => {
-                    const unlocked = character.level >= feat.level;
-                    return (
-                      <div
-                        key={idx}
-                        className={`p-2.5 rounded border text-xs ${
-                          unlocked ? 'border-amber-500/40 bg-amber-500/5' : 'opacity-50'
-                        }`}
-                        style={!unlocked ? { borderColor: 'var(--border-subtle)' } : undefined}
-                      >
-                        <div className="flex items-center justify-between font-bold">
-                          <span>
-                            Nível {feat.level}: {feat.featureName}
-                          </span>
-                          <span>{unlocked ? '✓ Desbloqueado' : 'Bloqueado'}</span>
-                        </div>
-                        <p className="mt-1" style={{ color: 'var(--text-secondary)' }}>
-                          {feat.description}
-                        </p>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              <ClassPath hero={character} jump={jumpToClass}/>
             </div>
           )}
         </div>

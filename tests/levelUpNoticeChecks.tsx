@@ -27,6 +27,13 @@ export async function checkLevelUpNotice(check: (ok: boolean, label: string) => 
     check(!host.querySelector('aside'), 'repeated snapshots do not duplicate a dismissed notice');
     await render({...advanced, level: 6});
     check(!!host.querySelector('aside') && !host.querySelector('dl'), 'a level without new techniques shows just the level');
+    await render({...advanced,level:7});
+    check(host.querySelector('.level-next')?.textContent?.includes('7')===true,'second advancement waits for the first');
+    await render({...advanced,level:6});
+    check(!host.querySelector('.level-next')&&!!host.querySelector('aside'),'undo discards the revoked level only');
+    await render(advanced);
+    check(!host.querySelector('aside'),'full undo leaves no stale level notice');
+    await render({...advanced,level:6});
     await render({...advanced, id: 'other'});
     check(!host.querySelector('aside'), 'changing controlled hero clears the previous notice');
     await render(hero, 'gm');
