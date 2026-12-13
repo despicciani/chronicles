@@ -179,6 +179,14 @@ export function duelProjectile(duel: Partial<CombatDuelState>, items: ItemDef[])
   return fx;
 }
 
+// Never select a hero from a name, ambiguous token or private position.
+function screenOpponent(map:TacticalMap,id:string|undefined,heroes?:Character[],
+  monsters?:import('./types').MonsterDef[],characterId?:string):Pick<PixelStrikeCue,'foe'|'defenderLook'|'defenderTrim'>{
+  if(!id||map.tokens.filter(t=>t.id===id).length!==1)return {foe:'wraith'};
+  const {heroLook,heroTrim}=heroCostume(map,heroes,characterId,id);
+  return heroLook?{defenderLook:heroLook,defenderTrim:heroTrim}:{foe:sharedFoe(map,id,monsters)};
+}
+
 export function completedStrike(duel: CombatDuelState | null, maps?: TacticalMap[], items?: ItemDef[], monsters?:import('./types').MonsterDef[], heroes?:import('./types').Character[]): PixelStrikeCue | null {
   if (!duel?.damageApplied || !duel.damageTotal ||
       (duel.phase !== 'damage-result' && duel.phase !== 'rolling-damage')) return null;
@@ -197,7 +205,7 @@ export function completedStrike(duel: CombatDuelState | null, maps?: TacticalMap
   const melee=ranged?undefined:meleeStyle(duel,item);
   const map=maps?.find(m=>m.id===duel.cost?.mapId)??maps?.find(m=>m.tokens.some(t=>t.id===duel.defenderTokenId));
   return {id:duel.id,damage:duel.damageTotal,max,...(manual??{kind,ranged,...(shot?{shot}:melee?{melee}:{})}),
-    ...(map?{...strikeSetting(map),...heroCostume(map,heroes,duel.attackerCharacterId,duel.attackerTokenId),foe:sharedFoe(map,duel.defenderTokenId,monsters)}:{})};
+    ...(map?{...strikeSetting(map),...heroCostume(map,heroes,duel.attackerCharacterId,duel.attackerTokenId),...screenOpponent(map,duel.defenderTokenId,heroes,monsters,duel.defenderCharacterId)}:{})};
 }
 
 // Area and saving-throw powers opt in explicitly. One scene per cast.
@@ -214,6 +222,6 @@ export function saveStrike(prompt:import('./types').TacticalSavePrompt,state:imp
   if(prompt.kind!=='aoe'||!prompt.strikeScene||!prompt.targets.some(t=>t.applied&&(t.damageToApply??0)>0))return null;
   const map=state.maps.find(m=>m.id===state.activeMapId);
   const cue=areaStrike(prompt.id,prompt.strikeScene,prompt.rolledRawDamage,prompt.damageFormula,prompt.damageType,map,state.characters,prompt.casterCharacterId);
-  if(cue&&prompt.targets.length===1)cue.foe=sharedFoe(map,prompt.targets[0].tokenId,state.compendium.monsters);
+  if(cue&&map&&prompt.targets.length===1)Object.assign(cue,screenOpponent(map,prompt.targets[0].tokenId,state.characters,state.compendium.monsters));
   return cue;
 }

@@ -20,7 +20,7 @@ import { featureAbilityIds } from '../shared/classProgression';
 import { searchText } from '../utils/searchText';
 import './compendium/folio.css';
 import {
-  ArrowLeft, Search, Footprints, Shield, ScrollText, Feather, Crosshair, MapPin, Dices,
+  Eye, Lock, ChevronUp, ChevronDown, ArrowLeft, Search, Footprints, Shield, ScrollText, Feather, Crosshair, MapPin, Dices,
   BookOpen,
   Copy,
   Flame,
@@ -193,75 +193,20 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
   ) => {
     if (e) e.stopPropagation();
     if (!canEdit) return;
-    if (key === 'races') {
-      updateCompendium(
-        'races',
-        campaign.compendium.races.map((x) =>
-          x.id === id ? { ...x, publicToPlayers: !x.publicToPlayers } : x
-        )
-      );
-    } else if (key === 'classes') {
-      updateCompendium(
-        'classes',
-        campaign.compendium.classes.map((x) =>
-          x.id === id ? { ...x, publicToPlayers: !x.publicToPlayers } : x
-        )
-      );
-    } else if (key === 'abilities') {
-      updateCompendium(
-        'abilities',
-        campaign.compendium.abilities.map((x) =>
-          x.id === id ? { ...x, publicToPlayers: !x.publicToPlayers } : x
-        )
-      );
-    } else if (key === 'items') {
-      updateCompendium(
-        'items',
-        campaign.compendium.items.map((x) =>
-          x.id === id ? { ...x, publicToPlayers: !x.publicToPlayers } : x
-        )
-      );
-    } else if (key === 'conditions') {
-      updateCompendium(
-        'conditions',
-        campaign.compendium.conditions.map((x) =>
-          x.id === id ? { ...x, publicToPlayers: !x.publicToPlayers } : x
-        )
-      );
-    }
+    updateCampaign(prev=>({...prev,compendium:{
+      ...prev.compendium,[key]:prev.compendium[key].map(x=>x.id===id?{...x,publicToPlayers:!x.publicToPlayers}:x)
+    }}));
   };
 
   const setAllSectionPublic = (
     key: 'races' | 'classes' | 'abilities' | 'items' | 'conditions',
     isPublic: boolean
   ) => {
-    if (!canEdit) return;
-    if (key === 'races') {
-      updateCompendium(
-        'races',
-        campaign.compendium.races.map((x) => ({ ...x, publicToPlayers: isPublic }))
-      );
-    } else if (key === 'classes') {
-      updateCompendium(
-        'classes',
-        campaign.compendium.classes.map((x) => ({ ...x, publicToPlayers: isPublic }))
-      );
-    } else if (key === 'abilities') {
-      updateCompendium(
-        'abilities',
-        campaign.compendium.abilities.map((x) => ({ ...x, publicToPlayers: isPublic }))
-      );
-    } else if (key === 'items') {
-      updateCompendium(
-        'items',
-        campaign.compendium.items.map((x) => ({ ...x, publicToPlayers: isPublic }))
-      );
-    } else if (key === 'conditions') {
-      updateCompendium(
-        'conditions',
-        campaign.compendium.conditions.map((x) => ({ ...x, publicToPlayers: isPublic }))
-      );
-    }
+    if (!canEdit||!matches.length) return;
+    const ids=new Set(matches.map(x=>x.id));
+    updateCampaign(prev=>({...prev,compendium:{
+      ...prev.compendium,[key]:prev.compendium[key].map(x=>ids.has(x.id)?{...x,publicToPlayers:isPublic}:x)
+    }}));
   };
 
   // Creation handlers
@@ -699,26 +644,17 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                   activeSection === 'abilities' ||
                   activeSection === 'items' ||
                   activeSection === 'conditions') && (
-                  <div className="flex items-center justify-between gap-1 text-[10px]">
-                    <span className="opacity-70">Visibilidade p/ Jogadores:</span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setAllSectionPublic(activeSection, true)}
-                        className="rpg-card px-1.5 py-0.5 rounded text-emerald-300 hover:border-emerald-400 cursor-pointer"
-                        title="Tornar todos os itens desta aba públicos para os jogadores"
-                      >
-                        👁 Todos Públicos
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAllSectionPublic(activeSection, false)}
-                        className="rpg-card px-1.5 py-0.5 rounded text-amber-300 hover:border-amber-400 cursor-pointer"
-                        title="Ocultar todos os itens desta aba dos jogadores"
-                      >
-                        🔒 Todos Privados
-                      </button>
-                    </div>
+                  <div className="codex-publish" role="group" aria-label="Visibilidade das entradas listadas">
+                    <button type="button" disabled={!matches.length}
+                      onClick={()=>setAllSectionPublic(activeSection,true)}
+                      title="Mostrar aos jogadores apenas as entradas desta lista, sem alterar as outras">
+                      <Eye size={14}/>Mostrar ({matches.length})
+                    </button>
+                    <button type="button" disabled={!matches.length}
+                      onClick={()=>setAllSectionPublic(activeSection,false)}
+                      title="Ocultar dos jogadores apenas as entradas desta lista">
+                      <Lock size={13}/>Ocultar ({matches.length})
+                    </button>
                   </div>
                 )}
 
@@ -755,7 +691,7 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                               }`}
                               title={r.publicToPlayers ? 'Visível para jogadores (clique para ocultar)' : 'Privado do Mestre (clique para tornar público)'}
                             >
-                              {r.publicToPlayers ? '👁 Público' : '🔒 Privado'}
+                              {r.publicToPlayers ? <Eye size={14} aria-label="Público"/> : <Lock size={13} aria-label="Privado"/>}
                             </button>
                           )}
                         </div>
@@ -803,7 +739,7 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                               }`}
                               title={c.publicToPlayers ? 'Visível para jogadores (clique para ocultar)' : 'Privado do Mestre (clique para tornar público)'}
                             >
-                              {c.publicToPlayers ? '👁 Público' : '🔒 Privado'}
+                              {c.publicToPlayers ? <Eye size={14} aria-label="Público"/> : <Lock size={13} aria-label="Privado"/>}
                             </button>
                           )}
                         </div>
@@ -869,7 +805,7 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                                 }`}
                                 title={a.publicToPlayers ? 'Visível para jogadores (clique para ocultar)' : 'Privado do Mestre (clique para tornar público)'}
                               >
-                                {a.publicToPlayers ? '👁' : '🔒'}
+                                {a.publicToPlayers ? <Eye size={14} aria-label="Público"/> : <Lock size={13} aria-label="Privado"/>}
                               </button>
                             )}
                             {canEdit && !q && !facet && (
@@ -881,7 +817,7 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                                   title="Mover habilidade para cima"
                                   className="px-1 py-0.2 rounded bg-black/40 border border-white/10 hover:border-amber-400/70 text-[10px] leading-none cursor-pointer disabled:opacity-25"
                                 >
-                                  ↑
+                                  <ChevronUp size={14}/>
                                 </button>
                                 <button
                                   type="button"
@@ -890,7 +826,7 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                                   title="Mover habilidade para baixo"
                                   className="px-1 py-0.2 rounded bg-black/40 border border-white/10 hover:border-amber-400/70 text-[10px] leading-none cursor-pointer disabled:opacity-25"
                                 >
-                                  ↓
+                                  <ChevronDown size={14}/>
                                 </button>
                               </div>
                             )}
@@ -940,7 +876,7 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                               }`}
                               title={i.publicToPlayers ? 'Visível para jogadores (clique para ocultar)' : 'Privado do Mestre (clique para tornar público)'}
                             >
-                              {i.publicToPlayers ? '👁 Público' : '🔒 Privado'}
+                              {i.publicToPlayers ? <Eye size={14} aria-label="Público"/> : <Lock size={13} aria-label="Privado"/>}
                             </button>
                           )}
                         </div>
@@ -988,7 +924,7 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                               }`}
                               title={c.publicToPlayers ? 'Visível para jogadores (clique para ocultar)' : 'Privado do Mestre (clique para tornar público)'}
                             >
-                              {c.publicToPlayers ? '👁 Público' : '🔒 Privado'}
+                              {c.publicToPlayers ? <Eye size={14} aria-label="Público"/> : <Lock size={13} aria-label="Privado"/>}
                             </button>
                           )}
                         </div>

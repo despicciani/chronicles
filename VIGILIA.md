@@ -52,6 +52,16 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 170 · Heróis na defesa e retomada de rolagens
+
+A mesa online revela o acerto pelo servidor. Desconectar após a rolagem não prende a próxima etapa em “rolando”. Uma segunda tentativa de abrir um ataque com rolagem preserva o confronto atual.
+
+No Compêndio, Mostrar e Ocultar exibem a quantidade de entradas que serão alteradas. Com uma busca ou filtro ativo, só os resultados da lista mudam. Limpe os filtros para aplicar à seção toda. Controles e textos da lista foram ajustados para janelas menores.
+
+Quando um golpe tem um único alvo visível com modelo escolhido, o herói também aparece do lado direito da cutscene. A escolha fica no replay. A névoa, a escuridão e as restrições de visibilidade preservam o adversário genérico. Áreas com mais de um alvo continuam com um único filme neutro.
+
+No Teatro de golpes, escolha Adversário → Heróis para ensaiar as combinações sem alterar fichas ou iniciar combate.
+
 ## Vigília 169 · O grupo nas cutscenes
 
 Em Ficha → Retrato e história → Atacante da cutscene, escolha Azar, Aurora, Cezar, Prowler ou Nikita. Os seis trajes anteriores continuam disponíveis. Cada herói guarda seu próprio modelo e a opção Por ataque restaura o visual automático.

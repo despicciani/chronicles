@@ -54,6 +54,14 @@ export async function checkSceneEffects(check: (value: boolean, label: string) =
     check(new Set(images).size===models.length&&pen.getTransform().isIdentity,
       'five distinct party models in '+pose);
   }
+  for(const ms of [240,1080]){
+    const models=Object.keys(partyNames) as PartyLook[];
+    const masks=models.map(defenderLook=>{
+      paintStrike(pen,ms,{id:'versus',kind:'slash',ranged:false,heroLook:'azar',defenderLook,damage:7,max:8});
+      return pen.getImageData(128,20,95,70).data.reduce((h,v)=>Math.imul(h^v,16777619),0);
+    });
+    check(new Set(masks).size===models.length,'five distinct defenders at '+ms+' ms');
+  }
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);

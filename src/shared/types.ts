@@ -1053,6 +1053,8 @@ export interface DuelCost {
 }
 export type ShotStyle = 'bow' | 'bolt' | 'shot' | 'throw' | 'spear';
 export interface PixelStrikeCue {
+  defenderLook?: import('./strikeHero').StrikeLook;
+  defenderTrim?: TokenFrameStyle;
   heroLook?: import('./strikeHero').StrikeLook;
   heroTrim?: TokenFrameStyle;
   foe?: import('./strikeFoe').StrikeFoe;

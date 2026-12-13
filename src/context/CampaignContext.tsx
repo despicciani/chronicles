@@ -5185,6 +5185,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const startCombatDuel = useCallback(
     (choice: PendingAttackChoice, defenderToken: MapToken, paid?: {mapId:string; rounds?:number}) => {
       if(!paid && awaitingCounterspell())return;
+      if(!paid && activeDuelRef.current){
+        showTacticalAlert('Conclua o confronto aberto antes de iniciar outro.');
+        return;
+      }
       const currCampaign = campaignRef.current;
       if (choice.opportunityId) {
         const first=opportunityQueueRef.current[0];
@@ -6642,15 +6646,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }${modSuffix}`,
       }, false);
 
-      window.setTimeout(() => {
-        if (activeDuelRef.current?.id === rollingDuel.id) {
-          emitDuelState({ ...rollingDuel, phase: 'attack-result' });
-        }
-        if (effectiveIsCrit) {
-          recordCombatStat(duel.attackerName, duel.attackerColor, { crits: 1 });
-        }
-        soundEngine.playSfxPreset(hitSuccess ? 'sword' : 'shield');
-      }, 680);
+      if(effectiveIsCrit)recordCombatStat(duel.attackerName,duel.attackerColor,{crits:1});
+      // Online, the server owns the reveal and duel:updated plays the impact sound.
+      if(!socketRef.current)window.setTimeout(()=>{
+        if(activeDuelRef.current!==rollingDuel||socketRef.current)return;
+        emitDuelState({...rollingDuel,phase:'attack-result'});
+        soundEngine.playSfxPreset(hitSuccess?'sword':'shield');
+      },680);
     },
     [emitDuelState, recordCombatStat, sendRoll, startDuelEffects]
   );

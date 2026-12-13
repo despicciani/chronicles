@@ -24,12 +24,12 @@ app.whenReady().then(async () => {
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHRONICLES_DIST_DIR:path.resolve('dist'),PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:dataDir}});
   server.stderr.pipe(process.stderr);
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.169').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.170').then(r=>r.ok).catch(()=>false),'server');
 
   const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{backgroundThrottling:false,...(legacy?{preload:path.resolve('electron/legacy-preload.cjs')}:{})}});
   if(legacy)require('../electron/legacy-library.cjs').installLibrary(require('electron').ipcMain,w,url,temp);
   w.webContents.setAudioMuted(true);
-  const run=code=>w.webContents.executeJavaScript(code);
+  const run=code=>w.webContents.executeJavaScript(code).catch(error=>{throw new Error(code.slice(0,165),{cause:error})});
   async function click(selector) {
     await until(()=>run("Boolean(document.querySelector("+JSON.stringify(selector)+"))"),selector);
     await run("document.querySelector("+JSON.stringify(selector)+").click()");
@@ -121,7 +121,8 @@ app.whenReady().then(async () => {
   await click('.campaign-volume-actions button');
   await wait(2800);
 
-  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.169').then(r=>r.json());
+  if(process.argv.includes('--compact')){w.setContentSize(1024,640);await wait(300);}
+  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.170').then(r=>r.json());
   const beforeWave=await snapshot();
   if(process.argv.includes('--look')){
     await click('.v-open');
@@ -239,6 +240,29 @@ app.whenReady().then(async () => {
     await click('.codex-seal ~ button');
     await run("Array.from(document.querySelectorAll('.editor-pages nav button')).find(b=>b.textContent.includes('Som e animação')).click()");
     await until(()=>run("!!document.querySelector('#strike-choice')"),'scene picker');
+    if(process.argv.includes('--compact')){
+      const before=(await snapshot()).compendium.abilities;
+      const filter=async value=>{
+        await run("(()=>{const input=document.querySelector('.codex-index input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,"+JSON.stringify(value)+");input.dispatchEvent(new Event('input',{bubbles:true}))})()");
+        await wait(230);
+      };
+      await filter('Ataque Poderoso');
+      assert.equal(await run("document.querySelectorAll('.catalogue-list > [tabindex]').length"),1);
+      const chosen=before.find(a=>a.name==='Ataque Poderoso');
+      await click('.codex-publish button:'+(chosen.publicToPlayers?'last':'first')+'-child');
+      await until(async()=>Boolean((await snapshot()).compendium.abilities.find(a=>a.id===chosen.id).publicToPlayers)!==Boolean(chosen.publicToPlayers),'toggle filtered');
+      assert.deepEqual((await snapshot()).compendium.abilities.filter(a=>a.id!==chosen.id),before.filter(a=>a.id!==chosen.id));
+      await click('.codex-publish button:'+(chosen.publicToPlayers?'first':'last')+'-child');
+      await filter('nenhum-resultado-de-busca');
+      assert.equal(await run("document.querySelectorAll('.codex-publish button:disabled').length"),2);
+      await filter('');
+      await click('[aria-label="Ataque Poderoso"]');
+      await run("document.querySelector('.codex-seal ~ button')?.click()");
+      await wait(200);
+      await run("Array.from(document.querySelectorAll('.editor-pages nav button')).find(b=>b.textContent.includes('Som e animação')).click()");
+      await until(()=>run("!!document.querySelector('#strike-choice')"),'scene restored');
+      console.log('PASS filtered visibility only affects the matching power');
+    }
     const baseline=(await snapshot()).compendium.abilities.find(a=>a.name==='Ataque Poderoso');
     assert.equal(await run("document.querySelectorAll('#map-effect option').length"),15);
     const effect=async value=>{
@@ -253,7 +277,10 @@ app.whenReady().then(async () => {
     assert.equal(await run("document.querySelector('.map-trial strong').textContent"),'Corpo a corpo · Fogo');
     const beforeTrial=await snapshot();
     await click('.map-trial [title="Ir ao impacto"]');
-    await snap('release/previews/ensaio169');
+    await snap(process.argv.includes('--compact')?'release/previews/compact170':'release/previews/ensaio169');
+    if(process.argv.includes('--compact')){
+      console.log(await run("Array.from(document.querySelectorAll('.editor-pages nav, .map-trial, .map-trial button, .map-trial label, .map-trial p, .map-trial .trial-tabs')).map(e=>[e.tagName,e.clientWidth,e.scrollWidth,parseFloat(getComputedStyle(e).fontSize)]).filter(([_,w,s,f])=>s>w+1||f<11)"));
+    }
     for(const [i,result] of ['hit','block','miss'].entries()){
       await click('.map-trial-board .trial-tabs button:nth-child('+(i+1)+')');
       await until(()=>run("document.querySelector('.map-trial canvas').dataset.practice==='"+result+"'"),'practice outcome');
@@ -329,15 +356,15 @@ app.whenReady().then(async () => {
     await travel();
     await until(()=>run("document.querySelectorAll('.v-passenger').length===4"),'heroes');
     await click('.v-voyage section>div:first-child button');
-    await run("(()=>{const e=document.querySelector('.v-voyage form input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Portão norte');e.dispatchEvent(new Event('input',{bubbles:true}))})()");
-    await click('.v-voyage form button');
+    await run("(()=>{const e=document.querySelector('.v-voyage section > form input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'Portão norte');e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await click('.v-voyage section > form button');
     await snap('release/previews/viagem');
     await click('[aria-label="Fechar viagem"]');
     assert.equal((await snapshot()).activeMapId,beforeWave.activeMapId);
     await travel();
     assert.equal(await run("document.querySelector('.v-voyage nav button').innerText.trim()"),'Portão norte');
     await run("document.querySelector('.v-chart svg').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))");
-    await until(()=>run("document.querySelector('.v-voyage section').innerText.includes('11, 8')"),'preview moved');
+    await until(()=>run("document.querySelector('.v-chart').closest('section').innerText.includes('11, 8')"),'preview moved');
     await click('.v-voyage nav button');
     await click('.v-passenger:nth-of-type(2)');
     assert.equal(await run("document.querySelector('.v-voyage footer input').checked"),false);
@@ -394,7 +421,7 @@ app.whenReady().then(async () => {
   const resultMap=waveMap(await snapshot());
   assert.equal(resultMap.tokens.length,originalCount+4);
   assert.equal(resultMap.tokens.filter(t=>t.id.startsWith('wave-')&&t.isHidden).length,4);
-  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.169&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
+  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.170&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
   console.log('PASS preview, move one, save, reopen and deploy four hidden reinforcements');
   await run("window.dispatchEvent(new Event('vigilia:deploy'))");
   await click('.v-rank-reveal');

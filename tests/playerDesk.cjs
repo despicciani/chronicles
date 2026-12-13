@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.169').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.170').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -3994,7 +3994,7 @@ app.whenReady().then(async () => {
   if(process.argv.includes('--layout')){
     await until(()=>run("!!document.querySelector('.action-dock')"),'dock');
     async function resize(width,preview=false){
-      w.setContentSize(width,820);
+      w.setContentSize(width,width===1024?640:820);
       await w.webContents.capturePage();await wait(350);
       const box=await run(`(()=>{
         const rect=s=>document.querySelector(s).getBoundingClientRect();
@@ -4859,7 +4859,7 @@ app.whenReady().then(async () => {
     await click('.gear-toggle[aria-label="Comparar Lâmina da Alvorada"]');
     await until(()=>run("!!document.querySelector('.gear-offer[open]')"),'map comparison');
     await click('.gear-offer footer button');
-    await run("[...document.querySelectorAll('button')].find(b=>b.innerText.includes('Pegar Tesouro')).click()");
+    await click('.cache-panel button.cache-all');
     await until(()=>gm.run("table.campaign.characters[0].inventory.length===3"),'map charged units');
     assert.equal(await gm.run("table.campaign.characters[0].inventory.filter(e=>e.equipped).length"),1);
     console.log('PASS private GM and player previews, third client claim, map treasure independent charges, no auto equip');

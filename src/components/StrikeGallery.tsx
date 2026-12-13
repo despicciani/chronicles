@@ -80,7 +80,7 @@ export function Viewer({cue,practice,loop=false,rate,onRate,practiceLabel}:{prac
   },[cue,ms,anim,board]);
   return <div className="v-screening">
     {practice?<canvas data-practice={practice} width={672} height={288} ref={canvas}
-      aria-label={(practiceLabel??sceneName(cue))+' no mapa · '+results[practice][0]}/>:<canvas data-kind={cue.kind} data-melee={cue.melee} data-look={cue.heroLook||'auto'} data-foe={cue.foe||'wraith'} width={224} height={104} ref={canvas} aria-label={meleeLabel(cue)??(validLook(cue.heroLook)?strikeLooks[cue.heroLook]:weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?sceneName(cue):'Cavaleiro em investida'))}/>}
+      aria-label={(practiceLabel??sceneName(cue))+' no mapa · '+results[practice][0]}/>:<canvas data-kind={cue.kind} data-melee={cue.melee} data-look={cue.heroLook||'auto'} data-foe={cue.defenderLook||cue.foe||'wraith'} width={224} height={104} ref={canvas} aria-label={meleeLabel(cue)??(validLook(cue.heroLook)?strikeLooks[cue.heroLook]:weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?sceneName(cue):'Cavaleiro em investida'))}/>}
     <div className="v-transport">
       <button type="button" aria-label={playing?'Pausar':ms>=duration?'Rever':'Reproduzir'} onClick={()=>{
         if(ms>=duration)seek(0);
@@ -180,8 +180,13 @@ export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMa
           <label>Cenário<select aria-label="Cenário da prévia" value={sample.place||'castle'} onChange={e=>customize({place:e.target.value as TacticalMap['themePreset']})}>
             {Object.entries(strikePlaces).map(([key,name])=><option key={key} value={key}>{name}</option>)}
           </select></label>
-          <label>Adversário<select value={sample.foe||'wraith'} onChange={e=>customize({foe:e.target.value as StrikeFoe})}>
-            {Object.entries(foeLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+          <label>Adversário<select aria-label="Adversário da prévia" value={sample.defenderLook||sample.foe||'wraith'} onChange={e=>{
+            const value=e.target.value;
+            customize({defenderLook:validLook(value)?value:undefined,defenderTrim:undefined,
+              foe:validLook(value)?undefined:value as StrikeFoe});
+          }}>
+            <optgroup label="Bestiário">{Object.entries(foeLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}</optgroup>
+            <optgroup label="Heróis">{Object.entries(strikeLooks).map(([id,label])=><option key={id} value={id}>{label}</option>)}</optgroup>
           </select></label>
           <label>Traje<select value={sample.heroLook??''} onChange={e=>customize({heroLook:validLook(e.target.value)?e.target.value:undefined})}>
             <option value="">Por ataque</option>
@@ -193,7 +198,7 @@ export function StrikeGallery({close,map,recent}:{close:()=>void;map?:TacticalMa
       <aside><strong><History/>Nesta sessão</strong>
         {!recent.length&&<p>Quando um ataque comum superar metade do dano máximo, você poderá rever a cena aqui.</p>}
         {recent.map((cue,i)=><button key={cue.id} aria-current={sample.id===cue.id} onClick={()=>change(cue)}>
-          <span>{i===0?'Último golpe':sceneName(cue)}<small>{i===0&&<>{sceneName(cue)}<br/></>}{foeLabels[cue.foe||'wraith']} · {strikePlaces[cue.place||'castle']}<br/>{hours[cue.timeOfDay||'none']} · {weather[cue.weather||'none']}</small></span>
+          <span>{i===0?'Último golpe':sceneName(cue)}<small>{i===0&&<>{sceneName(cue)}<br/></>}{validLook(cue.defenderLook)?strikeLooks[cue.defenderLook]:foeLabels[cue.foe||'wraith']} · {strikePlaces[cue.place||'castle']}<br/>{hours[cue.timeOfDay||'none']} · {weather[cue.weather||'none']}</small></span>
           <b>{cue.damage}/{cue.max}</b>
         </button>)}
       </aside>

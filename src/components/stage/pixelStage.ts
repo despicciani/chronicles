@@ -1,6 +1,6 @@
 import {castSpell,schoolFor,spellColor,spellImpact} from './spellStage';
 import {drawMelee,meleeStep} from './meleeStage';
-import {partyLook,trimColors} from '../../shared/strikeHero';
+import {partyLook,trimColors,validLook} from '../../shared/strikeHero';
 import {drawPartyHero,partySprites} from './partySprites';
 import {costume} from './strikeCostumes';
 import {drawOpponent,foeWeight} from './strikeOpponents';
@@ -174,6 +174,8 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
   // Veil the set at foot level so silhouettes read against both snow and dark walls.
   for(let i=0;i<5;i++)p(-4,22+i*4,124,4,['#0a07110a','#0a071119','#0a071125','#0a071134','#0a071142'][i]);
   const suit=costume(cue,accent);
+  const defender=validLook(cue.defenderLook)?cue.defenderLook:undefined;
+  const targetSuit=defender?costume({...cue,heroLook:defender,heroTrim:cue.defenderTrim},accent):undefined;
   const sprite=(rows:string[],x:number,y:number,enemy:boolean)=>{
     const colors:Record<string,string>={'#':ink,r:enemy?'#582057':'#b63136',R:enemy?'#aa52ad':'#ff7350',b:enemy?'#483b6d':'#545375',s:enemy?'#9583ba':'#95a9c3',h:'#e5feff',y:enemy?'#ff5b5b':'#ffc14c'};
     if(enemy){
@@ -191,9 +193,10 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
     const squash=enemy?2*(tween(830,925)-tween(925,1190)):2*crouch;
     if(!enemy&&shot){const {rows:_,...palette}=outfit[shot];Object.assign(colors,palette,{y:'#ffd07a'});}
     if(!enemy&&suit)Object.assign(colors,suit.colors);
+    if(enemy&&targetSuit)Object.assign(colors,targetSuit.colors);
     rows.forEach((row,j)=>[...row].forEach((pixel,i)=>{
       if(pixel==='.')return;
-      const cloth=enemy?i>8&&j>9:i<4&&j>9;
+      const cloth=enemy&&!targetSuit?i>8&&j>9:i<4&&j>9;
       const foot=j>14&&!cloth;
       const phase=charge*9+(i>6?Math.PI:0);
       const stride=foot?run*Math.cos(phase)*3:0;
@@ -202,7 +205,7 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
       const dx=step(lean*(17-j)/17)+step(wave+stride);
       const dy=step((j<14?1:(17-j)/4)*squash+lift);
       const rim=enemy && pixel==='#' && (i===0||row[i-1]==='.') && j<15;
-      p(x+i+dx,y+j+dy,1,1,enemy&&hit&&elapsed<76?light:rim?(hit&&contact<280?accent:'#827398'):colors[pixel]);
+      p(x+(enemy&&targetSuit?12-i:i)+dx,y+j+dy,1,1,enemy&&hit&&elapsed<76?light:rim?(hit&&contact<280?accent:'#827398'):colors[pixel]);
     }));
   };
   const melee=ranged?undefined:cue.melee;
@@ -210,7 +213,7 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
   const ax=19+dx-3*crouch+charge*(ranged?3:28)-(ranged?2:7)*settle;
   const ay=24+dy-Math.sin(settle*Math.PI);
   const landing=tween(904,1120)-tween(1120,1390);
-  const foe=cue.foe&&Object.hasOwn(foeLabels,cue.foe)?cue.foe:'wraith';
+  const foe=!defender&&cue.foe&&Object.hasOwn(foeLabels,cue.foe)?cue.foe:'wraith';
   const weight=foeWeight(foe);
   const bx=69+(14*recoil-2*settle+landing)/weight;
   const by=24-6*Math.sin(recoil*Math.PI)/weight;
@@ -243,7 +246,25 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
   if(party)drawPartyHero(party,p,ax,ay,ms,ranged?2*thrust-2*crouch:3*(charge-settle)-2*crouch,
     ranged?0:Math.sin(charge*Math.PI),2*crouch,trimColors(cue.heroTrim)[2]);
   else sprite(suit?.rows??(shot?outfit[shot].rows:ranged?mage:knight),ax,ay,false);
-  if(foe==='wraith')sprite(wraith,bx,by,true);
+  if(partyLook(defender)){
+    // Face the attacker. The lead foot stays planted during the brace and landing.
+    const guard=tween(135,508)-tween(570,713);
+    const flinch=tween(570,770)-tween(820,1120);
+    const tilt=guard*.9-flinch*3+landing*.9;
+    const dip=guard*.55+landing*1.6;
+    const trim=trimColors(cue.defenderTrim);
+    const mirror=(x:number,y:number,w:number,h:number,color:string)=>{
+      p(bx+13-x-w,by+y,w,h,hit&&contact<62?light:color);
+    };
+    drawPartyHero(defender,mirror,0,0,ms+183,tilt,0,dip,trim[2]);
+    const armX=bx+4.5-tilt,armY=by+9+dip;
+    const handX=armX-2.5-guard*1.5,handY=armY+1.5-guard*4+flinch*2;
+    const sleeve=partySprites[defender].arm;
+    line(armX,armY,handX,handY,ink);
+    line(armX,armY-.5,handX,handY-.5,hit&&contact<62?light:sleeve);
+    p(handX,handY,1.5,1,trim[1]);p(handX,handY,1,.5,trim[2]);
+  }else if(targetSuit)sprite(targetSuit.rows,bx,by,true);
+  else if(foe==='wraith')sprite(wraith,bx,by,true);
   else drawOpponent(foe,bx,by,ms,recoil,landing,hit&&elapsed<76,accent,p);
   if(shot){
     drawShot(shot,t,ax,ay,p,line,tween,accent,arm,party==='prowler');

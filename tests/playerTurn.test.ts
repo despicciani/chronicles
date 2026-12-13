@@ -265,3 +265,36 @@ test('fila mantém a ordem dos golpes, ignora duplicados e limita a memória da 
   assert.equal(state.recent.at(-1)?.id,'9');
   assert.equal(emptyReels.recent.length,0);
 });
+
+test('A defesa guarda o traje visível sem expor nome, ficha ou alvos privados',()=>{
+  const c=campaignFixture(),map=c.maps[0],[hero,other]=c.characters;
+  hero.strikeLook='nikita';hero.tokenFrameStyle='gold';
+  const target=tokenFixture('private-target',{type:'character',referenceId:hero.id,name:'Nome privado'});
+  map.tokens=[target];map.fogEnabled=false;map.darknessEnabled=false;
+  const hit={id:'duel',phase:'damage-result',damageApplied:true,hitSuccess:true,damageType:'Corte',
+    actionTitle:'Espada',defenderCharacterId:hero.id,defenderTokenId:target.id,damageFormula:'2d4',damageTotal:5,isWeaponAttack:true} as CombatDuelState;
+  const replay=()=>completedStrike(hit,c.maps,[],[],c.characters);
+  const first=replay();
+  assert.equal(first?.defenderLook,'nikita');
+  assert.equal(first?.defenderTrim,'gold');
+  assert.ok(!JSON.stringify(first).includes('private-target')&&!JSON.stringify(first).includes('Nome privado'));
+  hero.strikeLook='aurora';
+  assert.equal(first?.defenderLook,'nikita');
+  assert.equal(replay()?.defenderLook,'aurora');
+  hit.defenderCharacterId=other.id;
+  assert.equal(replay()?.defenderLook,undefined);
+  hit.defenderCharacterId=hero.id;
+  for(const mask of [{isHidden:true},{hideNameFromPlayers:true},{visibleToCharacterIds:[hero.id]},
+    {stealthTotal:12},{activeConditionIds:['cond-invisivel']}]){
+    map.tokens=[{...target,...mask}];
+    assert.equal(replay()?.foe,'wraith');
+    assert.equal(replay()?.defenderLook,undefined);
+    assert.equal(replay()?.defenderTrim,undefined);
+  }
+  map.tokens=[target,target];
+  assert.equal(replay()?.defenderLook,undefined);
+  map.tokens=[target];map.fogEnabled=true;map.revealedCells=[];
+  assert.equal(replay()?.defenderLook,undefined);
+  map.fogEnabled=false;map.darknessEnabled=true;
+  assert.equal(replay()?.defenderLook,undefined);
+});

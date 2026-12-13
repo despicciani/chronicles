@@ -3928,6 +3928,20 @@ io.on('connection', (socket) => {
 
   socket.on('duel:show', (duel: CombatDuelState) => {
     if (!duel?.id || appliedDuelImpacts.has(duel.id)) return;
+    // Opening a second unpaid prompt cannot replace the attack already on the table.
+    if(duel.phase==='ready-attack'&&liveDuel&&
+      (duel.id!==liveDuel.id||liveDuel.phase!=='ready-attack'||
+       (liveDuel.deferredCostCommitted&&!duel.deferredCostCommitted))){
+      socket.emit('duel:updated',liveDuel);
+      if(duel.opportunityId)socket.emit('opportunity:queue',opportunityQueue);
+      return;
+    }
+    // A roll belongs to the current attempt. Do not resurrect it after a close or a reroll.
+    if(duel.phase==='rolling-attack'&&
+        (liveDuel?.id!==duel.id||liveDuel.phase!=='ready-attack')){
+      socket.emit('duel:updated',liveDuel);
+      return;
+    }
     if(liveDuel?.id===duel.id&&(duel.inspiredAttacks?.length??0)!==(liveDuel.inspiredAttacks?.length??0))
       return void socket.emit('duel:updated',liveDuel);
     // A late attack reveal from another screen cannot reopen a settled defense.
@@ -3949,6 +3963,14 @@ io.on('connection', (socket) => {
     pendingImpact=undefined;
     liveDuel = duel;
     socket.broadcast.emit('duel:updated', duel);
+    // The die is already resolved. Reveal that exact snapshot even if the roller leaves.
+    if(duel.phase==='rolling-attack'){
+      setTimeout(()=>{
+        if(liveDuel!==duel||liveDuel.phase!=='rolling-attack')return;
+        liveDuel={...duel,phase:'attack-result'};
+        io.emit('duel:updated',liveDuel);
+      },680);
+    }
     if (openingReaction) io.emit('opportunity:queue',opportunityQueue);
   });
 
