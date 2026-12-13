@@ -1,7 +1,8 @@
+import { JourneyLinks } from './JourneyLinks';
 import { Recap } from './Recap';
 import { FollowQuest } from './FieldBook';
 import { useState, useEffect, useRef } from 'react';
-import { BookOpen, Bookmark, Check, Circle, Compass, CornerDownRight, X } from 'lucide-react';
+import { BookOpen, Bookmark, Check, Circle, Compass, Undo2, X } from 'lucide-react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { searchText } from '../utils/searchText';
 import { SceneArt } from './Interlude';
@@ -33,6 +34,27 @@ export function Journey({close,initial,objective,recap}:{recap?:boolean;close:()
   const all=(campaign.sceneMemories||[]).slice().reverse();
   const matches=all.filter(m=>(!pinned||marks.includes(m.id)) && searchText([m.title,m.place,m.speaker,m.text,...m.options].join(' ')).includes(term));
   const entry=matches.find(m=>m.id===selection)||matches[0];
+  const [history,setHistory]=useState<{id:string;query:string;pinned:boolean}[]>([]);
+  const trail=history.filter(step=>all.some(m=>m.id===step.id));
+  const prior=trail.at(-1);
+  const nav=useRef<HTMLElement>(null);
+  useEffect(()=>{
+    const current=nav.current?.querySelector<HTMLElement>('[aria-current=true]');
+    if(current)current.scrollIntoView({block:'nearest'});
+  },[entry?.id,editing]);
+  function visit(id:string){
+    if(!entry)return;
+    setHistory([...trail.slice(-49),{id:entry.id,query,pinned}]);
+    if(!matches.some(m=>m.id===id)){setPinned(false);setQuery('');}
+    select(id);
+  }
+  function back(){
+    if(!prior)return;
+    setHistory(trail.slice(0,-1));
+    setQuery(prior.query);
+    setPinned(prior.pinned&&marks.includes(prior.id));
+    select(prior.id);
+  }
   function toggle(id:string) {
     const next=marks.includes(id)?marks.filter(item=>item!==id):[...marks,id];
     setMarks(next);
@@ -49,7 +71,8 @@ export function Journey({close,initial,objective,recap}:{recap?:boolean;close:()
           <button aria-label="Só marcadas" title="Só marcadas neste computador" aria-pressed={pinned} onClick={()=>setPinned(!pinned)}><Bookmark/></button>
         </div>
         <small>{matches.length} de {all.length} {all.length===1?'cena':'cenas'} · últimas 100</small>
-        <nav>{matches.map(m=><button key={m.id} aria-current={m.id===entry?.id} onClick={()=>select(m.id)}>
+        {prior&&<button className="journey-back" onClick={back}><Undo2/>Voltar a {all.find(m=>m.id===prior.id)?.title}</button>}
+        <nav ref={nav}>{matches.map(m=><button key={m.id} aria-current={m.id===entry?.id} onClick={()=>select(m.id)}>
           <img alt="" src={m.image?resolveAssetUrl(m.image):'/title-bg/'+m.art+'.jpg'}/>
           <span>{m.title}<small>{new Date(m.timestamp).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}</small></span>
           {marks.includes(m.id)&&<Bookmark/>}
@@ -67,7 +90,7 @@ export function Journey({close,initial,objective,recap}:{recap?:boolean;close:()
               {entry.choice===i?<Check/>:<Circle/>}<span>{label}</span>
               {entry.totals&&<b>{entry.totals[i]} {entry.totals[i]===1?'voto':'votos'}</b>}
             </div>)}
-            {entry.nextTitle&&<p className="v-line"><CornerDownRight/>A seguir · {entry.nextTitle}</p>}
+            <JourneyLinks archive={all} entry={entry} visit={visit}/>
           </div></>:<div className="v-empty"><BookOpen/>{all.length?'Nenhuma cena com esses filtros.':'Sua primeira cena aparecerá aqui quando o mestre a apresentar.'}</div>}
         {quests.length>0 && <section className="v-page-body v-quests">
           <strong><Compass/>Missões em andamento</strong>

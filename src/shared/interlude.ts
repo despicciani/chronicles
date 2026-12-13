@@ -47,6 +47,7 @@ export type Memory = SceneDraft & {
   totals?:number[];
   choice?:number;
   nextTitle?:string;
+  nextId?:string;
 };
 
 export function sceneIdentity(d:SceneDraft) {

@@ -1,0 +1,18 @@
+.journey-path,.journey-related>div{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.v-journey .journey-path button,.v-journey .journey-related button{background:none;border:0;text-align:left;overflow-wrap:anywhere;min-width:0}
+.v-journey .journey-path button{max-width:100%;padding:6px 9px;justify-content:flex-start}
+.v-journey .journey-path button:has(span:first-child){margin-left:auto;text-align:right;justify-content:flex-end}
+.journey-path small,.journey-related span small{display:block;font-weight:400}
+.journey-related{margin-top:14px;border-top:1px solid #bfa47335;padding-top:12px}
+.journey-related>small{letter-spacing:.14em;text-transform:uppercase}
+.v-journey .journey-related>div button{border:1px solid #b2965e52;border-radius:13px 3px;max-width:100%}
+.journey-related b{color:#baaa93;font-variant-numeric:tabular-nums}
+.journey-related button[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.journey-related ol{margin:10px 0 0 8px;padding:0 0 0 8px;border-left:1px solid #bca27650;list-style:none}
+.journey-related li{position:relative}
+.journey-related li::before{content:'';position:absolute;left:-12px;top:calc(50% - 3px);width:7px;height:7px;background:#c0a570;transform:rotate(45deg)}
+.v-journey .journey-related li button{display:grid;grid-template-columns:minmax(72px,26%) 1fr auto;width:100%;padding:9px;gap:12px}
+.journey-related time{font-size:12px;font-weight:400;color:#c5b8a2}
+.v-journey .journey-back{justify-content:flex-start;text-align:left;overflow-wrap:anywhere;flex:none}
+.v-journey .v-pages aside{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#796343 #110f0f}
+.v-journey .v-pages nav:not(:empty){min-height:65px}

@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.74').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.75').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -838,13 +838,39 @@ app.whenReady().then(async () => {
       assert.doesNotMatch(await c.run("JSON.stringify([table.sceneView,table.campaign.sceneMemories])"),/Amélia|Secreto/);
       assert.equal(await c.run('table.sceneView.place'),'Abadia de Âmbar');
     }
+    for(const [text,speaker,place] of [['O sino se cala.','O Peregrino','Abadia de Âmbar'],['O sino volta a tocar.','A Guardiã','Praça do Rei']]){
+      const draft={art:'forja',title:'O retorno',text,speaker,place,options:[]};
+      assert.equal(await gm.run("table.sceneCommand({kind:'advance',id:table.sceneView.id,draft:"+JSON.stringify(draft)+"})"),true);
+      await until(()=>gm.run("table.sceneView.text==="+JSON.stringify(text)),'advanced');
+    }
     await gm.run("table.sceneCommand({kind:'close',id:table.sceneView.id})");
     await until(()=>run("!table.sceneView"),'closed');
     await find(player,'guardia','O juramento');
     await until(()=>run("!!document.querySelector('.v-journey .scene-speaker')"),'diary');
-    await gm.run("table.sceneCommand({kind:'recap',pages:[{id:table.campaign.sceneMemories.at(-1).id,text:'O sino.'}]})");
+    await fill(player,'.v-journey aside input','juramento');
+    await click('.v-page-body .v-line button');
+    await click('.v-journey aside .v-line button');
+    await click('.journey-path button');
+    const line="document.querySelector('.v-journey .v-art p').textContent";
+    assert.equal(await run(line),'O sino se cala.');
+    await click('.journey-path button:last-child');
+    assert.equal(await run(line),'O sino volta a tocar.');
+    await click('.journey-back');
+    await click('.journey-back');
+    assert.equal(await run("document.querySelector('.v-journey aside input').value"),'juramento');
+    assert.equal(await run("document.querySelector('.v-journey aside .v-line button').ariaPressed"),'true');
+    await click('.journey-related > div button');
+    await run("const page=document.querySelector('.v-pages article');page.scrollTop=page.scrollHeight;void 0");
+    await shot('diario75');
+    await click('.journey-related li button');
+    assert.equal(await run(line),'O sino volta a tocar.');
+    await click('.journey-back');
+    await click('.journey-related > div button:last-child');
+    await click('.journey-related li button');
+    assert.equal(await run(line),'O sino se cala.');
+    await gm.run("table.sceneCommand({kind:'recap',pages:[{id:table.campaign.sceneMemories[0].id,text:'O sino.'}]})");
     await until(()=>other.run(visible),'recap');
-    console.log('PASS concealed NPC, public alias, portrait, late join, search, diary and recap');return;
+    console.log('PASS concealed NPC, public alias, portrait, late join, same-title navigation, bookmark restoration, related scenes and recap');return;
   }
   if(process.argv.includes('--ticks')){
     await gm.run(`table.updateCampaign(c=>{

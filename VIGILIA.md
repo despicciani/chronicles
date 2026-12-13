@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 75 · Caminhos no diário
+
+Em **Diário da jornada**, use **Outras cenas** para rever aparições do mesmo nome público ou voltar a um lugar. A busca ignora acentos e só compara campos do mesmo tipo. **Voltar a** recupera a cena de origem e os filtros.
+
+**Anterior** e **A seguir** ligam as cenas que o mestre encadeou durante a apresentação. Duas cenas podem ter o mesmo título. Cenas antigas sem vínculo continuam com a indicação em texto. O diário conserva as últimas 100 cenas da mesa.
+
 ## Vigília 74 · Lugar e personagem
 
 Em **Ctrl+K → Direção de cena**, abra **Lugar e personagem**. Escreva o lugar ou copie o nome do mapa com o alfinete. Escolha alguém da campanha, reutilize uma aparição do diário ou envie um retrato. Para um NPC oculto, digite um apelido. Confira a prévia antes de apresentar. A imagem também fica pública.

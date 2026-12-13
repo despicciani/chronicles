@@ -3631,7 +3631,7 @@ io.on('connection', (socket) => {
       const memories:Memory[] = (campaignState.sceneMemories || []).filter(m=>m.id!==scene.id).slice(-99);
       if (command.kind==='advance') {
         const prior = memories.findIndex(m=>m.id===command.id);
-        if (prior>=0) memories[prior] = {...memories[prior],choice:command.choice,nextTitle:scene.title};
+        if (prior>=0) memories[prior] = {...memories[prior],choice:command.choice,nextTitle:scene.title,nextId:scene.id};
       }
       const timestamp = campaignState.sceneMemories?.find(m=>m.id===scene.id)?.timestamp || entry.timestamp;
       memories.push({...publicDraft(scene),id:scene.id,timestamp,totals:scene.totals});

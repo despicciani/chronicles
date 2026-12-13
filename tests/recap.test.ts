@@ -1,3 +1,4 @@
+import {journeyLinks} from '../src/utils/journeyLinks';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Interlude,type Memory,type SceneCommand} from '../src/shared/interlude';
@@ -53,4 +54,18 @@ test('reject unsafe or anonymous portraits and oversized location names',()=>{
     assert.equal(room.apply({kind:'open',draft:{...memory,...patch}},true,'gm'),false);
     assert.equal(room.view('a'),null);
   }
+});
+
+test('diary links use the exact follow-up and public fields, never title or prose guesses',()=>{
+  const first={...memory,nextTitle:'O porto',nextId:'b',speaker:'A Guardiã',place:'Pátio'};
+  const last={...archive[1],id:'c',speaker:'A   Guardia',place:'Pátio do Rei'};
+  const log=[first,{...archive[1],text:'A Guardiã',place:'patio'},last];
+  const links=journeyLinks(log,first);
+  assert.equal(links.next,log[1]);
+  assert.equal(journeyLinks(log,log[1]).previous,first);
+  assert.deepEqual(links.place,[log[1]]);
+  assert.deepEqual(links.speaker,[last]);
+  assert.equal(journeyLinks(log,{...first,nextId:undefined}).next,undefined);
+  assert.equal(journeyLinks([first,last],first).next,undefined);
+  assert.deepEqual(journeyLinks(log,log[1]).speaker,[]);
 });

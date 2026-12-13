@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.74').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.75').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {planTravel} from './src/shared/partyTravel';window.planTravel=planTravel; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -145,6 +145,7 @@ app.whenReady().then(async () => {
   assert.deepEqual(await player.run("table.campaign.sceneMemories[0].totals"),[2,0]);
   assert.equal(await player.run("table.campaign.sceneMemories[0].choice"),1);
   assert.equal(await player.run("table.campaign.sceneMemories[0].nextTitle"),'O cais');
+  assert.equal(await player.run("table.campaign.sceneMemories[0].nextId"),await player.run("table.sceneView.id"));
   assert.equal(await player.run("table.sceneView.participation"),0);
   assert.equal(await player.run("table.campaign.sceneMemories.some(m=>'mine' in m || 'note' in m || 'paths' in m)"),false);
   console.log('PASS private scripts, isolated ballots, GM branching and public journey');
