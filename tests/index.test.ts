@@ -33,3 +33,5 @@ import './featherFall.test';
 import './duelDefense.test';
 import './deathSave.test';
 import './rescue.test';
+
+import './tableSearch.test';

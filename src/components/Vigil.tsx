@@ -2,8 +2,9 @@ import { useLayoutEffect, useEffect, useRef, useState } from 'react';
 import {restoreTablePanels} from './DraggablePanel';
 import {PackDelivery} from './PackDelivery';
 import {PartyTravel} from './stage/PartyTravel';
-import { PanelsTopLeft, Archive, Package, MapPin, Clapperboard, Hourglass, Minus, Plus, BookOpen, CloudRain, Compass, Dices, Eye, Feather, Moon, Search, Sparkles, Sun, User, X, type LucideIcon } from 'lucide-react';
+import { Star, PanelsTopLeft, Archive, Package, MapPin, Clapperboard, Hourglass, Minus, Plus, BookOpen, CloudRain, Compass, Dices, Eye, Feather, Moon, Search, Sparkles, Sun, User, X, type LucideIcon } from 'lucide-react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
+import {readBookmarks,tableSearch} from '../utils/tableSearch';
 import { searchText } from '../utils/searchText';
 import type { ActiveModalType } from './TopHeader';
 import { volumes } from './GrimoireNavigation';
@@ -22,12 +23,12 @@ const moods = [
   { title:'Neve ao anoitecer', weather:'snow', timeOfDay:'dusk', Icon:Moon },
   { title:'Céu limpo', weather:'none', timeOfDay:'none', Icon:Sun },
 ] as const;
-type Action = { title:string; hint:string; Icon:LucideIcon; run?:()=>void; detail?:string };
+type Action = { bookmark?:string; title:string; hint:string; Icon:LucideIcon; run?:()=>void; detail?:string };
 type Props = { open:(id:ActiveModalType)=>void; chronicle:()=>void; blocked:boolean };
 
 export function Vigil({open, chronicle, blocked}: Props) {
-  const {campaign,role,activeCharacterId,myCharacter,strikeReels,sceneView,runGmCommand,updateCampaign,viewedMapId,quickRollFormula,showTacticalAlert} =
-    useCampaignFields('campaign','role','activeCharacterId','myCharacter','strikeReels','sceneView','runGmCommand','updateCampaign','viewedMapId','quickRollFormula','showTacticalAlert');
+  const {campaign,role,myPlayerId,activeCharacterId,myCharacter,strikeReels,sceneView,runGmCommand,updateCampaign,viewedMapId,quickRollFormula,showTacticalAlert} =
+    useCampaignFields('campaign','role','myPlayerId','activeCharacterId','myCharacter','strikeReels','sceneView','runGmCommand','updateCampaign','viewedMapId','quickRollFormula','showTacticalAlert');
   const [objective,setObjective]=useState<string>();
   const [memory,setMemory]=useState<string>();
   const [mode,setMode] = useState<'index'|'director'|'clock'|'journey'|'evidence'|'gallery'|'recap'|null>(null);
@@ -40,6 +41,19 @@ export function Vigil({open, chronicle, blocked}: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const gm = role==='gm';
+  const bookmarkKey=JSON.stringify(['vigilia:bookmarks',campaign.id,role,myPlayerId]);
+  const [saved,setSaved]=useState(()=>({key:bookmarkKey,ids:readBookmarks(bookmarkKey)}));
+  const pins=saved.key===bookmarkKey?saved.ids:readBookmarks(bookmarkKey);
+  function toggleBookmark(action?:Action){
+    const id=action?.bookmark;
+    if(!id)return;
+    const ids=pins.includes(id)?pins.filter(key=>key!==id):[id,...pins];
+    setSaved({key:bookmarkKey,ids});
+    try{localStorage.setItem(bookmarkKey,JSON.stringify(ids));}
+    catch{showTacticalAlert('Favoritos disponíveis apenas até fechar o jogo.');}
+    setCursor(0);
+    input.current?.focus();
+  }
   const map = campaign.maps.find(m=>m.id===viewedMapId);
   const clock = campaign.storyClocks?.find(c=>c.mapId===map?.id);
   useLayoutEffect(()=>{
@@ -133,27 +147,27 @@ export function Vigil({open, chronicle, blocked}: Props) {
   }
   function results() {
     const list:Action[]=[];
-    if (gm && map) list.push({title:clock?'Gerenciar relógio':'Relógio de tensão',hint:'Progresso compartilhado neste mapa',Icon:Hourglass,run:()=>setMode('clock')});
-    if (gm) list.push({title:'Direção de cena',hint:'Narração, arte e votação secreta',Icon:Feather,run:()=>setMode('director')});
-    if (gm && map) list.push({title:'Lembretes de cena',hint:'Marcar no mapa · só o mestre',Icon:Compass,run:()=>window.dispatchEvent(new Event('vigilia:cues'))});
+    if (gm && map) list.push({bookmark:'clock',title:clock?'Gerenciar relógio':'Relógio de tensão',hint:'Progresso compartilhado neste mapa',Icon:Hourglass,run:()=>setMode('clock')});
+    if (gm) list.push({bookmark:'director',title:'Direção de cena',hint:'Narração, arte e votação secreta',Icon:Feather,run:()=>setMode('director')});
+    if (gm && map) list.push({bookmark:'cues',title:'Lembretes de cena',hint:'Marcar no mapa · só o mestre',Icon:Compass,run:()=>window.dispatchEvent(new Event('vigilia:cues'))});
     const journal=(id?:string)=>{setObjective(undefined);setMemory(id);setMode('journey');};
     const sender=gm?(campaign.characters.find(h=>h.id===activeCharacterId)||campaign.characters[0]):myCharacter;
-    if(sender)list.push({title:'Entregar itens e ouro',hint:'Mochila · Transferir e consultar histórico',Icon:Package,run:()=>window.dispatchEvent(new CustomEvent('vigilia:delivery',{detail:{from:sender.id}}))});
-    if(sender)list.push({title:'Baú do grupo',hint:'Guardar e retirar itens e ouro · Histórico',Icon:Archive,run:()=>window.dispatchEvent(new CustomEvent('vigilia:delivery',{detail:{from:sender.id,vault:true}}))});
-    list.push({title:'Diário da jornada',hint:'Cenas, decisões e missões',Icon:BookOpen,run:()=>journal()});
-    list.push({title:'Minhas pistas',hint:'Arquivo pessoal · anotações e missões',Icon:Feather,run:()=>setMode('evidence')});
-    list.push({title:'Teatro de golpes',hint:'Animações · pixel art · mapa de treino · bloqueio · rever ataques',Icon:Clapperboard,run:()=>setMode('gallery')});
-    if(gm)list.push({title:'Na última sessão',hint:'Recapitular · preparar resumo do diário',Icon:BookOpen,run:()=>setMode('recap')});
-    if(gm&&map)list.push({title:'Viagem do grupo',hint:'Atlas · Trazer tokens e escolher a chegada',Icon:Compass,run:()=>window.dispatchEvent(new Event('vigilia:travel'))});
-    if(gm&&map)list.push({title:'Reforços e emboscadas',hint:'Posicionar criaturas · guardar formações neste mapa',Icon:MapPin,run:()=>openDeployment()});
-    list.push({title:'Ficha do herói',hint:'C',Icon:User,run:()=>open('sheet')},
-      {title:'Crônica da mesa',hint:'Tab',Icon:BookOpen,run:chronicle});
-    list.push({title:'Restaurar posições dos painéis',hint:'Reorganizar janelas arrastáveis desta tela',Icon:PanelsTopLeft,run:()=>{
+    if(sender)list.push({bookmark:'delivery',title:'Entregar itens e ouro',hint:'Mochila · Transferir e consultar histórico',Icon:Package,run:()=>window.dispatchEvent(new CustomEvent('vigilia:delivery',{detail:{from:sender.id}}))});
+    if(sender)list.push({bookmark:'vault',title:'Baú do grupo',hint:'Guardar e retirar itens e ouro · Histórico',Icon:Archive,run:()=>window.dispatchEvent(new CustomEvent('vigilia:delivery',{detail:{from:sender.id,vault:true}}))});
+    list.push({bookmark:'journal',title:'Diário da jornada',hint:'Cenas, decisões e missões',Icon:BookOpen,run:()=>journal()});
+    list.push({bookmark:'evidence',title:'Minhas pistas',hint:'Arquivo pessoal · anotações e missões',Icon:Feather,run:()=>setMode('evidence')});
+    list.push({bookmark:'gallery',title:'Teatro de golpes',hint:'Animações · pixel art · mapa de treino · bloqueio · rever ataques',Icon:Clapperboard,run:()=>setMode('gallery')});
+    if(gm)list.push({bookmark:'recap',title:'Na última sessão',hint:'Recapitular · preparar resumo do diário',Icon:BookOpen,run:()=>setMode('recap')});
+    if(gm&&map)list.push({bookmark:'travel',title:'Viagem do grupo',hint:'Atlas · Trazer tokens e escolher a chegada',Icon:Compass,run:()=>window.dispatchEvent(new Event('vigilia:travel'))});
+    if(gm&&map)list.push({bookmark:'deployment',title:'Reforços e emboscadas',hint:'Posicionar criaturas · guardar formações neste mapa',Icon:MapPin,run:()=>openDeployment()});
+    list.push({bookmark:'sheet',title:'Ficha do herói',hint:'C',Icon:User,run:()=>open('sheet')},
+      {bookmark:'chronicle',title:'Crônica da mesa',hint:'Tab',Icon:BookOpen,run:chronicle});
+    list.push({bookmark:'reset',title:'Restaurar posições dos painéis',hint:'Reorganizar janelas arrastáveis desta tela',Icon:PanelsTopLeft,run:()=>{
       restoreTablePanels();
       showTacticalAlert('Painéis restaurados nesta janela.');
     }});
-    if (!campaign.combat.active) list.push({title:'Contemplar o mapa',hint:'Ocultar painéis · Esc para voltar',Icon:Eye,run:()=>setFocus(true)});
-    for (const volume of volumes) if (gm || !volume.gmOnly) list.push({title:volume.label,hint:volume.desc,Icon:volume.Icon,run:()=>open(volume.id)});
+    if (!campaign.combat.active) list.push({bookmark:'focus',title:'Contemplar o mapa',hint:'Ocultar painéis · Esc para voltar',Icon:Eye,run:()=>setFocus(true)});
+    for (const volume of volumes) if (gm || !volume.gmOnly) list.push({bookmark:volume.id,title:volume.label,hint:volume.desc,Icon:volume.Icon,run:()=>open(volume.id)});
     if (gm && map) for (const mood of moods) list.push({title:mood.title,Icon:mood.Icon,hint:'Clima · '+map.name+(map.weatherEffectsEnabled?' · Regras de clima ativas':''),run:()=>{
       updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id===map.id?{...m,weather:mood.weather,timeOfDay:mood.timeOfDay}:m)}));
       showTacticalAlert(mood.title+' · '+map.name);
@@ -163,32 +177,42 @@ export function Vigil({open, chronicle, blocked}: Props) {
     let roll:Action|undefined;
     if (/^(?:[1-9]|[1-4]\d|50)?d(?:4|6|8|10|12|20|100)(?:[+-]\d{1,3})?$/.test(formula))
       roll={title:'Rolar '+formula,hint:'Abrir dados',Icon:Dices,run:()=>quickRollFormula('Rolagem rápida',formula)};
-    for (const q of campaign.questLog||[]) if (q.status==='active') list.push({title:q.title,hint:'Missão em andamento',Icon:Compass,detail:q.description});
-    if (term) {
+    for (const q of campaign.questLog||[]) if (q.status==='active') list.push({bookmark:"quest/"+q.id,title:q.title,hint:'Missão em andamento',Icon:Compass,detail:q.description});
+    if (term||pins.some(id=>id.includes('/'))) {
+      const add=(entry:Action)=>{if(term||pins.includes(entry.bookmark||''))list.push(entry);};
       for (const m of (campaign.sceneMemories||[]).slice().reverse()) {
-        list.push({title:m.title,hint:'Diário · '+new Date(m.timestamp).toLocaleDateString('pt-BR'),Icon:BookOpen,run:()=>journal(m.id)});
+        add({bookmark:"memory/"+m.id,title:m.title,hint:'Diário · '+new Date(m.timestamp).toLocaleDateString('pt-BR'),Icon:BookOpen,run:()=>journal(m.id)});
       }
       const book=campaign.compendium;
       if(gm&&map){
-        for(const encounter of campaign.savedEncounters||[])if(encounter.entries.length)list.push({
+        for(const encounter of campaign.savedEncounters||[])if(encounter.entries.length)add({bookmark:"encounter/"+encounter.id,
           title:encounter.name,hint:'Encontro · Posicionar no mapa',Icon:MapPin,run:()=>openDeployment({encounterId:encounter.id})});
-        for(const m of book.monsters)list.push({title:m.name,hint:'Bestiário · ND '+m.cr+' · Posicionar',Icon:MapPin,run:()=>openDeployment({monsterId:m.id})});
+        for(const m of book.monsters)add({bookmark:"monster/"+m.id,title:m.name,hint:'Bestiário · ND '+m.cr+' · Posicionar',Icon:MapPin,run:()=>openDeployment({monsterId:m.id})});
       }
       for (const [kind, entries] of [['Condição',book.conditions],['Habilidade',book.abilities],['Item',book.items],['Perícia',book.skills]] as const) {
         for (const entry of entries) {
+          const bookmark=kind+'/'+entry.id;
+          if(!term&&!pins.includes(bookmark))continue;
           const facts=[kind];
           const info:string[]=[];
-          if ('costMp' in entry && entry.costMp && (!entry.costResourceId || entry.costResourceId==='mp')) info.push(entry.costMp+' PM');
+          if ('costMp' in entry && entry.costMp) {
+            const id=entry.costResourceId||'mp';
+            const label=id==='mp'?campaign.settings.resourceShort||'PM':id==='hp'?'PV':book.customResources?.find(res=>res.id===id)?.shortName;
+            if(label)info.push(entry.costMp+' '+label);
+          }
           if ('damageFormula' in entry && entry.damageFormula) info.push(entry.damageFormula+' '+(entry.damageType||''));
           if ('range' in entry && entry.range) info.push(entry.range);
-          list.push({title:entry.name,Icon:BookOpen,hint:[...facts,...info].join(' · '),detail:entry.description||'Sem descrição no compêndio.'});
+          add({bookmark,title:entry.name,Icon:BookOpen,hint:[...facts,...info].join(' · '),detail:entry.description||'Sem descrição no compêndio.'});
         }
       }
     }
-    const matches=list.filter(a=>searchText(a.title+' '+a.hint).includes(term)).sort((a,b)=>Number(searchText(b.title).startsWith(term))-Number(searchText(a.title).startsWith(term)));
+    const matches=tableSearch(list,term,pins);
     return roll?[roll,...matches]:matches;
   }
   const rows=mode==='index'?results():[];
+  const selected=Math.min(cursor,Math.max(0,rows.length-1));
+  const pinned=(row:Action)=>!!row.bookmark&&pins.includes(row.bookmark);
+  const hasPins=!query.trim()&&rows.some(pinned);
   return <>
     <PackDelivery key={'parcel-'+campaign.id}/>
     {gm&&<PartyTravel key={campaign.id}/>}
@@ -225,15 +249,32 @@ export function Vigil({open, chronicle, blocked}: Props) {
           <>
           <header><Search/><input ref={input} value={query} aria-label="Buscar na mesa" placeholder="Buscar ações, regras, itens ou rolar 2d6+3" onChange={e=>{setQuery(e.target.value);setCursor(0);}}
             onKeyDown={e=>{
-              if (e.key==='Enter') choose(rows[cursor]);
+              if(e.nativeEvent.isComposing)return;
+              if(e.ctrlKey&&e.key.toLowerCase()==='d'){
+                e.preventDefault();toggleBookmark(rows[selected]);return;
+              }
+              if (e.key==='Enter'){e.preventDefault();choose(rows[selected]);}
               if (rows.length && ['ArrowDown','ArrowUp'].includes(e.key)) {
-                e.preventDefault();setCursor((cursor+(e.key==='ArrowDown'?1:-1)+rows.length)%rows.length);
+                e.preventDefault();setCursor((selected+(e.key==='ArrowDown'?1:-1)+rows.length)%rows.length);
               }
             }}/><button aria-label="Fechar" onClick={close}><X/></button></header>
-          <div className="v-results">{rows.map((row,i)=><button key={i} aria-current={i===cursor} onClick={()=>choose(row)}>
-            <row.Icon/><span>{row.title}</span><small>{row.hint}</small>
-          </button>)}{!rows.length && <p>Nenhum resultado. Tente o nome de uma habilidade ou item.</p>}</div>
-          <footer>↑ ↓ Navegar　 Enter Abrir　 Esc Fechar</footer></>}
+          <div className="v-results">
+            {hasPins&&<div className="v-section">Favoritos</div>}
+            {rows.map((row,i)=><div key={row.bookmark||row.title+i}>
+              {hasPins&&i>0&&pinned(rows[i-1])&&!pinned(row)&&<div className="v-section">Na mesa</div>}
+              <div className="v-command">
+                <button aria-current={i===selected} onClick={()=>choose(row)}>
+                  <row.Icon/><span>{row.title}</span><small>{row.hint}</small>
+                </button>
+                {row.bookmark&&<button className="v-bookmark" aria-pressed={pinned(row)}
+                  aria-label={(pinned(row)?'Desafixar ':'Fixar ')+row.title}
+                  title={pinned(row)?'Remover dos favoritos':'Fixar nos favoritos'}
+                  onClick={()=>toggleBookmark(row)}><Star/><span className="sr-only">Favorito</span></button>}
+              </div>
+            </div>)}
+            {!rows.length && <p>Nenhum resultado. Tente o nome de uma habilidade ou item.</p>}
+          </div>
+          <footer>↑ ↓ Navegar　 Enter Abrir　 Ctrl+D Favorito　 Esc Fechar</footer></>}
         </section>}
     </dialog>}
   </>;

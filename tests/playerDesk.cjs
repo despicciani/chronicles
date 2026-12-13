@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.51').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.52').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -49,6 +49,7 @@ app.whenReady().then(async () => {
     if(!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
+    if(process.argv.includes('--bookmarks'))await run('window.watchMap=true');
     if(process.argv.includes('--save-roster'))await run('window.watchMap=true;window.csTest=true');
     if(process.argv.includes('--seats'))await run(role==='gm'?'window.watchMap=true':'window.seatTest=true');
     if(process.argv.includes('--opening'))await run('window.openingTest=true;window.watchMap=true');
@@ -119,6 +120,63 @@ app.whenReady().then(async () => {
     assert.deepEqual(await run("[table.myCharacter.hp,table.campaign.combat.combatants[0].reactionAvailable]"),[hp,false]);
     console.log('PASS two falls, competing rescues, stale manual roll, one log and payment, 24m self rescue');
     return;
+  }
+  if(process.argv.includes('--bookmarks')){
+    const showMenu=async (client)=>{
+      await client.run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true}));void 0");
+      await until(()=>client.run("!!document.querySelector('.v-results button')"),'command menu');
+    };
+    const search=async(client,term)=>{
+      await client.run("var q=document.querySelector('.v-index input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,"+JSON.stringify(term)+");q.dispatchEvent(new Event('input',{bubbles:true}));void 0");
+      await wait(120);
+    };
+    const selected="document.querySelector('.v-results [aria-current=true] span')?.textContent";
+    const keys=async(client,key,ctrl=false)=>{
+      await client.run("document.querySelector('.v-index input').dispatchEvent(new KeyboardEvent('keydown',{key:"+JSON.stringify(key)+",ctrlKey:"+ctrl+",bubbles:true,cancelable:true}));void 0");
+      await wait(150);
+    };
+    await showMenu(gm);
+    await search(gm,'pedir tsete');
+    assert.equal(await gm.run(selected),'Escudo do Mestre');
+    await keys(gm,'d',true);
+    await search(gm,'');
+    assert.equal(await gm.run(selected),'Escudo do Mestre');
+    await showMenu(player);
+    await search(player,'pedir tsete');
+    assert.equal(await run(selected),undefined);
+    await search(player,'musica');
+    assert.equal(await run(selected),'Som & Ambiente');
+    await click('.v-bookmark');
+    await search(player,'fogo bola');
+    assert.equal(await run(selected),'Bola de Fogo');
+    await keys(player,'d',true);
+    await keys(player,'Enter');
+    await until(()=>run("document.querySelector('.v-index article')?.innerText.includes('Bola de Fogo')"),'bookmark detail');
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));void 0");
+    await until(()=>run("document.querySelector('.v-index input')?.value==='fogo bola'"),'back');
+    await search(player,'2d6 + 3');
+    assert.equal(await run(selected),'Rolar 2d6+3');
+    await search(player,'');
+    assert.equal(await run(selected),'Bola de Fogo');
+    await w.webContents.capturePage();await wait(200);
+    assert.ok(await run("Array.from(document.querySelectorAll('.v-bookmark')).every(b=>{const r=b.getBoundingClientRect(),l=b.previousElementSibling.getBoundingClientRect();return r.left>=l.right-1&&Math.abs(r.top+r.bottom-l.top-l.bottom)<2})"));
+    const box=await run("(()=>{const r=document.querySelector('.v-index').getBoundingClientRect();return {x:Math.floor(r.left)-12,y:Math.floor(r.top)-12,width:Math.ceil(r.width)+24,height:Math.ceil(r.height)+24}})()");
+    fs.writeFileSync('release/previews/favoritos52.png',(await w.webContents.capturePage(box)).toPNG());
+    w.destroy();
+    const back=await open('player');
+    await until(()=>back.run("!!table.myCharacter"),'rejoin');
+    await showMenu(back);
+    assert.equal(await back.run(selected),'Bola de Fogo');
+    await keys(back,'d',true);
+    assert.equal(await back.run(selected),'Som & Ambiente');
+    await search(back,'fogo bola');await keys(back,'d',true);await search(back,'');
+    assert.equal(await back.run(selected),'Bola de Fogo');
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,abilities:c.compendium.abilities.filter(a=>a.name!=='Bola de Fogo')}}))");
+    await until(()=>back.run("!table.campaign.compendium.abilities.some(a=>a.name==='Bola de Fogo')"),'changed campaign');
+    await search(back,'fogo bola');
+    assert.notEqual(await back.run(selected),'Bola de Fogo');
+    assert.equal(await back.run("document.querySelectorAll('.v-bookmark[aria-pressed=true]').length"),0);
+    console.log('PASS aliases, typos, scoped bookmarks, keyboard detail, dice, reconnect and removed ability');return;
   }
   if(process.argv.includes('--panels')){
     w.setContentSize(1366,820);await wait(150);

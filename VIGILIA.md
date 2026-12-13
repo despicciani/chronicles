@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 52 · Favoritos da mesa
+
+- Abra Ctrl+K e clique na estrela ou use Ctrl+D na linha selecionada. Ferramentas, missões e referências fixadas aparecem primeiro. Para remover, repita o gesto.
+- A busca aceita termos em outra ordem (“fogo bola”), apelidos (“música”, “pedir teste”) e pequenos erros de digitação. Fórmulas como 2d6+3 continuam abrindo os dados.
+- Os favoritos ficam neste dispositivo, separados por campanha, jogador e papel. Cada entrada usa a versão atual do compêndio. Referências removidas deixam de aparecer.
+
 ## Vigília 51 · Janelas da mesa
 
 - Arraste o puxador para reposicionar a ficha rápida, o elenco, as salvaguardas ou a fila de pedidos. Esc durante o arrasto cancela o movimento.
