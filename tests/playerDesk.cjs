@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.125').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.126').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -3289,6 +3289,59 @@ app.whenReady().then(async () => {
       await filter('Cartas');
       assert.deepEqual(await list(),['Carta de Lyria']);
       assert.doesNotMatch(await run("document.querySelector('.satchel-row').innerText"),/Anel|Equipar/);
+      if(process.argv.includes('--letter')){
+        const readLetter='.satchel-row button[title^="Abrir e ler"]';
+        await click(readLetter);
+        const body=()=>run("document.querySelector('.missive article').textContent");
+        assert.equal(await body(),'A cera azul traz a marca da lua.');
+        await click('.missive footer button');
+        const story=['Ragnar,','A última balsa parte ao cair da noite. O barqueiro vai pedir duas moedas. Dê a ele só uma.','Guarde a outra para a travessia de volta. Se ouvir o sino de Íris, apague a lanterna e espere.','Na margem leste, procure a casa de janelas verdes. Há uma chave sob o terceiro degrau.','Quando o rio baixar, siga as marcas de carvão até a ponte velha.','A guarda trocou de turno. Não use a estrada.','Deixei o mapa no forro do seu casaco.','Íris sabe onde encontrar os outros.','— Lyria'].join('\n\n');
+        await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,items:c.compendium.items.map(i=>i.id==='mail'?{...i,letterText:"+JSON.stringify(story)+",imageUrl:'/vignettes/keep.svg'}:i)}}))");
+        await until(()=>run("!!table.campaign.compendium.items.find(i=>i.id==='mail').letterText"),'letter body update');
+        await click(readLetter);
+        assert.equal(await body(),story);
+        assert.equal(await gm.run("!!document.querySelector('.missive')"),false);
+        const captureLetter=async name=>{
+          for(let i=0;i<4;i++){await player.w.webContents.capturePage();await wait(195)}
+          const box=await run("(()=>{const d=document.querySelector('.missive');const b=d.getBoundingClientRect();return {x:Math.floor(b.x)-5,y:Math.floor(b.y)-5,width:Math.ceil(b.width)+10,height:Math.ceil(b.height)+10}})()");
+          fs.writeFileSync('release/previews/'+name+'126.png',(await player.w.webContents.capturePage(box)).toPNG());
+        };
+        await captureLetter('letter');
+        await click('.missive-print');
+        await until(()=>run("!!document.querySelector('.lens-sheet img')?.naturalWidth"),'illustration');
+        await click('.lens-controls [title^=Ampliar]');
+        assert.equal(await run("document.querySelector('.lens-controls output').textContent"),'140%');
+        await click('.clue-lens header button');
+        await click('.missive [aria-label="Leitura noturna"]');
+        await click('.missive [aria-label="Aumentar letra"]');
+        await run("(()=>{const el=document.querySelector('.missive input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'iris');el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+        await click('.missive [aria-label="Próxima"]');
+        assert.equal(await run("document.querySelector('.missive output').textContent"),'2/2');
+        assert.equal(await body(),story);
+        assert.equal(await run("document.querySelector('.missive mark[data-current=true]').textContent"),'Íris');
+        await captureLetter('night');
+        const pos=()=>run("document.querySelector('.missive-page').scrollTop");
+        assert.ok(await pos()>0);
+        const esc=()=>run("document.querySelector('.missive input').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))");
+        await esc();await wait(160);
+        assert.equal(await run("document.querySelectorAll('.missive mark').length"),0);
+        const y=await pos();assert.ok(y>0);
+        await esc();await wait(130);await click(readLetter);
+        await wait(450);
+        assert.ok(Math.abs(await pos()-y)<3,'saved reading position');
+        assert.equal(await run("document.querySelector('.missive').dataset.paper"),'night');
+        player.w.setContentSize(395,420);await wait(550);await player.w.webContents.capturePage();await wait(220);
+        assert.ok(await run("(()=>{const el=document.querySelector('.missive');return el.scrollWidth<=el.clientWidth+1&&el.querySelector('footer').getBoundingClientRect().bottom<=innerHeight&&el.querySelector('.missive-page').clientHeight>70})()"));
+        await click('.missive footer button');
+        await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,items:c.compendium.items.map(i=>i.id==='mail'?{...i,letterText:'☀️ O selo de Íris'}:i)}}))");
+        await until(()=>run("table.campaign.compendium.items.find(i=>i.id==='mail').letterText.startsWith('☀')"),'revised letter');
+        await click(readLetter);
+        await run("(()=>{const el=document.querySelector('.missive input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'iris');el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+        await until(()=>run("document.querySelector('.missive mark')?.textContent==='Íris'"),'match after variation selector');
+        await click('.missive footer button');
+        assert.deepEqual(await gm.run(inventory),snap);
+        console.log('PASS private letter, fallback, attached illustration, lens, accents, resume, night mode and narrow window');return;
+      }
       await filter('Consumíveis');
       assert.equal((await list()).length,1);
       await filter('Acessórios');

@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 126 · Correspondência
+
+Em **Ficha → Inventário → Cartas**, use **Ler carta**. A leitura é local. Você pode ajustar o tamanho da letra, alternar entre pergaminho e leitura noturna e abrir a ilustração na lupa.
+
+Use **Ctrl+F** para buscar dentro da carta, **Enter** e **Shift+Enter** para percorrer as ocorrências. **Esc** sai da lupa, limpa a busca ou guarda a carta, conforme a tela aberta. A janela lembra a posição em cada carta até o jogo ser fechado.
+
 ## Vigília 125 · Mochila
 
 Em **Ficha → Inventário**, selecione uma categoria pelos ícones. Os números contam entradas da mochila, com as pilhas agrupadas. Combine a busca por nome, efeito, técnica ou anotação com **Equipados**, **Mágicos** e **Com cargas**. A seta circular limpa a busca e os filtros.

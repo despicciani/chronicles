@@ -45,6 +45,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import {LetterReader} from './LetterReader';
 import {ClassPath} from './ClassPath';
 import React, { useRef, useState } from 'react';
 import { FocusControl } from './FocusControl';
@@ -141,11 +142,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
 
   const jumpToClass=useRef(false);
   const heroFileInputRef = useRef<HTMLInputElement | null>(null);
-  const [readingLetterItem, setReadingLetterItem] = useState<{
-    name: string;
-    text: string;
-    imageUrl?: string;
-  } | null>(null);
+  const [openLetter,setOpenLetter]=useState<{heroId:string;entryId:string}|null>(null);
   const deliver=(from:string,entryId?:string)=>window.dispatchEvent(new CustomEvent('vigilia:delivery',{detail:{from,entryId}}));
 
   const dock = useTableDock();
@@ -471,6 +468,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
     }))
     .filter((x) => x.item && x.item.attackFormula);
 
+  const mail=openLetter?.heroId===character.id?character.inventory.find(e=>e.id===openLetter.entryId):undefined;
+  const letter=mail&&campaign.compendium.items.find(i=>i.id===mail.itemId&&i.type==='Carta');
   const {entries:packEntries,counts,total}=tab==='inventory'?browsePack(character,campaign.compendium,pack):
     {entries:[],counts:new Map(),total:0};
 
@@ -2835,11 +2834,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                           <button
                             type="button"
                             onClick={() =>
-                              setReadingLetterItem({
-                                name: item.name,
-                                text: item.letterText || item.description || 'Pergaminho em branco.',
-                                imageUrl: item.imageUrl,
-                              })
+                              setOpenLetter({heroId:character.id,entryId:inv.id})
                             }
                             className="rpg-btn-primary px-2.5 py-1 rounded text-[11px] font-display font-bold cursor-pointer"
                             title="Abrir e ler esta carta (visível apenas para você)"
@@ -3559,63 +3554,11 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
         </OrnateFrame>
       </div>
 
-      {/* Personal Letter / Scroll Reader Modal (Visible ONLY to the owner reading it!) */}
-      {readingLetterItem && (
-        <div
-          className="fixed inset-0 z-[80] bg-[#040508]/82 backdrop-blur-[3px] flex items-center justify-center p-4"
-          onClick={() => setReadingLetterItem(null)}
-        >
-          <div
-            className="max-w-xl w-full animate-modal-unfurl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <OrnateFrame
-              accentColor="#b89146"
-              cornerSize={16}
-              className="rpg-panel rpg-grain rounded-lg p-5 space-y-4"
-            >
-              <div className="flex items-start justify-between gap-3 border-b pb-3" style={{ borderColor: 'var(--border-subtle)' }}>
-                <div>
-                  <div className="text-[10px] font-display uppercase tracking-[0.16em] text-[#a69b88]">
-                    Carta Pessoal — Visível apenas para você
-                  </div>
-                  <h3 className="font-display font-bold text-lg chronicle-gold-text mt-0.5">
-                    {readingLetterItem.name}
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setReadingLetterItem(null)}
-                  className="rpg-card w-8 h-8 rounded flex items-center justify-center cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              {readingLetterItem.imageUrl && (
-                <div className="rounded overflow-hidden border border-[#b89146]/30 bg-black/40">
-                  <img
-                    src={resolveAssetUrl(readingLetterItem.imageUrl)}
-                    alt={readingLetterItem.name}
-                    className="w-full max-h-[40vh] object-contain"
-                  />
-                </div>
-              )}
-              <div className="rpg-well rounded p-4 max-h-[45vh] overflow-y-auto text-base font-lore leading-relaxed whitespace-pre-wrap text-[#ece4d5]">
-                {readingLetterItem.text}
-              </div>
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setReadingLetterItem(null)}
-                  className="rpg-btn-primary px-4 py-1.5 rounded text-xs cursor-pointer"
-                >
-                  Guardar Carta
-                </button>
-              </div>
-            </OrnateFrame>
-          </div>
-        </div>
-      )}
+      {letter&&mail&&<LetterReader key={mail.id} title={letter.name}
+        bookmark={JSON.stringify([campaign.id,role,character.id,mail.id,letter.id])}
+        src={letter.imageUrl?resolveAssetUrl(letter.imageUrl):undefined}
+        text={letter.letterText?.trim()?letter.letterText:letter.description||'Pergaminho em branco.'}
+        close={()=>setOpenLetter(null)}/>}
     </div>
   );
 };

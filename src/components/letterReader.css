@@ -1,0 +1,70 @@
+dialog.missive[open]{
+  position:fixed;inset:0;margin:auto;padding:0;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;
+  width:min(720px,96vw);max-height:94vh;max-width:96vw;overflow:hidden;
+  color:#f6e4c3;background:#141317;border:1px solid #aa8754;border-radius:19px 4px;
+  box-shadow:0 20px 70px #030203dd,inset 0 0 0 3px #171418,inset 0 0 0 4px #6f5736
+}
+.missive::backdrop{background:#050509bc;backdrop-filter:blur(4px)}
+.missive :is(header,nav,button,small,label,footer){display:flex;align-items:center;gap:7px}
+.missive button{cursor:pointer;color:inherit;justify-content:center;min-width:31px;min-height:31px;font:600 16px Alegreya,serif;border-radius:5px}
+.missive button:hover:enabled{color:#ffe6ac;background:#b1975a24}
+.missive button:disabled{opacity:.45;cursor:default}
+.missive :focus-visible{outline:2px solid #c5914b;outline-offset:-2px}
+.missive svg{width:17px;height:17px;flex:none}
+.missive header{
+  margin:5px 5px 0;gap:16px;padding:13px 16px;min-height:86px;border-radius:14px 2px 0 0;
+  background:linear-gradient(90deg,#1d191e 10%,#1d191eee 43%,transparent 74%,#17151aba),url('/vignettes/ink.svg') right center/auto 100% no-repeat;
+  image-rendering:pixelated
+}
+.missive header>div{min-width:0;margin-right:auto;text-shadow:0 2px 5px #000,0 0 7px #100a07}
+.missive header i{
+  display:grid;place-items:center;flex:none;width:47px;height:47px;color:#fbc992;
+  border-radius:45% 55% 43% 48%;border:2px solid #88312a;outline:1px solid #401310;
+  background:radial-gradient(ellipse at 40% 30%,#a43f2c,#671c1b 63%,#a33726);
+  box-shadow:0 4px 8px #000b,inset 1px 2px 2px #e3845799,inset -1px -2px 1px #450d0e
+}
+.missive header i svg{width:37px;height:37px;border:1px solid #cc7956;border-radius:50%;padding:6px;filter:drop-shadow(0 1px #320c0c)}
+.missive header small{font:600 11px var(--font-ui);text-transform:uppercase;letter-spacing:.13em;color:#e6bf86}
+.missive header small svg{width:12px}
+.missive h2{margin:3px 0 0;font:600 clamp(18px,3.2vw,26px)/1.2 Cinzel,Georgia,serif;overflow-wrap:anywhere;max-height:12vh;padding-block:3px;overflow:auto}
+.missive header button{align-self:flex-start;background:#141216d6;border:1px solid #604e38}
+.missive nav{flex-wrap:wrap;padding:5px 14px;gap:3px;border-block:1px solid #8d6e43;background:linear-gradient(90deg,#241e1c,#181719)}
+.missive nav label{flex:1 1 165px;background:#100e10;padding:0 8px;border-radius:4px;margin-right:6px;color:#cdad7d}
+.missive input{min-width:0;width:100%;background:none;color:#eee2cc;padding:5px;font:15px Alegreya,serif}
+.missive output{font-size:12px;white-space:nowrap}
+.missive-page{
+  padding:clamp(18px,4vw,42px) clamp(20px,6vw,64px) 16px;margin-inline:5px;
+  overflow-anchor:none;overflow:auto;overscroll-behavior:contain;scrollbar-color:#8f653c transparent;
+  background:repeating-linear-gradient(105deg,#58321004 0 1px,transparent 1px 4px),
+    radial-gradient(ellipse at 30% 25%,#f8e8c8,#e8d3ad 72%,#cfaf7c);
+  box-shadow:inset 0 0 27px #6e431c4d; color:#352118;
+}
+.missive[data-paper=night] .missive-page{background:radial-gradient(ellipse at 50% 30%,#28262b,#1a191e);color:#e9d7ba;box-shadow:inset 0 1px 18px #07040899}
+.missive-page article{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font:500 21px/1.48 'Cormorant Garamond',Georgia,serif}
+.missive-page article::selection{background:#75352a;color:#fff7dd}
+.missive-page mark{background:#edbd5c;color:#2d190c}
+.missive-page mark[data-current=true]{background:#8b3024;color:#fff3d3;outline:1px solid #fbce79}
+.missive .missive-print{position:relative;overflow:hidden;display:block;width:100%;height:clamp(95px,19vh,185px);border:1px solid #896441;background:#1b1717;margin:0 auto 22px;cursor:zoom-in}
+.missive .missive-print img{width:100%;height:100%;object-fit:contain;background:#17151a}
+.missive-print svg{position:absolute;bottom:7px;right:7px;color:#f7da9e;background:#0c0b0fe0;width:34px;height:34px;padding:7px;border:1px solid #a9834c;border-radius:50%}
+.missive-end{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:22px;opacity:.68}
+.missive-end:before,.missive-end:after{content:"";width:22%;height:1px;background:linear-gradient(90deg,transparent,currentColor)}
+.missive-end:after{rotate:180deg}
+.missive footer{justify-content:center;padding:7px;border-top:1px solid #9a7446}
+.missive footer button{color:#f1d19a;padding-inline:16px}
+@media(max-height:470px),(max-width:510px){
+  .missive header{min-height:0;padding:5px 8px;gap:8px}
+  .missive header i{display:none}
+  .missive nav{padding:3px 7px}
+  .missive footer{padding:3px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .missive[open] header i{animation:seal-settle .47s .1s ease-out backwards}
+  .missive[open] .missive-page{animation:unseal .48s cubic-bezier(.22,.74,.28,1) backwards;transition:color .21s}
+  .missive[open] article{animation:ink-dry .42s .14s ease-out backwards}
+  .missive-print svg{transition:scale .2s}
+  .missive-print:hover svg{scale:1.12}
+}
+@keyframes seal-settle{from{opacity:0;transform:scale(1.36) rotate(19deg)}56%{transform:scale(.94) rotate(-3deg)}}
+@keyframes unseal{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0)}}
+@keyframes ink-dry{from{opacity:.15;translate:0 -4px}}
