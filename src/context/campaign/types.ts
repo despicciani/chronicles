@@ -341,6 +341,7 @@ export interface CampaignContextValue {
   setCharacterConcentration: (characterId: string, spellName: string | null) => void;
   chatMessages: ChatMessageEntry[];
   unreadChatCount: number;
+  unreadChatIds: ReadonlySet<string>;
   sendChatMessage: (
     text: string,
     recipientName?: string,
@@ -356,7 +357,7 @@ export interface CampaignContextValue {
       };
     }
   ) => Promise<string|null>;
-  markChatRead: () => void;
+  markChatRead: (ids:string[]) => void;
 
   // Lobby Actions
   createNewCampaign: (params: {

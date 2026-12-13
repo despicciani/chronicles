@@ -70,11 +70,11 @@ export function whisperPair(m:ChatMessageEntry){
   return [from,to].sort();
 }
 
-export function whisperThreads(messages:ChatMessageEntry[],options:ChatDestination[],id:string,gm:boolean){
+export function whisperThreads(messages:ChatMessageEntry[],options:ChatDestination[],id:string,gm:boolean,pending?:ReadonlySet<string>){
   const self=gm?'gm':'player:'+id;
   const labels=new Map(options.map(o=>[o.key,o.label]));
   const label=(k:string)=>labels.get(k)??(k==='gm'?'Mestre':'Ausente · '+k.slice(-5));
-  const result=new Map<string,{key:string;name:string;reply?:string;right:string;count:number}>();
+  const result=new Map<string,{key:string;name:string;reply?:string;right:string;count:number;unread:number}>();
   for(let i=messages.length-1;i>=0;i--){
     const m=messages[i];
     if(!visibleMessage(m,id,gm))continue;
@@ -82,10 +82,11 @@ export function whisperThreads(messages:ChatMessageEntry[],options:ChatDestinati
     if(!pair)continue;
     const key=JSON.stringify(pair);
     const thread=result.get(key);
-    if(thread){thread.count++;continue}
+    const unread=pending?.has(m.id)?1:0;
+    if(thread){thread.count++;thread.unread+=unread;continue}
     const other=pair.includes(self)?pair.find(k=>k!==self):undefined;
     result.set(key,{key,name:other?label(other):pair.map(label).join(' ↔ '),
-      reply:other&&labels.has(other)?other:undefined,right:other?self:pair[1],count:1});
+      reply:other&&labels.has(other)?other:undefined,right:other?self:pair[1],count:1,unread});
   }
   return result;
 }

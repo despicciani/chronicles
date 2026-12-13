@@ -7,6 +7,7 @@ import {concealHealth,outcomeText,targetOutcome} from '../shared/combatOutcome';
 import {chronicleReplays} from '../shared/strikeReels';
 import {ChronicleReplay} from './ChronicleReplay';
 import {sceneName} from './StrikeGallery';
+import {useChatReading} from './useChatReading';
 import {WhisperThreads} from './WhisperThreads';
 import {audience,planMessage,whisperPair,whisperThreads} from '../shared/chat';
 import './chat.css';
@@ -93,14 +94,14 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     updateCampaign,
 
     chatMessages,
-    unreadChatCount,
+    unreadChatCount,unreadChatIds,
     sendChatMessage,
     markChatRead,
     serverUrl,
     resolveAssetUrl, strikeReels, viewedMapId, activeDuel, activeSavePrompt, pendingManualRoll,
   } = useCampaignFields(
     'campaign', 'role', 'myPlayerId', 'myCharacter', 'connectedPlayers',
-    'applyDamage', 'updateCampaign', 'chatMessages', 'unreadChatCount', 'sendChatMessage',
+    'applyDamage', 'updateCampaign', 'chatMessages', 'unreadChatCount','unreadChatIds', 'sendChatMessage',
     'markChatRead', 'serverUrl', 'resolveAssetUrl', 'strikeReels', 'viewedMapId', 'activeDuel', 'activeSavePrompt', 'pendingManualRoll'
   );
 
@@ -122,7 +123,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
   const [thread,selectThread]=useState('');
   const [onlyWhispers,setOnlyWhispers]=useState(false);
   const paused=useRef(false);
-  const [below,showBelow]=useState(false);
+  const previousChatBottom=useRef(0);
   const [speech,setSpeech]=useState(false);
   const [sending,setSending]=useState(false);
   const [failure,chatError]=useState('');
@@ -229,15 +230,6 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     [combatEntries, combatFilter, groupedEvents, historyQuery, role, campaign,clips,onlyFilms]
   );
 
-  useEffect(() => {
-    if (!open || activeTab !== 'chat' || onlyWhispers || chatSearch){
-      paused.current=false;showBelow(false);return;
-    }
-    if(paused.current&&chatMessages.at(-1)?.senderPlayerId!==myPlayerId){showBelow(true);return;}
-    paused.current=false;showBelow(false);markChatRead();
-    chatEndRef.current?.scrollIntoView({block:'nearest'});
-  }, [open, activeTab, chatMessages.at(-1)?.id, markChatRead, onlyWhispers, chatSearch]);
-
   const latest=filteredCombat.at(-1)?.id;
   const goToLatest=()=>{
     const list=combatScrollRef.current;
@@ -272,24 +264,52 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     [connectedPlayers,campaign.characters,campaign.gmName,myPlayerId,role]);
   const plan=planMessage(chatInput,!!pendingChatImage,recipientOptions,chatRecipient);
   const missing=chatRecipient&&!recipientOptions.some(d=>d.key===chatRecipient);
-  const threads=useMemo(()=>whisperThreads(chatMessages,recipientOptions,myPlayerId,role==='gm'),
-    [chatMessages,recipientOptions,myPlayerId,role]);
+  const threads=useMemo(()=>whisperThreads(chatMessages,recipientOptions,myPlayerId,role==='gm',unreadChatIds),
+    [chatMessages,recipientOptions,myPlayerId,role,unreadChatIds]);
   const focused=onlyWhispers&&thread?threads.get(thread):undefined;
   const reading=!!(onlyWhispers&&thread&&(!focused?.reply||focused.reply!==chatRecipient));
   const transcript=chatMessages.filter(m=>(!onlyWhispers||(m.isWhisper&&(!thread||JSON.stringify(whisperPair(m))===thread)))&&(!chatSearch.trim()||
     searchText([maskHiddenNameForRole(m.senderName,role,campaign,m.speakerTokenId),m.recipientName,m.text].join(' ')).includes(searchText(chatSearch))));
   const lastVisible=transcript.at(-1)?.id;
-  const readingBack=useRef(false);
+  const panel=useChatReading(open&&activeTab==='chat',transcript.map(m=>m.id),unreadChatIds,markChatRead);
+  const firstPending=chatMessages.find(m=>unreadChatIds.has(m.id));
+  const outside=unreadChatCount-transcript.filter(m=>unreadChatIds.has(m.id)).length;
+  const jumping=useRef('');
+  const focusMessage=(id:string,focus=true)=>{
+    const el=Array.from(panel.current?.querySelectorAll<HTMLElement>('[data-message-id]')??[]).find(node=>node.dataset.messageId===id);
+    if(!el)return false;
+    el.scrollIntoView({block:'center'});
+    if(focus)el.focus({preventScroll:true});
+    return true;
+  };
   useLayoutEffect(()=>{
-    readingBack.current=false;
-    showBelow(false);
+    paused.current=false;previousChatBottom.current=0;
+    if(!open||activeTab!=='chat')return;
+    if(chatSearch)return;
+    const requested=!!jumping.current;
+    const first=jumping.current||transcript.find(m=>unreadChatIds.has(m.id))?.id;
+    jumping.current='';
+    if(first&&focusMessage(first,requested)){
+      const el=panel.current!;
+      paused.current=el.scrollHeight-el.scrollTop-el.clientHeight>30;
+    }else if(!chatSearch)chatEndRef.current?.scrollIntoView({block:'nearest'});
   },[open,activeTab,thread,onlyWhispers,chatSearch]);
-  useEffect(()=>{
-    if(!open||activeTab!=='chat'||!onlyWhispers||chatSearch)return;
-    if(readingBack.current&&transcript.at(-1)?.senderPlayerId!==myPlayerId){showBelow(true);return}
-    chatEndRef.current?.scrollIntoView({block:'nearest'});
-    showBelow(false);
-  },[open,activeTab,thread,onlyWhispers,chatSearch,lastVisible,myPlayerId]);
+  useLayoutEffect(()=>{
+    if(!open||activeTab!=='chat'||chatSearch||paused.current)return;
+    const el=panel.current;
+    if(!el)return;
+    if(previousChatBottom.current-el.scrollTop>30){paused.current=true;return}
+    el.scrollTop=el.scrollHeight;
+  },[lastVisible]);
+  useLayoutEffect(()=>{
+    const el=panel.current;
+    if(el)previousChatBottom.current=el.scrollHeight-el.clientHeight;
+  },[open,activeTab,thread,onlyWhispers,chatSearch,lastVisible,!!firstPending]);
+  function jumpToUnread(){
+    if(!firstPending||focusMessage(firstPending.id))return;
+    jumping.current=firstPending.id;
+    selectThread('');setOnlyWhispers(false);setChatSearch('');
+  }
   function address(key:string){
     if(sending||uploadingChatImage)return;
     if(key!==focused?.reply)selectThread('');
@@ -462,7 +482,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
             onClick={() => {
               if (unreadChatCount > 0) {
                 setActiveTab('chat');
-                markChatRead();
+
               }
               onOpen();
             }}
@@ -578,7 +598,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
               aria-pressed={activeTab === 'chat'}
               onClick={() => {
                 setActiveTab('chat');
-                markChatRead();
+
               }}
               className={`relative px-2 py-1.5 rounded text-[11px] font-display font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition ${
                 activeTab === 'chat'
@@ -1023,17 +1043,9 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                 if(peer)address(peer);
                 selectThread(key);setChatSearch('');
               }}/>}
-            <div onScroll={e=>{
-              if(chatSearch)return;
-              if(onlyWhispers){
-                const el=e.currentTarget;
-                readingBack.current=el.scrollHeight-el.scrollTop-el.clientHeight>30;
-                if(!readingBack.current)showBelow(false);
-                return;
-              }
+            <div ref={panel} onScroll={e=>{
               const el=e.currentTarget;
               paused.current=el.scrollHeight-el.scrollTop-el.clientHeight>30;
-              if(!paused.current&&below){showBelow(false);markChatRead();}
             }} className="chat-transcript flex-1 overflow-y-auto p-3 space-y-2 min-h-0 bg-[#090b10]">
               {transcript.map((msg) => {
                 const other=msg.senderPlayerId===myPlayerId?
@@ -1043,6 +1055,9 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                 return (
                 <div
                   key={msg.id}
+                  tabIndex={-1}
+                  data-message-id={msg.id}
+                  data-unread={unreadChatIds.has(msg.id)||undefined}
                   data-side={focused?(msg.senderRole==='gm'?'gm':'player:'+msg.senderPlayerId)===focused.right?'right':'left':undefined}
                   data-channel={msg.isWhisper ? 'whisper' : 'table'}
                   className={`rounded-md p-2.5 text-xs border ${
@@ -1124,10 +1139,11 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
               <div ref={chatEndRef} />
             </div>
 
-            {below&&<button className="v-chat-latest" onClick={()=>{
-              readingBack.current=false;paused.current=false;showBelow(false);if(!onlyWhispers)markChatRead();
-              chatEndRef.current?.scrollIntoView({block:'nearest'});
-            }}>Novas mensagens ↓</button>}
+            {firstPending&&<button type="button" className="chat-unread" onClick={jumpToUnread}>
+              <MessageSquare/><strong>{unreadChatCount} {unreadChatCount===1?'não lida':'não lidas'}</strong>
+              {outside>0&&<small>· {outside===unreadChatCount?'':outside+' '}fora do filtro</small>}
+              <span>Ver primeira</span>
+            </button>}
             {!reading&&<form
               onSubmit={handleChatSubmit}
               className="chat-composer p-2.5 border-t space-y-2 shrink-0 bg-[#0d0f16]"

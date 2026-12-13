@@ -60,3 +60,13 @@
 .whisper-threads button:hover{color:white}
 .whisper-threads small{width:100%;font:12px var(--font-ui);color:#ceb9d8}
 @media(prefers-reduced-motion:no-preference){.whisper-threads{animation:chat-fold .22s ease-out}}
+
+.chat-unread{display:flex;align-items:center;gap:7px;flex:none;background:linear-gradient(100deg,#453420,#221e1a);border-top:1px solid #967448;padding:7px 12px;color:#f7daa2;cursor:pointer;font:12px var(--font-ui)}
+.chat-unread svg{width:14px;height:14px}
+.chat-unread strong{font:600 15px Alegreya,Georgia,serif}
+.chat-unread small{color:#e0c59f;font-size:11px}
+.chat-unread span{margin-left:auto}
+.chat-unread:hover span{text-decoration:underline}
+.chat-transcript [data-unread=true]{box-shadow:inset 0 0 0 1px #d9ad63}
+.chat-transcript [data-message-id]:focus-visible{outline:1px solid #eac687;outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){.chat-unread{animation:chat-fold .2s ease-out}.chat-transcript>[data-message-id]{transition:box-shadow .3s}}

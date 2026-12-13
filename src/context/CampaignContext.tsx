@@ -12,6 +12,7 @@ import { duelUnavailable } from '../shared/duelAvailability';
 import { claimLoot, type LootClaim } from '../shared/lootClaims';
 import {matchingHero} from '../shared/heroSeat';
 import {eventId as newEventId} from '../utils/eventId';
+import {emptyInbox,receiveChat,readChat,hydrateChat} from '../shared/chatInbox';
 import {audience,planMessage,visibleMessage} from '../shared/chat';
 import { forecast } from '../shared/rollForecast';
 import { attackDiceFormula, validDiceFormula } from '../shared/rulesEngine';
@@ -585,8 +586,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   opportunityQueueRef.current = opportunityQueue;
   const opportunityPrompt = opportunityQueue[0] || null;
   const [activeSavePrompt, setActiveSavePrompt] = useState<TacticalSavePrompt | null>(null);
-  const [chatMessages, setChatMessages] = useState<ChatMessageEntry[]>([]);
-  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [inbox,setInbox]=useState(emptyInbox);
+  const {messages:chatMessages,unread:unreadChatIds}=inbox;
+  const unreadChatCount=unreadChatIds.size;
   const {pixelStrike,playStrike,clearReels,strikeReels}=useStrikeReels(campaign.id,inLobby,role);
   const [pendingRollId,setPendingRollId]=useState<string|null>(null);
   const [requestingRoll,setRequestingRoll]=useState<string|null>(null);
@@ -1300,12 +1302,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     socket.on('chat:new', (msg: ChatMessageEntry) => {
       if (!mounted || !msg?.id) return;
       if(!visibleMessage(msg,myPlayerId,roleRef.current==='gm'))return;
-      setChatMessages((prev) =>
-        prev.some((m) => m.id === msg.id) ? prev : [...prev, msg].slice(-150)
-      );
-      if (msg.senderPlayerId !== myPlayerId) {
-        setUnreadChatCount((c) => c + 1);
-      }
+      setInbox(prev=>receiveChat(prev,msg,msg.senderPlayerId===myPlayerId));
     });
 
     socket.on(
@@ -7705,19 +7702,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const rawChat = campaign.chatLog || [];
     const canSeeMsg=(m:ChatMessageEntry)=>visibleMessage(m,myPlayerId,role==='gm');
     const visible = rawChat.filter(canSeeMsg);
-    const switchedCampaign = lastChatCampaignIdRef.current !== campaign.id;
-    lastChatCampaignIdRef.current = campaign.id;
-    setChatMessages((prev) => {
-      if (switchedCampaign) {
-        return visible.slice(-150);
-      }
-      const byId = new Map<string, ChatMessageEntry>();
-      visible.forEach((m) => byId.set(m.id, m));
-      prev.filter(canSeeMsg).forEach((m) => {
-        if (!byId.has(m.id)) byId.set(m.id, m);
-      });
-      return Array.from(byId.values()).slice(-150);
-    });
+    const identity=JSON.stringify([campaign.id,myPlayerId,role]);
+    const switchedCampaign=lastChatCampaignIdRef.current!==identity;
+    lastChatCampaignIdRef.current=identity;
+    setInbox(prev=>hydrateChat(switchedCampaign?emptyInbox():prev,visible));
   }, [campaign.chatLog, campaign.id, myCharacter?.name, myPlayerId, myPlayerName, role]);
 
   const getTokenSaveBonus = useCallback(
@@ -8905,7 +8893,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } else if(serverUrlRef.current||isWhisper){
         return 'Sem conexão. A mensagem continua no campo de texto.';
       } else {
-        setChatMessages(prev=>[...prev,msg].slice(-150));
+        setInbox(prev=>receiveChat(prev,msg,true));
       }
 
       // Trigger floating RP Speech Bubble on map token when /falar was used or GM spoke as NPC/Monster
@@ -8944,8 +8932,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [emitTokenSpeech, myPlayerColor, myPlayerId, myPlayerName]
   );
 
-  const markChatRead = useCallback(() => {
-    setUnreadChatCount(0);
+  const markChatRead = useCallback((ids:string[]) => {
+    setInbox(prev=>readChat(prev,ids));
   }, []);
 
   useEffect(() => {
@@ -11072,7 +11060,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         triggerAoESavePrompt,
         setCharacterConcentration,
         chatMessages,
-        unreadChatCount,
+        unreadChatCount,unreadChatIds,
         sendChatMessage,
         markChatRead,
         createNewCampaign,

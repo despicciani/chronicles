@@ -18,7 +18,7 @@ export function WhisperThreads({conversations,selected,busy,choose}:Props){
         title={active?.name||'Escolher uma conversa'} onChange={e=>choose(e.target.value)}>
         <option value="">Todos os sussurros</option>
         {selected&&!active&&<option value={selected} disabled>Fora do histórico</option>}
-        {Array.from(conversations.values(),t=><option key={t.key} value={t.key}>{t.name} · {t.count}</option>)}
+        {Array.from(conversations.values(),t=><option key={t.key} value={t.key}>{t.name} · {t.count}{t.unread?' ('+t.unread+(t.unread===1?' nova':' novas')+')':''}</option>)}
       </select>
       <span aria-hidden>{active?active.name:selected?'Fora do histórico':'Todos os sussurros'}
         {active&&<b>{active.count}</b>}</span>

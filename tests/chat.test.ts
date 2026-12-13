@@ -49,3 +49,29 @@ test('private conversations use both participant IDs, not display names or speak
   assert.equal(observed.count,1);
   assert.equal(whisperThreads(rows,opts,'newOwner',false).size,0);
 });
+
+import {emptyInbox,hydrateChat,receiveChat,readChat} from '../src/shared/chatInbox';
+
+test('only new incoming messages count once, and reading one does not clear the others',()=>{
+  const line=(id:string)=>({id} as ChatMessageEntry);
+  let state=hydrateChat(emptyInbox(),[line('old')]);
+  for(const id of ['a','b','a','self'])state=receiveChat(state,line(id),id==='self');
+  assert.deepEqual([...state.unread],['a','b']);
+  state=readChat(state,['a']);
+  assert.equal(receiveChat(state,line('a'),false),state);
+  assert.deepEqual([...state.unread],['b']);
+  assert.deepEqual([...hydrateChat(emptyInbox(),state.messages).unread],[]);
+});
+test('the chat limit evicts unread rows and old messages never reappear after the latest',()=>{
+  const line=(id:number)=>({id:String(id)} as ChatMessageEntry);
+  let state=emptyInbox();
+  for(let i=0;i<151;i++)state=receiveChat(state,line(i),false);
+  assert.equal(state.unread.size,150);
+  assert.equal(state.unread.has('0'),false);
+  state=hydrateChat(state,Array.from({length:150},(_,i)=>line(i+2)));
+  assert.equal(state.messages[0].id,'2');
+  assert.equal(state.messages.at(-1)?.id,'151');
+  assert.equal(state.unread.size,149);
+  const live=receiveChat(state,line(152),false);
+  assert.equal(hydrateChat(live,state.messages).messages.at(-1)?.id,'152');
+});

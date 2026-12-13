@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.143').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.144').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -1644,6 +1644,10 @@ app.whenReady().then(async () => {
     await send(player,'Guarde até o anoitecer.','player:witness');
     await send(gm,'Você ouve passos ao norte.','player:player');
     await send(witness,'Vou procurar pegadas.','gm');
+    if(process.argv.includes('--unread')){
+      for(let i=0;i<6;i++){await w.webContents.capturePage();await wait(140)}
+      assert.equal(await run('table.unreadChatCount'),0);
+    }
     const choose=async(c)=>{await hit(c,'.v-chat-tools button');
       await c.run("(()=>{const el=document.querySelector('.whisper-threads select');el.value=Array.from(el.options).find(o=>o.value.includes('player:witness')&&o.value.includes('player:player')).value;el.dispatchEvent(new Event('change',{bubbles:true}))})()");
       await wait(200)};
@@ -1655,6 +1659,47 @@ app.whenReady().then(async () => {
     }
     assert.equal(await gm.run("!!document.querySelector('.chat-composer')"),false);
     assert.equal(await run("document.querySelector('.chat-composer select').value"),'player:witness');
+    if(process.argv.includes('--unread')){
+      const settle=async()=>{for(let i=0;i<6;i++){await w.webContents.capturePage();await wait(140)}};
+      await settle();
+      await send(gm,'O sino toca.','');
+      await send(witness,'Segure a porta.','player:player');
+      await settle();
+      const pending="table.chatMessages.filter(m=>table.unreadChatIds.has(m.id)).map(m=>m.text)";
+      assert.deepEqual(await run(pending),['O sino toca.']);
+      assert.ok((await run("document.querySelector('.chat-unread').innerText")).includes('fora do filtro'));
+      const rect=await run("(()=>{const r=document.querySelector('.session-chronicle').getBoundingClientRect();return {x:Math.floor(r.left),y:Math.floor(r.top),width:Math.ceil(r.width),height:Math.ceil(r.height)}})()");
+      fs.writeFileSync('release/previews/unread144.png',(await w.webContents.capturePage(rect)).toPNG());
+      await hit(player,'.ledger-masthead button:nth-child(2)');
+      await send(gm,'Ainda há tempo.','player:player');
+      await hit(player,'.ledger-masthead button:nth-child(3)');
+      await settle();
+      assert.deepEqual(await run(pending),['O sino toca.','Ainda há tempo.']);
+      assert.ok(await run("document.querySelector('.whisper-threads select').textContent.includes('1 nova')"));
+      await hit(player,'.chat-unread');
+      await settle();
+      assert.equal(await run('table.unreadChatCount'),0);
+      assert.equal(await run("document.querySelector('.chat-composer select').value"),'player:witness');
+      assert.equal(await run("document.activeElement.textContent.includes('O sino toca.')"),true);
+      for(let i=0;i<7;i++)await send(gm,'Passagem '+i+' pelo corredor escuro. '.repeat(7),'');
+      await settle();
+      await run("document.querySelector('.chat-transcript').scrollTop=0;void 0");
+      await wait(200);
+      await send(witness,'Fiquei na entrada.','player:player');
+      await settle();
+      assert.equal(await run("document.querySelector('.chat-transcript').scrollTop"),0);
+      assert.ok((await run(pending)).includes('Fiquei na entrada.'));
+      await hit(player,'.chat-unread');
+      await settle();
+      assert.equal(await run("document.querySelector('.chat-transcript').scrollTop>0"),true);
+      for(let i=0;i<8&&await run('table.unreadChatCount');i++){
+        const count=await run('table.unreadChatCount');
+        await hit(player,'.chat-unread');await settle();
+        assert.ok(await run('table.unreadChatCount')<count);
+      }
+      assert.equal(await run('table.unreadChatCount'),0);
+      console.log('PASS visible only, hidden whispers, tab switch, jump, scroll and recipient');return;
+    }
     await send(gm,'O sino toca.','');
     await send(witness,'Há outra saída?','player:player');
     for(const c of [player,gm]){

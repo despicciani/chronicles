@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 144 · Mensagens não lidas
+
+A Crônica registra as mensagens recebidas ao vivo que ainda não ficaram em vista. **Ver primeira** leva até a mais antiga e limpa a busca ou o filtro se necessário. O destinatário do rascunho permanece o mesmo. Em **Sussurros**, a lista de conversas mostra quantas mensagens novas há em cada uma.
+
+O contador é local à sessão e acompanha as últimas 150 mensagens disponíveis. O histórico carregado ao abrir uma campanha começa como lido.
+
 ## Vigília 143 · Conversas privadas
 
 Em **Chat → Sussurros**, escolha uma conversa para ler as duas direções da troca e pesquisar dentro dela. Suas mensagens aparecem à direita. Ao abrir uma conversa sua, o destinatário e o rascunho são recuperados. Remover o filtro mantém o destinatário selecionado.
