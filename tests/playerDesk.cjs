@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.67').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.68').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -843,6 +843,15 @@ app.whenReady().then(async () => {
     await point();
     assert.deepEqual(await ids(),['t0','t1']);
     await shot('corrente67');
+    for(const c of [gm,player]) await c.run(`
+      window.waves=[];window.drawn=[];
+      window.addEventListener('chronicles:scene-effect',e=>{
+        if(e.detail.kind==='surface')waves.push([e.detail.id,e.detail.element,e.detail.cells.length]);
+      });
+      new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{
+        const wave=n.matches?.('[data-wave]')?n:n.querySelector?.('[data-wave]');
+        if(wave)drawn.push(wave.dataset.wave);
+      }))).observe(document.body,{childList:true,subtree:true});void 0`);
     const before=await run("table.campaign.characters.map(c=>c.hp)");
     await point('mousedown');
     for(const c of [player,gm]){
@@ -856,7 +865,12 @@ app.whenReady().then(async () => {
     await gm.run("document.querySelector('div.v-chronicle-toggle button').click()");
     await until(()=>gm.run("Array.from(document.querySelectorAll('.chronicle-event')).some(el=>el.textContent.includes('Corrigir valor'))"),'correction controls');
     assert.equal(await gm.run("Array.from(document.querySelectorAll('.chronicle-event button')).filter(b=>b.textContent.includes('Corrigir valor')).length"),2);
-    console.log('PASS direct and area preview, blocked range, healing, replacement, hidden and flying, indirect friendly fire, grouped damage on both clients');return;
+    for(const c of [gm,player]){
+      assert.deepEqual(await c.run("waves.map(w=>w.slice(1))"),[['spark',10]]);
+      await until(()=>c.run("drawn.includes('spark')"),'lightning on water');
+    }
+    assert.deepEqual(await gm.run('waves'),await run('waves'));
+    console.log('PASS one wave per client, direct and area preview, blocked range, healing, replacement, hidden and flying, indirect friendly fire, grouped damage on both clients');return;
   }
   if(process.argv.includes('--ground')){
     const map="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId)";

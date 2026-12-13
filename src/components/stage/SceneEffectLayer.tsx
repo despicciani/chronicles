@@ -42,7 +42,9 @@ function Area({ e, t, visible }: { e: Wave; t: number; visible: (id?: string) =>
   </g>;
 }
 
-function Mark({ e, t, visible }: { e: SceneEffect; t: number; visible: (id?: string) => boolean }) {
+import { SurfaceWave } from './SurfaceWave';
+
+function Mark({ e, t, visible }: { e: Exclude<SceneEffect,{kind:'surface'}>; t: number; visible: (id?: string) => boolean }) {
   if (!visible(e.origin.tokenId)) return null;
   if (e.kind === 'area') return <Area e={e} t={t} visible={visible} />;
   const broken = e.kind === 'broken', held = e.kind === 'held';
@@ -58,8 +60,8 @@ function Mark({ e, t, visible }: { e: SceneEffect; t: number; visible: (id?: str
   </g>;
 }
 
-export function SceneEffectLayer({ map, heroes, cellPx, canSee }: {
-  map: TacticalMap; heroes: Character[]; cellPx: number; canSee: (t: MapToken) => boolean;
+export function SceneEffectLayer({ map, heroes, cellPx, canSee, canSeeCell }: {
+  map: TacticalMap; heroes: Character[]; cellPx: number; canSee: (t: MapToken) => boolean; canSeeCell?: (key: string) => boolean;
 }) {
   const { activeCutIn } = useCampaignFields('activeCutIn');
   const cutIn = useRef(activeCutIn);
@@ -73,8 +75,8 @@ export function SceneEffectLayer({ map, heroes, cellPx, canSee }: {
       raf = 0;
       const drawn: { e: SceneEffect; t: number }[] = [];
       running = running.filter(item => {
-        if (item.e.kind === 'area' && cutIn.current?.mapId === map.id) { item.start = now; return true; }
-        const t = Math.max(0, (now - item.start) / 960);
+        if ((item.e.kind === 'area' || item.e.kind === 'surface') && cutIn.current?.mapId === map.id) { item.start = now; return true; }
+        const t = Math.max(0, (now - item.start) / (item.e.kind === 'surface' ? 1150 : 960));
         if (t >= 1) return false;
         drawn.push({ e: item.e, t }); return true;
       });
@@ -122,6 +124,7 @@ export function SceneEffectLayer({ map, heroes, cellPx, canSee }: {
 
   const visible = (id?: string) => { if (!id) return true; const tok = map.tokens.find(t => t.id === id); return !!tok && canSee(tok) };
   const renderMarks = (items: typeof frames) => items.map(({ e, t }) =>
+    e.kind === 'surface' ? <SurfaceWave key={e.id} cells={e.cells} element={e.element} t={t} visible={canSeeCell}/> :
     <g key={e.id} transform={`translate(${e.origin.x} ${e.origin.y})`}><Mark e={e} t={t} visible={visible} /></g>);
   return <svg aria-hidden="true" className="absolute inset-0 pointer-events-none z-35" width={map.gridWidth * cellPx} height={map.gridHeight * cellPx} viewBox={`0 0 ${map.gridWidth} ${map.gridHeight}`}>
     {renderMarks(frames)}

@@ -27,3 +27,15 @@ test('ice, steam and burning acid predictions respect replacement terrain withou
   assert.equal(predict('Cura'),undefined);
   assert.equal(map.elementalSurfaces['0,0'],'water');
 });
+
+import {validWave,waveSteps} from '../src/shared/surfaceWave';
+
+test('wave meets from two origins and never crosses a hidden or diagonal link',()=>{
+  const cells=[{x:0,y:0,seed:true},{x:1,y:0},{x:2,y:0},{x:3,y:0,seed:true},{x:4,y:1}];
+  assert.deepEqual(waveSteps(cells).map(s=>[s.x,s.depth]),[[0,0],[3,0],[1,1],[2,1]]);
+  assert.equal(waveSteps(cells,k=>k!=='1,0'&&k!=='3,0').length,1);
+  assert.ok(validWave('spark',cells,5,2));
+  assert.ok(!validWave('spark',cells,4,2));
+  assert.ok(!validWave('spark',cells.slice(1,3),5,2));
+  assert.ok(!validWave('spark',Array(121).fill(cells[0]),5,2));
+});

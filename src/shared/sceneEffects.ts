@@ -1,3 +1,4 @@
+import type { SurfaceElement, WaveCell } from './surfaceWave';
 import type { AoETemplate, MapToken } from './types';
 
 export interface ScenePoint { x: number; y: number; tokenId?: string }
@@ -11,7 +12,7 @@ type AreaWave = {
 };
 type Concentration = { kind: 'held' | 'broken' | 'expired'; targets: ScenePoint[] };
 export type SceneEffect = { id: string; mapId: string; origin: ScenePoint; color: string } &
-  (AreaWave | Concentration);
+  (AreaWave | Concentration | {kind:'surface'; element:SurfaceElement; cells:WaveCell[]; targets:[]});
 
 export function showSceneEffect(effect: SceneEffect) {
   window.dispatchEvent(new CustomEvent('chronicles:scene-effect', { detail: effect }));

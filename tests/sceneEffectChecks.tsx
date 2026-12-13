@@ -41,7 +41,7 @@ export async function checkSceneEffects(check: (value: boolean, label: string) =
     callbacks.forEach(callback => callback(performance.now() + after));
   };
   const bindings = (heroes: typeof camp.characters) => <CampaignBindingsProvider value={value}><SceneEffectLayer
-    map={map} heroes={heroes} cellPx={40} canSee={() => true} /></CampaignBindingsProvider>;
+    map={map} heroes={heroes} cellPx={40} canSeeCell={key=>key!=='4,3'} canSee={() => true} /></CampaignBindingsProvider>;
   const play = async (e: SceneEffect) => { await act(async () => { showSceneEffect(e); frame() }) };
   try {
     await act(async () => root.render(bindings([])));
@@ -57,6 +57,14 @@ export async function checkSceneEffects(check: (value: boolean, label: string) =
     check(!!host.querySelector('path[pathLength]:not([stroke-dasharray])'), 'a held concentration save keeps the strand continuous');
     await act(async () => { frame(1100) });
     check(!host.querySelector('path,circle,clipPath'), 'transient effects clear after their last frame');
+    for (const element of ['spark','ice','flame','steam'] as const) {
+      await play({...base,id:element,kind:'surface',element,targets:[],
+        cells:[{x:3,y:3,seed:true},{x:4,y:3},{x:5,y:3}]});
+      check(host.querySelector('[data-wave="'+element+'"] clipPath path')?.getAttribute('d')==='M3 3h1v1h-1Z',
+        element+' stops before a hidden bridge');
+    }
+    await act(async () => frame(1300));
+    check(!host.querySelector('[data-wave]'), 'surface animations clear');
     const hero = {...camp.characters[0], concentratingSpell:'Voo'};
     tok.type = 'character';
     tok.referenceId = hero.id;

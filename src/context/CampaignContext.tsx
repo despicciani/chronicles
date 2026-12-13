@@ -1,3 +1,4 @@
+import { surfaceWave } from '../shared/surfaceWave';
 import { terrainReaction, tokenCells } from '../shared/terrainReaction';
 import { surfaceSummary, type SurfaceTrigger } from '../shared/groundSurface';
 import {areaStrike,saveStrike} from '../shared/weaponRules';
@@ -3890,8 +3891,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         combatLog: [...(prev.combatLog || []).slice(-119), logEntry],
       }));
 
-      // 3. Play synced SFX + VFX burst at puddle center
-      const centerCell = combo.affectedCells[Math.floor(combo.affectedCells.length / 2)];
+      emitSceneEffect({kind:'surface', id:eventId, mapId:activeMap.id, origin:{x:0,y:0},
+        color:'', targets:[], ...surfaceWave(combo,seedCells)});
       if (socketRef.current?.connected) {
         socketRef.current.emit('sound:trigger', {
           action: 'sfx',
@@ -3901,14 +3902,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } else {
         soundEngine.playSfxPreset(combo.sfx);
       }
-      fireProjectileVfx({
-        toX: centerCell.x + 0.5,
-        toY: centerCell.y + 0.5,
-        kind: combo.vfxKind,
-        isCrit: true,
-        title: combo.comboName,
-      });
-
       // 4. Apply bonus damage/condition safely after surface update lands
       if (affectedTokens.length > 0) {
         recordCombatStat(actorName, actorColor, { damage: bonusDmg * affectedTokens.length });
@@ -3927,7 +3920,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }, 160);
       }
     },
-    [applyDamage, fireProjectileVfx, recordCombatStat, updateCampaign]
+    [applyDamage, emitSceneEffect, recordCombatStat, updateCampaign]
   );
 
   const sendHandout = useCallback((handout: Omit<HandoutPayload, 'id' | 'sentAt'>) => {

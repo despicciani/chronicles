@@ -9650,7 +9650,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
             })}
 
             {/* Animated Spell / Arrow Projectiles & Critical Impact Bursts */}
-            <SceneEffectLayer key={activeMap.id} map={activeMap} heroes={campaign.characters} cellPx={cellPx}
+            <SceneEffectLayer canSeeCell={surfaceVisible} key={activeMap.id} map={activeMap} heroes={campaign.characters} cellPx={cellPx}
               canSee={tok => role === 'gm' || ((!tok.isHidden || !!myCharacter && !!tok.visibleToCharacterIds?.includes(myCharacter.id)) &&
                 canSeeFootprint(tok, tok.size, !!myCharacter && tok.referenceId === myCharacter.id))}/>
             <ProjectileVfxCanvas

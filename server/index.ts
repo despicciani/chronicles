@@ -1,3 +1,4 @@
+import { validWave } from '../src/shared/surfaceWave';
 import { surfaceSummary, type SurfaceTrigger } from '../src/shared/groundSurface';
 import {heroSeat,matchingHero} from '../src/shared/heroSeat';
 import {playerInitiative,privateTurnId} from '../src/shared/initiativeVisibility';
@@ -4378,12 +4379,19 @@ io.on('connection', (socket) => {
 
   socket.on('vfx:scene', (effect) => {
     const point = (p: { x?: number; y?: number } | null) => p && Number.isFinite(p.x) && Number.isFinite(p.y);
-    if (!effect || !['area', 'held', 'broken'].includes(effect.kind) ||
+    if (!effect || !['area', 'surface', 'held', 'broken'].includes(effect.kind) ||
         typeof effect.id !== 'string' || typeof effect.color !== 'string' || !point(effect.origin) ||
         !Array.isArray(effect.targets) || !effect.targets.every(point) ||
         !campaignState.maps.some(m => m.id === effect.mapId)) return;
     if (effect.kind === 'area' && (!['sphere', 'cone', 'cube', 'line'].includes(effect.shape) ||
         !Number.isFinite(effect.angle) || !Number.isFinite(effect.radius) || effect.radius <= 0)) return;
+    if (effect.kind === 'surface') {
+      const map = campaignState.maps.find(m=>m.id===effect.mapId);
+      if (!map || !validWave(effect.element, effect.cells, map.gridWidth, map.gridHeight)) return;
+      socket.broadcast.emit('vfx:scene', { kind:'surface', id:effect.id, mapId:map.id,
+        origin:{x:0,y:0}, color:'', element:effect.element, cells:effect.cells, targets:[] });
+      return;
+    }
     socket.broadcast.emit('vfx:scene', effect);
   });
 
