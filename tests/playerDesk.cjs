@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.131').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.132').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -140,6 +140,33 @@ app.whenReady().then(async () => {
     await run(buttons+'[1].click()');
     await until(()=>run("table.pendingAttackChoice?.chargedInventoryEntryId==='relic-b'"),'aim');
     assert.equal(await run('table.pendingAttackChoice.costMp'),0);
+    if(process.argv.includes('--price')){
+      await run("Math.random=()=>0.62;table.startCombatDuel(table.pendingAttackChoice,table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[1]);void 0");
+      await until(()=>run("table.activeDuel?.phase==='ready-attack'"),'prepare relic');
+      const price="document.querySelector('.duel-price')?.textContent";
+      console.log(await run("[table.activeDuel.cost,"+price+",document.querySelector('[role=alert]')?.textContent]"));
+      assert.match(await run(price),/Cetro do Eclipse.*3.*2/);
+      for(let i=0;i<5;i++){await w.webContents.capturePage();await wait(200)}
+      await capture('.duel-price','price132');
+      const adjust=async n=>gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,inventory:h.inventory.map(e=>e.id==='relic-b'?{...e,chargesRemaining:"+n+"}:e)})}))");
+      const recharge=async kind=>gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,items:c.compendium.items.map(i=>i.id==='relic'?{...i,rechargeType:'"+kind+"'}:i)}}))");
+      await recharge('consumable');
+      await adjust(1);
+      await until(()=>run("/Última carga · consome o item/.test("+price+")"),'last unit warning');
+      await capture('.duel-price','priceLast132');
+      await recharge('short-rest');
+      await adjust(0);
+      await until(()=>run("!document.querySelector('.duel-price')&&document.querySelector('.roll-launch')?.disabled"),'empty on other client');
+      await adjust(2);
+      await until(()=>run("/Cargas.*2.*1/.test("+price+")"),'cost updated');
+      await click('.roll-launch');
+      for(const client of [gm,player]){
+        await until(()=>client.run("table.campaign.characters[0].inventory[1]?.chargesRemaining===1"),'one charge');
+        assert.equal(await client.run('table.campaign.characters[0].inventory[0].chargesRemaining'),0);
+        assert.equal(await client.run('table.campaign.characters[0].mp'),JSON.parse(before)[0]);
+      }
+      console.log('PASS price, live block, revised balance, debit');return;
+    }
     await run('table.setPendingAttackChoice(null)');
     await wait(250);
     for(const client of [gm,player])assert.equal(await client.run(resources),before);
@@ -1685,11 +1712,15 @@ app.whenReady().then(async () => {
     console.log('PASS paid duel without caster callback, one cost, caster notice, reconnect and shield');return;
   }
   if(process.argv.includes('--counter-panel')){
+    await gm.run('window.watchMap=true');
     await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,ownerPlayerId:'reactor'}:h)}))");
     const other=await open('player','reactor');
     await until(()=>other.run("table.myCharacter?.mp===6"),'second hero');
     await run("{const c=table.campaign,m=c.maps.find(m=>m.id===c.activeMapId),a=c.characters[0];table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Eclipse Rubro',attackFormula:'1d20+3',damageFormula:'1d6',damageType:'Fogo',range:'18m',actionCost:'Padrão',costMp:5,diceSkin:'gold'},m.tokens[1]);}void 0");
     await until(()=>gm.run("table.activeDuel?.phase==='ready-attack'"),'ready');
+    for(const viewer of [gm,player])await until(()=>viewer.run("/6.*1/.test(document.querySelector('.duel-price [data-pool=mana]')?.textContent)"),'mana preview');
+    await until(()=>other.run("table.activeDuel?.phase==='ready-attack'"),'audience ready');
+    assert.equal(await other.run("!!document.querySelector('.duel-price')"),false);
     await run("table.rollDuelAttack()");
     await until(()=>other.run("!!document.querySelector('.cs-options button')"),'reaction');
     const onTop="(()=>{const b=document.querySelector('.cs-options button'),r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()";

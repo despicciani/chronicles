@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 132 · Antes da rolagem
+
+Na preparação do ataque, o mestre e quem controla o atacante veem a ação usada e a previsão de saldo. A faixa acompanha alterações da mesa, identifica o objeto escolhido e sinaliza quando a última carga consome uma unidade. Ela desaparece em ataques já pagos ou bloqueados. Os espectadores não veem a faixa.
+
 ## Vigília 131 · Relíquias
 
 A ficha e a barra de ações mostram a origem de cada técnica de item, as cargas da peça e o motivo de um bloqueio. Busque pela peça, pela técnica ou pela descrição na ficha. Os losangos acendem conforme a reserva. A ficha indica como recarregar e avisa quando a última carga consome a peça.

@@ -7,6 +7,7 @@ import {DuelDefense} from './DuelDefense';
 import { RollMounts } from './RollMounts';
 import { Dices, Flame, Heart, Shield, Sparkles, Star, Swords, X, Zap } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import {DuelPrice} from './DuelPrice';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import {
   formatFormulaForDisplay,
@@ -430,6 +431,7 @@ export const CombatDuelOverlay: React.FC = () => {
               </div>}
               {canRollDuel ? (
                 <div className="space-y-1.5">
+                  {!paid&&!blockedReason&&<DuelPrice campaign={campaign} duel={activeDuel}/>}
                   <button
                     disabled={confirming || !!blockedReason}
                     aria-busy={confirming}

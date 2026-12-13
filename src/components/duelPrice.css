@@ -1,0 +1,19 @@
+.duel-price{
+  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;
+  gap:4px 14px;margin:4px auto 10px;padding:6px 12px;width:fit-content;max-width:100%;
+  background:linear-gradient(90deg,transparent,#100f13b8 18% 82%,transparent);
+  border-block:1px solid;border-image:linear-gradient(90deg,transparent,#9b785980,transparent) 1;
+  color:#eccb93;font:600 14px/1.25 Alegreya,Georgia,serif;
+}
+.duel-price span{display:inline-flex;gap:5px;align-items:center;justify-content:center;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}
+.duel-price [data-pool=mana]{color:#a3d6ec}
+.duel-price [data-pool=item]{color:#dfc6f6}
+.duel-price [data-pool=life]{color:#ffa890}
+.duel-price em{font-weight:400;margin-right:4px}
+.duel-price b,.duel-price strong{font-variant-numeric:tabular-nums;font-size:16px}
+.duel-price b{color:#ded3c2}
+.duel-price strong{color:inherit}
+@media(prefers-reduced-motion:no-preference){
+  .duel-price strong{animation:price-reveal .38s ease-out}
+  @keyframes price-reveal{from{transform:translateX(-4px);opacity:.25}65%{text-shadow:0 0 7px currentColor}}
+}
