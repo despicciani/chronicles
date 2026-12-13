@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.56').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.57').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -51,7 +51,7 @@ app.whenReady().then(async () => {
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
     if(process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
     if(process.argv.includes('--bookmarks'))await run('window.watchMap=true');
-    if(process.argv.includes('--save-roster'))await run('window.watchMap=true;window.csTest=true');
+    if(process.argv.includes('--save-roster')||process.argv.includes('--cues'))await run('window.watchMap=true;window.csTest=true');
     if(process.argv.includes('--seats'))await run(role==='gm'?'window.watchMap=true':'window.seatTest=true');
     if(process.argv.includes('--opening'))await run('window.openingTest=true;window.watchMap=true');
     if(process.argv.includes('--fall-panel'))await run('window.fallTest=true');
@@ -121,6 +121,56 @@ app.whenReady().then(async () => {
     assert.deepEqual(await run("[table.myCharacter.hp,table.campaign.combat.combatants[0].reactionAvailable]"),[hp,false]);
     console.log('PASS two falls, competing rescues, stale manual roll, one log and payment, 24m self rescue');
     return;
+  }
+  if(process.argv.includes('--cues')){
+    const opening="table.enterRpSpotlight({slot:'right',speakerName:'Guia',tokenId:'t1',dialogue:'Venham mais perto.',tone:'serious',color:'#ddd'})";
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t1'?{...t,type:'monster',referenceId:'mon-esqueleto',name:'Guia do Brejo',isHidden:false}:t)}))}))");
+    await until(()=>run("table.campaign.maps[0].tokens.some(t=>t.name==='Guia do Brejo')"),'actor');
+    await gm.run(opening);
+    await until(()=>run("table.rpSpotlight.right?.dialogue==='Venham mais perto.'"),'opening');
+    const press=async sel=>{
+      const expr='document.querySelector('+JSON.stringify(sel)+')';
+      await until(()=>gm.run("!!"+expr+"&&!"+expr+".disabled"),sel);
+      await gm.run(expr+'.click()');await wait(100);
+    };
+    const fill=async value=>{
+      await gm.run("(()=>{const e=document.querySelector('.cue-book textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,"+JSON.stringify(value)+");e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+      await wait(100);
+    };
+    const openBook='.cue-toggle',save='.cue-book button[title^=Guardar]';
+    await press(openBook);
+    await fill('x'.repeat(501));
+    assert.ok(await gm.run("document.querySelector('.cue-book footer button').disabled"));
+    await fill('O rio trouxe uma carta.\n\nO selo pertence ao rei morto.');
+    await gm.run("(()=>{const el=document.querySelector('.cue-book select');el.value='whisper';el.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await press(save);
+    await press('.cue-book li:first-child button[title^=Remover]');
+    await press('.cue-undo');
+    await press('.cue-book li:last-child button[title^=Subir]');
+    await press('.cue-book li:first-child button[title^=Editar]');
+    await fill('A carta tem o selo do rei morto.');
+    await press(save);
+    assert.equal(await run("!!document.querySelector('.cue-toggle')||JSON.stringify([table.rpSpotlight,table.campaign,localStorage]).includes('rei morto')"),false);
+    await gm.run("table.clearRpSpotlight('right')");
+    await until(()=>gm.run("!table.rpSpotlight.right"),'leave');
+    await gm.run(opening);await press(openBook);
+    assert.equal(await gm.run("document.querySelectorAll('.cue-book li').length"),2);
+    await press('.cue-send');
+    await until(()=>run("table.rpSpotlight.right?.dialogue==='A carta tem o selo do rei morto.'&&table.rpSpotlight.right.tone==='whisper'"),'confirmed line');
+    await until(()=>gm.run("document.querySelectorAll('.cue-book [data-spoken=true]').length===1"),'one marked');
+    assert.equal(await run("JSON.stringify([table.rpSpotlight,table.campaign,localStorage]).includes('rio trouxe')"),false);
+    await gm.w.webContents.capturePage();await wait(160);
+    const box=await gm.run("(()=>{const r=document.querySelector('.v-speaker').getBoundingClientRect();return {x:Math.floor(r.left)-12,y:Math.floor(r.top)-12,width:Math.ceil(r.width)+24,height:Math.ceil(r.height)+24}})()");
+    fs.writeFileSync('release/previews/falas57.png',(await gm.w.webContents.capturePage(box)).toPNG());
+    await press('.cue-filter');
+    assert.equal(await gm.run("document.querySelectorAll('.cue-book li').length"),1);
+    await wait(550);
+    await gm.run("(()=>{const s=window.reactionSocket,original=s.emit;s.emit=function(name,...args){if(name==='spotlight:update'){s.emit=original;args.at(-1)(null,false);return s}return original.call(s,name,...args)}})()");
+    await press('.cue-send');
+    await until(()=>gm.run("document.querySelector('.cue-book [role=status]').textContent.includes('sem confirmação')"),'failed send preserved');
+    assert.equal(await gm.run("document.querySelectorAll('.cue-book [data-spoken=false]').length"),1);
+    assert.equal(await run("table.rpSpotlight.right.dialogue"),'A carta tem o selo do rei morto.');
+    console.log('PASS private cues, batch, length, edit, undo, reorder, re-entry, confirmed tone and single reveal');return;
   }
   if(process.argv.includes('--signals')){
     await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,active:false},maps:c.maps.map(m=>({...m,gridWidth:64,gridHeight:40,gridSizePx:60,fogEnabled:false,darknessEnabled:false}))}))");

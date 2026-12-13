@@ -296,7 +296,7 @@ export interface CampaignContextValue {
   dismissDomainExpansion: () => void;
   switchCharacterForm: (characterId: string, formId: string) => void;
   rpSpotlight: RpSpotlightState;
-  enterRpSpotlight: (entry: Omit<RpSpotlightEntry, 'id' | 'updatedAt'>) => void;
+  enterRpSpotlight: (entry: Omit<RpSpotlightEntry, 'id' | 'updatedAt'>, confirm?:(ok:boolean)=>void) => void;
   clearRpSpotlight: (slot?: 'left' | 'right' | 'all') => void;
   pixelStrike: PixelStrikeCue | null;
   strikeReels: PixelStrikeCue[];

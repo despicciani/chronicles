@@ -10853,7 +10853,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   }, [pushCombatLog, updateCampaign]);
 
-  const editStage=useCallback((change:StageChange)=>{
+  const editStage=useCallback((change:StageChange,confirm?:(ok:boolean)=>void)=>{
+    if(confirm){
+      const socket=socketRef.current;
+      if(!socket?.connected){confirm(false);return;}
+      socket.timeout(5000).emit('spotlight:update',change,(err:unknown,ok:boolean)=>confirm(!err&&ok===true));
+      return;
+    }
     if(socketRef.current?.connected){
       socketRef.current.emit('spotlight:update',change,(ok:boolean)=>{
         if(!ok&&change.kind==='enter')void openAlertDialog('Os lugares mudaram ou já estão ocupados. Confira os retratos em cena antes de tentar novamente.','Em cena');
@@ -10865,9 +10871,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setRpSpotlight(next);
   },[]);
 
-  const enterRpSpotlight = useCallback((entry:Omit<RpSpotlightEntry,'id'|'updatedAt'>)=>{
+  const enterRpSpotlight = useCallback((entry:Omit<RpSpotlightEntry,'id'|'updatedAt'>,confirm?:(ok:boolean)=>void)=>{
     editStage({kind:'enter',expected:rpSpotlightRef.current[entry.slot]?.id,
-      entry:{...entry,id:newEventId("spot"),updatedAt:Date.now()}});
+      entry:{...entry,id:newEventId("spot"),updatedAt:Date.now()}},confirm);
   },[editStage]);
 
   const clearRpSpotlight=useCallback((side:'left'|'right'|'all'='all')=>{
