@@ -145,11 +145,18 @@ let activeRpSpotlight: RpSpotlightState = { left: null, right: null };
 let pendingRequests: PlayerRequest[] = [];
 const activePointers = new Map<string, MapPointerState>();
 const connectedPlayers = new Map<string, ConnectedPlayerInfo>();
-const recentDeathSaveAuthority = new Map<string, { socketId: string; at: number }>();
+// A patch acknowledges the last snapshot the editor actually saw. Keep a high-water
+// mark per target so an unrelated hit never freezes another character's sheet.
+function recordVitality(){
+  const revision=(campaignState.vitalityRevision??0)+1;
+  campaignState={...campaignState,vitalityRevision:revision};
+  return {revision,at:Date.now()};
+}
+const recentDeathSaveAuthority = new Map<string, { socketId: string; at: number; revision:number }>();
 const appliedDuelImpacts = new Set<string>();
 const recentDamageAuthority = new Map<
   string,
-  { tokenId: string; charId?: string; revivedOnOwnTurn?: boolean; revivedOutOfTurn?: boolean; at: number }
+  { tokenId: string; charId?: string; revision:number; revivedOnOwnTurn?: boolean; revivedOutOfTurn?: boolean; at: number }
 >();
 const recentMoveAuthority = new Map<string, { mapId: string; x: number; y: number; socketId: string; at: number }>();
 const deletedVaultHeroIds = new Set<string>();
@@ -1897,7 +1904,14 @@ io.on('connection', (socket) => {
       } else if (cmd.kind === 'quest-complete') {
         campaignState = completeQuest(campaignState,cmd.questId);
       } else if (cmd.kind === 'correct') {
-        campaignState = correctVitality(campaignState, cmd.entryId, cmd.revision, cmd.amount);
+        const before=campaignState;
+        campaignState = correctVitality(before, cmd.entryId, cmd.revision, cmd.amount);
+        const target=before.combatLog?.find(e=>e.id===cmd.entryId)?.vitality;
+        const tokenId=target?.tokenId||target?.characterId;
+        if(before!==campaignState&&tokenId){
+          recentDamageAuthority.set(tokenId,{...recentDamageAuthority.get(tokenId),
+            tokenId,charId:target?.characterId,...recordVitality()});
+        }
       } else if (cmd.kind === 'assign' || cmd.kind === 'kick') {
         const player = connectedPlayers.get(cmd.socketId);
         if (!player || player.role !== 'player' || isSocketGm(cmd.socketId)) throw new Error('O jogador já não está disponível.');
@@ -2076,15 +2090,14 @@ io.on('connection', (socket) => {
         return { ...c, ownerPlayerId: saved.ownerPlayerId, playerName: saved.playerName, assignmentRevision: saved.assignmentRevision };
       });
 
-      // 1. Protect recent authoritative Death Save updates (including map tokens!)
-      for (const [charId, info] of recentDeathSaveAuthority.entries()) {
-        if (nowMs - info.at > 1800) {
-          recentDeathSaveAuthority.delete(charId);
-          continue;
-        }
-        if (info.socketId === socket.id) continue;
+      // Undo and legacy full snapshots have no edit baseline. Only those use the old time window.
+      const latest=campaignState.vitalityRevision??0;
+      const seen=base?.vitalityRevision;
+      const observed=typeof seen==='number'&&Number.isSafeInteger(seen)&&seen>=0&&seen<=latest?seen:undefined;
+      for (const [charId, info] of observed===latest?[]:recentDeathSaveAuthority.entries()) {
+        if (observed===undefined ? nowMs-info.at>1800||info.socketId===socket.id : observed>=info.revision) continue;
         const authChar = campaignState.characters.find((c) => c.id === charId);
-        if (!authChar) continue;
+        if (!authChar) {recentDeathSaveAuthority.delete(charId);continue;}
         restoredAnyAuthoritative = true;
         protectedChars = protectedChars.map((c) =>
           c.id === charId
@@ -2126,12 +2139,9 @@ io.on('connection', (socket) => {
         }
       }
 
-      // 2. Protect recent authoritative combat:apply-damage updates (even from SAME socket within 700ms so AoE/save follow-up patches never wipe damage!)
-      for (const [key, info] of recentDamageAuthority.entries()) {
-        if (nowMs - info.at > 1400) {
-          recentDamageAuthority.delete(key);
-          continue;
-        }
+      // Never let a pre-impact edit undo damage, even after a long network delay.
+      for (const [key, info] of observed===latest?[]:recentDamageAuthority.entries()) {
+        if (observed===undefined ? nowMs-info.at>1400 : observed>=info.revision) continue;
         const authTok = campaignState.maps.flatMap((m) => m.tokens).find((t) => t.id === info.tokenId);
         const authChar = info.charId
           ? campaignState.characters.find((c) => c.id === info.charId)
@@ -2141,6 +2151,7 @@ io.on('connection', (socket) => {
             cb.tokenId === info.tokenId ||
             Boolean(info.charId && cb.type === 'character' && cb.referenceId === info.charId)
         );
+        if (!authTok&&!authChar&&!authCb) {recentDamageAuthority.delete(key);continue;}
         if (authTok) {
           restoredAnyAuthoritative = true;
           protectedMaps = protectedMaps.map((m) => ({
@@ -2310,6 +2321,7 @@ io.on('connection', (socket) => {
 
       campaignState = {
         ...finalNormalized,
+        vitalityRevision:campaignState.vitalityRevision,
         sceneMemories: campaignState.sceneMemories,
         storyClocks: campaignState.storyClocks?.filter(c=>finalNormalized.maps.some(m=>m.id===c.mapId)),
         skillChallenges: campaignState.skillChallenges,
@@ -2317,6 +2329,15 @@ io.on('connection', (socket) => {
         combatLog: mergedCombatLog,
         chatLog: mergedChatLog,
       };
+      // Forget removed entities, but retain a hero's result while its map token is replaced.
+      if(recentDeathSaveAuthority.size || recentDamageAuthority.size){
+        const heroes=new Set(campaignState.characters.map(h=>h.id));
+        const tokens=new Set(campaignState.maps.flatMap(m=>m.tokens.map(t=>t.id)));
+        for(const id of recentDeathSaveAuthority.keys())if(!heroes.has(id))recentDeathSaveAuthority.delete(id);
+        for(const [key,info] of recentDamageAuthority){
+          if(!tokens.has(info.tokenId)&&!(info.charId&&heroes.has(info.charId)))recentDamageAuthority.delete(key);
+        }
+      }
       // Broadcast immediately so disk I/O never adds network latency across clients
       const opened=campaignState.combat;
       const announce=opened.active&&opened.openingId&&opened.openingId!==priorCombat.openingId&&
@@ -2483,6 +2504,7 @@ io.on('connection', (socket) => {
       const targetChar = campaignState.characters.find(
         (c) => c.id === matchedRefId || c.id === targetTokenId
       );
+      if (!foundToken&&!targetChar) return;
       const targetMonster =
         foundToken?.type === 'monster' && matchedRefId
           ? campaignState.compendium.monsters.find((mon) => mon.id === matchedRefId)
@@ -2958,7 +2980,7 @@ io.on('connection', (socket) => {
           ? syncCampaignDerivedCharacterStats(nextRawState, prevCampaignSnapshot)
           : nextRawState;
 
-      // Record short-lived damage authority so concurrent or same-client stale campaign:patch never wipes damage!
+      // Remember the result even when it has no public log entry (hidden target or condition only).
       const authKey = foundToken?.id || targetTokenId;
       const wasRevivedNow = Boolean(isHeal && prevHpForLog <= 0 && nextHpForLog > 0);
       const activeTurnCbForAuth = campaignState.combat?.active
@@ -2977,7 +2999,7 @@ io.on('connection', (socket) => {
         charId: targetChar?.id,
         revivedOnOwnTurn: revivedTargetIsActiveTurn,
         revivedOutOfTurn: wasRevivedNow && !revivedTargetIsActiveTurn,
-        at: Date.now(),
+        ...recordVitality(),
       });
 
       // Broadcast immediately before async debounced disk persist to prevent combat race conditions!
@@ -4031,7 +4053,7 @@ io.on('connection', (socket) => {
     const entry:RollLogEntry={...result.log,id,rollerPlayerId:player.playerId,timestamp:new Date().toLocaleTimeString('pt-BR')};
     campaignState={...result.campaign,rollLog:[entry,...campaignState.rollLog].slice(0,120)};
     if(entry.rescued&&result.tokenId)io.emit('vfx:slash',{tokenId:result.tokenId,kind:'heal'});
-    recentDeathSaveAuthority.set(request.targetId,{socketId:socket.id,at:Date.now()});
+    recentDeathSaveAuthority.set(request.targetId,{socketId:socket.id,...recordVitality()});
     broadcastCampaignUpdated();
     io.emit('roll:new',entry);
     const critical=criticalCinematic(entry,campaignState.activeMapId);
@@ -4072,10 +4094,7 @@ io.on('connection', (socket) => {
         const activeTurnCb = campaignState.combat.active
           ? campaignState.combat.combatants[campaignState.combat.currentTurnIndex]
           : undefined;
-        recentDeathSaveAuthority.set(char.id, {
-          socketId: socket.id,
-          at: Date.now(),
-        });
+
         campaignState = normalizeCampaign({
           ...campaignState,
           characters: campaignState.characters.map((c) =>
@@ -4147,6 +4166,7 @@ io.on('connection', (socket) => {
             }),
           },
         });
+        recentDeathSaveAuthority.set(char.id,{socketId:socket.id,...recordVitality()});
         if(roll)campaignState={...campaignState,rollLog:[roll,...campaignState.rollLog].slice(0,120)};
         broadcastCampaignUpdated();
         if(roll){

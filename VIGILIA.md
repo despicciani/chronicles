@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 79 · Edições após o dano
+
+Assim que a ficha exibir o resultado de dano, cura ou condição, já é possível editar os PV e o estado do herói. A mesa verifica qual resultado cada cliente recebeu antes de editar. Uma atualização atrasada não desfaz o golpe e ainda pode trazer as mudanças do histórico do personagem. A proteção também acompanha correções da Crônica, socorro e testes contra a morte.
+
 ## Vigília 78 · Crítico no compêndio
 
 Em **Itens & Armas**, edite a arma e abra **Equipamento**. O mestre pode escolher o menor resultado natural que gera crítico (15 a 20) e o multiplicador dos dados (×2 a ×4). O painel compara o dano normal e crítico e mostra as chances no d20, com vantagem e com desvantagem. **Usar 20 e ×2** aplica esses dois valores à arma selecionada.

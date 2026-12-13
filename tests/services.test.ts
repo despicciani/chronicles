@@ -17,6 +17,15 @@ import {
 import type { SavedHeroEntry } from '../src/shared/types';
 import { campaignFixture } from './fixtures';
 
+test('campaign transport acknowledges only the vitality snapshot seen before an edit',()=>{
+  const campaign=campaignFixture();
+  const emitted:unknown[][]=[];
+  const socket={connected:true,emit:(...args:unknown[])=>{emitted.push(args)}};
+  publishCampaignSnapshot({...campaign,vitalityRevision:8},socket as Parameters<typeof publishCampaignSnapshot>[1],'',fetch,{...campaign,vitalityRevision:7});
+  publishCampaignSnapshot(campaign,socket as Parameters<typeof publishCampaignSnapshot>[1],'',fetch,campaign);
+  assert.deepEqual(emitted.map(args=>(args[2] as {vitalityRevision:number}).vitalityRevision),[7,0]);
+});
+
 test('campaign transport prefers the socket and falls back to the same HTTP payload', async () => {
   const campaign = campaignFixture();
   const emitted: unknown[][] = [];

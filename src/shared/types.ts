@@ -1719,6 +1719,8 @@ export interface CampaignState {
   classicRulesRevision?: number;
   lootRevision?: number;
   travelRevision?: number;
+  /** Last server-applied hit, heal, rescue or death save included in this snapshot. */
+  vitalityRevision?: number;
   id: string;
   name: string;
   description: string;
