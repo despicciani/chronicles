@@ -36,6 +36,7 @@ import { TABLE_VERSION, compatibleVersion } from '../src/shared/version';
 import {validRoute,routeVisible} from '../src/shared/mapRoute';
 import {computeDarknessLitCells} from '../src/shared/mapLighting';
 import {resolveViewedMapId} from '../src/shared/rulesEngine';
+import {inspireDuel} from '../src/shared/duelInspiration';
 import {inspireSave} from '../src/shared/saveInspiration';
 import { resolveLegendaryResistance, saveController } from '../src/shared/tacticalSaves';
 import { mergeEditedValue, mergeSheetChanges } from '../src/shared/sheetPatch';
@@ -3753,6 +3754,22 @@ io.on('connection', (socket) => {
     void persistState().catch(console.error);
     reply(true);
   });
+  socket.on('duel:inspire',(id:string,attempt:number,reply:(ok:boolean)=>void)=>{
+    if(typeof reply!=='function')return;
+    const d=liveDuel;
+    if(!d||id!==d.id||duelClaimed||appliedDuelImpacts.has(id))return reply(false);
+    const player=connectedPlayers.get(socket.id);
+    if(!isSocketGm(socket.id)&&(!player?.characterId||player.characterId!==d.attackerCharacterId))return reply(false);
+    const result=inspireDuel(campaignState,d,attempt);
+    if(!result)return reply(false);
+    campaignState=result.campaign;
+    liveDuel=result.duel;
+    broadcastCampaignUpdated();
+    io.emit('duel:updated',liveDuel);
+    schedulePersistState(100);
+    reply(true);
+  });
+
   socket.on('duel:claim-roll', (id: string, request:string, reply: (ok: boolean, reason?:string) => void) => {
     if (typeof reply !== 'function') return;
     const player = connectedPlayers.get(socket.id);
@@ -3823,7 +3840,7 @@ io.on('connection', (socket) => {
       applyConditionId: duel.conditionDurationFormula ? undefined : duel.applyConditionId, conditionDurationRounds: duel.conditionDurationRounds,
       isCrit: duel.isCrit, eventId: id, duelImpactId: id, healerCharacterId: heal ? hero?.id : undefined,
       killerName: duel.attackerName, killerColor: duel.attackerColor, killerPortraitUrl: duel.attackerImageUrl}, {
-        title:duel.actionTitle, natural, attack:duel.attackTotal, critical,
+        title:duel.actionTitle, natural, attack:duel.attackTotal, critical, inspiredAttacks:duel.inspiredAttacks,
         multiplier:duel.isCrit?criticalMultiplier(duel.critMultiplier):undefined,
         formula:result.resolvedFormula, dice:result.rolledDice.filter(d=>!d.discarded).map(({sides,value})=>({sides,value})),
         raw:result.total, damageType:duel.damageType, damageTotal:total,
@@ -3849,6 +3866,8 @@ io.on('connection', (socket) => {
 
   socket.on('duel:show', (duel: CombatDuelState) => {
     if (!duel?.id || appliedDuelImpacts.has(duel.id)) return;
+    if(liveDuel?.id===duel.id&&(duel.inspiredAttacks?.length??0)!==(liveDuel.inspiredAttacks?.length??0))
+      return void socket.emit('duel:updated',liveDuel);
     // A late attack reveal from another screen cannot reopen a settled defense.
     if(liveDuel?.id===duel.id && liveDuel.phase==='attack-result' && liveDuel.defenderReactionDismissed &&
         duel.phase!=='ready-attack')return void socket.emit('duel:updated',liveDuel);
@@ -3871,9 +3890,11 @@ io.on('connection', (socket) => {
     if (openingReaction) io.emit('opportunity:queue',opportunityQueue);
   });
 
-  socket.on('duel:close', (id:string, reply?:(accepted:boolean)=>void) => {
+  socket.on('duel:close', (request:string|{id:string;attempt:number}, reply?:(accepted:boolean)=>void) => {
+    const id=typeof request==='string'?request:request?.id;
+    const attempt=typeof request==='string'?0:request?.attempt;
     // A late close must not dismiss the next attack or dispatch another round of effects.
-    if (!liveDuel || liveDuel.id!==id || (duelClaimed && liveDuel.phase==='ready-attack' && !liveDuel.deferredCostCommitted)) {
+    if (!liveDuel || liveDuel.id!==id || attempt!==(liveDuel.inspiredAttacks?.length??0) || (duelClaimed && liveDuel.phase==='ready-attack' && !liveDuel.deferredCostCommitted)) {
       if(liveDuel)socket.emit('duel:updated',liveDuel);
       if(typeof reply==='function')reply(false);
       return;

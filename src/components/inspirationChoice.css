@@ -16,3 +16,22 @@
  @keyframes inspire-unseal{from{opacity:.2;transform:translateY(-4px)}}
  @keyframes inspire-star{50%{filter:drop-shadow(0 0 4px #ffbc53);color:#fff0b5;transform:scale(1.18)}}
 }
+
+.inspire-choice.inspire-attack{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:18px;
+  border:1px solid #80633c;border-radius:13px 3px;text-align:left;padding:7px 12px}
+.inspire-attack p{margin:2px 0 0}
+.inspire-attack button{grid-column:2;grid-row:1/3}
+.inspired-track{display:flex;align-items:center;justify-content:center;gap:6px;color:#cbb895;font:500 14px Alegreya,Georgia,serif}
+.inspired-track b,.inspired-track svg{color:#f4d094}
+.inspired-track s{color:#d6aba1}
+@media(max-width:550px){
+ .inspire-choice.inspire-attack{grid-template-columns:1fr}
+ .inspire-attack button{grid-column:1;grid-row:auto;justify-content:center;margin-top:6px}
+}
+
+.roll-equation:has(.inspired-track){flex-wrap:wrap;row-gap:2px}
+.inspired-track{white-space:nowrap;padding-inline:7px}
+@media(prefers-reduced-motion:no-preference){
+ .inspired-track b{animation:insp-result .4s ease-out}
+ @keyframes insp-result{from{transform:translateX(-5px);opacity:.2}60%{text-shadow:0 0 7px #f0c66c}}
+}

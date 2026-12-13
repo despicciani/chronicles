@@ -34,6 +34,7 @@ import {editBattle} from '../shared/battleArchive';
 import {payBattle} from '../shared/battleRewards';
 import { applyXp, eligibleForPartyReward } from '../shared/partyRewards';
 import { applyDuelEffects, decideDefense, defenseOptions, type DefenseChoice } from '../shared/duelDefense';
+import {inspireDuel} from '../shared/duelInspiration';
 import {inspireSave} from '../shared/saveInspiration';
 import { tokenSaveBonus, saveController, findShield, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../shared/tacticalSaves';
 import {itemCharges} from '../shared/rulesEngine';
@@ -5226,7 +5227,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setActiveDuel(duel);
     if (socketRef.current?.connected) {
       if(duel)socketRef.current.emit('duel:show',duel);
-      else if(previous)socketRef.current.emit('duel:close',previous.id,(accepted:boolean)=>{
+      else if(previous)socketRef.current.emit('duel:close',{id:previous.id,attempt:previous.inspiredAttacks?.length??0},(accepted:boolean)=>{
         if(accepted)onClosed?.();
       });
     }
@@ -10223,29 +10224,27 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [rollCharacterAction, showTacticalAlert]
   );
 
-  const rerollDuelAttackWithInspiration = useCallback(() => {
-    const duel = activeDuelRef.current;
-    if (!duel || duel.phase !== 'attack-result' || !duel.attackerCharacterId) return;
-    const ch = campaignRef.current.characters.find((c) => c.id === duel.attackerCharacterId);
-    if (!ch || getHeroInspirationPoints(ch) <= 0) return;
-    spendHeroInspiration(ch.id, 'reroll');
-    const resetDuel: CombatDuelState = {
-      ...duel,
-      phase: 'ready-attack',
-      hitSuccess: false,
-      isCrit: false,
-      isFumble: false,
-      attackTotal: undefined,
-      d20Natural: undefined,
-      defenderCanShieldReaction: false,
-      reactionShieldApplied: duel.reactionShieldApplied,
-    };
-    activeDuelRef.current = resetDuel;
-    emitDuelState(resetDuel);
-    window.setTimeout(() => {
-      rollDuelAttack();
-    }, 60);
-  }, [emitDuelState, rollDuelAttack, spendHeroInspiration]);
+  const rerollDuelAttackWithInspiration = useCallback(async()=>{
+    const duel=activeDuelRef.current;
+    if(!duel||duel.phase!=='attack-result'||duel.hitSuccess)return;
+    const socket=socketRef.current;
+    const attempt=duel.inspiredAttacks?.length??0;
+    if(socket){
+      if(!socket.connected)return showTacticalAlert('Aguarde a reconexão.');
+      const accepted=await new Promise<boolean>(resolve=>socket.timeout(5000).emit('duel:inspire',duel.id,attempt,
+        (error:Error|null,ok:boolean)=>resolve(!error&&ok)));
+      if(!accepted)return;
+    }else{
+      const result=inspireDuel(campaignRef.current,duel,attempt);
+      if(!result)return;
+      updateCampaign(()=>result.campaign);
+      emitDuelState(result.duel);
+    }
+    const current=activeDuelRef.current;
+    if(current?.id!==duel.id||current.inspiredAttacks?.length!==attempt+1)return;
+    soundEngine.playSfxPreset('spell');
+    rollDuelAttack();
+  },[emitDuelState,rollDuelAttack,showTacticalAlert,updateCampaign]);
 
   const rerollSaveWithInspiration = useCallback(async(tokenId:string)=>{
     const prompt=activeSavePromptRef.current;

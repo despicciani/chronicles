@@ -1080,6 +1080,7 @@ export interface CombatDuelState {
   defenderMaxHp: number;
   actionTitle: string;
   diceSkin: DiceSkin;
+  inspiredAttacks?:number[];
   rawAttackFormula?: string;
   attackFormula?: string;
   attackRolledDice: RolledDieVisual[];
@@ -1690,7 +1691,7 @@ export interface CombatLogEntry {
   recovery?: { characterId: string; healerName?: string };
   saveResults?: Pick<TacticalSaveTargetEntry, 'inspirationHistory' | 'legendarySuccess' | 'tokenId' | 'name' | 'status' | 'total' | 'damageToApply' | 'applied'>[];
   duelRoll?: {
-    title:string; natural?:number; attack?:number; critical?:string; multiplier?:number;
+    title:string; inspiredAttacks?:number[]; natural?:number; attack?:number; critical?:string; multiplier?:number;
     formula:string; dice:Pick<RolledDieVisual,'sides'|'value'>[]; raw:number;
     damageType?:string; preDodgeTotal?:number; damageTotal:number;
   };

@@ -8,6 +8,7 @@ import { RollMounts } from './RollMounts';
 import {AttackVerdict} from "./AttackVerdict";
 import { Dices, Heart, Shield, Sparkles, Star, Swords, X, Zap } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import './inspirationChoice.css';
 import {DuelPrice} from './DuelPrice';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import {
@@ -486,7 +487,14 @@ export const CombatDuelOverlay: React.FC = () => {
                     ))}
                   </div>
               </div>
-              <div className="roll-equation"><span aria-hidden="true"/><code>{formatFormulaForDisplay(activeDuel.attackFormula || '')}</code><span aria-hidden="true"/></div>
+              <div className="roll-equation"><span aria-hidden="true"/><code>{formatFormulaForDisplay(activeDuel.attackFormula || '')}</code>
+                {isAttackResult&&!!activeDuel.inspiredAttacks?.length&&<div className="inspired-track">
+                  <Star size={14}/> Inspiração
+                  {activeDuel.inspiredAttacks.map((total,i)=><React.Fragment key={i}><s>{total}</s> →</React.Fragment>)}
+                  <b>{activeDuel.attackTotal}</b>
+                </div>}
+                <span aria-hidden="true"/>
+              </div>
                 </>
               )}
 
@@ -553,17 +561,19 @@ export const CombatDuelOverlay: React.FC = () => {
                               ? campaign.characters.find((c) => c.id === activeDuel.attackerCharacterId)
                               : undefined;
                             const inspPts = getHeroInspirationPoints(atkHero);
-                            if (!atkHero || inspPts <= 0) return null;
+                            if (!atkHero || inspPts <= 0)return null;
                             return (
-                              <button
-                                type="button"
-                                onClick={rerollDuelAttackWithInspiration}
-                                className="px-4 py-2 rounded text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer bg-[#241d11] hover:bg-[#332917] border border-[#d4ad5c] text-[#e8c683] transition"
-                                title="Gastar 1 Ponto de Inspiração Heroica para re-rolar este d20 agora"
-                              >
-                                <Star className="w-3.5 h-3.5 fill-[#d4ad5c] text-[#d4ad5c]" />
-                                <span>Re-rolar d20 (Inspiração {inspPts}/3)</span>
-                              </button>
+                              <div className="inspire-choice inspire-attack">
+                                <div><strong>Inspiração</strong>
+                                  <span aria-hidden>{[0,1,2].map(i=><Star key={i} size={14}
+                                    fill={i<inspPts?'currentColor':'none'} data-spend={i===inspPts-1}/>)}</span>
+                                  <small>{inspPts} → {inspPts-1}</small>
+                                </div>
+                                <p>{activeDuel.reactionShieldApplied?'O Escudo Arcano continua ativo.':'Sem repetir o custo do ataque.'}</p>
+                                <button type="button" className="rpg-btn-primary" onClick={rerollDuelAttackWithInspiration}>
+                                  <Dices size={16}/> Rolar de novo
+                                </button>
+                              </div>
                             );
                           })()}
                           <button

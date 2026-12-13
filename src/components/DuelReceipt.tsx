@@ -17,6 +17,7 @@ export function DuelReceipt({row,title}:{row:CombatLogEntry;title:string}){
       <ChevronDown size={13}/>
     </summary>
     <div>
+      {!!roll.inspiredAttacks?.length&&<div>Antes da Inspiração<b>{roll.inspiredAttacks.join(' → ')}</b></div>}
       {roll.attack!==undefined&&<div>Acerto {roll.natural!==undefined&&'· d20 '+roll.natural}<b>{roll.attack}</b></div>}
       {roll.critical&&<em>{roll.critical}</em>}
       <div className="receipt-roll">{roll.formula}<b>= {roll.raw}</b></div>

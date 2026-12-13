@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 138 · Segunda chance no ataque
+
+Depois de um erro, o atacante vê o custo da Inspiração e pode repetir o teste. A mesa preserva o gasto inicial e a defesa modificada pelo Escudo Arcano. O total anterior aparece ao lado da fórmula e no registro de dano da Crônica. A confirmação de cada tentativa é compartilhada entre o mestre e o jogador.
+
 ## Vigília 137 · Inspiração nas salvaguardas
 
 O painel mostra o custo de repetir, o que acontece ao aceitar a falha e os totais das tentativas anteriores. A Crônica preserva a sequência. A mesa valida o ponto e a tentativa em conjunto e decide entre aceitar ou repetir uma única vez por alvo e tentativa.
