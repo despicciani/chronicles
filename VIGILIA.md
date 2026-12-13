@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 101 · Vozes na chegada
+
+Em **Ctrl+K → Reforços e emboscadas**, abra **Fala de entrada**, escolha a criatura e prepare até 140 caracteres. A frase fica neste computador com a formação. Ao revelar a criatura, escolha **Falar no mapa** para exibir o balão. Fechar o aviso adia a fala. Para retomá-la, abra **Reforços e emboscadas** neste mapa.
+
+Uma criatura oculta não pode dizer a frase de entrada. A prévia permite trocar quem fala. Se retirar a criatura escolhida, indique outra ou limpe o texto. A fala sai da lista quando o servidor confirma o envio.
+
 ## Vigília 100 · Reforços da cena
 
 Crie um relógio no mapa e abra **Ctrl+K → Reforços e emboscadas**. Prepare as criaturas, escolha o relógio em **Lembrete privado** e clique em **Guardar para depois**. A formação e o vínculo ficam neste computador. O título e o progresso do relógio são públicos.

@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.100').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.101').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -62,7 +62,7 @@ app.whenReady().then(async () => {
     if(!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
-    if(process.argv.includes('--scene-clocks')||process.argv.includes('--radar')||process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
+    if(process.argv.includes('--entrance')||process.argv.includes('--scene-clocks')||process.argv.includes('--radar')||process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
     if(process.argv.includes('--bookmarks')||process.argv.includes('--scene-cast'))await run('window.watchMap=true');
     if(process.argv.includes('--gm-attack')||process.argv.includes('--save-roster')||process.argv.includes('--cues'))await run('window.watchMap=true;window.csTest=true');
     if(process.argv.includes('--seats'))await run(role==='gm'?'window.watchMap=true':'window.seatTest=true');
@@ -109,6 +109,41 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--entrance')){
+    const press=async selector=>{await gm.run("document.querySelector("+JSON.stringify(selector)+").click()");await wait(170)};
+    await gm.run("window.dispatchEvent(new CustomEvent('vigilia:deploy',{detail:{monsterId:'mon-esqueleto'}}))");
+    await until(()=>gm.run("!!document.querySelector('.rank-prepare')"),'prepare voice');
+    await press('.v-ranks [title="Duplicar criatura"]');
+    await press('.v-ranks [title="Visibilidade ao entrar no mapa"]');
+    await press('.rank-prepare summary');
+    await gm.run("(()=>{const el=document.querySelector('.rank-prepare select');el.selectedIndex=1;el.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await wait(150);
+    await gm.run("(()=>{const el=document.querySelector('.rank-prepare textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'O sino tocou. Vocês chegaram tarde.');el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await wait(160);await press('.v-ranks li:last-child [title="Retirar da formação"]');
+    assert.ok(await gm.run("document.querySelector('.v-rank-save').disabled&&document.querySelector('.rank-prepare textarea').value.includes('O sino tocou')"));
+    await press('.v-ranks [title="Duplicar criatura"]');
+    await gm.run("(()=>{const el=document.querySelector('.rank-prepare select');el.value='1';el.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await wait(160);await press('.v-rank-save');await press('.v-rank-load');
+    assert.equal(await gm.run("document.querySelector('.rank-prepare select').selectedIndex"),1);
+    await press('.v-rank-go');
+    await until(()=>gm.run("!document.querySelector('.v-ranks')"),'no hidden prompt');
+    const shelf=async()=>{await gm.run("window.dispatchEvent(new Event('vigilia:deploy'))");await wait(170)};
+    await shelf();
+    assert.ok(await gm.run("document.querySelector('.rank-line button').disabled"));
+    await press('.v-rank-reveal');await press('.v-rank-reveal');
+    await press('.v-ranks header button:last-child');
+    await until(()=>gm.run("!!document.querySelector('.rank-line')"),'private prompt');
+    await until(()=>run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.some(t=>t.id.startsWith('wave-')&&!t.isHidden)"),'reveal');
+    assert.equal(await run("JSON.stringify(table.campaign).includes('O sino tocou')||!!document.querySelector('.rank-line,.v-voice')"),false);
+    await press('.v-ranks header button:last-child');
+    await shelf();
+    await gm.run("(()=>{const b=document.querySelector('.rank-line button');b.click();b.click()})()");
+    for(const client of [gm,player])await until(()=>client.run("!!document.querySelector('.v-voice[data-speaking$=\"-1\"]')"),'speaker two');
+    await shot('entrance101');
+    assert.equal(await run("Object.values(table.tokenSpeeches).some(t=>t.waiting>0)"),false);
+    assert.equal(await gm.run("!!document.querySelector('.rank-line')"),false);
+    console.log('PASS hidden wave, private saved line, second speaker, postponement and double click');return;
+  }
   if(process.argv.includes('--scene-clocks')){
     await gm.run("table.runGmCommand({kind:'clock',mapId:table.campaign.activeMapId,title:'A guarda chega',steps:4})");
     await until(()=>gm.run("!!document.querySelector('.v-clock header button[title^=Gerenciar]')"),'clock');

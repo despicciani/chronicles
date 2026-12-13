@@ -157,7 +157,7 @@ export interface CampaignContextValue {
   activeThemeBanner: ThemeMusicBanner | null;
   pings: MapPing[];
   tokenSpeeches: Record<string, TokenSpeechEvent & {waiting:number}>;
-  emitTokenSpeech: (payload: Omit<TokenSpeechEvent, 'id' | 'createdAt'>) => void;
+  emitTokenSpeech: (payload: Omit<TokenSpeechEvent, 'id' | 'createdAt'>, confirm?: (ok:boolean)=>void) => void;
   tempDrawings: MapDrawingStroke[];
   emitTempDrawing: (stroke: Omit<MapDrawingStroke, 'id' | 'createdAt'>) => void;
   clearMapDrawings: (mapId: string) => void;

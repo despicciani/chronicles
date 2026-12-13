@@ -4160,16 +4160,18 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [myPlayerId, myPlayerName]
   );
 
-  const emitTokenSpeech = useCallback((payload: Omit<TokenSpeechEvent, 'id' | 'createdAt'>) => {
+  const emitTokenSpeech = useCallback((payload: Omit<TokenSpeechEvent, 'id' | 'createdAt'>,confirm?:(ok:boolean)=>void) => {
     const full: TokenSpeechEvent = {
       ...payload,
       id: newEventId('sp'),
       createdAt: Date.now(),
     };
     if (socketRef.current?.connected) {
-      socketRef.current.emit('token:speech', full);
+      if(confirm)socketRef.current.timeout(5000).emit('token:speech',full,(err:Error|null,accepted:boolean)=>confirm(!err&&accepted));
+      else socketRef.current.emit('token:speech', full);
     } else {
-      speak(full);
+      if(confirm&&(socketRef.current||serverUrlRef.current)){confirm(false);return;}
+      speak(full);confirm?.(true);
     }
   }, [speak]);
 

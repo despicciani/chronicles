@@ -4417,10 +4417,13 @@ io.on('connection', (socket) => {
   });
 
   // Live ephemeral token speech bubbles & quick reactions (zero disk overhead)
-  socket.on('token:speech', (payload: TokenSpeechEvent) => {
+  socket.on('token:speech', (payload: TokenSpeechEvent,ack?:(ok:boolean)=>void) => {
     const actor=connectedPlayers.get(socket.id);
     const map=campaignState.maps.find(m=>m.id===payload?.mapId);
     const token=map?.tokens.find(t=>t.id===payload?.tokenId);
+    if(typeof ack==='function'&&(!actor||!token||!map||token.isHidden||!isSocketGm(socket.id)||campaignState.activeMapId!==map.id)){
+      ack(false);return;
+    }
     if(!actor||!token||!map)return;
     const hero=token.type==='character'?campaignState.characters.find(c=>c.id===token.referenceId):undefined;
     if(!isSocketGm(socket.id)&&hero?.ownerPlayerId!==actor.playerId)return;
@@ -4433,10 +4436,12 @@ io.on('connection', (socket) => {
     const masked=isTokenNameHiddenFromPlayers(token,campaignState);
     for(const [id,viewer] of connectedPlayers){
       const gm=isSocketGm(id);
+      if(viewer.inLobby||resolveViewedMapId(campaignState,gm?'gm':'player',viewer.characterId)!==map.id)continue;
       if(token.isHidden&&!gm&&!campaignState.characters.some(h=>h.ownerPlayerId===viewer.playerId&&
         (token.visibleToCharacterIds||[]).includes(h.id)))continue;
       io.sockets.sockets.get(id)?.emit('token:speech',!gm&&masked?{...line,speakerName:'???'}:line);
     }
+    if(typeof ack==='function')ack(true);
   });
 
   // Live ephemeral tactical map drawings ("Tinta Mágica", auto-fades after ~8s)

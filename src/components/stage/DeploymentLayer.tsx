@@ -7,9 +7,10 @@ import type {DeploymentCell,TacticalMap} from '../../shared/types';
 import {eventId} from '../../utils/eventId';
 import {TokenPortrait} from '../TokenPortrait';
 import './deployment.css';
+import {useEntranceLines} from './EntranceLines';
 
 import type {DeploymentSource} from '../../services/deployment';
-type Draft={clockId?:string;id:string;title:string;cells:DeploymentCell[];round:number;shape:Formation;turn:number;gap:number;origin:Position;hidden:boolean};
+type Draft={line?:string;speaker?:number;clockId?:string;id:string;title:string;cells:DeploymentCell[];round:number;shape:Formation;turn:number;gap:number;origin:Position;hidden:boolean};
 const shapes={ranks:'Bloco',line:'Linha',wedge:'Cunha',circle:'Círculo'};
 const marks:Record<Formation,number[][]>={
   ranks:[[10,5],[19,5],[28,5],[10,13],[19,13],[28,13]],
@@ -27,6 +28,9 @@ export function DeploymentLayer({map,cell}:{map:TacticalMap;cell:number}){
   const {campaign,runGmCommand,showTacticalAlert,startCombatFromMap,updateCampaign}=useCampaignFields('campaign','runGmCommand','showTacticalAlert','startCombatFromMap','updateCampaign');
   const monsters=campaign.compendium.monsters;
   const key=JSON.stringify(['vigilia:formations',campaign.id,map.id]);
+  const speech=useEntranceLines(key+'.speech',map);
+  const [later,postpone]=useState<string[]>([]);
+  const entrance=speech.entries.find(e=>e.token&&!e.token.isHidden&&!later.includes(e.line.tokenId));
   const [shelf,setShelf]=useState(()=>load(key));
   const [open,setOpen]=useState(false);
   const [left,setLeft]=useState(false);
@@ -56,7 +60,7 @@ export function DeploymentLayer({map,cell}:{map:TacticalMap;cell:number}){
   const missing=!!draft?.clockId&&!linked(draft);
   const ready=due[0];
   const panel=useRef<HTMLElement>(null);
-  const reminderVisible=!open&&!!ready;
+  const reminderVisible=!open&&!!(ready||entrance);
   useLayoutEffect(()=>{
     const node=panel.current;
     const rail=document.querySelector('.initiative-rail');
@@ -94,6 +98,7 @@ export function DeploymentLayer({map,cell}:{map:TacticalMap;cell:number}){
     setRemove('');
     showTacticalAlert('Grupo revelado · '+ids.size);
   }
+  const noSpeaker=!!draft?.line?.trim()&&!cells[draft.speaker??0];
   const invalid=issues.filter(Boolean).length;
   const center={x:Math.floor(map.gridWidth/2),y:Math.floor(map.gridHeight/2)};
   function close(){
@@ -124,6 +129,13 @@ export function DeploymentLayer({map,cell}:{map:TacticalMap;cell:number}){
   function change(patch:Partial<Draft>){
     if(draft&&!sending.current){setDraft({...draft,...patch});setError('');}
   }
+  function removeCreature(index:number){
+    if(!draft)return;
+    const speaker=draft.speaker??0;
+    change({cells:cells.filter((_,i)=>i!==index),
+      speaker:index===speaker?(draft.line?.trim()?-1:0):speaker-Number(index<speaker)});
+    setSelected(undefined);
+  }
   function arrange(patch:Partial<Draft>,ids=cells.map(c=>c.monsterId)){
     if(!draft)return;
     const next={...draft,...patch};
@@ -145,17 +157,21 @@ export function DeploymentLayer({map,cell}:{map:TacticalMap;cell:number}){
     return {x:Math.floor((e.clientX-b.left)*map.gridWidth/b.width),y:Math.floor((e.clientY-b.top)*map.gridHeight/b.height)};
   }
   function save(){
-    if(!draft||invalid||missing||!draft.title.trim())return;
+    if(!draft||invalid||missing||noSpeaker||!draft.title.trim())return;
     if(write([...shelf.filter(s=>s.id!==draft.id),{...draft,title:draft.title.trim()}])){
       setDraft(undefined);setError('');setSelected(undefined);
       showTacticalAlert('Formação guardada neste mapa.');
     }
   }
   async function commit(start:boolean){
-    if(!draft||invalid||sending.current)return;
+    if(!draft||invalid||noSpeaker||sending.current)return;
     sending.current=true;setBusy(true);
     try{
       await runGmCommand({kind:'deploy',id:draft.id,mapId:map.id,cells,hidden:draft.hidden});
+      const speaker=draft.speaker??0;
+      if(draft.line?.trim()&&cells[speaker]){
+        speech.keep({tokenId:'wave-'+draft.id+'-'+speaker,monsterId:cells[speaker].monsterId,text:draft.line.trim()});
+      }
       if(start&&live)startCombatFromMap();
       const cleared=!shelf.some(s=>s.id===draft.id)||write(shelf.filter(s=>s.id!==draft.id));
       setDraft(undefined);setOpen(false);setSelected(undefined);
@@ -178,7 +194,7 @@ export function DeploymentLayer({map,cell}:{map:TacticalMap;cell:number}){
     const active=new Set<string>(JSON.parse(pending));
     setDismissed(prev=>prev.filter(id=>active.has(id)));
   },[pending]);
-  if(!open&&!ready)return null;
+  if(!open&&!ready&&!entrance)return null;
   return <>
     {open&&draft&&<div className="v-rank-preview" onMouseMove={e=>{e.stopPropagation();if(!fixed)move(point(e));}}
       onMouseDown={e=>{
@@ -198,7 +214,12 @@ export function DeploymentLayer({map,cell}:{map:TacticalMap;cell:number}){
     </div>}
     {createPortal(<aside ref={panel} className="v-ranks" data-left={left} data-reminder={!open}
       onMouseDown={e=>e.stopPropagation()} onMouseUp={e=>e.stopPropagation()} onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
-      {!open&&ready?<><header>{ready.clockId?<Hourglass/>:<Flag/>}<strong>{ready.clockId?'Relógio completo':'Rodada '+ready.round}</strong>
+      {!open&&entrance?<><header><Flag/><strong>Fala de entrada</strong>
+        <button title="Guardar para depois" onClick={()=>postpone([...later,entrance.line.tokenId])}><X/></button></header>
+        <small>Só o mestre vê · Envie quando quiser</small>
+        {speech.render(entrance)}
+        {!!ready&&<button className="rank-all" onClick={()=>begin()}>Ver reforços prontos</button>}
+      </>:!open&&ready?<><header>{ready.clockId?<Hourglass/>:<Flag/>}<strong>{ready.clockId?'Relógio completo':'Rodada '+ready.round}</strong>
         <button title="Dispensar lembrete" onClick={()=>setDismissed([...dismissed,reminder(ready)!])}><X/></button></header>
         <small>{linked(ready)?.title||map.name} · Só o mestre vê</small>
         <button className="v-rank-load" onClick={()=>pick(ready)}>Conferir {ready.title} · {ready.cells.length}</button>
@@ -223,6 +244,7 @@ export function DeploymentLayer({map,cell}:{map:TacticalMap;cell:number}){
                 <small>Casa {group[0].x+1}, {group[0].y+1} · Revelar grupo</small></span>
             </button>)}
           </>}
+          {!!speech.entries.length&&<><h4>Falas de entrada · privadas</h4>{speech.entries.map(speech.render)}</>}
           <h4>Preparados neste mapa</h4>
           {!shelf.length&&<p>Escolha um grupo e guarde as posições para usar durante a sessão.</p>}
           {shelf.map(d=><div className="v-rank-row" key={d.id}>
@@ -253,7 +275,7 @@ export function DeploymentLayer({map,cell}:{map:TacticalMap;cell:number}){
           <ol>{cells.map((c,i)=><li key={i} data-invalid={!!issues[i]}>
             <button aria-pressed={i===selected} onClick={()=>{setSelected(selected===i?undefined:i);setFixed(true);}}>
               <b>{i+1}</b><span>{monsters.find(m=>m.id===c.monsterId)?.name||'?'}<small>{issues[i]||[c.x+1,c.y+1].join(' · ')}</small></span><MapPin/>
-            </button><button disabled={cells.length===1} title="Retirar da formação" onClick={()=>{change({cells:cells.filter((_,j)=>i!==j)});setSelected(undefined);}}><Minus/></button>
+            </button><button disabled={cells.length===1} title="Retirar da formação" onClick={()=>removeCreature(i)}><Minus/></button>
           </li>)}</ol>
           {invalid>0&&<button className="v-rank-fix" onClick={()=>{change({cells:clearSpaces(map,monsters,cells)});setFixed(true);setSelected(undefined);}}>Ajustar posições bloqueadas ({invalid})</button>}
           <p>{selected!==undefined?'Clique no destino de nº '+(selected+1)+'. Esc cancela a seleção.':fixed?'Clique numa criatura para movê-la ou no mapa para deslocar o grupo.':'Clique no mapa para fixar a prévia. A mesa só verá o grupo depois da confirmação.'}</p>
@@ -273,9 +295,20 @@ export function DeploymentLayer({map,cell}:{map:TacticalMap;cell:number}){
             {draft.clockId&&<small role="status">{missing?'Escolha outro relógio ou retire o vínculo.':
               reminder(draft)?'Relógio completo. O grupo já pode entrar.':'Ao completar, você recebe um aviso. A entrada é manual.'}</small>}
           </div>}
-          <button className="v-rank-save" disabled={missing||!!invalid||!draft.title.trim()||selected!==undefined} onClick={save}><Save/>Guardar para depois</button>
-          <button className="v-rank-go" disabled={!!invalid||selected!==undefined} onClick={()=>commit(false)}><Check/>{round?'Entrar na iniciativa':'Colocar no mapa'} · {cells.length}</button>
-          {!round&&live&&!draft.hidden&&<button disabled={!!invalid||selected!==undefined} onClick={()=>commit(true)}><Swords/>Colocar e iniciar combate</button>}
+          <details className="rank-prepare" open={draft.line?true:undefined}>
+            <summary>Fala de entrada · opcional</summary>
+            <select aria-label="Quem fala ao entrar" value={draft.speaker??0} onChange={e=>change({speaker:Number(e.target.value)})}>
+              {draft.speaker===-1&&<option disabled value={-1}>Escolha quem fala</option>}
+              {cells.map((c,i)=><option key={i} value={i}>{i+1} · {monsters.find(m=>m.id===c.monsterId)?.name}</option>)}
+            </select>
+            <textarea rows={2} maxLength={140} aria-label="Fala de entrada" placeholder="Ninguém atravessa este portão."
+              value={draft.line??''} onChange={e=>change({line:e.target.value})}/>
+            <small>{draft.line?.length||0}/140 · A fala só aparece quando você enviar.</small>
+            {noSpeaker&&<p role="alert">Escolha outra criatura para falar ou limpe a frase.</p>}
+          </details>
+          <button className="v-rank-save" disabled={missing||noSpeaker||!!invalid||!draft.title.trim()||selected!==undefined} onClick={save}><Save/>Guardar para depois</button>
+          <button className="v-rank-go" disabled={noSpeaker||!!invalid||selected!==undefined} onClick={()=>commit(false)}><Check/>{round?'Entrar na iniciativa':'Colocar no mapa'} · {cells.length}</button>
+          {!round&&live&&!draft.hidden&&<button disabled={noSpeaker||!!invalid||selected!==undefined} onClick={()=>commit(true)}><Swords/>Colocar e iniciar combate</button>}
           {round>0&&<small>Rodada {round} · O turno atual continua.</small>}
         </fieldset>}
         {error&&<p role="alert">{error}</p>}
