@@ -1,3 +1,4 @@
+import {DamageTypeOptions} from './DamageTypeOptions';
 import {RescueButton} from './Rescue';
 import {FateButton} from './Fate';
 import { grantsCounterspell } from '../shared/counterspell';
@@ -1800,11 +1801,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                                 }
                                 className="rpg-input w-full py-1"
                               >
-                                {campaignDamageTypes.map((dt) => (
-                                  <option key={dt} value={dt}>
-                                    {dt}
-                                  </option>
-                                ))}
+                                <DamageTypeOptions types={campaignDamageTypes} current={atk.damageType}/>
                               </select>
                               <select
                                 value={atk.range}
@@ -2281,11 +2278,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                                 }
                                 className="rpg-input w-full py-1"
                               >
-                                {campaignDamageTypes.map((dt) => (
-                                  <option key={dt} value={dt}>
-                                    {dt}
-                                  </option>
-                                ))}
+                                <DamageTypeOptions types={campaignDamageTypes} current={ab.damageType}/>
                               </select>
                               <select
                                 value={ab.range}

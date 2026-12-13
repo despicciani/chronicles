@@ -1,3 +1,4 @@
+import {DamageTypeOptions} from './DamageTypeOptions';
 import {AttackRangeField} from './AttackRangeField';
 import { inventoryCategory } from '../shared/weaponRules';
 import { NpcSkillButton } from './NpcSkillButton';
@@ -961,11 +962,7 @@ export const EntitySheetHost: React.FC = () => {
                             className="rpg-input sm:col-span-2 py-1 disabled:opacity-70"
                           >
                             <option value="">Nenhum</option>
-                            {getCampaignDamageTypes(campaign).map((dt) => (
-                              <option key={dt} value={dt}>
-                                {dt}
-                              </option>
-                            ))}
+                            <DamageTypeOptions types={getCampaignDamageTypes(campaign)} current={atk.damageType}/>
                           </select>
                           <div className="sm:col-span-3 flex items-center justify-end gap-1">
                             {isLinked && (

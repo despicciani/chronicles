@@ -1,3 +1,4 @@
+import {DamageTypeOptions} from './DamageTypeOptions';
 import {AttackRangeField} from './AttackRangeField';
 import { grantsCounterspell } from '../shared/counterspell';
 import { needsTrainingReview, weaponClass } from '../shared/weaponRules';
@@ -69,6 +70,7 @@ import { ABILITY_SFX_OPTIONS, resolveAbilitySfxPreset, soundEngine } from '../ut
 import { FileUploadButton } from './FileUploadButton';
 import { CampaignRulePages } from './compendium/CampaignRulePages';
 import { CreateEntry } from './compendium/CreateEntry';
+import {AbilityRollPreview} from './compendium/AbilityRollPreview';
 import { EditorPage, EditorPages } from './compendium/EditorPages';
 import { EntryPage } from './compendium/EntryPage';
 import { GrimoireModal } from './GrimoireModal';
@@ -1475,6 +1477,8 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                           .trim();
                     const syncAttack = (atk: import('../shared/types').MonsterAttack) => {
                       if (atk.sourceAbilityId !== item.id) return atk;
+                      if ('halfOnSuccess' in next && Object.keys(next).length===1)
+                        return {...atk,halfOnSuccess:next.halfOnSuccess};
                       if ('strikeScene' in next && Object.keys(next).length===1)
                         return {...atk,strikeScene:next.strikeScene};
                       return {
@@ -1748,9 +1752,8 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                           </label>
                         </EditorPage>
                         <EditorPage title="Rolagens" icon={Dices}>
-                          <div className="font-semibold text-amber-400">
-                            Automação de Fórmulas (Use @for, @des, @int, @sab, @car, @prof, @nivel)
-                          </div>
+                          {canEdit&&<AbilityRollPreview ability={item} book={campaign.compendium} patch={patch}/>}
+                          <div className="text-[11px] text-[#c6b69d]">Modificadores disponíveis · @for, @des, @con, @int, @sab, @car, @prof, @nivel, @metade_nivel</div>
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                             <div>
                               <label className="block mb-1">Fórmula de Ataque</label>
@@ -1771,7 +1774,7 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                                 onChange={(e) => patch({ attackFormula: e.target.value })}
                                 placeholder={
                                   item.aoeShape
-                                    ? 'Área geométrica (usa Salvaguarda / CD)'
+                                    ? 'Área sem teste de acerto'
                                     : !item.damageType
                                       ? 'Sem ataque (apenas condição/efeito)'
                                       : item.damageType.toLowerCase() === 'cura'
@@ -1809,11 +1812,7 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                                 className="rpg-input w-full"
                               >
                                 <option value="">Nenhum</option>
-                                {campaignDamageTypes.map((dt) => (
-                                  <option key={dt} value={dt}>
-                                    {dt}
-                                  </option>
-                                ))}
+                                <DamageTypeOptions types={campaignDamageTypes} current={item.damageType}/>
                               </select>
                             </div>
                           </div>
@@ -1826,7 +1825,7 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                                 onChange={(e) => patch({ saveSkillId: e.target.value })}
                                 className="rpg-input w-full"
                               >
-                                <option value="">Nenhuma (Dano direto)</option>
+                                <option value="">Nenhuma</option>
                                 <optgroup label="Salvaguardas (Testes de Resistência)">
                                   {campaign.compendium.skills
                                     .filter((s) => s.isSavingThrow)
@@ -2613,11 +2612,7 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                                 className="rpg-input w-full"
                               >
                                 <option value="">Nenhum</option>
-                                {campaignDamageTypes.map((dt) => (
-                                  <option key={dt} value={dt}>
-                                    {dt}
-                                  </option>
-                                ))}
+                                <DamageTypeOptions types={campaignDamageTypes} current={item.damageType}/>
                               </select>
                             </div>
                             {item.type !== 'Consumível' && (
@@ -3087,11 +3082,7 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                                       }
                                       className="rpg-input w-full text-xs"
                                     >
-                                      {campaignDamageTypes.map((dt) => (
-                                        <option key={dt} value={dt}>
-                                          {dt}
-                                        </option>
-                                      ))}
+                                      <DamageTypeOptions types={campaignDamageTypes} current={item.tickEffect.damageType || 'Fogo'}/>
                                     </select>
                                   </div>
                                 )}

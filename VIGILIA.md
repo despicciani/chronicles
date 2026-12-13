@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 82 · Prévia das rolagens no compêndio
+
+- Em Poderes & Magias, abra Editar entrada → Rolagens. A prévia do herói mostra acerto, salvaguarda, dano, cura e condição conforme a configuração. Se acerto e salvaguarda competirem, o mestre pode remover um dos dois.
+- O mestre pode escolher metade ou nenhum dano ao passar na salvaguarda. A leitura mostra essa regra também.
+- Fórmulas de ataque como 1 d 20 funcionam nos atalhos. Tipos de dano antigos continuam visíveis nos seletores mesmo fora do catálogo.
+
 ## Vigília 81 · Rolagem do mestre
 
 - O painel de acerto mostra o motivo do bloqueio. Corrigir o impedimento libera uma nova tentativa. A conferência de turno considera o mapa do ataque.

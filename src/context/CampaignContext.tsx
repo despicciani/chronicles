@@ -12,7 +12,7 @@ import {matchingHero} from '../shared/heroSeat';
 import {eventId as newEventId} from '../utils/eventId';
 import {audience,planMessage,visibleMessage} from '../shared/chat';
 import { forecast } from '../shared/rollForecast';
-import { validDiceFormula } from '../shared/rulesEngine';
+import { attackDiceFormula, validDiceFormula } from '../shared/rulesEngine';
 import {impactOf, type Impact} from '../shared/impact';
 import {changeStage,type StageChange} from '../shared/spotlight';
 import {useVoices} from './campaign/useVoices';
@@ -2705,10 +2705,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const isAbilityWithNoDamageType = Boolean(
         matchingAbilityForAoe && (!damageType || !damageType.trim())
       );
-      let cleanAttackFormula =
-        !isAbilityWithNoDamageType && attackFormula && /\d*d\d+/i.test(attackFormula.trim())
-          ? attackFormula.trim()
-          : undefined;
+      let cleanAttackFormula = isAbilityWithNoDamageType ? undefined : attackDiceFormula(attackFormula);
       const cleanDamageFormula =
         !isAbilityWithNoDamageType &&
         damageFormula &&

@@ -1,3 +1,4 @@
+import {abilityRollPlan} from '../../shared/abilityRollPlan';
 import {criticalFaces,criticalMultiplier} from '../../shared/criticalDice';
 import { classTraining, inventoryCategory, isMagical, weaponClass } from '../../shared/weaponRules';
 import { AbilityIcon } from '../AbilityIcon';
@@ -11,13 +12,16 @@ function describe(entry: Entry, campaign: CampaignState) {
   const { compendium, settings } = campaign;
   const attribute = (id: string) => compendium.attributes.find(a => a.id === id || a.code === id)?.name || id;
   if ('actionType' in entry) {
+    const plan=abilityRollPlan(entry,compendium.skills);
     const resource = entry.costResourceId === 'hp' ? 'PV' : compendium.customResources?.find(r => r.id === entry.costResourceId)?.shortName || settings.resourceShort;
     return { Icon: Flame, category: entry.category, facts: [
       ['Ação', entry.actionType], ['Custo', entry.costMp ? entry.costMp + ' ' + resource : 'Sem custo'],
       ['Alcance', entry.range], ['Duração', entry.duration], ['Concentração', entry.requiresConcentration ? 'Sim' : undefined],
       ['Ataque', entry.attackFormula], ['Dano', [entry.damageFormula, entry.damageType].filter(Boolean).join(' ')],
       ['Salvaguarda', compendium.skills.find(s => s.id === entry.saveSkillId)?.name],
-      ['CD', entry.saveDcFormula],
+      ['CD', entry.saveDcFormula || (plan.useSave?'12':undefined)],
+      ['Se passar',plan.useSave&&entry.damageFormula?(entry.halfOnSuccess===false?'Nenhum dano':'Metade do dano'):undefined],
+      ['Prioridade',plan.conflict?'Acerto contra CA. Salvaguarda ignorada.':undefined],
     ] as Fact[] };
   }
   if ('hitDie' in entry) return { Icon: Swords, category: 'Classe', facts: [

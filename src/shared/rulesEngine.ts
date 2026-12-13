@@ -1513,6 +1513,11 @@ export interface RollExecutionResult {
   details: string;
 }
 
+export function attackDiceFormula(formula?:string){
+  // Match the same spacing the dice engine and its tray accept ("1 d 20").
+  return formula && /d\s*\d+/i.test(formula) ? formula.trim() : undefined;
+}
+
 export function validDiceFormula(formula: string) {
   const raw = formula.toLowerCase().replace(FORMULA_VAR_REGEX, (_, prefix: string) => prefix + '1').replace(/\s/g, '').replace(/\+-|-\+/g, '-').replace(/--|\+\+/g, '+');
   return /^[+-]?(?:\d*d[1-9]\d*|\d+)(?:[+-](?:\d*d[1-9]\d*|\d+))*$/.test(raw);

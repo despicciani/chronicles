@@ -1,0 +1,20 @@
+.roll-plan {
+  padding: 10px 14px;
+  font-size: 12px;
+  color: #c8b898;
+  background: linear-gradient(110deg,#161619,#1b1b1e88);
+  border-block: 1px solid #c69a5740;
+}
+.roll-plan ol,.roll-plan-actions,.roll-plan label {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:8px 0 2px;padding:0}
+.roll-plan li {display:flex;align-items:center;gap:8px;min-width:0;color:#dbb474}
+.roll-plan li[data-kind=save],.roll-plan li[data-kind=area] {color:#97c2dc}
+.roll-plan li[data-kind=heal] {color:#8acfa9}
+.roll-plan li svg {flex:none}
+.roll-plan li div {display:grid;gap:1px;min-width:0}
+.roll-plan small {font-size:11px}
+.roll-plan strong {font-size:13px;color:#f3e6cf;overflow-wrap:anywhere}
+.roll-plan p {display:flex;align-items:start;gap:6px;margin-top:7px;color:#f0bb86}
+.roll-plan p svg {flex:none;margin-top:2px}
+.roll-plan-actions button {cursor:pointer;color:#ffdeaa;border-bottom:1px dotted #a88a59;padding-block:3px}
+.roll-plan-actions button:hover {color:white}
+.roll-plan label select.rpg-input {width:auto;padding:4px 8px;font-size:12px}

@@ -1,3 +1,5 @@
+import {abilityRollPlan} from '../src/shared/abilityRollPlan';
+import {attackDiceFormula} from '../src/shared/rulesEngine';
 import { duelUnavailable } from '../src/shared/duelAvailability';
 import { mergeSheetChanges, describeSheetChanges } from '../src/shared/sheetPatch';
 import { correctVitality } from '../src/shared/vitalityCorrection';
@@ -222,4 +224,21 @@ test('a corrected hit that downs a caster ends current concentration on caster a
   const next=correctVitality(c,'hit',0,10);
   assert.equal(next.characters[0].hp,0); assert.equal(next.characters[0].concentratingSpell,null);
   assert.equal(next.characters[1].activeConditionIds.includes('cond-voando'),false);
+});
+
+test('compendium preview follows the hero roll and distinguishes fixed bonuses from spaced dice',()=>{
+  const {abilities,skills}=campaignFixture().compendium;
+  const a={...abilities[0],range:'12m',damageType:'Frio',damageFormula:'2d8',attackFormula:'1 d 20 + @int',
+    saveSkillId:skills[0].id,saveDcFormula:'3',applyConditionId:undefined,actionType:'Padrão' as const,isTeleport:false,aoeShape:undefined};
+  assert.equal(attackDiceFormula('1 d 20 + @int'),a.attackFormula);
+  assert.equal(attackDiceFormula('5'),undefined);
+  const plan=abilityRollPlan(a,skills);
+  assert.ok(plan.conflict);
+  assert.deepEqual(plan.steps.map(s=>s.kind),['attack','damage']);
+  const save=abilityRollPlan({...a,attackFormula:''},skills);
+  assert.equal(save.steps[0].value,'CD 5');
+  assert.equal(abilityRollPlan({...a,attackFormula:'d20 + @bad'},skills).errors.length,1);
+  assert.deepEqual(abilityRollPlan({...a,aoeShape:'sphere'},skills).steps.map(s=>s.kind),['area','save','damage']);
+  assert.deepEqual(abilityRollPlan({...a,damageType:'Cura'},skills).steps.map(s=>s.kind),['heal']);
+  assert.deepEqual(abilityRollPlan({...a,actionType:'Passiva'},skills).steps,[]);
 });
