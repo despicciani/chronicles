@@ -341,6 +341,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     origY: number;
   } | null>(null);
   const spacePressedRef = useRef(false);
+  // A cast can clear pendingAttackChoice before mouseup. Keep the gesture's original intent.
+  const suppressReleaseSelection = useRef(false);
   const [draggingTokenId, setDraggingTokenId] = useState<string | null>(null);
   const [dragOrigin, setDragOrigin] = useState<{
     tokenId: string;
@@ -421,17 +423,16 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   const [wallBrushShape, setWallBrushShape] = useState<WallCellShape>('full');
   const [wallBrushOpacity, setWallBrushOpacity] = useState<number>(1);
   const [wallHoverCell, setWallHoverCell] = useState<{ x: number; y: number } | null>(null);
-  const [aoeAimPos, setAoeAimPos] = useState<{ x: number; y: number; angleDeg: number }>({
-    x: 5,
-    y: 5,
-    angleDeg: 0,
-  });
+  const [aimPoint, setAimPoint] = useState<{ x: number; y: number } | null>(null);
+  const [aimAngle, setAimAngle] = useState(0);
+  const teleportHoverCell = choosingDestination ? aimPoint : null;
+  const aoeAimPos = choosingDestination ? null : aimPoint;
+  useEffect(() => { setAimPoint(null); }, [pendingAttackChoice, activeMap?.id]);
   const directionalAim = !choosingDestination &&
     (pendingAttackChoice?.aoeShape === 'line' || pendingAttackChoice?.aoeShape === 'cone');
   const turnAim = React.useCallback((step: number) => {
-    setAoeAimPos(p => ({...p, angleDeg: (p.angleDeg + step + 360) % 360}));
+    setAimAngle(angle => (angle + step + 360) % 360);
   }, []);
-  const [teleportHoverCell, setTeleportHoverCell] = useState<{ x: number; y: number } | null>(null);
   const [treasureDraftItemId, setTreasureDraftItemId] = useState(
     campaign.compendium.items[0]?.id || ''
   );
@@ -1480,6 +1481,24 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     else if (prompts.length > 1) enqueueOpportunityPrompts(prompts);
   };
 
+  function aimAt({gx, gy, rawX, rawY}: ReturnType<typeof getCellFromEvent>) {
+    if (choosingDestination) return {x:gx, y:gy};
+    return {
+      x: Math.max(0, Math.min(activeMap.gridWidth, Math.round(rawX * 2) / 2)),
+      y: Math.max(0, Math.min(activeMap.gridHeight, Math.round(rawY * 2) / 2)),
+    };
+  }
+
+  function commitAim(e: React.MouseEvent<HTMLDivElement>, target?: MapToken) {
+    if (!pendingAttackChoice || e.button !== 0) return;
+    if (choosingDestination || pendingAttackChoice.aoeShape) {
+      const point = aimAt(getCellFromEvent(e));
+      if (choosingDestination) return placeDestination(pendingAttackChoice, point.x, point.y);
+      return castAoEAbility(pendingAttackChoice, point.x, point.y, aimAngle);
+    }
+    if (target) return startCombatDuel(pendingAttackChoice, target);
+  }
+
   const handleGridMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!activeMap) return;
     setSelectedTemplateId(null);
@@ -1493,21 +1512,11 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       if (secretMarkerKind) setSecretMarkerKind(null);
       return;
     }
+    if (pendingAttackChoice) {
+      commitAim(e);
+      return;
+    }
     const { gx, gy, rawX, rawY, xPct, yPct } = getCellFromEvent(e);
-
-    // Interactive Teleport Placement: click an unoccupied visible square within range!
-    if (e.button === 0 && pendingAttackChoice && choosingDestination) {
-      placeDestination(pendingAttackChoice, gx, gy);
-      return;
-    }
-
-    // Interactive AoE Ability Placement: click anywhere on map to cast geometric shape!
-    if (e.button === 0 && pendingAttackChoice?.aoeShape) {
-      const snappedX = Math.max(0, Math.min(activeMap.gridWidth, Math.round(rawX * 2) / 2));
-      const snappedY = Math.max(0, Math.min(activeMap.gridHeight, Math.round(rawY * 2) / 2));
-      castAoEAbility(pendingAttackChoice, snappedX, snappedY, aoeAimPos.angleDeg);
-      return;
-    }
 
     if (role === 'gm' && secretMarkerKind) {
       if (secretMarkerKind === 'sound' || secretMarkerKind === 'move-sound') {
@@ -1619,8 +1628,9 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   };
 
   const handleGridMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!activeMap) return;
-    const { gx, gy, rawX, rawY, xPct, yPct } = getCellFromEvent(e);
+    if (!activeMap || panDragRef.current) return;
+    const cell = getCellFromEvent(e);
+    const { gx, gy, rawX, rawY, xPct, yPct } = cell;
 
     if (role === 'gm' && tool === 'terrain-wall') {
       setWallHoverCell((prev) => (prev && prev.x === gx && prev.y === gy ? prev : { x: gx, y: gy }));
@@ -1628,18 +1638,9 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       setWallHoverCell(null);
     }
 
-    if (choosingDestination) {
-      setTeleportHoverCell((prev) => (prev && prev.x === gx && prev.y === gy ? prev : { x: gx, y: gy }));
-    } else if (teleportHoverCell) {
-      setTeleportHoverCell(null);
-    }
-
-    if (pendingAttackChoice?.aoeShape && !choosingDestination) {
-      const snappedX = Math.max(0, Math.min(activeMap.gridWidth, Math.round(rawX * 2) / 2));
-      const snappedY = Math.max(0, Math.min(activeMap.gridHeight, Math.round(rawY * 2) / 2));
-      setAoeAimPos((p) =>
-        p.x === snappedX && p.y === snappedY ? p : { ...p, x: snappedX, y: snappedY }
-      );
+    if (choosingDestination || pendingAttackChoice?.aoeShape) {
+      const point = aimAt(cell);
+      setAimPoint(p => p && p.x === point.x && p.y === point.y ? p : point);
     }
 
     // Live Colored Pointer ("Bolinha") when Pointer tool is active OR Alt key held
@@ -2113,6 +2114,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   };
 
   const handleGridMouseLeave = () => {
+    setAimPoint(null);
     finalizeActiveDrawing();
     if (marqueeBox) {
       applyMarqueeSelection();
@@ -2474,7 +2476,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   const areaTargets = new Map<string, string>();
   const exposed = new Map<string, string>();
   let blockedArea = '';
-  if (pendingAttackChoice?.aoeShape && !choosingDestination) {
+  if (pendingAttackChoice?.aoeShape && aoeAimPos) {
     const size = Math.max(1, (pendingAttackChoice.aoeSizeMeters || 6) / sqMeters);
     const radius = pendingAttackChoice.aoeShape === 'sphere' ? size / 2 : size;
     const caster = activeMap.tokens.find(t => t.id === pendingAttackChoice.attackerTokenId)
@@ -2487,7 +2489,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         : 'Linha de visão bloqueada';
     }
     const damaging = !aimingHeal && /[1-9]/.test(pendingAttackChoice.damageFormula || '');
-    if (!blockedArea) for (const t of getCastAreaTargets(activeMap, campaign.npcs, pendingAttackChoice, aoeAimPos.x, aoeAimPos.y, radius, aoeAimPos.angleDeg, effectiveTerrainForDarkness, effectiveWallMetaForDarkness, 1, campaign.characters)) {
+    if (!blockedArea) for (const t of getCastAreaTargets(activeMap, campaign.npcs, pendingAttackChoice, aoeAimPos.x, aoeAimPos.y, radius, aimAngle, effectiveTerrainForDarkness, effectiveWallMetaForDarkness, 1, campaign.characters)) {
       if (!visibleTarget(t)) continue;
       const relation = caster && (caster.id === t.id || areTokensAllied(caster, t, campaign.npcs)) ? 'ally'
         : caster && isTokenHostileTo(caster, t, campaign.npcs) ? 'enemy' : 'neutral';
@@ -4357,7 +4359,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         </div>
       </div>
 
-      {pendingAttackChoice && <TargetingGuide angle={aoeAimPos.angleDeg} action={pendingAttackChoice} squareMeters={sqMeters} targets={aimNames} relations={[...areaTargets.values()]} exposed={[...exposed.values()]} blocked={blockedArea}
+      {pendingAttackChoice && <TargetingGuide placed={!!aimPoint} angle={aimAngle} action={pendingAttackChoice} squareMeters={sqMeters} targets={aimNames} relations={[...areaTargets.values()]} exposed={[...exposed.values()]} blocked={blockedArea}
         icon={aimingAbility && <AbilityIcon ability={aimingAbility} resolveAssetUrl={resolveAssetUrl} size={26}/>}
         resource={pendingAttackChoice.costResourceId === 'hp' ? 'PV' : campaign.compendium.customResources?.find(r => r.id === pendingAttackChoice.costResourceId)?.shortName || campaign.settings.resourceShort}
         onCancel={() => setPendingAttackChoice(null)} />}
@@ -4842,6 +4844,14 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       {/* MAIN VIEWPORT: Pan outside map / Middle-Click, Zoom to Cursor on Mouse Wheel, Click outside deselects everything */}
       <div
         ref={viewportRef}
+        onMouseDownCapture={e => {
+          const pan = e.button === 1 || (e.button === 0 && spacePressedRef.current);
+          if (e.button === 0) suppressReleaseSelection.current = pan || !!pendingAttackChoice || !!route || !!panDragRef.current;
+          if (pan || panDragRef.current) {
+            e.stopPropagation();
+            if (!panDragRef.current) beginWorldPan(e);
+          }
+        }}
         data-dragging-miniature={draggingTokenId ? 'true' : undefined}
         onMouseDown={(e) => {
           // Clicking outside the map deselects ALL selections, tools, drawers, and active targeting
@@ -4856,12 +4866,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
             if (pendingAttackChoice) setPendingAttackChoice(null);
             setTool('select');
           }
-          // Pan world when clicking outside the map grid or middle-click anywhere
-          const isMiddle = e.button === 1;
-          const isOutsideMap = e.button === 0 && e.target === e.currentTarget;
-          if (isMiddle || isOutsideMap) {
-            beginWorldPan(e);
-          }
+          if (e.button === 0 && e.target === e.currentTarget) beginWorldPan(e);
         }}
         onDoubleClick={(e) => {
           if (e.target === e.currentTarget) {
@@ -4882,10 +4887,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
           {/* Sculpted Brass & Obsidian Tabletop Rim (Coordinate numbers removed for clean full-map framing) */}
           <div
             onMouseDown={(e) => {
-              if (
-                e.button === 1 ||
-                (e.button === 0 && (spacePressedRef.current || e.target === e.currentTarget))
-              ) {
+              if (e.button === 0 && e.target === e.currentTarget) {
                 e.stopPropagation();
                 beginWorldPan(e);
               }
@@ -5846,7 +5848,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
             })()}
 
             {/* Live Interactive Geometric AoE Preview when casting an AoE Ability */}
-            {pendingAttackChoice?.aoeShape && !choosingDestination && (() => {
+            {pendingAttackChoice?.aoeShape && aoeAimPos && (() => {
               const shape = pendingAttackChoice.aoeShape;
               const sizeMeters = pendingAttackChoice.aoeSizeMeters || 6;
               // Diameter for sphere, full side for cube, full length for cone/line
@@ -5861,7 +5863,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
               return (
                 <div className="absolute inset-0 pointer-events-none z-35">
                   <SpellAim
-                    shape={shape} x={aoeAimPos.x} y={aoeAimPos.y} radius={radiusSq} angle={aoeAimPos.angleDeg}
+                    shape={shape} x={aoeAimPos.x} y={aoeAimPos.y} radius={radiusSq} angle={aimAngle}
                     cellPx={cellPx} kind={kind} color={col}/>
                 </div>
               );
@@ -6492,38 +6494,10 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   }
                   onMouseDown={(e) => {
                     e.stopPropagation();
-                    if (e.button === 2 && pendingAttackChoice) {
-                      setPendingAttackChoice(null);
-                      return;
-                    }
+                    // Right click is handled once, in onContextMenu.
+                    if (e.button !== 0) return;
                     if (pendingAttackChoice) {
-                      if (choosingDestination) {
-                        placeDestination(pendingAttackChoice, tok.x, tok.y);
-                        return;
-                      }
-                      if (pendingAttackChoice.aoeShape) {
-                        const { rawX, rawY } = getCellFromEvent(e);
-                        const snappedX = Math.max(
-                          0,
-                          Math.min(activeMap.gridWidth, Math.round(rawX * 2) / 2)
-                        );
-                        const snappedY = Math.max(
-                          0,
-                          Math.min(activeMap.gridHeight, Math.round(rawY * 2) / 2)
-                        );
-                        castAoEAbility(
-                          pendingAttackChoice,
-                          snappedX,
-                          snappedY,
-                          aoeAimPos.angleDeg
-                        );
-                        return;
-                      }
-                      startCombatDuel(pendingAttackChoice, tok);
-                      return;
-                    }
-                    if (e.button === 2) {
-                      setTargetTokenId(isTarget ? null : tok.id);
+                      commitAim(e, tok);
                       return;
                     }
                     if (
@@ -6628,6 +6602,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                     if (
                       e.button === 0 &&
                       tool === 'select' &&
+                      !suppressReleaseSelection.current &&
                       !didDragTokenRef.current &&
                       !pendingAttackChoice &&
                       !(role === 'player' && e.shiftKey)

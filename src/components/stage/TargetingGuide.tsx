@@ -2,8 +2,8 @@ import { ShieldAlert, Crosshair, Footprints, Scan, Sparkles } from 'lucide-react
 import {attackRange} from '../../shared/attackRange';
 import type { PendingAttackChoice } from '../../shared/types';
 
-export function TargetingGuide({ action, angle, squareMeters, targets, relations = [], exposed = [], blocked, resource, icon, onCancel }: {
-  angle: number; relations?: string[]; exposed?: string[]; blocked?: string; targets: string[]; icon: React.ReactNode; resource: string; action: PendingAttackChoice; squareMeters: number; onCancel: () => void;
+export function TargetingGuide({ action, placed, angle, squareMeters, targets, relations = [], exposed = [], blocked, resource, icon, onCancel }: {
+  placed: boolean; angle: number; relations?: string[]; exposed?: string[]; blocked?: string; targets: string[]; icon: React.ReactNode; resource: string; action: PendingAttackChoice; squareMeters: number; onCancel: () => void;
 }) {
   const {meters:range,mode}=attackRange(action.range,action.actionTitle);
   const displayedRange = action.isTeleport && !action.jumpMapId && range <= squareMeters ? 9 : range;
@@ -16,7 +16,7 @@ export function TargetingGuide({ action, angle, squareMeters, targets, relations
   }).join(' · ') || 'Nenhum alvo visível' : '';
   const hint = action.jumpMapId ? 'Clique em uma casa livre para aterrissar.' : action.isTeleport
     ? action.teleportRequiresSight === false ? 'Escolha uma casa livre.' : 'Escolha uma casa livre à vista.'
-    : action.aoeShape ? blocked ? 'Escolha outro ponto.' : tally + ' · Clique para conjurar.' : 'Clique no alvo no mapa.';
+    : action.aoeShape ? !placed ? 'Aponte no mapa para ver os alvos.' : blocked ? 'Escolha outro ponto.' : tally + ' · Clique para conjurar.' : 'Clique no alvo no mapa.';
   const rotates = !action.isTeleport && (action.aoeShape === 'cone' || action.aoeShape === 'line');
   return <div className="v-aim-lane"><aside className="targeting-guide" data-kind={action.jumpMapId || action.isTeleport ? 'movement' : action.aoeShape ? 'area' : 'target'}>
     <div className="prepared-emblem">{icon || <Icon size={23} aria-hidden="true"/>}</div>

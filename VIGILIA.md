@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 64 · Câmera durante a mira
+
+- Arraste com o botão do meio, inclusive sobre uma miniatura, para mover a câmera com a ação ainda preparada. Fora de combate, também funciona com Espaço e o botão esquerdo.
+- O botão direito cancela a mira sem trocar o alvo. Sem uma ação preparada, ele marca ou desmarca o alvo.
+- O molde aparece quando o ponteiro entra no mapa e sai junto com ele. Saltos, teletransportes e magias de área usam a posição apontada mesmo ao clicar sobre uma miniatura grande.
+
 ## Vigília 63 · Mira de precisão
 
 - Aponte um cone ou linha e segure **Shift** enquanto gira a roda do mouse para ajustar de 15° em 15°. **R** gira 45° e **Shift + R** volta 45°. O painel mostra a direção atual.
