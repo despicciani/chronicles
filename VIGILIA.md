@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 62 · Fogo amigo
+
+Ao mirar uma magia de dano em área, procure o escudo de alerta sobre cada aliado exposto. O aviso inclui o próprio conjurador. A contagem de alvos visíveis fica ao lado do custo, sem cobrir o mapa. Jogadores também veem se o ponto está fora do alcance ou atrás de uma parede antes de clicar. O mestre mantém a liberdade de posicionar a área.
+
 ## Vigília 61 · Leitura da mira
 
 Passe o mouse sobre uma miniatura durante a mira para ver distância, elevação, cobertura e dados do teste. Os motivos de vantagem e desvantagem aparecem juntos quando se anulam. O painel acompanha a câmera, preserva nomes ocultos nos avisos de adjacência e mostra quantas casas faltam para chegar ao alcance.

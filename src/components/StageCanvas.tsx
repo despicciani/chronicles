@@ -121,7 +121,7 @@ import {
   getMonsterWoundStatus,
   getToken3DDistance,
   getTokenFaction,
-  getCastAreaTargets,
+  areaPlacement, getCastAreaTargets,
   templateLineWidth,
   areTokensAllied,
   getTokenPassivePerception,
@@ -156,6 +156,7 @@ import {
 } from '../shared/types';
 import { extendMovementTrail, snapDragOffset, startMovementTrail, trimDiagonalCorner, type MovementTrail } from '../shared/movementTrail';
 import {AimReadout} from './stage/AimReadout';
+import { ShieldAlert } from 'lucide-react';
 import { TargetingGuide } from './stage/TargetingGuide';
 import { getWallSvgGeometry, rotateWallShape } from '../shared/wallGeometry';
 import { resolveConditionAuraKind } from '../utils/conditionAura';
@@ -2448,22 +2449,32 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     casterHero?.customAbilities?.find(ab => ab.name === pendingAttackChoice.actionTitle) ||
     campaign.compendium.abilities.find(ab => ab.name === pendingAttackChoice.actionTitle)
   );
-  const aimTitle = pendingAttackChoice && <span className="aim-action inline-flex items-center gap-1">
-    {aimingAbility && <AbilityIcon ability={aimingAbility} resolveAssetUrl={resolveAssetUrl} size={14}/>}
-    {pendingAttackChoice.actionTitle}
-  </span>;
   const aimingHeal = pendingAttackChoice?.damageType?.toLowerCase() === 'cura';
   const areaTargets = new Map<string, string>();
+  const exposed = new Map<string, string>();
+  let blockedArea = '';
   if (pendingAttackChoice?.aoeShape && !choosingDestination) {
     const size = Math.max(1, (pendingAttackChoice.aoeSizeMeters || 6) / sqMeters);
     const radius = pendingAttackChoice.aoeShape === 'sphere' ? size / 2 : size;
     const caster = activeMap.tokens.find(t => t.id === pendingAttackChoice.attackerTokenId)
       ?? activeMap.tokens.find(t => pendingAttackChoice.attackerCharacterId && t.type === 'character' && t.referenceId === pendingAttackChoice.attackerCharacterId);
-    for (const t of getCastAreaTargets(activeMap, campaign.npcs, pendingAttackChoice, aoeAimPos.x, aoeAimPos.y, radius, aoeAimPos.angleDeg, effectiveTerrainForDarkness, effectiveWallMetaForDarkness, 1, campaign.characters)) {
+    if (caster && role === 'player') {
+      const {problem, distance} = areaPlacement(caster, pendingAttackChoice, aoeAimPos.x, aoeAimPos.y,
+        sqMeters, effectiveTerrainForDarkness, effectiveWallMetaForDarkness);
+      if (problem) blockedArea = problem === 'range'
+        ? 'Fora de alcance · ' + distance.toLocaleString('pt-BR', {maximumFractionDigits:1}) + ' m'
+        : 'Linha de visão bloqueada';
+    }
+    const damaging = !aimingHeal && /[1-9]/.test(pendingAttackChoice.damageFormula || '');
+    if (!blockedArea) for (const t of getCastAreaTargets(activeMap, campaign.npcs, pendingAttackChoice, aoeAimPos.x, aoeAimPos.y, radius, aoeAimPos.angleDeg, effectiveTerrainForDarkness, effectiveWallMetaForDarkness, 1, campaign.characters)) {
       if (!visibleTarget(t)) continue;
       const relation = caster && (caster.id === t.id || areTokensAllied(caster, t, campaign.npcs)) ? 'ally'
         : caster && isTokenHostileTo(caster, t, campaign.npcs) ? 'enemy' : 'neutral';
       areaTargets.set(t.id, relation);
+      if (damaging && relation === 'ally') {
+        const self = role === 'player' && t.type === 'character' && myCharacter?.id === t.referenceId;
+        exposed.set(t.id, self ? 'Você' : maskHiddenNameForRole(t.name, role, campaign, t.id));
+      }
     }
   }
   const aimNames = pendingAttackChoice && !choosingDestination ? activeMap.tokens.filter(t => {
@@ -4325,7 +4336,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         </div>
       </div>
 
-      {pendingAttackChoice && <TargetingGuide action={pendingAttackChoice} squareMeters={sqMeters} targets={aimNames}
+      {pendingAttackChoice && <TargetingGuide action={pendingAttackChoice} squareMeters={sqMeters} targets={aimNames} relations={[...areaTargets.values()]} exposed={[...exposed.values()]} blocked={blockedArea}
         icon={aimingAbility && <AbilityIcon ability={aimingAbility} resolveAssetUrl={resolveAssetUrl} size={26}/>}
         resource={pendingAttackChoice.costResourceId === 'hp' ? 'PV' : campaign.compendium.customResources?.find(r => r.id === pendingAttackChoice.costResourceId)?.shortName || campaign.settings.resourceShort}
         onCancel={() => setPendingAttackChoice(null)} />}
@@ -5820,8 +5831,6 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
               // Diameter for sphere, full side for cube, full length for cone/line
               const totalSq = Math.max(1, sizeMeters / sqMeters);
               const radiusSq = shape === 'sphere' ? totalSq / 2 : totalSq;
-              const cx = aoeAimPos.x * cellPx;
-              const cy = aoeAimPos.y * cellPx;
               const kind = pendingAttackChoice.vfxKind || (aimingAbility && 'vfxKind' in aimingAbility && aimingAbility.vfxKind) || detectProjectileKind({
                 title: pendingAttackChoice.actionTitle, damageType: pendingAttackChoice.damageType,
                 applyConditionId: pendingAttackChoice.applyConditionId, range: pendingAttackChoice.range,
@@ -5833,19 +5842,6 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   <SpellAim
                     shape={shape} x={aoeAimPos.x} y={aoeAimPos.y} radius={radiusSq} angle={aoeAimPos.angleDeg}
                     cellPx={cellPx} kind={kind} color={col}/>
-                  <div
-                    className="absolute px-2 py-0.5 rounded bg-black/85 border text-[10px] font-display font-bold text-amber-200 whitespace-nowrap shadow-xl"
-                    style={{ left: cx + 10, top: Math.max(4, cy - 26), borderColor: col }}
-                  >
-                    {aimTitle} ({sizeMeters} m)
-                    <span className="area-tally">{areaTargets.size ? [
-                      ['enemy','inimigo','inimigos'], ['ally','aliado','aliados'], ['neutral','outro alvo','outros alvos'],
-                    ].flatMap(([kind, singular, plural]) => {
-                      const count = [...areaTargets.values()].filter(value => value === kind).length;
-                      return count ? [`${count} ${count === 1 ? singular : plural}`] : [];
-                    }).join(' · ') : 'Nenhum alvo visível'}</span>
-                    {shape === 'cone' || shape === 'line' ? ' • [R] Girar' : ''}
-                  </div>
                 </div>
               );
             })()}
@@ -6726,6 +6722,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         : 'left 0.2s cubic-bezier(0.16, 1, 0.3, 1), top 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
                   }}
                 >
+                  {exposed.has(tok.id) && <span className="area-danger" aria-label="Risco de fogo amigo"><ShieldAlert size={16}/></span>}
                   {/* Elliptical Miniature Ground Shadow */}
                   <div
                     className="absolute bottom-[4%] w-[78%] h-[22%] rounded-full bg-black/75 blur-[3px] pointer-events-none"

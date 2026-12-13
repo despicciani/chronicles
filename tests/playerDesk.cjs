@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.61').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.62').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -1436,6 +1436,43 @@ app.whenReady().then(async () => {
     await until(()=>run("!table.strikeReels.length&&!table.pixelStrike"),'clear session films');
     console.log('PASS inline replay, search by scene, no shared emission, damage or rolls, clear on lobby');
     return;
+  }
+  if(process.argv.includes('--area-preview')){
+    const map="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId)";
+    await gm.run(`table.updateCampaign(c=>({...c,settings:{...c.settings,gridSquareMeters:1},maps:c.maps.map(m=>({...m,gridWidth:20,gridHeight:14,
+      terrainCells:{},wallMeta:{},fogEnabled:false,darknessEnabled:false,
+      tokens:[{...m.tokens[0],x:8,y:6},{...m.tokens[1],x:9,y:7,faction:'ally'},
+        ...[false,true].map((isHidden,i)=>({...m.tokens[1],id:'enemy'+i,name:'Espectro secreto',x:11,y:6+i,type:'monster',referenceId:'mon-esqueleto',faction:'enemy',hideNameFromPlayers:true,isHidden}))]}))}))`);
+    await until(()=>run(map+".tokens.some(t=>t.id==='enemy0')"),'area ready');
+    const aim=async props=>{
+      await run("table.setPendingAttackChoice({attackerCharacterId:table.myCharacter.id,attackerTokenId:'t0',actionTitle:'Bola de Fogo',range:'12m',aoeShape:'sphere',aoeSizeMeters:6,damageFormula:'8d6',damageType:'Fogo',..."+JSON.stringify(props)+"});void 0");
+      await wait(150);
+      await run("(()=>{const el=document.querySelector('[data-route-grid]'),r=el.getBoundingClientRect(),m="+map+";el.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:r.left+11*r.width/m.gridWidth,clientY:r.top+6.5*r.height/m.gridHeight}))})()");
+      await wait(180);
+    };
+    const info=()=>run("document.querySelector('.targeting-guide').innerText");
+    const count=()=>run("document.querySelectorAll('.area-danger').length");
+    await aim({});
+    console.log(await info());
+    assert.equal(await count(),2);
+    assert.match(await info(),/Fogo amigo · Você/);
+    assert.match(await info(),/1 inimigo · 2 aliados/);
+    assert.doesNotMatch(await info(),/Espectro secreto/);
+    await w.webContents.capturePage();await wait(170);
+    fs.writeFileSync('release/previews/area62.png',(await w.webContents.capturePage()).toPNG());
+    await aim({aoeTargetFilter:'exclude-allies'});
+    assert.equal(await count(),0);
+    await aim({damageType:'Cura'});
+    assert.equal(await count(),0);
+    await aim({range:'1m'});
+    assert.match(await info(),/Fora de alcance/);
+    assert.equal(await count(),0);
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,terrainCells:{'9,6':'wall'}}))}))");
+    await until(()=>run(map+".terrainCells['9,6']==='wall'"),'wall ready');
+    await aim({});
+    assert.match(await info(),/Linha de visão bloqueada/);
+    assert.equal(await count(),0);
+    console.log('PASS area, caster, ally, hidden, heal, filter, range, wall');return;
   }
   if(process.argv.includes('--aim-detail')){
     const mapState="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId)";

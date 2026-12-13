@@ -3929,6 +3929,20 @@ export function getSpellAreaCells(map: TacticalMap, shape: NonNullable<PendingAt
   return cells;
 }
 
+export function areaPlacement(caster: MapToken, choice: Pick<PendingAttackChoice, 'range' | 'actionTitle'>,
+  x: number, y: number, unit: number, terrain: Record<string, TerrainCellKind>, walls: Record<string, WallCellMeta>) {
+  const radius = (caster.size || 1) / 2;
+  const cx = caster.x + radius, cy = caster.y + radius;
+  const distance = Math.max(0, (Math.hypot(x - cx, y - cy) - radius) * unit);
+  const limit = choice.range && !/pessoal|self/i.test(choice.range)
+    ? parseAttackRangeMeters(choice.range, choice.actionTitle) : 0;
+  const cell = Math.floor(x) + ',' + Math.floor(y);
+  const problem = limit > 0 && distance > limit + .5 ? 'range'
+    : (terrain[cell] === 'wall' && !isThinEdgeWall(walls[cell]?.shape || 'full')) ||
+      !hasContinuousWallLineOfSight(terrain, walls, cx, cy, x, y) ? 'wall' : undefined;
+  return { distance, limit, problem } as const;
+}
+
 export function getCastAreaTargets(map: AreaTargetMap, npcs: CampaignState['npcs'], choice: Pick<PendingAttackChoice, 'aoeShape' | 'aoeTargetFilter' | 'attackerTokenId' | 'attackerCharacterId' | 'damageType'>,
   originX: number, originY: number, radiusSquares: number, angleDeg: number,
   aoeEffTerrain = getEffectiveTerrainCells(map), aoeEffWallMeta = getEffectiveWallMeta(map), lineWidth = 1, characters?: CampaignState['characters']) {

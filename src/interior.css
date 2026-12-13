@@ -438,7 +438,6 @@
   .initiative-queue { flex-basis: 100%; }
 }
 .map-miniature [data-subdued="true"] { opacity: .5; }
-.aim-action { display:flex; max-width:24ch; overflow:hidden; text-overflow:ellipsis; color:#f1e6d2; }
 .token-contact { width:100%; height:100%; animation:token-contact .52s ease-out both; }
 .token-miss { margin-left:45%; color:#e4eff3; background:#141a20eb; border:1px solid #8296a4; padding:1px 5px; border-radius:5px; font-size:10px; }
 .token-block-caption { margin:0; position:absolute; top:82%; color:#ffe5b3; border-color:#93744b; background:#211d18f2; }
@@ -447,7 +446,14 @@
 @keyframes token-evade { 28% { transform:translateX(13%); } }
 @media(prefers-reduced-motion:reduce) { .token-evade,.token-contact { animation:none; } }
 
-.area-tally,.token-effects span { display:block; }
+.targeting-guide .prepared-target.area-alert { color:#ffb29a; font-weight:600; margin-top:3px; }
+.area-alert svg { flex:none; }
+.map-miniature .area-danger {
+  position:absolute; z-index:42; pointer-events:none; left:0; top:0; transform:translate(-10%,-10%);
+  display:grid; place-items:center; width:23px; height:23px; border-radius:50%;
+  color:#ffe0b9; background:#641f17; border:1px solid #ffc494; box-shadow:0 1px 5px #000,0 0 9px #fd632b77;
+}
+.token-effects span { display:block; }
 .token-effects { position:absolute; top:100%; margin-top:7px; width:max-content; max-width:210px; background:#19191df5; color:#eadbc0; border:1px solid #857258; border-radius:7px; padding:3px 7px; font:11px/1.5 var(--font-ui); pointer-events:none; z-index:30; }
 .map-miniature[data-area-target]::before { content:''; position:absolute; inset:-3%; border-radius:50%; border:3px double #ead9ba; pointer-events:none; }
 .map-miniature[data-area-target="ally"]::before { border-color:#8fcacd; }

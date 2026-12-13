@@ -78,7 +78,7 @@ import {
   isTokenHostileTo,
   isTokenIncapacitated,
   isTokenInsideAoE,
-  getCastAreaTargets,
+  areaPlacement, getCastAreaTargets,
   getSpellAreaCells,
   describeDamage,
   isTokenNameHiddenFromPlayers,
@@ -9301,45 +9301,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       if (!skipCost && aoeCasterTokPre && roleRef.current === 'player') {
-        const casterCx = aoeCasterTokPre.x + (aoeCasterTokPre.size || 1) / 2;
-        const casterCy = aoeCasterTokPre.y + (aoeCasterTokPre.size || 1) / 2;
-        if (choice.range && !/pessoal|self/i.test(choice.range)) {
-          const maxRangeM = parseAttackRangeMeters(choice.range, choice.actionTitle);
-          if (maxRangeM > 0) {
-            const edgeDistM = Math.max(
-              0,
-              (Math.hypot(originX - casterCx, originY - casterCy) -
-                (aoeCasterTokPre.size || 1) / 2) *
-                sqM
-            );
-            if (edgeDistM > maxRangeM + 0.5) {
-              showTacticalAlert(
-                `Fora de alcance! "${choice.actionTitle}" alcança até ${maxRangeM}m (ponto clicado: ${edgeDistM.toFixed(1)}m).`
-              );
-              return;
-            }
-          }
-        }
-        const origCellX = Math.floor(originX);
-        const origCellY = Math.floor(originY);
-        const origCellKey = `${origCellX},${origCellY}`;
-        const origBlockedSolid =
-          aoeEffTerrain[origCellKey] === 'wall' &&
-          !isThinEdgeWall(aoeEffWallMeta[origCellKey]?.shape || 'full');
-        if (
-          origBlockedSolid ||
-          !hasContinuousWallLineOfSight(
-            aoeEffTerrain,
-            aoeEffWallMeta,
-            casterCx,
-            casterCy,
-            originX,
-            originY
-          )
-        ) {
-          showTacticalAlert(
-            `Sem linha de visão! Uma parede ou porta fechada bloqueia conjurar "${choice.actionTitle}" nesse ponto.`
-          );
+        const {problem, distance, limit} = areaPlacement(aoeCasterTokPre, choice, originX, originY, sqM, aoeEffTerrain, aoeEffWallMeta);
+        if (problem) {
+          showTacticalAlert(problem === 'range'
+            ? `Fora de alcance! "${choice.actionTitle}" alcança até ${limit}m (ponto clicado: ${distance.toFixed(1)}m).`
+            : `Sem linha de visão! Uma parede ou porta fechada bloqueia conjurar "${choice.actionTitle}" nesse ponto.`);
           return;
         }
       }
