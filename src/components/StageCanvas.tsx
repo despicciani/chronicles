@@ -97,6 +97,7 @@ import { SignalMenu, SignalBadge, SignalLocators, type SignalPoint } from './sta
 import { SceneCues } from './SceneCues';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import {MarkerPanel} from './MarkerPanel';
+import {prepareCrossing} from './stage/PartyTravel';
 import {MapDoor,DoorGlyph} from './MapDoor';
 import {doorNames} from '../shared/door';
 import {MapTreasure,ChestGlyph} from './MapTreasure';
@@ -264,7 +265,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     setCharacterNextAttackOverride,
     triggerTrapOnToken,
     triggerSecretPassage,
-    moveTokensToMap,
+
     triggerAoESavePrompt,
     startCombatFromMap,
     screenShakeIntensity,
@@ -296,7 +297,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     'resolveAssetUrl', 'showTacticalAlert', 'opportunityPrompt', 'triggerOpportunityPrompt',
     'enqueueOpportunityPrompts', 'performCombatManeuver', 'activeDuel', 'activeSavePrompt', 'pendingManualRoll', 'advantageMode',
     'setCharacterNextAttackOverride', 'triggerTrapOnToken', 'triggerSecretPassage',
-    'moveTokensToMap', 'triggerAoESavePrompt', 'startCombatFromMap', 'screenShakeIntensity',
+    'triggerAoESavePrompt', 'startCombatFromMap', 'screenShakeIntensity',
     'autoCameraFocus', 'setAutoCameraFocus',
     'shockwaves', 'cameraFocusSignal', 'broadcastCameraFocus', 'moveTokensLive',
     'setLocallyDraggedTokenIds', 'connectedPlayers', 'setTokenElevation', 'triggerFallDamageCheck',
@@ -8502,6 +8503,10 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         </button>
                       </div>
                       {marker.kind==='door'&&<MapDoor door={marker} map={activeMap}/>}
+                      {marker.kind==='secret'&&marker.targetMapId&&<button className="rpg-btn-primary py-1" onClick={()=>{
+                        setSelectedMarkerId(null);
+                        triggerSecretPassage(marker.id,activeMap.tokens.find(t=>t.type==='character'&&t.referenceId===myCharacter?.id));
+                      }}>Examinar passagem</button>}
 
                       {marker.kind !== 'door' &&
                         marker.kind !== 'light' &&
@@ -8774,16 +8779,11 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    moveTokensToMap(
-                                      activeMap.id,
-                                      marker.targetMapId!,
-                                      'all-heroes',
-                                      marker.targetMarkerId
-                                    )
+                                    prepareCrossing(activeMap.id,marker.id,marker.targetMapId!)
                                   }
                                   className="flex-1 rpg-btn-primary py-1 rounded font-display font-bold cursor-pointer"
                                 >
-                                  Levar Grupo →
+                                  Preparar travessia
                                 </button>
                               )}
                             </div>

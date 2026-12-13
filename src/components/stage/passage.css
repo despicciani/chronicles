@@ -1,0 +1,32 @@
+.vp-notice{
+ position:fixed;top:clamp(72px,12vh,128px);left:50%;translate:-50% 0;z-index:50;
+ width:min(94vw,540px);max-height:70vh;overflow:auto;pointer-events:auto;
+ display:grid;grid-template-columns:24% 1fr;align-items:center;gap:16px;padding:16px 18px;
+ color:#f4e5ca;border:1px solid #a18a60;border-radius:3px 21px;
+ background:radial-gradient(ellipse at 9% 55%,#253940,transparent 55%),linear-gradient(116deg,#121922,#17171c 72%,#24201c);
+ box-shadow:inset 0 0 0 4px #12151c,inset 0 0 0 5px #72634770,0 12px 36px #000b;
+ animation:vp-enter .42s ease-out;
+}
+.vp-notice .vp-arch{width:100%;animation:vp-light 1s ease-out}
+.vp-dust circle{animation:vp-rise 4.2s infinite ease-in-out}
+.vp-notice>button{position:absolute;top:12px;right:13px;padding:4px;color:#c5ae88;cursor:pointer}
+.vp-notice>button:hover{color:white}
+.vp-notice>div{min-width:0;overflow-wrap:anywhere;animation:vp-enter .45s .09s backwards}
+.vp-notice small{display:flex;align-items:center;gap:9px;color:#a7d6d1;font:bold 10px var(--font-display,serif);text-transform:uppercase;letter-spacing:.15em;padding-right:24px}
+.vp-notice small:after{content:'';flex:1;height:1px;background:linear-gradient(to right,#90805e,transparent);animation:vp-rule .65s ease-out;transform-origin:left}
+.vp-notice h3{font:600 24px/1.15 var(--font-display,serif);margin:5px 0 6px}
+.vp-notice p{font:italic 15px/1.3 var(--font-lore,serif);color:#d8cebc;white-space:pre-line}
+.vp-notice strong,.vp-notice footer,.vp-notice footer button{display:flex;align-items:center;gap:6px}
+.vp-notice strong{color:#e8c485;margin-top:8px;font-size:13px}
+.vp-notice footer{flex-wrap:wrap;margin-top:11px}
+.vp-notice footer:empty{display:none}
+.vp-notice footer button{border:1px solid #746345;border-radius:3px 9px;padding:6px 9px;background:#131519;color:#e9d7b8;cursor:pointer;font-size:12px;transition:.2s}
+.vp-notice footer button:last-child{background:linear-gradient(#294041,#1c2a2d);color:#c9eee4;border-color:#6b928d}
+.vp-notice footer button:hover:enabled{translate:0 -2px;border-color:#e7c891;box-shadow:0 3px 10px #050507}
+.vp-notice button:disabled{opacity:.56;cursor:default}
+.vp-notice [role=alert]{color:#ffb4a1}
+@keyframes vp-enter{from{opacity:0;transform:translateY(-9px)}}
+@keyframes vp-rule{from{transform:scaleX(0)}}
+@keyframes vp-light{from{filter:brightness(.3)}50%{filter:brightness(1.4)}}
+@keyframes vp-rise{0%,100%{opacity:0}45%{opacity:1}100%{transform:translate(5px,-40px)}}
+@media(prefers-reduced-motion:reduce){.vp-notice,.vp-notice *,.vp-notice small:after{animation:none!important}}

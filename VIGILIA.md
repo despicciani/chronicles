@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 156 · Passagens secretas
+
+- No mapa, abra a passagem e escolha **Preparar travessia**. A prévia começa na saída vinculada. Marque quem vai, ajuste a formação e confira as casas numeradas. Só aparecem heróis do mapa de origem.
+- O jogador pode reabrir **Examinar passagem** e usar **Atravessar** no chão, na entrada ou a uma casa dela. A saída oculta continua anônima. O servidor valida a posição e o dono do herói e procura espaço livre na chegada.
+- O mestre pode revelar a entrada, mover uma miniatura individualmente ou organizar o grupo. Termine ataques e salvaguardas pendentes antes da viagem.
+
 ## Vigília 155 · Saque no mapa
 
 Abra um baú e clique no ouro ou em um item para escolher a quantidade. **Pegar tudo** recolhe o conteúdo restante. A balança compara equipamentos antes da retirada. O baú permanece no mapa até o último saque. Se dois heróis tentarem retirar a mesma pilha, o segundo confere a nova quantidade antes de tentar de novo. Pilhas diferentes podem ser recolhidas ao mesmo tempo. O mestre pode buscar itens por nome ou categoria, inserir lotes e ajustar o estoque. O recibo de tesouro reservado fica no histórico do mestre e o jogador recebe sua própria confirmação.

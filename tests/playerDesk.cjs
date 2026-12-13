@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.155').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.156').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -60,9 +60,9 @@ app.whenReady().then(async () => {
     w.webContents.on('console-message',(_,level,message)=>{if(level>=3)console.log(message)});
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
-    if(process.argv.includes('--cache')||process.argv.includes('--doors'))await run('window.watchMap=true');
+    if(process.argv.includes('--passage')||process.argv.includes('--cache')||process.argv.includes('--doors'))await run('window.watchMap=true');
     if(process.argv.includes('--music-return')||process.argv.includes('--foley')||process.argv.includes('--music-blend'))await run('window.soundTest=true;window.watchMap=true');
-    if(!process.argv.includes('--cache')&&!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
+    if(!process.argv.includes('--passage')&&!process.argv.includes('--cache')&&!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
     if(process.argv.includes('--entrance')||process.argv.includes('--scene-clocks')||process.argv.includes('--radar')||process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
@@ -113,6 +113,35 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--passage')){
+    await gm.run("table.updateCampaign(c=>{const m=c.maps.find(m=>m.id===c.activeMapId);return {...c,maps:[{...m,mode:'tactical',gmMarkers:[{id:'entrance',kind:'secret',x:2,y:2,title:'A escada submersa',description:'Sob o arco, o ar cheira a chuva. Uma luz fria atravessa os degraus de pedra.',targetMapId:'crypt',targetMarkerId:'hidden',revealed:true}]},{...m,id:'crypt',name:'Bosque das Cinzas',mode:'tactical',tokens:[],gridWidth:20,gridHeight:20,gmMarkers:[{id:'hidden',kind:'secret',title:'Sepulcro',x:10,y:9,revealed:false}]}]}})");
+    await until(()=>run("table.campaign.maps.some(m=>m.id==='crypt')"),'destination');
+    await run("table.triggerSecretPassage('entrance',table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[0])");
+    await until(()=>gm.run("!!document.querySelector('.vp-party')"),'passage alert');
+    assert.equal(await run("document.querySelector('.vp-notice').innerText.includes('Sepulcro')"),false);
+    for(let i=0;i<5;i++){w.webContents.invalidate();await w.webContents.capturePage();await wait(190)}
+    const rect=await run("(()=>{const r=document.querySelector('.vp-notice').getBoundingClientRect();return {x:Math.floor(r.x)-25,y:Math.floor(r.y)-20,width:Math.ceil(r.width)+50,height:Math.ceil(r.height)+48}})()");
+    fs.writeFileSync('release/previews/passagem156.png',(await w.webContents.capturePage()).crop(rect).toPNG());
+    await gm.run("document.querySelector('.vp-party').click()");
+    await until(()=>gm.run("document.querySelectorAll('.v-passenger').length===2"),'both travelers');
+    assert.equal(await gm.run("document.querySelector('.v-voyage svg[role=group] > rect:last-child')?.getAttribute('x')"),'10');
+    await gm.run("document.querySelector('.v-voyage header button').click()");
+    const cross="table.crossSecretPassage({sourceMapId:table.campaign.activeMapId,markerId:'entrance',targetMapId:'crypt',tokenId:'t1'})";
+    assert.ok(await run(cross));
+    await click('.vp-cross');
+    const dest="table.campaign.maps.find(m=>m.id==='crypt').tokens";
+    await until(()=>gm.run(dest+".some(t=>t.id==='t0'&&t.x===10&&t.y===9)"),'linked exit');
+    assert.equal(await gm.run(dest+'.length'),1);
+    assert.ok(await run(cross.replace('t1','t0')));
+    await gm.run("table.triggerSecretPassage('entrance')");
+    await until(()=>gm.run("!!document.querySelector('.vp-party')"),'reopen party notice');
+    await gm.run("document.querySelector('.vp-party').click()");
+    await until(()=>gm.run("document.querySelectorAll('.v-passenger').length===1&&document.querySelector('.v-embark')?.disabled===false"),'remaining traveler');
+    await gm.run("document.querySelector('.v-embark').click()");
+    await until(()=>run(dest+".length===2&&table.campaign.activeMapId==='crypt'"),'group crossing');
+    assert.equal(await run(dest+".filter(t=>t.x===10&&t.y===9).length"),1);
+    console.log('PASS passage, concealed exit, party preview, ownership and duplicate crossing');return;
+  }
   if(process.argv.includes('--cache')){
     await gm.run("table.updateCampaign(c=>{const [a,b]=c.characters;const item=c.compendium.items.find(i=>i.type==='Consumível')||c.compendium.items[1];return {...c,characters:c.characters.map(h=>h.id===b.id?{...h,ownerPlayerId:'second'}:h),maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,fogEnabled:false,darknessEnabled:false,gmMarkers:[{id:'stash',kind:'chest',title:'Cofre das marés',x:3,y:3,revealed:true,lootGold:42,lootItems:[{itemId:item.id,quantity:5},{itemId:'item-machado-guerra',quantity:1}]},{id:'private',kind:'chest',title:'Bolsa dos exilados',x:1,y:3,visibleToCharacterIds:[a.id],revealed:false,lootGold:7}]})}})");
     const second=await open('player','second');

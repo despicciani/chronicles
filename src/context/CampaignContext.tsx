@@ -25,7 +25,7 @@ import {counterspellBlock} from '../shared/counterspell';
 import {useImpacts} from './campaign/useImpacts';
 import {rangedAttack} from '../shared/attackRange';
 import { duelProjectile, completedStrike, weaponAccess, weaponAttackFormula } from '../shared/weaponRules';
-import { prepareMapArrival } from '../shared/mapArrival';
+import {crossPassage,type Crossing} from '../shared/passage';
 import { compatibleVersion, TABLE_VERSION, versionMessage } from '../shared/version';
 import { findHelpRecipient, resolveJump } from '../shared/combatManeuvers';
 import {signalLifetime,type SignalReceipt} from '../shared/mapSignals';
@@ -1083,10 +1083,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (!mounted || !alertPayload) return;
       if (roleRef.current === 'gm') {
         setActiveSecretPassage(alertPayload);
-        soundEngine.playSfxPreset('magic');
-        showTacticalAlertRef.current?.(
-          `🚪 ${alertPayload.tokenName || 'Um herói'} pisou na passagem secreta "${alertPayload.markerTitle}"!`
-        );
+        soundEngine.playSfxPreset('spell');
       }
     });
 
@@ -8433,7 +8430,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     if (roleRef.current === 'gm' || marker.revealed || isSpottedByMe) {
       setActiveSecretPassage(alertPayload);
-      soundEngine.playSfxPreset('magic');
+      soundEngine.playSfxPreset('spell');
     }
     if (roleRef.current !== 'gm' && socketRef.current?.connected) {
       socketRef.current.emit('passage:triggered', alertPayload);
@@ -8444,84 +8441,20 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setActiveSecretPassage(null);
   }, []);
 
-  const moveTokensToMap = useCallback(
-    (
-      sourceMapId: string,
-      targetMapId: string,
-      tokenIds: string[] | 'all-heroes',
-      targetMarkerId?: string
-    ) => {
-      if (sourceMapId === targetMapId) return;
-      let transferBlocked = false;
-      updateCampaign((prev) => {
-        const srcMap = prev.maps.find((m) => m.id === sourceMapId);
-        const dstMap = prev.maps.find((m) => m.id === targetMapId);
-        if (!srcMap || !dstMap) return prev;
-
-        const isMovingWholeParty = tokenIds === 'all-heroes';
-        const movingTokens = isMovingWholeParty
-          ? srcMap.tokens.filter((t) => t.type === 'character')
-          : srcMap.tokens.filter((t) => tokenIds.includes(t.id));
-        if (movingTokens.length === 0) {
-          return isMovingWholeParty ? { ...prev, activeMapId: targetMapId } : prev;
-        }
-
-        const dstAnchor = targetMarkerId
-          ? (dstMap.gmMarkers || []).find((gm) => gm.id === targetMarkerId)
-          : undefined;
-        const movingIds = new Set(movingTokens.map((t) => t.id));
-        const movingCharRefIds = new Set(
-          movingTokens
-            .filter((t) => t.type === 'character' && t.referenceId)
-            .map((t) => t.referenceId!)
-        );
-
-        const arrival = prepareMapArrival(dstMap, movingTokens, prev, dstAnchor);
-        if (!arrival) {
-          transferBlocked = true;
-          return prev;
-        }
-
-        // Individual hero crossing: keep global activeMapId untouched for GM & other players,
-        // and auto-enable 'token-map' view mode so the crossing player's camera follows their token to the destination!
-        const movedAnyHeroIndividually =
-          !isMovingWholeParty && movingTokens.some((t) => t.type === 'character');
-
-        return {
-          ...prev,
-          activeMapId: isMovingWholeParty ? targetMapId : prev.activeMapId,
-          characters: prev.characters.map(c => movingCharRefIds.has(c.id) ? { ...c, tokenMapId: targetMapId } : c),
-          settings: isMovingWholeParty
-            ? { ...prev.settings, playerVisibleMapId: targetMapId }
-            : movedAnyHeroIndividually
-              ? { ...prev.settings, mapViewMode: 'token-map' }
-              : prev.settings,
-          maps: prev.maps.map((m) => {
-            if (m.id === sourceMapId) {
-              return {
-                ...m,
-                tokens: m.tokens.filter(
-                  (t) =>
-                    !movingIds.has(t.id) &&
-                    !(t.type === 'character' && t.referenceId && movingCharRefIds.has(t.referenceId))
-                ),
-              };
-            }
-            if (m.id === targetMapId) {
-              return { ...m, ...arrival };
-            }
-            return m;
-          }),
-        };
-      });
-      if (transferBlocked) {
-        showTacticalAlert('Não há espaço no mapa de destino para esta transferência.');
-        return;
-      }
-      setActiveSecretPassage(null);
-    },
-    [updateCampaign, showTacticalAlert]
-  );
+  const crossSecretPassage = useCallback(async(q:Crossing)=>{
+    const socket=socketRef.current;
+    if(!socket){
+      try{
+        const state=crossPassage(campaignRef.current,q,roleRef.current==='gm'?undefined:activeCharRef.current||'');
+        updateCampaign(()=>state);
+        return '';
+      }catch(e){return (e as Error).message;}
+    }
+    if(!socket.connected)return 'Aguarde a reconexão.';
+    return new Promise<string>(resolve=>socket.timeout(6000).emit('passage:cross',q,(error:Error|null,message:string)=>{
+      resolve(error?'Sem confirmação. Confira sua posição no mapa.':message);
+    }));
+  },[updateCampaign]);
 
   const dismissSavePrompt = useCallback(() => {
     const livePrompt = activeSavePromptRef.current;
@@ -11006,7 +10939,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         activeSecretPassage,
         triggerSecretPassage,
         dismissSecretPassage,
-        moveTokensToMap,
+        crossSecretPassage,
         useBossLegendaryResistance,
         sendParcel: async parcel=>{
           const socket=socketRef.current;

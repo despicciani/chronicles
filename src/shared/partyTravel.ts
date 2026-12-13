@@ -36,9 +36,9 @@ function withoutParty(map:TacticalMap, ids:Set<string>) {
   return tokens.length===map.tokens.length ? map : {...map,tokens};
 }
 
-export function planTravel(c:CampaignState,destination:string,heroIds:string[],anchor:TravelCommand['anchor'],view:TravelCommand['view'],avoidHazards=true,formation:TravelCommand['formation']=[]){
+export function planTravel(c:CampaignState,destination:string,heroIds:string[],anchor:TravelCommand['anchor'],view:TravelCommand['view'],avoidHazards=true,formation:TravelCommand['formation']=[],passage?:TravelCommand['passage']){
   const map=c.maps.find(m=>m.id===destination);
-  if(!map || map.mode!=='tactical') throw Error('Escolha um mapa tático.');
+  if(!map || (!passage&&map.mode!=='tactical')) throw Error('Escolha um mapa tático.');
   if(!anchor || !Number.isInteger(anchor.x)||!Number.isInteger(anchor.y)||anchor.x<0||anchor.y<0||
     anchor.x>=map.gridWidth||anchor.y>=map.gridHeight) throw Error('Escolha uma casa no mapa.');
   if(view!=='radar' && view!=='token-map' && view!=='follow-gm') throw Error('Escolha quem acompanha a viagem.');
@@ -48,6 +48,12 @@ export function planTravel(c:CampaignState,destination:string,heroIds:string[],a
   const choices=view==='radar'?radarTravelers(c,destination,heroIds[0]):travelers(c,destination);
   const party=choices.filter(p=>ids.has(p.hero.id));
   if(party.length!==heroIds.length || party.length!==ids.size)throw Error('O grupo mudou. Confira os viajantes.');
+  if(passage){
+    const gate=c.maps.find(m=>m.id===passage.sourceId)?.gmMarkers?.find(p=>p.kind==='secret'&&p.id===passage.markerId);
+    if(!gate||gate.targetMapId!==destination||party.some(p=>p.map?.id!==passage.sourceId)||
+      (gate.targetMarkerId&&!map.gmMarkers?.some(p=>p.id===gate.targetMarkerId)))
+      throw Error('A passagem ou o grupo mudou. Confira a conexão.');
+  }
   const destinationMap=withoutParty(map,ids);
   const tokens=party.map(p=>p.token);
   if(new Set(tokens.map(t=>t.id)).size!==tokens.length || tokens.some(t=>destinationMap.tokens.some(d=>d.id===t.id)))
@@ -85,14 +91,14 @@ export function planTravel(c:CampaignState,destination:string,heroIds:string[],a
   const passengers=party.map(({hero,map,token},i)=>({
     heroId:hero.id,source:map?.id??'',tokenId:token.id,x:placed[i].x,y:placed[i].y,size:token.size
   }));
-  const command:TravelCommand={kind:'travel',...(formation.length?{formation}:{}),avoidHazards,destination,from:c.activeMapId,revision:c.travelRevision||0,anchor,view,passengers};
+  const command:TravelCommand={kind:'travel',...(passage?{passage}:{}),...(formation.length?{formation}:{}),avoidHazards,destination,from:c.activeMapId,revision:c.travelRevision||0,anchor,view,passengers};
   return {command,arrival,ids,placed,destinationMap};
 }
 
 export function travelParty(c:CampaignState,cmd:TravelCommand){
   if(cmd.from!==c.activeMapId || cmd.revision!==(c.travelRevision||0) || !Array.isArray(cmd.passengers) ||
       cmd.passengers.length>c.characters.length) throw Error('A mesa mudou. Confira a viagem.');
-  const {command,arrival,ids}=planTravel(c,cmd.destination,cmd.passengers.map(p=>p.heroId),cmd.anchor,cmd.view,cmd.avoidHazards,cmd.formation);
+  const {command,arrival,ids}=planTravel(c,cmd.destination,cmd.passengers.map(p=>p.heroId),cmd.anchor,cmd.view,cmd.avoidHazards,cmd.formation,cmd.passage);
   if(command.passengers.some((p,i)=>{
     const seen=cmd.passengers[i];
     return seen.source!==p.source||seen.tokenId!==p.tokenId||seen.size!==p.size||seen.x!==p.x||seen.y!==p.y||seen.heroId!==p.heroId;

@@ -32,6 +32,7 @@ import {criticalMultiplier,criticalThreshold} from '../src/shared/criticalDice';
 import { duelUnavailable } from '../src/shared/duelAvailability';
 import { removeTrackedEffectsFromState } from '../src/shared/trackedEffects';
 import {changeStoryClock,roundClocks} from '../src/shared/storyClock';
+import {crossPassage,passageInfo,type Crossing} from '../src/shared/passage';
 import {travelParty} from '../src/shared/partyTravel';
 import {deployGroup} from '../src/shared/encounter';
 import { addLateCombatants } from '../src/shared/lateCombatants';
@@ -4453,18 +4454,33 @@ io.on('connection', (socket) => {
     }
   });
 
-  // Notify GM sockets whenever a player steps on a secret passage (even if unrevealed!)
-  socket.on('passage:triggered', (payload: unknown) => {
-    try {
-      if (!payload) return;
-      for (const [sid, s] of io.sockets.sockets) {
-        if (isSocketGm(sid) && sid !== socket.id) {
-          s.emit('passage:triggered', payload);
-        }
-      }
-    } catch (err) {
-      console.error('[SERVER] Erro em passage:triggered:', err);
-    }
+  function passageOwner(){
+    const member=connectedPlayers.get(socket.id);
+    if(!member||member.inLobby)throw Error('Entre na sala.');
+    if(isSocketGm(socket.id))return undefined;
+    const hero=campaignState.characters.find(h=>h.id===member.characterId&&h.ownerPlayerId===member.playerId);
+    if(!hero)throw Error('Escolha um herói.');
+    return hero.id;
+  }
+  socket.on('passage:triggered',(q:Crossing)=>{
+    try{
+      const {source,entry,target,exit,token}=passageInfo(campaignState,q,passageOwner());
+      for(const [sid,s] of io.sockets.sockets)if(isSocketGm(sid)&&sid!==socket.id)
+        s.emit('passage:triggered',{id:crypto.randomUUID(),sourceMapId:source.id,markerId:entry.id,
+          markerTitle:entry.title,markerDescription:entry.description,revealed:entry.revealed,
+          tokenId:token.id,tokenName:token.name,targetMapId:target?.id,targetMapName:target?.name,
+          targetMarkerId:exit?.id,targetMarkerTitle:exit?.title});
+    }catch{return;}
+  });
+  socket.on('passage:cross',(q:Crossing,reply:(error:string)=>void)=>{
+    if(!q||typeof reply!=='function')return;
+    try{
+      if(liveDuel||tacticalSaveQueue.current)throw Error('Conclua o ataque ou a salvaguarda antes de atravessar.');
+      campaignState=crossPassage(campaignState,q,passageOwner());
+      broadcastCampaignUpdated();
+      void persistState().catch(console.error);
+      reply('');
+    }catch(e){reply((e as Error).message);}
   });
 
   socket.on(

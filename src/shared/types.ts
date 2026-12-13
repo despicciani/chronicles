@@ -1653,6 +1653,7 @@ export interface DeploymentCommand {
 }
 
 export interface TravelCommand {
+  passage?:{sourceId:string;markerId:string};
   kind: 'travel';
   formation?: Array<{heroId:string;x:number;y:number}>;
   avoidHazards: boolean;

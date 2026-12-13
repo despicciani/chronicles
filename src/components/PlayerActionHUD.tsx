@@ -87,6 +87,7 @@ import {showRule} from './RuleDesk';
 import {SaveRoster} from './SaveRoster';
 import {SaveOverview,SaveVerdict} from './SaveVerdict';
 import { DraggablePanel, DragGripBadge } from './DraggablePanel';
+import {PassageNotice} from './stage/PassageNotice';
 import { OrnateFrame, SculptedHealthBar } from './OrnateFrame';
 import { TokenPortrait } from './TokenPortrait';
 
@@ -144,7 +145,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     gmResolveDeathSave,
     activeSecretPassage,
     dismissSecretPassage,
-    moveTokensToMap,
+
     resolveAssetUrl,
     sendRoll,
     triggerSlashVfx,
@@ -175,7 +176,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     'useChargedItemAbility', 'useConsumable', 'spendNpcMana', 'quickRollFormula', 'sendPlayerRequest', 'pendingRequests',
     'resolvePlayerRequest', 'requestToast', 'advantageMode', 'setAdvantageMode', 'updateCampaign',
     'deleteCharacter', 'rollDeathSave', 'assistDeathSave', 'gmResolveDeathSave',
-    'activeSecretPassage', 'dismissSecretPassage', 'moveTokensToMap',
+    'activeSecretPassage', 'dismissSecretPassage',
     'resolveAssetUrl', 'sendRoll', 'triggerSlashVfx', 'tacticalAlert', 'performCombatManeuver',
     'pendingAttackChoice', 'setPendingAttackChoice', 'applyDamage',
     'setCharacterNextAttackOverride', 'saveCharacterToVault', 'lastSavedHeroFeedback',
@@ -1024,157 +1025,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
         </DraggablePanel>
       )}
 
-      {/* Secret Passage Notification Banner (with 1-Click Map Transfer for GM & Spotted Players) */}
-      {activeSecretPassage &&
-        (role === 'gm' ||
-          activeSecretPassage.revealed ||
-          Boolean(
-            myCharacter &&
-              activeSecretPassage.visibleToCharacterIds?.includes(myCharacter.id)
-          )) && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 max-w-lg w-[94vw] pointer-events-auto animate-ui-enter">
-          <OrnateFrame
-            accentColor="#c084fc"
-            cornerSize={14}
-            className="rpg-glass-panel rounded-lg p-4 space-y-3 shadow-2xl border border-purple-400/60"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="text-[10px] uppercase tracking-widest font-display font-bold text-purple-300">
-                  Passagem Secreta {activeSecretPassage.revealed ? 'Descoberta' : 'Acionada (Oculta)'}
-                </div>
-                <h4 className="font-display font-bold text-base text-amber-100 mt-0.5">
-                  {activeSecretPassage.markerTitle}
-                </h4>
-                <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
-                  {activeSecretPassage.tokenName
-                    ? `${activeSecretPassage.tokenName} encontrou esta passagem.`
-                    : 'Passagem secreta ativada no mapa.'}
-                  {activeSecretPassage.markerDescription ? ` ${activeSecretPassage.markerDescription}` : ''}
-                </p>
-                {activeSecretPassage.targetMapName && (
-                  <div className="text-[11px] text-purple-200 font-semibold mt-1">
-                    Destino vinculado:{' '}
-                    <span className="text-amber-300">
-                      {activeSecretPassage.targetMapName}
-                      {activeSecretPassage.targetMarkerTitle
-                        ? ` → 🌀 ${activeSecretPassage.targetMarkerTitle}`
-                        : ''}
-                    </span>
-                  </div>
-                )}
-              </div>
-              <button
-                onClick={dismissSecretPassage}
-                className="rpg-card p-1 rounded cursor-pointer"
-                title="Fechar aviso"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {role !== 'gm' &&
-              (activeSecretPassage.revealed ||
-                Boolean(
-                  myCharacter &&
-                    activeSecretPassage.visibleToCharacterIds?.includes(myCharacter.id)
-                )) &&
-              activeSecretPassage.targetMapId && (
-                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-white/10">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const sourceMap =
-                        campaign.maps.find((m) => m.id === activeSecretPassage.sourceMapId) ||
-                        activeMap;
-                      const myTokId =
-                        sourceMap?.tokens.find(
-                          (t) =>
-                            t.type === 'character' &&
-                            myCharacter &&
-                            t.referenceId === myCharacter.id
-                        )?.id || activeSecretPassage.tokenId;
-                      if (myTokId) {
-                        moveTokensToMap(
-                          activeSecretPassage.sourceMapId,
-                          activeSecretPassage.targetMapId!,
-                          [myTokId],
-                          activeSecretPassage.targetMarkerId
-                        );
-                      } else {
-                        dismissSecretPassage();
-                      }
-                    }}
-                    className="rpg-btn-primary px-3.5 py-1.5 rounded text-xs font-display font-bold cursor-pointer"
-                  >
-                    Atravessar Passagem → {activeSecretPassage.targetMapName}
-                  </button>
-                </div>
-              )}
-
-            {role === 'gm' && (
-              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-white/10">
-                {!activeSecretPassage.revealed && (
-                  <button
-                    onClick={() => {
-                      updateCampaign((prev) => ({
-                        ...prev,
-                        maps: prev.maps.map((m) =>
-                          m.id === activeSecretPassage.sourceMapId
-                            ? {
-                                ...m,
-                                gmMarkers: (m.gmMarkers || []).map((gm) =>
-                                  gm.id === activeSecretPassage.markerId
-                                    ? { ...gm, revealed: true }
-                                    : gm
-                                ),
-                              }
-                            : m
-                        ),
-                      }));
-                    }}
-                    className="rpg-card px-3 py-1.5 rounded text-xs font-display font-bold text-purple-200 border border-purple-400/50 cursor-pointer"
-                  >
-                    Revelar Passagem
-                  </button>
-                )}
-
-                {activeSecretPassage.targetMapId && activeSecretPassage.tokenId && (
-                  <button
-                    onClick={() =>
-                      moveTokensToMap(
-                        activeSecretPassage.sourceMapId,
-                        activeSecretPassage.targetMapId!,
-                        [activeSecretPassage.tokenId!],
-                        activeSecretPassage.targetMarkerId
-                      )
-                    }
-                    className="rpg-btn-primary px-3 py-1.5 rounded text-xs font-display font-bold cursor-pointer"
-                  >
-                    Mover {activeSecretPassage.tokenName || 'Herói'} → {activeSecretPassage.targetMapName}
-                  </button>
-                )}
-
-                {activeSecretPassage.targetMapId && (
-                  <button
-                    onClick={() =>
-                      moveTokensToMap(
-                        activeSecretPassage.sourceMapId,
-                        activeSecretPassage.targetMapId!,
-                        'all-heroes',
-                        activeSecretPassage.targetMarkerId
-                      )
-                    }
-                    className="rpg-card px-3 py-1.5 rounded text-xs font-display font-bold text-amber-200 border border-amber-400/50 cursor-pointer"
-                  >
-                    Mover Grupo Inteiro → {activeSecretPassage.targetMapName}
-                  </button>
-                )}
-              </div>
-            )}
-          </OrnateFrame>
-        </div>
-      )}
+      {activeSecretPassage && <PassageNotice key={activeSecretPassage.id} notice={activeSecretPassage} close={dismissSecretPassage}/>}
 
       {/* Tactical Rule Alert (Range / Action Economy / Turn Guard) */}
       {tacticalAlert && (

@@ -9,6 +9,11 @@ import {FormationBook} from './FormationBook';
 import {rotateFormation,shiftFormation} from './travelFormations';
 import './travel.css';
 
+type Passage=TravelCommand['passage'];
+type Route={destination:string;heroId?:string;passage?:Passage};
+export function prepareCrossing(sourceId:string,markerId:string,destination:string){
+  window.dispatchEvent(new CustomEvent<Route>('vigilia:travel',{detail:{destination,passage:{sourceId,markerId}}}));
+}
 type Point=TravelCommand['anchor'];
 type Gate=Point & {name:string};
 function gatesFor(key:string,map:TacticalMap):Gate[]{
@@ -20,22 +25,22 @@ function gatesFor(key:string,map:TacticalMap):Gate[]{
 }
 
 export function PartyTravel(){
-  const [target,setTarget]=useState<{destination:string;heroId?:string}>();
+  const [target,setTarget]=useState<Route>();
   useEffect(()=>{
     const open=(e:Event)=>{
-      const detail=(e as CustomEvent<string|{destination:string;heroId:string}>).detail;
+      const detail=(e as CustomEvent<string|Route>).detail;
       setTarget(typeof detail==='object'&&detail?detail:{destination:detail||'auto'});
     };
     window.addEventListener('vigilia:travel',open);
     return ()=>window.removeEventListener('vigilia:travel',open);
   },[]);
-  return target?<TravelDialog initial={target.destination} heroId={target.heroId} close={()=>setTarget(undefined)}/>:null;
+  return target?<TravelDialog passage={target.passage} initial={target.destination} heroId={target.heroId} close={()=>setTarget(undefined)}/>:null;
 }
 
-function TravelDialog({initial,heroId,close}:{initial:string;heroId?:string;close:()=>void}){
+function TravelDialog({initial,heroId,close,passage}:{passage?:Passage;initial:string;heroId?:string;close:()=>void}){
   const {campaign}=useCampaignFields('campaign');
-  const maps=campaign.maps.filter(m=>m.mode==='tactical');
-  const [id,setId]=useState(()=>heroId?initial:maps.find(m=>m.id===initial)?.id ||
+  const maps=campaign.maps.filter(m=>passage?m.id===initial:m.mode==='tactical');
+  const [id,setId]=useState(()=>heroId||passage?initial:maps.find(m=>m.id===initial)?.id ||
     maps.find(m=>m.id!==campaign.activeMapId && travelers(campaign,m.id).length)?.id || maps[0]?.id);
   const map=maps.find(m=>m.id===id);
   const ref=useRef<HTMLDialogElement>(null);
@@ -47,24 +52,26 @@ function TravelDialog({initial,heroId,close}:{initial:string;heroId?:string;clos
   },[]);
   return <dialog ref={ref} data-modal-overlay="true" className="v-voyage" aria-label={heroId?"Chegada do herói":"Viagem do grupo"}
     onKeyDown={e=>e.stopPropagation()} onCancel={e=>{e.preventDefault();if(!busy)close();}}>
-    <header><Compass size={29}/><div><small>Atlas da campanha</small><h2>{heroId?"Chegada do herói":"Viagem do grupo"}</h2></div>
-      {heroId?<div className="v-solo-map"><small>Destino</small><strong>{map?.name}</strong></div>:<label>Destino<select disabled={busy} value={map?.id||''} onChange={e=>setId(e.target.value)}>
+    <header><Compass size={29}/><div><small>Atlas da campanha</small><h2>{passage?"Travessia secreta":heroId?"Chegada do herói":"Viagem do grupo"}</h2></div>
+      {heroId||passage?<div className="v-solo-map"><small>Destino</small><strong>{map?.name}</strong></div>:<label>Destino<select disabled={busy} value={map?.id||''} onChange={e=>setId(e.target.value)}>
         {!map&&<option value="">Escolha um mapa tático</option>}
         {maps.map(m=><option key={m.id} value={m.id}>{m.name}{m.id===campaign.activeMapId?' · Aberto':''}</option>)}
       </select></label>}
       <button aria-label="Fechar viagem" disabled={busy} onClick={close}><X size={19}/></button>
     </header>
-    {map?<TravelPlan heroId={heroId} key={JSON.stringify([campaign.id,id])} map={map} busy={busy} setBusy={setBusy} close={close}/>
+    {map?<TravelPlan passage={passage} heroId={heroId} key={JSON.stringify([campaign.id,id])} map={map} busy={busy} setBusy={setBusy} close={close}/>
       :<p>Escolha ou crie um mapa tático para posicionar as miniaturas.</p>}
   </dialog>;
 }
 
-function TravelPlan({map,heroId,busy,setBusy,close}:{heroId?:string;map:TacticalMap;busy:boolean;setBusy:(v:boolean)=>void;close:()=>void}){
+function TravelPlan({map,heroId,busy,setBusy,close,passage}:{passage?:Passage;heroId?:string;map:TacticalMap;busy:boolean;setBusy:(v:boolean)=>void;close:()=>void}){
   const {campaign:c,resolveAssetUrl,runGmCommand,showTacticalAlert}=useCampaignFields('campaign','resolveAssetUrl','runGmCommand','showTacticalAlert');
-  const choices=useMemo(()=>heroId?radarTravelers(c,map.id,heroId):travelers(c,map.id),[c,map.id,heroId]);
+  const choices=useMemo(()=>heroId?radarTravelers(c,map.id,heroId):travelers(c,map.id).filter(p=>!passage||p.map.id===passage.sourceId),[c,map.id,heroId,passage]);
   const [ids,setIds]=useState(()=>choices.map(p=>p.hero.id));
   const w=map.gridWidth,h=map.gridHeight;
-  const [anchor,move]=useState({x:Math.floor(w/2),y:Math.floor(h/2)});
+  const gate=passage&&c.maps.find(m=>m.id===passage.sourceId)?.gmMarkers?.find(p=>p.id===passage.markerId);
+  const exit=gate&&map.gmMarkers?.find(p=>p.id===gate.targetMarkerId);
+  const [anchor,move]=useState({x:exit?.x??(passage?Math.min(2,w-1):Math.floor(w/2)),y:exit?.y??(passage?Math.min(2,h-1):Math.floor(h/2))});
   const [error,setError]=useState('');
   const [avoid,setAvoid]=useState(true);
   const surfaces=Object.entries(map.elementalSurfaces||{});
@@ -79,16 +86,16 @@ function TravelPlan({map,heroId,busy,setBusy,close}:{heroId?:string;map:Tactical
     try{localStorage.setItem(key,JSON.stringify(next));setGates(next);setName('');edit(false);setError('');}
     catch{setError('O perfil local não conseguiu salvar a entrada.');}
   }
-  const view=heroId?'radar':(follow??(ids.length===choices.length && c.settings.mapViewMode!=='token-map'))?'follow-gm':'token-map';
+  const view=heroId?'radar':(follow??(ids.length===choices.length && (!passage||ids.length===travelers(c,map.id).length) && c.settings.mapViewMode!=='token-map'))?'follow-gm':'token-map';
   const [formation,reserve]=useState<NonNullable<TravelCommand['formation']>>([]);
   const [linked,link]=useState(false);
   const [selected,select]=useState('');
   const [cursor,aim]=useState<Point>();
   const [conflict,warn]=useState('');
   const preview=useMemo(()=>{
-    try{return {plan:planTravel(c,map.id,ids,anchor,view,avoid,formation)};}
+    try{return {plan:planTravel(c,map.id,ids,anchor,view,avoid,formation,passage)};}
     catch(e){return {reason:(e as Error).message};}
-  },[c,map.id,ids,anchor,view,avoid,formation]);
+  },[c,map.id,ids,anchor,view,avoid,formation,passage]);
   const plan=preview.plan;
   const party=choices.filter(p=>ids.includes(p.hero.id));
   const hazards=plan?.placed.flatMap(t=>{
@@ -120,7 +127,7 @@ function TravelPlan({map,heroId,busy,setBusy,close}:{heroId?:string;map:Tactical
     }
     const next=[...formation.filter(f=>f.heroId!==selected),{...point,heroId:selected}];
     try{
-      planTravel(c,map.id,ids,anchor,view,avoid,next);
+      planTravel(c,map.id,ids,anchor,view,avoid,next,passage);
       reserve(next);warn('');aim(undefined);
     }catch(e){aim(point);warn((e as Error).message);}
   }
@@ -246,6 +253,7 @@ function TravelPlan({map,heroId,busy,setBusy,close}:{heroId?:string;map:Tactical
         </div>
         <p>{selected?'Clique para fixar ou mova com as setas e pressione Enter.':'Clique ou use as setas para marcar a chegada. Os números indicam as casas de cada herói.'}</p>
         <nav>
+          {exit&&<button onClick={()=>{choose('');move({x:exit.x,y:exit.y})}}><MapPin size={14}/>{exit.title||'Saída'}</button>}
           {gates.map(g=><span key={g.name}><button onClick={()=>jump(g)}><Bookmark size={13}/>{g.name}</button>
             <button aria-label={'Excluir entrada '+g.name} onClick={()=>store(gates.filter(p=>p!==g))}><Trash2 size={13}/></button></span>)}
           {!!map.gmMarkers?.length&&<select aria-label="Ir a uma marca do mapa" value="" onChange={e=>{const p=map.gmMarkers?.find(m=>m.id===e.target.value);if(p)jump(p);}}>

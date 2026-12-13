@@ -400,12 +400,7 @@ export interface CampaignContextValue {
   activeSecretPassage: SecretPassageAlert | null;
   triggerSecretPassage: (markerId: string, token?: MapToken) => void;
   dismissSecretPassage: () => void;
-  moveTokensToMap: (
-    sourceMapId: string,
-    targetMapId: string,
-    tokenIds: string[] | 'all-heroes',
-    targetMarkerId?: string
-  ) => void;
+  crossSecretPassage: (q:import('../../shared/passage').Crossing)=>Promise<string>;
   useBossLegendaryResistance: (tokenId:string,stamp:string) => Promise<boolean>;
   sendParcel: (parcel: import('../../shared/parcel').Parcel) => Promise<void>;
   claimChest: (claim: import('../../shared/lootClaims').LootClaim) => void;

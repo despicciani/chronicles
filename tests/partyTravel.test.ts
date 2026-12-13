@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {campaignFixture,tokenFixture} from './fixtures';
+import {crossPassage} from '../src/shared/passage';
 import {planTravel,travelers,travelParty} from '../src/shared/partyTravel';
 import {resolveViewedMapId} from '../src/shared/rulesEngine';
 
@@ -167,4 +168,36 @@ test('Formações locais ignoram dados inválidos sem descartar modelos íntegro
   assert.deepEqual(readFormations(JSON.stringify([valid,null,{name:'fora',spots:[null]},
     {name:'dupla',spots:[...valid.spots,...valid.spots]}])),[valid]);
   assert.deepEqual(readFormations('incompleto'),[]);
+});
+
+test('Passagem recusa herói distante, em voo, sem descoberta ou com saída removida',()=>{
+  const {c,src,dst,ids:[id]}=fixture();
+  const gate={id:'gate',kind:'secret' as const,x:2,y:2,title:'Entrada',targetMapId:dst.id,targetMarkerId:'exit',revealed:false};
+  src.gmMarkers=[gate];
+  dst.gmMarkers=[{id:'exit',kind:'secret',x:5,y:4,title:'Saída',revealed:false}];
+  const cross=()=>crossPassage(c,{sourceMapId:src.id,targetMapId:dst.id,markerId:'gate',tokenId:id},id);
+  assert.throws(cross,/indisponível/);
+  src.gmMarkers[0].visibleToCharacterIds=[id];
+  const token=src.tokens[0];
+  token.x=8;
+  assert.throws(cross,/Aproxime/);
+  token.x=3;
+  token.elevationMeters=2;
+  assert.throws(cross,/Aproxime/);
+  token.elevationMeters=0;
+  const next=cross();
+  assert.equal(next.maps[2].tokens[0].x,5);
+  assert.equal(next.maps[2].tokens[0].y,4);
+  dst.gmMarkers=[];
+  assert.throws(cross,/conexão/);
+});
+
+test('Travessia do grupo exclui outras origens e revalida o vínculo',()=>{
+  const {c,src,dst,ids}=fixture();
+  src.gmMarkers=[{id:'gate',kind:'secret',x:2,y:2,title:'Entrada',targetMapId:dst.id,revealed:false}];
+  const plan=(heroes:string[])=>planTravel(c,dst.id,heroes,{x:1,y:1},'token-map',true,[],{sourceId:src.id,markerId:'gate'});
+  assert.throws(()=>plan(ids),/grupo mudou/);
+  const {command}=plan(ids.slice(0,1));
+  src.gmMarkers=[];
+  assert.throws(()=>travelParty(c,command),/grupo mudou/);
 });
