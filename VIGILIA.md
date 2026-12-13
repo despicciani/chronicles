@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 146 · Condições na iniciativa
+
+Na iniciativa expandida, clique no efeito para consultar as condições daquele combatente. A ampulheta continua abrindo a lista da mesa. Busque pelo nome da criatura ou do efeito e use **Última rodada** para localizar o que termina no próximo turno de cada alvo.
+
+O mestre pode ajustar as rodadas, retirar a contagem ou escolher **Encerrar** e confirmar. Se duas contagens mantêm a mesma condição, encerrar uma preserva a outra.
+
 ## Vigília 145 · Efeitos no mapa
 
 Passe o mouse sobre uma criatura para consultar duração, concentração, elevação e efeitos de início e fim de turno. A prévia mostra até três condições, priorizando as de menor duração. O tamanho do texto permanece estável ao alterar o zoom.

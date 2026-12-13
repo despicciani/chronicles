@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.145').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.146').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -2691,6 +2691,45 @@ app.whenReady().then(async () => {
         maps:c.maps.map(m=>({...m,tokens:[...m.tokens,{...m.tokens[1],...secret,id:'secret',activeConditionIds:[blessing]}]})),
         combat:{...c.combat,combatants:[{...a,effects:[timer('a',poison,3)]},{...b,effects:[timer('b',blessing,1)]},secret]}};
     })`);
+    if(process.argv.includes('--consult')){
+      const press=async(c,sel)=>{const el='document.querySelector('+JSON.stringify(sel)+')';await until(()=>c.run('!!'+el),sel);await c.run(el+'.click()');await wait(140)};
+      const active='[data-card-token=t0] .effect-strip';
+      for(const c of [gm,player]){
+        if(c===gm){
+          for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(140)}
+          fs.writeFileSync('release/previews/strip146.png',(await gm.w.webContents.capturePage({x:0,y:0,width:950,height:225})).toPNG());
+        }
+        await press(c,active);
+        assert.equal(await c.run("document.querySelectorAll('.effect-clock[open] li').length"),2);
+        assert.equal(await c.run("document.querySelectorAll('.effect-clock .clock-end').length"),c===gm?2:0);
+        assert.equal(await c.run("table.campaign.characters[0].activeConditionIds.length"),2);
+        await press(c,'.clock-target');
+        await press(c,'.clock-tools button');
+        assert.equal(await c.run("document.querySelectorAll('.effect-clock[open] li').length"),c===gm?2:1);
+        await press(c,'.clock-tools button');
+        await c.run("(()=>{const el=document.querySelector('.clock-tools input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'envenenado');el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+        await wait(150);
+        assert.equal(await c.run("document.querySelectorAll('.effect-clock[open] li').length"),1);
+        await press(c,'.effect-clock header button');
+        await c.w.webContents.capturePage();
+        await until(()=>c.run("!document.querySelector('.effect-clock section')"),'after close');
+        await press(c,active);
+        await c.w.webContents.capturePage();
+      }
+      await press(gm,'.effect-clock .clock-end');
+      await press(gm,'.clock-confirm button');
+      assert.equal(await gm.run("table.campaign.characters[0].activeConditionIds.length"),2);
+      await press(gm,'.effect-clock .clock-end');
+      for(let i=0;i<5;i++){await gm.w.webContents.capturePage();await wait(150)}
+      const rect=await gm.run("(()=>{const r=document.querySelector('.effect-clock').getBoundingClientRect();return {x:Math.floor(r.left)-10,y:Math.floor(r.top)-10,width:Math.ceil(r.width)+20,height:Math.ceil(r.height)+20}})()");
+      fs.writeFileSync('release/previews/clock146.png',(await gm.w.webContents.capturePage(rect)).toPNG());
+      await press(gm,'.clock-confirm .clock-end');
+      await until(()=>run("!table.campaign.characters[0].activeConditionIds.includes('cond-envenenado')"),'removed');
+      assert.deepEqual(await run("table.campaign.characters[0].activeConditionIds"),['cond-inspirado']);
+      assert.equal(await run("table.campaign.combat.combatants[0].effects.length"),0);
+      assert.equal(await run("document.querySelectorAll('.effect-clock li').length"),1);
+      console.log('PASS consult, filters, privacy, cancel and confirmed end');return;
+    }
     for(const c of [gm,player]){
       await until(()=>c.run("!!document.querySelector('.clock-trigger b')"),'count');
       await c.run("document.querySelector('.clock-trigger').click()");

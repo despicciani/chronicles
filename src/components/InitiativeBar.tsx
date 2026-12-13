@@ -3,7 +3,7 @@ import { turnTicks } from '../shared/turnTicks';
 import { eventId } from '../utils/eventId';
 import { endTurnTests } from '../shared/endTurnTests';
 import { advanceTimers, normalizeTimers } from '../shared/effectClock';
-import { EffectClock } from './EffectClock';
+import { EffectClock,EffectStrip,type ClockHandle } from './EffectClock';
 import { groundSurface, surfaceFormula } from '../shared/groundSurface';
 import {useInitiativeTrace} from './stage/useInitiativeTrace';
 import {LocateTurn} from './stage/MapVisit';
@@ -85,6 +85,7 @@ export const InitiativeBar: React.FC = () => {
   const [compactMode, setCompactMode] = useState<boolean>(
     () => localStorage.getItem('chronicle_compact_init') === '1'
   );
+  const clock=useRef<ClockHandle>(null);
   const [showAddCombatantMenu, setShowAddCombatantMenu] = useState(false);
   const toggleCompactMode = () => {
     setCompactMode((prev) => {
@@ -744,64 +745,6 @@ export const InitiativeBar: React.FC = () => {
     });
   };
 
-  const removeCombatantConditionOrEffect = (
-    combatantId: string,
-    opts: { effectId?: string; conditionId?: string }
-  ) => {
-    if (role !== 'gm') return;
-    updateCampaign((prev) => {
-      const targetCb = prev.combat.combatants.find((c) => c.id === combatantId);
-      if (!targetCb) return prev;
-      const condId = opts.effectId && targetCb.effects.some(e=>e.id!==opts.effectId && e.conditionId===opts.conditionId)
-        ? undefined : opts.conditionId;
-      if(opts.effectId && !targetCb.effects.some(e=>e.id===opts.effectId))return prev;
-      return {
-        ...prev,
-        characters:
-          condId && targetCb.type === 'character' && targetCb.referenceId
-            ? prev.characters.map((ch) =>
-                ch.id === targetCb.referenceId
-                  ? { ...ch, activeConditionIds: ch.activeConditionIds.filter((id) => id !== condId) }
-                  : ch
-              )
-            : prev.characters,
-        maps: condId
-          ? prev.maps.map((m) => ({
-              ...m,
-              tokens: m.tokens.map((t) => {
-                const isMatch =
-                  (m.id===prev.activeMapId && targetCb.tokenId && t.id === targetCb.tokenId) ||
-                  (targetCb.type === 'character' &&
-                    targetCb.referenceId &&
-                    t.type === 'character' &&
-                    t.referenceId === targetCb.referenceId);
-                if (!isMatch) return t;
-                return {
-                  ...t,
-                  activeConditionIds: (t.activeConditionIds || []).filter((id) => id !== condId),
-                };
-              }),
-            }))
-          : prev.maps,
-        combat: {
-          ...prev.combat,
-          combatants: prev.combat.combatants.map((c) =>
-            c.id !== combatantId
-              ? c
-              : {
-                  ...c,
-                  effects: c.effects.filter(
-                    (ef) =>
-                      (opts.effectId ? ef.id !== opts.effectId : true) &&
-                      (condId ? ef.conditionId !== condId : true)
-                  ),
-                }
-          ),
-        },
-      };
-    });
-  };
-
   const allMapTokens = activeMap?.tokens??[];
   const byId=new Map(allMapTokens.map(t=>[t.id,t]));
   const visibleCombatants = combat.combatants.filter(c=>seesInitiative(c,c.tokenId?byId.get(c.tokenId):undefined,role,myCharacter?.id));
@@ -889,7 +832,7 @@ export const InitiativeBar: React.FC = () => {
           )}
         </button>
 
-        <EffectClock visible={visibleCombatants} displayName={displayName}/>
+        <EffectClock control={clock} visible={visibleCombatants} displayName={displayName}/>
 
         {isMyTurn && (
           <button
@@ -1266,96 +1209,7 @@ export const InitiativeBar: React.FC = () => {
                 );
               })()}
 
-              {/* Active Effects & Real Token Conditions (Always synced to real activeConditionIds!) */}
-              {(() => {
-                const tokCondIds =
-                  cb.type === 'character'
-                    ? characters.find((c) => c.id === cb.referenceId)?.activeConditionIds || []
-                    : allMapTokens.find((t) => t.id === cb.tokenId)?.activeConditionIds || [];
-                const realCondSet = new Set(tokCondIds);
-                const condByLowerName = new Map<string, string>();
-                campaign.compendium.conditions.forEach((cd) =>
-                  condByLowerName.set(cd.name.trim().toLowerCase(), cd.id)
-                );
-
-                // Only display timed effects whose linked condition is STILL active on the token/character
-                const liveTimedEffects = cb.effects.filter((ef) => {
-                  if (ef.conditionId) return realCondSet.has(ef.conditionId);
-                  const matchedCondId = condByLowerName.get(ef.label.trim().toLowerCase());
-                  return matchedCondId ? realCondSet.has(matchedCondId) : true;
-                });
-                const timedCondIds = new Set(
-                  liveTimedEffects
-                    .map((e) => e.conditionId || condByLowerName.get(e.label.trim().toLowerCase()))
-                    .filter((id): id is string => Boolean(id))
-                );
-                const realUntimedConds = tokCondIds
-                  .filter((cid) => !timedCondIds.has(cid))
-                  .map((cid) => campaign.compendium.conditions.find((c) => c.id === cid))
-                  .filter((c): c is NonNullable<typeof c> => Boolean(c));
-
-                if (liveTimedEffects.length === 0 && realUntimedConds.length === 0) return null;
-                const isGm = role === 'gm';
-                return (
-                  <div className="flex flex-wrap gap-1 mt-1">
-                    {liveTimedEffects.map((ef) => {
-                      const condDef = ef.conditionId
-                        ? campaign.compendium.conditions.find((c) => c.id === ef.conditionId)
-                        : undefined;
-                      const label = condDef?.name || ef.label;
-                      return (
-                        <button
-                          key={ef.id}
-                          type="button"
-                          disabled={!isGm}
-                          onClick={(e) => {
-                            if (!isGm) return;
-                            e.stopPropagation();
-                            removeCombatantConditionOrEffect(cb.id, {
-                              effectId: ef.id,
-                              conditionId:
-                                ef.conditionId ||
-                                condByLowerName.get(ef.label.trim().toLowerCase()),
-                            });
-                          }}
-                          className={`group text-[9px] px-1 py-0.2 rounded-[2px] bg-[#241d11] text-[#e8c683] border border-[#b89146]/35 inline-flex items-center gap-1 ${
-                            isGm ? 'hover:bg-[#3d1619] hover:border-red-400/60 hover:text-red-200 cursor-pointer' : 'cursor-default'
-                          }`}
-                          title={
-                            isGm
-                              ? `${label} (${ef.remainingRounds}r) — Clique para remover`
-                              : condDef?.description || `${label} (${ef.remainingRounds} rodadas restantes)`
-                          }
-                        >
-                          <span>
-                            {label} ({ef.remainingRounds}r)
-                          </span>
-                          {isGm && <X className="w-2.5 h-2.5 opacity-55 group-hover:opacity-100" />}
-                        </button>
-                      );
-                    })}
-                    {realUntimedConds.map((c) => (
-                      <button
-                        key={`cond-${c.id}`}
-                        type="button"
-                        disabled={!isGm}
-                        onClick={(e) => {
-                          if (!isGm) return;
-                          e.stopPropagation();
-                          removeCombatantConditionOrEffect(cb.id, { conditionId: c.id });
-                        }}
-                        className={`group text-[9px] px-1 py-0.2 rounded-[2px] bg-[#1d152b] text-[#cfb3f2] border border-[#9561ce]/40 inline-flex items-center gap-1 ${
-                          isGm ? 'hover:bg-[#3d1619] hover:border-red-400/60 hover:text-red-200 cursor-pointer' : 'cursor-default'
-                        }`}
-                        title={isGm ? `${c.name} — Clique para remover` : c.description}
-                      >
-                        <span>{c.name}</span>
-                        {isGm && <X className="w-2.5 h-2.5 opacity-55 group-hover:opacity-100" />}
-                      </button>
-                    ))}
-                  </div>
-                );
-              })()}
+              <EffectStrip campaign={campaign} cb={cb} name={displayCbName} onOpen={()=>clock.current?.show(cb.id)}/>
 
               {/* GM quick actions */}
               {role === 'gm' && (

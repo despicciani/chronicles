@@ -2,7 +2,7 @@ import {creatureStatPlan,editCreatureStat} from '../src/shared/creatureVitals';
 import {turnTicks,tickReceipt} from '../src/shared/turnTicks';
 import {endTurnTests} from '../src/shared/endTurnTests';
 import {closingEffects,closeEncounter} from '../src/shared/combatClosure';
-import {advanceTimers,clockRows,setTimer,normalizeTimers} from '../src/shared/effectClock';
+import {advanceTimers,clockRows,setTimer,normalizeTimers,endClockRow} from '../src/shared/effectClock';
 import { changeFocus } from '../src/shared/focusChanges';
 import { prepareMapArrival } from '../src/shared/mapArrival';
 import { revealFogCellsAroundToken } from '../src/shared/mapLighting';
@@ -422,4 +422,28 @@ test('signal confirmations are scoped to viewer, map, room and time',()=>{
   assert.equal(signals.confirm('signal','c','other','crypt','C',signalLifetime),undefined);
   signals.clear();
   assert.equal(signals.confirm('signal','c','other','crypt','C',4),undefined);
+});
+
+test('ending one legacy timer keeps a second source, rejects stale changes and lands the last flying token',()=>{
+  const state=campaignFixture();
+  const flight={...state.compendium.conditions[0],id:'cond-voando',name:'Voo da noite'};
+  state.compendium.conditions=[flight];
+  state.maps[0].tokens=['a','b'].map(id=>tokenFixture(id,{activeConditionIds:[flight.id],elevationMeters:6}));
+  const {combatants}=buildCombatInitiative(state,undefined)!;
+  state.combat={active:true,round:1,currentTurnIndex:0,combatants};
+  const cb=combatants[0];
+  cb.effects=[{id:'1',label:'Voo da noite',remainingRounds:1},{id:'2',label:'Voo',conditionId:flight.id,remainingRounds:3}];
+  const row=clockRows(state,[cb])[0];
+  const changed=setTimer(state,row,2,'');
+  assert.equal(endClockRow(changed,row),changed);
+  const kept=endClockRow(state,row);
+  const token=(s:typeof state)=>s.maps[0].tokens.find(t=>t.id===cb.tokenId)!;
+  assert.equal(token(kept).elevationMeters,6);
+  assert.deepEqual(token(kept).activeConditionIds,[flight.id]);
+  assert.equal(endClockRow(kept,row),kept);
+  const landed=endClockRow(kept,clockRows(kept,[kept.combat.combatants[0]])[0]);
+  assert.deepEqual(token(landed).activeConditionIds,[]);
+  assert.equal(token(landed).elevationMeters,0);
+  assert.equal(token(landed).hp,token(state).hp);
+  assert.equal(landed.maps[0].tokens.find(t=>t.id!==cb.tokenId)?.elevationMeters,6);
 });

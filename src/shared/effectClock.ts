@@ -1,3 +1,4 @@
+import {expireTokenConditions} from './flight';
 import type { ActiveCombatEffect, CampaignState, Combatant, ConditionDef } from './types';
 
 // Old campaigns may only record the condition name on the clock.
@@ -33,15 +34,15 @@ function activeIds(state:CampaignState, cb:Combatant) {
 export function clockRows(state:CampaignState,visible:Combatant[]) {
   const {combat,compendium}=state;
   const defs=new Map(compendium.conditions.map(c=>[c.id,c]));
-  const names=new Map(compendium.conditions.map(c=>[c.name.trim().toLowerCase(),c]));
+
   const rows:ClockRow[]=[];
   for(const cb of visible){
     const active=new Set(activeIds(state,cb));
     const timed=new Set<string>();
     const offset=combat.combatants.findIndex(c=>c.id===cb.id)-combat.currentTurnIndex;
     const order=offset>0?offset:offset+combat.combatants.length;
-    for(const effect of cb.effects){
-      const condition=effect.conditionId?defs.get(effect.conditionId):names.get(effect.label.trim().toLowerCase());
+    for(const effect of normalizeTimers(state,cb.effects)){
+      const condition=effect.conditionId?defs.get(effect.conditionId):undefined;
       const id=effect.conditionId||condition?.id;
       if(id&&!active.has(id))continue;
       if(id)timed.add(id);
@@ -73,4 +74,26 @@ export function setTimer(state:CampaignState,row:ClockRow,rounds:number|null,new
     effects=[...effects,{id:newId,label:live.label,conditionId:live.condition!.id,remainingRounds:rounds}];
   }
   return {...state,combat:{...state.combat,combatants:state.combat.combatants.map(c=>c===cb?{...c,effects}:c)}};
+}
+
+// End just the selected source. Another timer can sustain the same condition.
+export function endClockRow(state:CampaignState,row:ClockRow):CampaignState{
+  const cb=state.combat.combatants.find(c=>c.id===row.cb.id&&c.tokenId===row.cb.tokenId&&c.referenceId===row.cb.referenceId);
+  if(!state.combat.active||!cb)return state;
+  const live=clockRows(state,[cb]).find(r=>r.effect?.id===row.effect?.id&&
+    r.effect?.remainingRounds===row.effect?.remainingRounds&&r.condition?.id===row.condition?.id&&r.label===row.label);
+  if(!live)return state;
+  const effects=live.effect?cb.effects.filter(e=>e.id!==live.effect!.id):cb.effects;
+  const id=live.condition?.id??live.effect?.conditionId;
+  const strip=id&&!normalizeTimers(state,effects).some(e=>e.conditionId===id);
+  const hero=cb.type==='character'?state.characters.find(h=>h.id===cb.referenceId):undefined;
+  return {...state,
+    combat:{...state.combat,combatants:state.combat.combatants.map(c=>c===cb?{...c,effects}:c)},
+    characters:strip&&hero?state.characters.map(h=>h===hero?
+      {...h,activeConditionIds:h.activeConditionIds.filter(x=>x!==id)}:h):state.characters,
+    maps:strip&&id?state.maps.map(m=>({...m,tokens:m.tokens.map(t=>{
+      const linked=hero&&t.type==='character'&&t.referenceId===hero.id;
+      if(!linked&&(m.id!==state.activeMapId||!cb.tokenId||cb.tokenId!==t.id))return t;
+      return expireTokenConditions(t,[id],state.compendium.conditions,hero?.activeConditionIds??t.activeConditionIds);
+    })})):state.maps};
 }
