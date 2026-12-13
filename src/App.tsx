@@ -26,7 +26,7 @@ import { SpellReviewHost } from './components/FocusControl';
 import { PromptDialogHost } from './components/PromptDialog';
 import { QuestLogModal } from './components/QuestLogModal';
 import { RightSidebar } from './components/RightSidebar';
-import { SoundboardModal } from './components/SoundboardModal';
+import { SoundDesk } from './components/SoundboardModal';
 import { StageCanvas } from './components/StageCanvas';
 import { GrimoireNavigation } from './components/GrimoireNavigation';
 import { ActiveModalType, TopHeader } from './components/TopHeader';
@@ -249,9 +249,7 @@ const TabletopWorkspace: React.FC = () => {
       {activeModal === 'quests' && (
         <QuestLogModal onClose={() => setActiveModal(null)} />
       )}
-      {activeModal === 'soundboard' && (
-        <SoundboardModal onClose={() => setActiveModal(null)} />
-      )}
+      <SoundDesk open={activeModal==='soundboard'} blocked={!!activeModal || !!activeHandout || !!pendingManualRoll} setOpen={v=>setActiveModal(v?'soundboard':null)}/>
       </GrimoireNavigation.Provider>
 
       {needsCharacterOnboarding ? (

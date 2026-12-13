@@ -29,6 +29,32 @@ export async function checkSessionDesk(check: (ok: boolean, label: string) => vo
     const key = host.querySelector<HTMLButtonElement>('.quick-foley button')!;
     await act(async ()=>key.click());
     check(played.join() === 'doors', 'door shortcut broadcasts one knock effect');
+    const store='chronicles:foley:'+campaign.id;
+    // The Chromium harness uses an opaque data: origin.
+    const original=Object.getOwnPropertyDescriptor(window,'localStorage')!;
+    const saved=new Map<string,string>();
+    Object.defineProperty(window,'localStorage',{configurable:true,value:{
+      getItem:(key:string)=>saved.get(key)??null,setItem:(key:string,value:string)=>saved.set(key,value)
+    }});
+    try {
+      const star=(id:string)=>host.querySelector<HTMLButtonElement>('.rack-pair [data-pad='+id+'] + button')!;
+      await act(async()=>star('door').click());
+      await act(async()=>star('heal').click());
+      check(star('roar').disabled && played.join()==='doors','editing six favorites sends no sounds and limits additional picks');
+      await render(null);
+      await render(<SoundboardModal onClose={()=>{}}/>);
+      check(!!host.querySelector('.quick-foley [data-pad=heal]'),'sound favorites survive reopening');
+      await render(null);
+      localStorage.setItem(store,JSON.stringify(['heal','unknown','heal']));
+      await render(<SoundboardModal onClose={()=>{}}/>);
+      check(host.querySelectorAll('.quick-foley button').length===1 && star('heal').disabled,'ignore duplicates and keep one playable sound');
+      await render(null);
+      localStorage.setItem(store,'{invalid');
+      await render(<SoundboardModal onClose={()=>{}}/>);
+      check(host.querySelectorAll('.quick-foley button').length===4,'invalid stored effects restore default shortcuts');
+    } finally {
+      Object.defineProperty(window,'localStorage',original);
+    }
     await render(<SoundboardModal onClose={()=>{}}/>, 'player');
     check(!host.querySelector('.quick-foley') && host.querySelectorAll('.mixer-channels input').length === 3, 'players can mix three local channels without GM effect controls');
     const play = HTMLMediaElement.prototype.play;

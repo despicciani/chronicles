@@ -1,4 +1,5 @@
 import {
+  Star, Headphones, Pin, GripVertical, X, SlidersHorizontal, Radio,
   CloudRain,
   Coins,
   Compass,
@@ -40,6 +41,8 @@ import { TokenPortrait } from './TokenPortrait';
 import { searchText } from '../utils/searchText';
 import { mapSoundNames } from '../shared/mapSound';
 
+import './sound-rack.css';
+
 const chapters = [
   { id: 'sound-music', label: 'Reprodução', Icon: Music },
   { id: 'sound-library', label: 'Biblioteca', Icon: Library },
@@ -51,6 +54,7 @@ const chapters = [
 
 interface SoundboardModalProps {
   onClose: () => void;
+  rack?: Rack;
 }
 
 const AMBIENTS: Array<{ key: string; name: string; icon: React.ReactNode }> = [
@@ -97,7 +101,7 @@ function formatTime(sec: number): string {
   return `${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
-export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => {
+export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose, rack }) => {
   const {
     campaign,
     role,
@@ -220,8 +224,13 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
   };
 
   const mapSources = soundEngine.getMapSoundCount();
-  const quickPads = ['doors', 'steps', 'sword', 'dice'].map(key => SFX_PADS.find(pad => pad.key === key)!);
-  const playPad = (pad: typeof SFX_PADS[number]) => triggerSound({ action: 'sfx', presetKey: pad.key, name: pad.name });
+  const ownRack = useRack(campaign.id);
+  const {pads,toggle,pin,pinned,preview,setPreview} = rack ?? ownRack;
+  const silent = preview && (muted || sfxVol === 0);
+  const playPad = (pad: Pad) => {
+    if (preview) soundEngine.playSfxPreset(pad.key);
+    else triggerSound({ action:'sfx', presetKey:pad.key, name:pad.name });
+  };
   const heroesWithThemes = campaign.characters.filter((c) => Boolean(c.themeMusicUrl));
 
   return (
@@ -249,10 +258,17 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
           </label>)}
         </div>
         <footer><span><Compass size={12}/>{mapSources === 1 ? '1 fonte ao alcance' : mapSources+' fontes ao alcance'}</span>
-          {role === 'gm' && <div className="quick-foley" aria-label="Efeitos rápidos">{quickPads.map(pad =>
-            <button type="button" key={pad.key} onClick={()=>playPad(pad)} title={pad.name}>
-              {pad.icon}<span>{pad.name}</span></button>)}</div>}
+          {role === 'gm' && <div className="quick-foley" aria-label="Efeitos rápidos">{pads.map(pad =>
+            <Cue key={pad.key} pad={pad} play={playPad} preview={preview} disabled={silent}/>)}</div>}
         </footer>
+        {role==='gm' && <div className="rack-actions">
+          <button type="button" aria-pressed={preview} onClick={()=>setPreview(!preview)}>
+            {preview?<Headphones size={15}/>:<Radio size={15}/>}{preview?'Só eu':'Mesa inteira'}
+          </button>
+          <span role="status">{silent?'Reative o som e aumente Efeitos':preview?'Prévia privada dos efeitos · músicas continuam públicas':'Clique em Mesa inteira para testar em privado'}</span>
+          {rack && <button type="button" onClick={()=>{pin(!pinned);if(!pinned)onClose()}}><Pin size={14}/>{pinned?'Desafixar do mapa':'Fixar no mapa'}</button>}
+        </div>}
+
       </section>
       <div className="sound-chapters space-y-4">
           {role !== 'gm' ? (
@@ -269,7 +285,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
                     <Music className="w-4 h-4 text-amber-400 shrink-0" />
                     <div className="min-w-0">
                       <div className="font-display font-bold text-sm text-amber-100 truncate">
-                        {activeAmbientName || 'Deck Musical Parado'}
+                        {activeAmbientName || 'Escolha uma trilha'}
                       </div>
                       <div className="text-[10px] opacity-70">
                         {snap.duration > 0
@@ -585,7 +601,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
               {/* Improved Studio-Quality SFX Pads (14 Foley Presets) */}
               <div id="sound-zap" tabIndex={-1} className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
                 <h3 className="font-display font-bold text-xs uppercase tracking-[0.14em] text-[#a69b88]">
-                  Efeitos Sonoros Instantâneos ({SFX_PADS.length})
+                  Efeitos sonoros · {pads.length}/6 favoritos {pads.length===6 && <small>· Desmarque uma estrela para trocar</small>}
                 </h3>
                 <label className="foley-search"><Search size={15} aria-hidden="true"/>
                   <input type="search" value={padSearch} onChange={e=>setPadSearch(e.target.value)}
@@ -594,15 +610,19 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
                 {!matchingPads.length && <p role="status">Nenhum efeito corresponde à busca.</p>}
                 <div className="foley-library">
                   {padGroups.map(group => {
-                    const pads = matchingPads.filter(pad => pad.group === group);
-                    return pads.length > 0 && <section key={group} aria-label={group}>
+                    const groupPads = matchingPads.filter(pad => pad.group === group);
+                    return groupPads.length > 0 && <section key={group} aria-label={group}>
                       <h4>{group}</h4>
-                      <div>{pads.map(pad => <button key={pad.key} type="button" onClick={event => {
-                        playPad(pad);
-                        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-                          event.currentTarget.animate([{ backgroundColor: '#564733' }, { backgroundColor: '#242427' }], { duration: 340 });
-                        }
-                      }}>{pad.icon}<span>{pad.name}</span></button>)}</div>
+                      <div>{groupPads.map(pad => {
+                        const chosen=pads.includes(pad);
+                        const limit=chosen ? pads.length===1 : pads.length===6;
+                        const hint=limit?(chosen?'Mantenha ao menos um favorito':'Remova um favorito para liberar espaço'):(chosen?'Remover dos favoritos':'Adicionar aos favoritos');
+                        return <div key={pad.key} className="rack-pair">
+                          <Cue pad={pad} play={playPad} preview={preview} disabled={silent}/>
+                          <button type="button" aria-label={hint+' · '+pad.name} title={hint} aria-pressed={chosen}
+                            disabled={limit} onClick={()=>toggle(pad)}><Star size={13} fill={chosen?'currentColor':'none'}/></button>
+                        </div>
+                      })}</div>
                     </section>;
                   })}
                 </div>
@@ -695,3 +715,109 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose }) => 
     </GrimoireModal>
   );
 };
+
+type Pad = typeof SFX_PADS[number];
+const defaults = ['doors','steps','sword','dice'];
+const resolvePad = (key:string) => SFX_PADS.find(p=>p.key===key);
+function useRack(id:string) {
+  const store = 'chronicles:foley:'+id;
+  const [pads,setPads] = useState<Pad[]>(()=>{
+    try {
+      const saved:unknown=JSON.parse(localStorage.getItem(store) || 'null');
+      if(Array.isArray(saved)){
+        const valid = [...new Set(saved)].map(resolvePad).filter((p):p is Pad=>!!p).slice(0,6);
+        if(valid.length) return valid;
+      }
+    } catch { /* Use defaults when storage is unavailable. */ }
+    return defaults.map(key=>resolvePad(key)!);
+  });
+  const [pinned,pin] = useState(false);
+  const [preview,setPreview] = useState(false);
+  function toggle(pad:Pad) {
+    const next=pads.includes(pad)?pads.filter(item=>item!==pad):[...pads,pad];
+    if(next.length<1||next.length>6)return;
+    setPads(next);
+    try {localStorage.setItem(store,JSON.stringify(next.map(p=>p.key)))} catch { /* session only */ }
+  }
+  return {pads,toggle,pin,pinned,preview,setPreview};
+}
+type Rack = ReturnType<typeof useRack>;
+
+function Cue({pad,play,preview=false,disabled=false}:{pad:Pad;play:(pad:Pad)=>void;preview?:boolean;disabled?:boolean}){
+  const label = (preview?'Ouvir em privado':'Tocar para a mesa')+' · '+pad.name;
+  return <button type="button" className="rack-cue" aria-label={label} title={label} data-pad={pad.key}
+    disabled={disabled} data-preview={preview} onClick={event=>{
+      play(pad);
+      if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+        event.currentTarget.animate([{backgroundColor:preview?'#315a6b':'#785533'},{backgroundColor:'transparent'}],{duration:530});
+        event.currentTarget.querySelector('svg')?.animate([{transform:'scale(.84)'},{transform:'scale(1.2)'},{transform:'scale(1)'}],{duration:340});
+      }
+    }}>{pad.icon}<span>{pad.name}</span></button>;
+}
+
+type DeskProps={open:boolean;blocked:boolean;setOpen:(value:boolean)=>void};
+export function SoundDesk(props:DeskProps){
+  const {campaign,role}=useCampaignFields('campaign','role');
+  if(role!=='gm')return props.open?<SoundboardModal onClose={()=>props.setOpen(false)}/>:null;
+  return <MasterDesk key={campaign.id} {...props} id={campaign.id}/>;
+}
+function MasterDesk({open,blocked,setOpen,id}:DeskProps & {id:string}){
+  const rack=useRack(id);
+  const [position,move]=useState<{x:number;y:number}>();
+  if(open)return <SoundboardModal onClose={()=>setOpen(false)} rack={rack}/>;
+  if(blocked||!rack.pinned)return null;
+  return <FloatingRack rack={rack} position={position} move={move} edit={()=>setOpen(true)}/>;
+}
+
+function FloatingRack({rack,position,move,edit}:{rack:Rack;position?:{x:number;y:number};move:(p:{x:number;y:number})=>void;edit:()=>void}){
+  const {triggerSound}=useCampaignFields('triggerSound');
+  const {preview,setPreview}=rack;
+  const [silent,setSilent]=useState(false);
+  useEffect(()=>{
+    if(!preview)return;
+    const check=()=>setSilent(soundEngine.getMuted()||soundEngine.getSfxVolume()<=.005);
+    check();
+    const timer=window.setInterval(check,400);
+    return ()=>window.clearInterval(timer);
+  },[preview]);
+  const ref=React.useRef<HTMLElement>(null);
+  const drag=React.useRef<{x:number;y:number}>();
+  const place=React.useCallback((x:number,y:number)=>{
+    const box=ref.current!;
+    move({x:Math.max(6,Math.min(x,innerWidth-box.offsetWidth-6)),y:Math.max(6,Math.min(y,innerHeight-box.offsetHeight-6))});
+  },[move]);
+  React.useLayoutEffect(()=>{
+    const box=ref.current!;
+    const fit=()=>place(box.offsetLeft,box.offsetTop);
+    const observer=new ResizeObserver(fit);
+    observer.observe(box);
+    window.addEventListener('resize',fit);
+    return ()=>{observer.disconnect();window.removeEventListener('resize',fit)};
+  },[place]);
+  return <aside className="map-foley" ref={ref} aria-label="Efeitos rápidos" data-preview={preview} style={{left:position?.x,top:position?.y}}
+    onPointerDown={e=>e.stopPropagation()} onWheel={e=>e.stopPropagation()}>
+    <header>
+      <button type="button" className="rack-grip" title="Arraste ou mova com as setas" aria-label="Mover efeitos com as setas"
+        onPointerDown={e=>{
+          const box=ref.current!;
+          drag.current={x:e.clientX-box.offsetLeft,y:e.clientY-box.offsetTop};
+          e.currentTarget.setPointerCapture(e.pointerId)
+        }}
+        onPointerMove={e=>{if(drag.current&&e.currentTarget.hasPointerCapture(e.pointerId))place(e.clientX-drag.current.x,e.clientY-drag.current.y)}}
+        onLostPointerCapture={()=>{drag.current=undefined}}
+        onKeyDown={e=>{
+          if(!['ArrowUp','ArrowLeft','ArrowRight','ArrowDown'].includes(e.key))return;
+          e.stopPropagation();e.preventDefault();
+          const box=ref.current!;
+          place(box.offsetLeft+(e.key==='ArrowLeft'?-16:e.key==='ArrowRight'?16:0),box.offsetTop+(e.key==='ArrowUp'?-16:e.key==='ArrowDown'?16:0))
+        }}><GripVertical size={15}/></button>
+      <button type="button" className="rack-mode" aria-pressed={preview} title={preview?'Transmitir efeitos para a mesa':'Testar efeitos em privado'} onClick={()=>setPreview(!preview)}>
+        {preview?<Headphones size={14}/>:<Radio size={14}/>}{preview?'Só eu':'Mesa inteira'}
+      </button>
+      <button type="button" onClick={edit} title="Abrir mesa de som"><SlidersHorizontal size={14}/></button>
+      <button type="button" onClick={()=>rack.pin(false)} title="Desafixar do mapa"><X size={15}/></button>
+    </header>
+    {preview&&silent&&<small role="status">Efeitos silenciados neste dispositivo</small>}
+    <div>{rack.pads.map(pad=><Cue key={pad.key} pad={pad} preview={preview} disabled={preview&&silent} play={p=>preview?soundEngine.playSfxPreset(p.key):triggerSound({action:'sfx',presetKey:p.key,name:p.name})}/>)}</div>
+  </aside>
+}

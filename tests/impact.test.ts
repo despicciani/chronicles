@@ -119,7 +119,9 @@ test('Parcelas preservam os tipos escolhidos, pesos e defesas do golpe ao corrig
   assert.equal(revised.maps.find(m=>m.id===map.id)!.tokens[0].hp,11);
   assert.equal(duelImpact(strike,rows,true).shares,undefined);
   map.tokens[0].hideHpFromPlayers=true;
-  assert.equal(playerHistory(state)![0].publicImpact,undefined);
+  const hidden=playerHistory(state)![0];
+  assert.ok(hidden);
+  assert.equal('publicImpact' in hidden ? hidden.publicImpact : undefined,undefined);
 });
 
 test('Danos antigos sem nomes de elemento e afinidades iguais ainda fecham a conta',()=>{

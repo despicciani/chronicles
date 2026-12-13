@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 151 · Efeitos na ponta dos dedos
+
+Na Mesa de Som, marque de um a seis efeitos com a estrela. Os favoritos ficam neste computador, separados por campanha. Alterne de **Mesa inteira** para **Só eu** para experimentar efeitos em privado. As músicas e ambientes continuam compartilhados. **Fixar no mapa** mantém o modo escolhido e abre os atalhos só para o mestre. Mova a faixa pela alça ou com as setas, alterne a transmissão pelo ícone de fones ou rádio e use os controles para reabrir a biblioteca. O X guarda a faixa sem apagar os favoritos. A porta ganhou um rangido depois do trinco.
+
 ## Vigília 150 · Queda Suave
 
 A janela de queda mostra quem pode amparar a criatura, a distância, os usos e o saldo previsto da reação. O mestre também vê os bloqueios e as próximas três quedas na fila. Os jogadores recebem apenas o total da fila e a queda atual. A rolagem de dano continua disponível para o mestre e para quem está caindo.

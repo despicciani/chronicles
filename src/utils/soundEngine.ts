@@ -1191,7 +1191,29 @@ class SoundEngine {
         break;
       }
       default: {
-        // Heavy Dungeon Door Creak + Wooden Latch Thud
+        // The hinge slips in short, increasingly spaced bursts after the latch.
+        if (presetKey === 'door') {
+          let offset = .095;
+          const base = 168 + Math.random()*21;
+          const hinge = ctx.createGain();
+          connectWithReverb(hinge,.18);
+          for(let i=0;i<19;i++){
+            const start = now + offset;
+            const voice = ctx.createOscillator(), env = ctx.createGain();
+            voice.type = 'triangle';
+            voice.frequency.setValueAtTime(base + 65*Math.sin(i*.24),start);
+            voice.frequency.exponentialRampToValueAtTime(base*.72,start+.061);
+            env.gain.setValueAtTime(0,start);
+            env.gain.linearRampToValueAtTime(vol*(.035+.09*Math.sin(i*Math.PI/19)),start+.006);
+            env.gain.exponentialRampToValueAtTime(.0001,start+.077);
+            voice.connect(env);
+            env.connect(hinge);
+            voice.start(start);
+            voice.stop(start+.08);
+            offset += .022 + .00024*i*i + Math.random()*.009;
+          }
+        }
+        // Wooden latch thud
         const thud = ctx.createOscillator();
         thud.type = 'triangle';
         thud.frequency.setValueAtTime(145, now);
