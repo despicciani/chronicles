@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.121').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.122').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -110,6 +110,44 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--quest-pay')){
+    await gm.run("window.watchMap=true;window.csTest=true;window.tryQuests=true;table.updateCampaign(c=>({...c,combat:{...c.combat,active:false},characters:c.characters.slice(0,2).map((h,i)=>({...h,hp:i?0:12,gold:10,xp:0,deathSaves:{failures:i?3:0,dead:!!i,successes:0}})),questLog:[{id:'pay',title:'O preço da alvorada',category:'guilda',status:'active',description:'',giver:'A Guardiã',rewardXp:120,rewardGold:35,objectives:[{id:'bell',text:'Investigar o sino da capela',completed:false}]}]}))");
+    await until(()=>gm.run("!!document.querySelector('.quest-page .quest-ribbon')"),'board');
+    await until(()=>run("table.campaign.questLog?.[0]?.id==='pay'"),'ready');
+    const pay="Array.from(document.querySelectorAll('.quest-page button')).find(b=>b.textContent.includes('Concluir &')).click()";
+    await gm.run(pay);
+    await until(()=>gm.run("!!document.querySelector('.quest-delivery li[data-eligible=false]')"),'excluded');
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?{...h,deathSaves:{dead:false,successes:0,failures:0}}:h)}))");
+    await until(()=>gm.run("!!document.querySelector('.quest-review')"),'stale');
+    await until(()=>run("!table.campaign.characters[1].deathSaves.dead"),'live recipient');
+    assert.equal(await gm.run("!!document.querySelector('.quest-commit')"),false);
+    await gm.run("document.querySelector('.quest-review').click()");
+    await until(()=>gm.run("document.querySelectorAll('.quest-delivery li[data-eligible=true]').length===2"),'updated');
+    assert.ok(await gm.run("document.querySelector('.quest-delivery').innerText.includes('Sem PV')"));
+    const draw=async(client,selector,name)=>{
+      for(let i=0;i<5;i++){await client.w.webContents.capturePage();await wait(180)}
+      const box=await client.run("(()=>{const r=document.querySelector("+JSON.stringify(selector)+").getBoundingClientRect();return {x:Math.floor(r.x)-5,y:Math.floor(r.y)-5,width:Math.ceil(r.width)+10,height:Math.ceil(r.height)+10}})()");
+      fs.writeFileSync('release/previews/'+name+'.png',(await client.w.webContents.capturePage(box)).toPNG());
+    };
+    await draw(gm,'.quest-delivery','payout122');
+    await gm.run("(()=>{const socket=window.reactionSocket,original=socket.emit;socket.emit=function(event,...args){if(event==='gm:table-command'){socket.emit=original;args[0]={...args[0],preview:'old'}}return original.call(this,event,...args)};document.querySelector('.quest-commit').click()})()");
+    await until(()=>gm.run("document.querySelector('.quest-delivery [role=alert]')?.textContent.includes('mudou')&&!!document.querySelector('.quest-commit:enabled')"),'server rejected stale preview and offered retry');
+    assert.equal(await run("table.campaign.questLog[0].status==='active'&&!document.querySelector('.quest-award')&&table.campaign.characters[0].gold===10"),true);
+    console.log('PASS server refused obsolete delivery, no payment or notification');
+    await gm.run("(()=>{const b=document.querySelector('.quest-commit');b.click();b.click()})()");
+    await until(()=>run("!!document.querySelector('.quest-award')"),'received');
+    await draw(player,'.quest-award','award122');
+    await until(()=>gm.run("!!document.querySelector('.quest-receipt')&&!document.querySelector('.quest-delivery')"),'receipt');
+    for(const client of [player,gm])assert.deepEqual(await client.run("table.campaign.characters.map(h=>[h.xp,h.gold])"),[[120,45],[120,45]]);
+    await gm.run("Array.from(document.querySelectorAll('.quest-page button')).find(b=>b.textContent.includes('Reabrir')).click()");
+    await until(()=>gm.run("table.campaign.questLog[0].status==='active'"),'reopen');
+    await gm.run(pay);
+    await until(()=>gm.run("document.querySelector('.quest-delivery')?.innerText.includes('não repete')"),'already paid');
+    await gm.run("document.querySelector('.quest-commit').click()");
+    await until(()=>gm.run("table.campaign.questLog[0].status==='completed'&&!document.querySelector('.quest-delivery')"),'reclose');
+    assert.deepEqual(await gm.run("table.campaign.characters.map(h=>[h.xp,h.gold])"),[[120,45],[120,45]]);
+    console.log('PASS new recipient blocks confirmation, unconscious hero paid, double click, player notice, receipt and reopen');return;
+  }
   if(process.argv.includes('--quest-trail')){
     await gm.run("window.watchMap=true;window.tryQuests=true;table.updateCampaign(c=>({...c,combat:{...c.combat,active:false},questLog:[{id:'lantern',title:'O último farol',category:'principal',status:'active',description:'Encontre o vigia antes que a névoa cubra o porto.',giver:'A Guardiã',rewardXp:120,rewardGold:35,objectives:[{id:'bell',text:'Investigar o sino da capela',completed:true},{id:'boat',text:'Interrogar o barqueiro',completed:false},{id:'tower',text:'Subir à torre do farol',completed:false}]}]}))");
     await until(()=>gm.run("!!document.querySelector('.quest-page .quest-ribbon')"),'board');

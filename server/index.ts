@@ -1924,7 +1924,7 @@ io.on('connection', (socket) => {
       } else if (cmd.kind === 'battle-xp') {
         campaignState=payBattle(campaignState,cmd);
       } else if (cmd.kind === 'quest-complete') {
-        campaignState = completeQuest(campaignState,cmd.questId);
+        campaignState = completeQuest(campaignState,cmd.questId,cmd.preview);
       } else if (cmd.kind === 'correct') {
         const before=campaignState;
         campaignState = correctVitality(before, cmd.entryId, cmd.revision, cmd.amount,cmd.preview);

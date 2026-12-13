@@ -12,6 +12,7 @@ import type { ActiveModalType } from './TopHeader';
 import { volumes } from './GrimoireNavigation';
 import { Director, LiveScene } from './Interlude';
 import { FieldBook } from './FieldBook';
+import {QuestAward} from './QuestDelivery';
 import {QuestCompass} from './QuestTrail';
 
 import { StrikeGallery } from './StrikeGallery';
@@ -236,6 +237,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
       toggle={id=>toggleBookmark({bookmark:id})}/>
     <PackDelivery key={'parcel-'+campaign.id}/>
     {gm&&<PartyTravel key={campaign.id}/>}
+    <QuestAward paused={!!(mode||blocked||focus||sceneView)}/>
     {!mode && !blocked && !focus && !sceneView && <QuestCompass open={id=>{setMemory(undefined);setObjective(id);setMode('journey');}}/>}
     {!!clocks.length&&!focus&&!sceneView&&<ClockHud key={map?.id} clocks={clocks} gm={gm} manage={()=>setMode('clock')}/>}
     {focus && <button className="v-return" onClick={()=>setFocus(false)}><Eye size={16}/>Voltar à mesa · Esc</button>}

@@ -1,6 +1,7 @@
 import {QuestStep} from './QuestStep';
 import { FollowQuest, QuestRibbon } from './QuestTrail';
-import { eligibleForPartyReward } from '../shared/partyRewards';
+import {QuestDelivery,QuestReceipt} from './QuestDelivery';
+import { questPreview } from '../shared/partyRewards';
 import {
   CheckCircle2,
   Coins,
@@ -31,7 +32,7 @@ const CATEGORY_LABELS: Record<QuestEntry['category'], { label: string; color: st
 };
 
 export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
-  const { campaign, role, updateCampaign, runGmCommand, triggerSound } = useCampaignFields('campaign', 'role', 'updateCampaign', 'runGmCommand', 'triggerSound');
+  const { campaign, role, updateCampaign } = useCampaignFields('campaign', 'role', 'updateCampaign');
   const quests = campaign.questLog || [];
   const [tab, setTab] = useState<'active' | 'completed' | 'failed' | 'challenges'>(campaign.skillChallenges?.some(c => c.status === 'active') ? 'challenges' : 'active');
   const [selectedId, setSelectedId] = useState<string | null>(() => quests[0]?.id || null);
@@ -93,28 +94,8 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
     if (selectedId === quest.id) setSelectedId(null);
   };
 
-  const handleCompleteAndDeliver = async (quest: QuestEntry) => {
-    const alreadyDelivered = Boolean(quest.rewardsDelivered);
-    const xp = alreadyDelivered ? 0 : Math.max(0, quest.rewardXp || 0);
-    const gold = alreadyDelivered ? 0 : Math.max(0, quest.rewardGold || 0);
-    const pending = !alreadyDelivered && (xp > 0 || gold > 0) && !campaign.characters.some(eligibleForPartyReward);
-    const msg = pending ? 'Nenhum herói vivo para receber a recompensa. Concluir a missão e deixar a entrega pendente?' :
-      xp > 0 || gold > 0
-        ? `Concluir "${quest.title}" e entregar +${xp} XP e +${gold} PO para cada herói vivo do grupo?`
-        : alreadyDelivered
-          ? `Marcar "${quest.title}" como Concluída novamente? (As recompensas já foram entregues anteriormente.)`
-          : `Marcar a missão "${quest.title}" como Concluída?`;
-    const ok = await openConfirmDialog(msg, 'Concluir Missão', {
-      confirmLabel: pending ? 'Deixar entrega pendente' : xp > 0 || gold > 0 ? 'Concluir & Recompensar' : 'Concluir',
-      cancelLabel: 'Cancelar',
-    });
-    if (!ok) return;
-
-    await runGmCommand({kind:'quest-complete', questId:quest.id});
-    triggerSound({ action: 'sfx', presetKey: gold > 0 ? 'coin' : 'levelup', name: quest.title });
-    setTab('completed');
-    setSelectedId(quest.id);
-  };
+  const [delivery,review]=useState<ReturnType<typeof questPreview>>();
+  const handleCompleteAndDeliver=(quest:QuestEntry)=>review(questPreview(campaign,quest.id));
 
   function changeSteps(apply:(steps:QuestEntry['objectives'])=>QuestEntry['objectives']){
     if(!selected||role!=='gm')return;
@@ -177,6 +158,9 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
         ))}
       </div>
 
+      {role==='gm'&&delivery&&<QuestDelivery initial={delivery} close={()=>review(undefined)} done={()=>{
+        setSelectedId(delivery.quest.id);setTab('completed');setQuery('');review(undefined);
+      }}/>}
       {tab === 'challenges' ? <SkillChallengePanel onRequest={onClose}/> : (
       <div className="quest-spread flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[260px_1fr] overflow-hidden">
             {/* Quest List */}
@@ -387,14 +371,14 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
                       {selected.status === 'completed' && !selected.rewardsDelivered && Boolean(selected.rewardGold || selected.rewardXp) && <span className="ml-auto text-amber-200">Entrega pendente</span>}
                       {selected.rewardsDelivered && (
                         <span className="ml-auto text-emerald-300 text-[10px]">
-                          ✓ Entregues ao Grupo
+                          {selected.delivery?'✓ Entregues ao grupo':'Encerrada'}
                         </span>
                       )}
                     </div>
                     <div className="grid grid-cols-2 gap-3 text-xs">
                       <div className="flex items-center gap-2">
                         <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
-                        {role === 'gm' ? (
+                        {role === 'gm' && !selected.rewardsDelivered ? (
                           <input
                             type="number"
                             min={0}
@@ -408,14 +392,14 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
                           />
                         ) : (
                           <span className="font-mono-dice font-bold text-amber-200">
-                            +{selected.rewardXp || 0} XP
+                            +{selected.delivery?.xp??(selected.rewardXp || 0)} XP
                           </span>
                         )}
                         <span className="text-[10px] opacity-70">XP</span>
                       </div>
                       <div className="flex items-center gap-2">
                         <Coins className="w-4 h-4 text-yellow-400 shrink-0" />
-                        {role === 'gm' ? (
+                        {role === 'gm' && !selected.rewardsDelivered ? (
                           <input
                             type="number"
                             min={0}
@@ -429,7 +413,7 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
                           />
                         ) : (
                           <span className="font-mono-dice font-bold text-yellow-200">
-                            +{selected.rewardGold || 0} PO
+                            +{selected.delivery?.gold??(selected.rewardGold || 0)} PO
                           </span>
                         )}
                         <span className="text-[10px] opacity-70">Ouro</span>
@@ -437,6 +421,7 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
                     </div>
                   </div>
 
+                  {selected.delivery&&<QuestReceipt delivery={selected.delivery}/>}
                   {/* GM Footer Actions */}
                   {role === 'gm' && (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">

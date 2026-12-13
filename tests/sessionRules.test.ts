@@ -8,7 +8,7 @@ import { addLateCombatants } from '../src/shared/lateCombatants';
 import { passesRequestedCheck } from '../src/shared/skillChallenge';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyXp, availableAttributePoints, completeQuest, levelAttributeBalance } from '../src/shared/partyRewards';
+import { questPreview, applyXp, availableAttributePoints, completeQuest, levelAttributeBalance } from '../src/shared/partyRewards';
 import { findShield, grantsShield, legendaryAdjustment, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../src/shared/tacticalSaves';
 import { computeCharacterStats, getXpThresholds, resolveDamageWithAffinities } from '../src/shared/rulesEngine';
 import type { TacticalSavePrompt } from '../src/shared/types';
@@ -241,4 +241,19 @@ test('compendium preview follows the hero roll and distinguishes fixed bonuses f
   assert.deepEqual(abilityRollPlan({...a,aoeShape:'sphere'},skills).steps.map(s=>s.kind),['area','save','damage']);
   assert.deepEqual(abilityRollPlan({...a,damageType:'Cura'},skills).steps.map(s=>s.kind),['heal']);
   assert.deepEqual(abilityRollPlan({...a,actionType:'Passiva'},skills).steps,[]);
+});
+
+test('quest confirmation binds rewards and recipients and keeps its original receipt',()=>{
+  const c=campaignFixture();
+  c.questLog=[{id:'q',title:'Entrega',category:'principal',status:'active',description:'',objectives:[],createdAt:'',rewardXp:50,rewardGold:7}];
+  const stamp=questPreview(c,'q')!.stamp;
+  assert.throws(()=>completeQuest({...c,characters:c.characters.slice(1)},'q',stamp),/mudou/);
+  assert.throws(()=>completeQuest({...c,questLog:[{...c.questLog![0],rewardGold:8}]},'q',stamp),/mudou/);
+  const paid=completeQuest(c,'q',stamp);
+  const receipt=paid.questLog![0].delivery!;
+  assert.equal(receipt.gold,7);
+  assert.throws(()=>completeQuest(paid,'q',stamp),/mudou/);
+  const closed=completeQuest({...paid,questLog:[{...paid.questLog![0],status:'active'}]},'q');
+  assert.deepEqual(closed.characters,paid.characters);
+  assert.equal(closed.questLog![0].delivery,receipt);
 });

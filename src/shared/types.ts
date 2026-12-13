@@ -1584,6 +1584,7 @@ export interface QuestEntry {
   rewardXp?: number;
   rewardGold?: number;
   rewardsDelivered?: boolean;
+  delivery?: {id:string;at:string;xp:number;gold:number;recipients:{id:string;name:string;before:number;level:number}[]};
   createdAt: string;
 }
 
@@ -1666,7 +1667,7 @@ export type GmTableCommand =
   | DeploymentCommand
   | { kind: 'clock'; mapId: string; title: string; steps: number; automatic?:boolean; tone?: 'danger'|'goal' }
   | { kind: 'tick'; id: string; delta: 1 | -1 | 'remove' | 'reset' | 'auto' | 'manual'; revision?:number }
-  | { kind: 'quest-complete'; questId: string }
+  | { kind: 'quest-complete'; questId: string; preview?:string }
   | SkillChallengeCommand
   | { kind: 'correct'; entryId: string; revision: number; amount: number; preview?:string }
   | { kind: 'assign'; socketId: string; characterId: string }

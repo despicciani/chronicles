@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 122 · Entrega das missões
+
+Antes de confirmar, o mestre vê os destinatários, as mudanças de nível previstas e os objetivos que serão encerrados. Se o grupo ou a recompensa mudar, confira novamente a prévia. Quem está caído e vivo recebe normalmente. Sem heróis vivos, a entrega com recompensa continua pendente.
+
+Cada jogador presente que recebeu XP ou ouro vê seu aviso. O quadro guarda um comprovante para as novas entregas. Reabrir e concluir a mesma missão não paga outra vez.
+
 ## Vigília 121 · Missões no mapa
 
 Em **Quadro de Missões** ou no diário, escolha **Acompanhar no mapa**. Cada pessoa pode escolher uma etapa pendente. A faixa ilustrada mostra o avanço e abre as pistas do seu caderno relacionadas à missão. Durante o combate o acompanhamento fica oculto.

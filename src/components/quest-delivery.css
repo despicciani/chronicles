@@ -1,0 +1,55 @@
+dialog.quest-delivery[open],.quest-award{
+  color:#f3e2bd;background:linear-gradient(118deg,#211e1a,#121419 72%);border:1px solid #b18d58;
+  border-radius:16px 4px;box-shadow:inset 0 0 0 3px #0d0c0f,inset 0 0 0 4px #715838,0 12px 40px #000a;
+  font:14px/1.4 var(--font-ui);overflow-wrap:anywhere
+}
+dialog.quest-delivery[open]{padding:6px;width:min(540px,94vw);max-height:89vh;display:flex;flex-direction:column;margin:auto}
+.quest-delivery::backdrop{background:#060609cd;backdrop-filter:blur(3px)}
+.quest-delivery header,.quest-delivery footer,.quest-delivery header small,.quest-delivery button,
+.quest-delivery li,.quest-budget,.quest-amounts,.quest-amounts span,.quest-delivery b{display:flex;align-items:center;gap:9px}
+.quest-delivery header,.quest-award{position:relative;isolation:isolate;overflow:hidden}
+.quest-delivery header{padding:14px 17px;justify-content:space-between;border-bottom:1px solid #9f804e66;min-height:90px;flex:none}
+.quest-delivery header:before,.quest-award:before{
+  content:"";position:absolute;inset:0;z-index:-1;opacity:.85;
+  background:linear-gradient(90deg,#151316 13%,#15131694 60%,#1513161f),var(--quest-scene) right center/auto 100% no-repeat
+}
+.quest-delivery header small,.quest-award small{letter-spacing:.11em;color:#e0be82;font:600 11px var(--font-ui);text-transform:uppercase}
+.quest-delivery h2,.quest-award strong{display:block;font:600 21px/1.25 var(--font-display,'Cinzel'),Georgia,serif;margin-top:5px;text-shadow:0 2px 4px #000}
+.quest-delivery h2{max-height:20vh;overflow:auto}
+.quest-delivery section{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#816b45 transparent;padding:0 17px}
+.quest-delivery button{cursor:pointer;padding:8px 12px;border:1px solid #94713e70;border-radius:10px 3px;background:#171619;color:#ecdabb}
+.quest-delivery button:disabled{cursor:default;opacity:.6}
+.quest-delivery button:enabled:is(:hover,:focus-visible){outline:1px solid #efd599;outline-offset:2px}
+.quest-delivery :is(.quest-commit,.quest-review){background:linear-gradient(#f4d697,#bc9352);color:#251c16;font-weight:bold;box-shadow:inset 0 0 0 2px #523b22}
+.quest-delivery footer{justify-content:flex-end;flex-wrap:wrap;padding:13px 16px;border-top:1px solid #98713f61}
+.quest-delivery svg,.quest-amounts svg{width:16px;height:16px;flex:none}
+.quest-budget{flex-wrap:wrap;justify-content:space-between;padding:14px 0}
+.quest-amounts{color:#faD18b;gap:15px;flex-wrap:wrap;font:600 16px var(--font-display);font-variant-numeric:tabular-nums}
+.quest-amounts span{gap:5px;white-space:nowrap}
+.quest-amounts span:has(.lucide-sparkles){color:#a7d3eb}
+.quest-delivery ol{padding:0;list-style:none;margin:0;border-top:1px solid #bc9d6738}
+.quest-delivery li{padding:9px 4px;border-bottom:1px solid #bc9d6738}
+.quest-delivery li>span{flex:1;min-width:0;font:600 17px 'Alegreya',Georgia,serif}
+.quest-delivery li small{display:block;font:12px var(--font-ui);color:#cdbfa9}
+.quest-delivery li[data-eligible=false] small{color:#efad99}
+.quest-delivery li>b,.quest-delivery li>svg{color:#b3debb}
+.quest-delivery details,.quest-delivery p{margin:12px 0;color:#d1c3aa}
+.quest-delivery details p{padding-left:16px;border-left:1px solid #ba9b62}
+.quest-delivery summary,.quest-receipt summary{color:#e9c787;cursor:pointer}
+.quest-delivery p[role=alert]{color:#ffb39a}
+.quest-receipt{font:14px/1.45 var(--font-ui);padding:9px 12px;border-block:1px solid #95774560}
+.quest-receipt .quest-amounts{margin:10px 0}
+.quest-award{position:fixed;top:clamp(104px,18vh,180px);left:50%;translate:-50% 0;z-index:41;padding:14px 21px;width:min(368px,78vw);pointer-events:none}
+.quest-award strong{font-size:19px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.quest-award .quest-amounts{margin-top:8px;text-shadow:0 1px 4px #000}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes quest-seal{from{opacity:0;translate:0 -7px}}
+ @keyframes quest-gild{0%{opacity:0;scale:.85}60%{scale:1.04}}
+ @keyframes quest-fade{0%,100%{opacity:0}8%,92%{opacity:1}}
+ dialog.quest-delivery[open],.quest-delivery li,.quest-receipt[open] p{animation:quest-seal .28s ease-out backwards}
+ .quest-delivery li:nth-child(2){animation-delay:50ms}
+ .quest-delivery li:nth-child(3){animation-delay:95ms}
+ .quest-award{animation:quest-fade 5.6s ease both}
+ .quest-award .quest-amounts span,.quest-delivery li b{animation:quest-gild .42s .21s ease-out backwards}
+ .quest-award .quest-amounts span:nth-child(2){animation-delay:.38s}
+}
