@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {campaignFixture,tokenFixture} from './fixtures';
 import {tokenSaveBonus} from '../src/shared/tacticalSaves';
-import {compareTargets,practiceTarget,practiceSheet,rehearse} from '../src/shared/abilityRehearsal';
+import {compareTargets,practiceSight,practiceTarget,practiceSheet,rehearse} from '../src/shared/abilityRehearsal';
 import {validDiceFormula,buildMonsterAttackFromAbility} from '../src/shared/rulesEngine';
 import type {AbilityDef} from '../src/shared/types';
 
@@ -75,4 +75,30 @@ test('healing respects the cap and cannot revive dead heroes',()=>{
   const t=practiceTarget(c,tokenFixture('h',{type:'character',referenceId:h.id}),sheet);
   const [living,dead]=compareTargets(sheet,[{...t,hp:t.maxHp-1},{...t,hp:0,dead:true}],'normal');
   assert.equal(living.after,t.maxHp);assert.equal(dead.after,0);assert.equal(dead.blockedHeal,true);
+});
+
+test('positioned rehearsals use live walls, doors, blockers, reach and altitude without changing tokens',()=>{
+  const c=campaignFixture(),map=c.maps[0],hero=c.characters[0];
+  const archer=tokenFixture('a',{x:1,y:2,type:'character',referenceId:hero.id});
+  const foe=tokenFixture('b',{x:6,y:2,defense:14});
+  const sheet=practiceSheet(c,{...a,range:'9m'}, {hero})!;
+  map.tokens=[archer,foe];map.gmMarkers=[];
+  const aim=()=>practiceSight(map,archer,foe,sheet,1.5)!;
+  map.terrainCells={'3,2':'wall'};map.wallMeta={};
+  assert.match(aim().blocked!,/Parede/);
+  assert.equal(compareTargets(sheet,[practiceTarget(c,foe,sheet,aim())],'normal').length,0);
+  map.gmMarkers=[{id:'door',kind:'door',x:3,y:2,doorState:'open'} as NonNullable<typeof map.gmMarkers>[number]];
+  assert.equal(aim().blocked,undefined);
+  map.terrainCells={'2,2':'cover','4,2':'cover'};
+  assert.equal(practiceTarget(c,foe,sheet,aim()).armor,19);
+  map.terrainCells={};
+  map.tokens.push(tokenFixture('shield',{x:4,y:2}));
+  assert.equal(aim().cover,2);
+  map.tokens[2].isHidden=true;
+  assert.equal(aim().cover,0);
+  foe.elevationMeters=12;
+  assert.match(aim().blocked!,/Fora de alcance/);
+  assert.equal(aim().steps,8);
+  assert.equal(foe.defense,14);
+  assert.equal(practiceSight(map,archer,foe,practiceSheet(c,{...a,aoeShape:'sphere'},{hero})!,1.5),undefined);
 });

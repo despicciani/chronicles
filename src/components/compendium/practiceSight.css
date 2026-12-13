@@ -1,0 +1,7 @@
+.practice-sight{display:grid;grid-template-columns:minmax(180px,44%) minmax(0,1fr);gap:14px;align-items:center;padding:7px 0}
+.practice-sight>svg{width:100%;height:176px;border:1px solid #a990593b;border-radius:12px 3px;background:radial-gradient(ellipse,#253032,#101216);font-family:Georgia,serif}
+.practice-sight>div>div{display:flex;gap:9px;margin-top:5px;padding-top:5px;border-top:1px solid #a990592e;overflow-wrap:anywhere}
+.practice-sight b{flex:none;width:20px;height:20px;border-radius:50%;border:1px solid currentColor;text-align:center;line-height:18px}
+.practice-sight span{display:block}
+.ability-rehearsal button.practice-toggle[aria-pressed=true]{color:#aedcc9;text-decoration:underline;text-underline-offset:4px}
+@media(max-width:850px){.practice-sight{grid-template-columns:1fr}}

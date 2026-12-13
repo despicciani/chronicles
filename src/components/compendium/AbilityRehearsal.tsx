@@ -1,7 +1,8 @@
 import {useState} from 'react';
 import {Dices,FlaskConical,ShieldHalf,X} from 'lucide-react';
 import {useCampaignFields} from '../../context/campaign/useCampaign';
-import {compareTargets,practiceTarget,practiceSheet,practiceRange,rehearse} from '../../shared/abilityRehearsal';
+import {PracticeSight} from './PracticeSight';
+import {compareTargets,practiceSight,practiceTarget,practiceSheet,practiceRange,rehearse} from '../../shared/abilityRehearsal';
 import type {AbilityDef} from '../../shared/types';
 import {validDiceFormula,type RollAdvantageMode} from '../../shared/rulesEngine';
 import {PolyhedronShape} from '../PolyhedralDiceOverlay';
@@ -36,7 +37,9 @@ function Practice({ability}:{ability:AbilityDef}){
   const [bonus,setBonus]=useState('2');
   const [mode,choose]=useState<RollAdvantageMode>('normal');
   const [result,show]=useState<{key:string;roll:ReturnType<typeof rehearse>}>();
-  const tokens=c.maps.find(m=>m.id===viewedMapId)?.tokens||[];
+  const [positions,place]=useState(false);
+  const map=c.maps.find(m=>m.id===viewedMapId);
+  const tokens=map?.tokens||[];
   const creatures=tokens.filter(t=>t.type!=='character');
   const actors=[...c.characters.map(hero=>({id:'hero:'+hero.id,name:hero.name+' · Herói',hero})),
     ...creatures.map(token=>({id:'token:'+token.id,name:token.name+(token.type==='npc'?' · NPC':' · Monstro'),token}))];
@@ -44,17 +47,24 @@ function Practice({ability}:{ability:AbilityDef}){
   if(!actor)return <p>Inclua um herói ou coloque uma criatura no mapa para testar.</p>;
   const sheet=practiceSheet(c,ability,actor);
   const ids=chosen.map===viewedMapId?chosen.ids.filter(id=>tokens.some(t=>t.id===id)):[];
-  const targets=sheet&&!sheet.personal?ids.map(id=>practiceTarget(c,tokens.find(t=>t.id===id)!,sheet)):[];
+  const sourceToken='hero' in actor?tokens.find(t=>t.type==='character'&&t.referenceId===actor.hero.id):actor.token;
+  const positioned=positions&&!!sheet?.aim&&!!map&&!!sourceToken;
+  const targets=sheet&&!sheet.personal?ids.map(id=>{
+    const token=tokens.find(t=>t.id===id)!;
+    const sight=positioned?practiceSight(map,sourceToken,token,sheet,c.settings.gridSquareMeters||1.5):undefined;
+    return practiceTarget(c,token,sheet,sight);
+  }):[];
+  const out=targets.length>0&&targets.every(t=>t.sight?.blocked);
   const manual=!targets.length;
   const key=JSON.stringify([actor.id,sheet,armor,bonus,mode,targets,viewedMapId]);
-  const rows=comparison?.key===key?comparison.rows:undefined;
+  const rows=comparison?.key===key&&comparison.rows.length?comparison.rows:undefined;
   const selectTargets=(next:string[])=>{
     setChosen({map:viewedMapId,ids:next});compare(undefined);show(undefined);
   };
   const roll=result?.key===key?result.roll:undefined;
   const target=sheet?.save?bonus:armor;
-  const badExtra=targets.some(t=>t.extra.length&&!validDiceFormula(['1d20',...t.extra].join('+')));
-  const valid=!badExtra&&(!manual||(!sheet?.save&&(!sheet?.attack||sheet.personal))||(/^-?\d{1,3}$/.test(target)&&(!!sheet?.save||Number(target)>=0)));
+  const badExtra=targets.some(t=>!t.sight?.blocked&&t.extra.length&&!validDiceFormula(['1d20',...t.extra].join('+')));
+  const valid=!out&&!badExtra&&(!manual||(!sheet?.save&&(!sheet?.attack||sheet.personal))||(/^-?\d{1,3}$/.test(target)&&(!!sheet?.save||Number(target)>=0)));
   return <section>
     <div className="practice-fields">
       <label>Quem usa<select className="rpg-input practice-actor" value={actor.id} onChange={e=>pick(e.target.value)}>
@@ -78,10 +88,14 @@ function Practice({ability}:{ability:AbilityDef}){
           </select>
         </label>
         {!!targets.length&&<button type="button" onClick={()=>selectTargets([])}>Usar alvo fictício</button>}
+        {!manual&&sheet?.aim&&sourceToken&&<button type="button" className="practice-toggle" aria-pressed={positions}
+          onClick={()=>{place(!positions);compare(undefined);}}>Usar posições do mapa</button>}
         <div>{targets.map(t=><button type="button" key={t.id} aria-label={'Retirar '+t.name} onClick={()=>selectTargets(ids.filter(i=>i!==t.id))}>
           {t.name} · {sheet.save?'Salv. '+(t.bonus>=0?'+':'')+t.bonus:sheet.attack?'CA '+t.armor:t.hp+' PV'} <X size={12}/>
         </button>)}</div>
       </div>}
+      {!manual&&sheet?.aim&&!sourceToken&&<small>Coloque quem usa a habilidade no mapa para conferir a distância e a cobertura.</small>}
+      {!manual&&positioned&&<PracticeSight map={map} source={sourceToken} targets={targets}/>}
       {badExtra&&<p role="alert">Revise os dados adicionais de salvaguarda dos alvos.</p>}
       <div className="practice-readout">
         <div>
@@ -90,7 +104,7 @@ function Practice({ability}:{ability:AbilityDef}){
           {sheet.damage&&<div>{sheet.heal?'Cura':'Dano'} <strong>{sheet.damage}</strong> · {practiceRange(sheet.damage)} {sheet.heal?'PV':sheet.type}</div>}
         </div>
         <button type="button" className="practice-roll" disabled={!valid} onClick={()=>manual?show({key,roll:rehearse(sheet,Number(armor),Number(bonus),mode)}):compare({key,rows:compareTargets(sheet,targets,mode)})}>
-          <Dices size={17}/>{roll||rows?'Rolar de novo':'Rolar em privado'}</button>
+          <Dices size={17}/>{out?'Nenhum alvo válido':roll||rows?'Rolar de novo':'Rolar em privado'}</button>
       </div>
       {roll&&<output aria-live="polite" data-good={roll.passed||!roll.check}>
         <strong>{roll.verdict}</strong>
@@ -101,7 +115,7 @@ function Practice({ability}:{ability:AbilityDef}){
         <header>
           {rows[0].roll.dc!==undefined?<strong>CD {rows[0].roll.dc} · Testes individuais</strong>:rows[0].roll.check&&<>
             <Faces dice={rows[0].roll.check.rolledDice}/><strong>Acerto {rows[0].roll.check.total}</strong></>}
-          {rows[0].roll.damage&&<><Faces dice={rows[0].roll.damage.rolledDice} damage/><strong>{sheet.heal?'Cura':'Dano'} {Math.max(sheet.save?0:1,rows[0].roll.damage.total)} {sheet.heal?'PV':'· '+sheet.type}</strong></>}
+          {rows.some(row=>!row.roll.miss)&&rows[0].roll.damage&&<><Faces dice={rows[0].roll.damage.rolledDice} damage/><strong>{sheet.heal?'Cura':'Dano'} {Math.max(sheet.save?0:1,rows[0].roll.damage.total)} {sheet.heal?'PV':'· '+sheet.type}</strong></>}
         </header>
         {rows.map(({roll:r,target:t,after,absorbed,modifierLabel,blockedHeal,finalAmount})=>
           <div key={t.id} className="practice-impact">
@@ -121,7 +135,7 @@ function Practice({ability}:{ability:AbilityDef}){
             </div>
           </div>)}
       </section>}
-      <small>{manual?'Simulação local antes de resistências.':sheet.heal?'Cura limitada aos PV máximos.':sheet.damage?'Mesma rolagem de dano para todos. Inclui resistências e PV temporários. Sem cobertura, reações ou efeitos de posição.':'Sem cobertura, reações ou efeitos de posição.'} Sem gasto de recursos ou registro na Crônica.</small>
+      <small>{manual?'Simulação local antes de resistências.':positioned?'Só os alvos válidos entram no ensaio. Vantagem manual, sem reações ou bônus de flanco.':sheet.heal?'Cura limitada aos PV máximos.':sheet.damage?'Mesma rolagem de dano para todos. Inclui resistências e PV temporários. Sem cobertura, reações ou efeitos de posição.':'Sem cobertura, reações ou efeitos de posição.'} Sem gasto de recursos ou registro na Crônica.</small>
     </>:<p>Confira a ficha e as fórmulas da habilidade vinculada.</p>}
   </section>;
 }

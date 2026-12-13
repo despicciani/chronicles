@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.107').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.108').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -2772,6 +2772,40 @@ app.whenReady().then(async () => {
     assert.deepEqual(await Promise.all([gm.run(snapshot),run(snapshot)]),beforePractice);
     assert.ok(!await run("document.querySelector('.ability-rehearsal')!==null"));
     assert.equal(await gm.run("document.querySelector('.editor-leaf option[value=Frio]')?.selected"),true);
+    await gm.run("table.updateCampaign(c=>({...c,settings:{...c.settings,gridSquareMeters:1.5},maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,terrainCells:{'5,4':'cover','3,6':'wall','2,6':'wall'},wallMeta:{},gmMarkers:[],tokens:[{...m.tokens[0],x:3,y:4},{...m.tokens[1],x:9,y:4},{...m.tokens[1],id:'wall-test',type:'monster',referenceId:c.compendium.monsters[0].id,name:'Guarda',x:3,y:9},{...m.tokens[1],id:'far-test',type:'monster',referenceId:c.compendium.monsters[0].id,name:'Arauto',x:13,y:9}]})}))");
+    await until(()=>gm.run("document.querySelector('.practice-opponents select').options.length===5"),'four on map');
+    await gm.run("(()=>{const s=document.querySelector('.practice-actor');s.selectedIndex=0;s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await until(()=>run("table.campaign.maps.some(m=>m.tokens.some(t=>t.id==='far-test'))"),'test enemies entered combat');
+    await until(()=>run("['Guarda','Arauto'].every(name=>table.campaign.combatLog.some(e=>e.actorName===name&&e.summary.includes('Iniciativa')))"),'initiative recorded');
+    const placedSnapshot=await run(snapshot);
+    for(const id of ['t1','wall-test','far-test']){
+      await gm.run("(()=>{const s=document.querySelector('.practice-opponents select');s.value='"+id+"';s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+      await wait(100);
+    }
+    await gm.run("document.querySelector('.practice-toggle').click()");
+    await until(()=>gm.run("!!document.querySelector('.practice-sight')"),'sight enabled');
+    assert.match(await preview(),/Cobertura \+2/);
+    assert.match(await preview(),/Parede/);
+    assert.match(await preview(),/Fora de alcance/);
+    const trial=async values=>gm.run("(()=>{const random=Math.random;try{const seq="+JSON.stringify(values)+";Math.random=()=>seq.shift()??.25;document.querySelector('.practice-roll').click()}finally{Math.random=random}})()");
+    await trial([.71,.14,.8,.2]);
+    await until(()=>gm.run("document.querySelectorAll('.practice-impact').length===1"),'only legal target');
+    assert.match(await gm.run("document.querySelector('.practice-impact').textContent"),/Errou/);
+    assert.doesNotMatch(await gm.run("document.querySelector('.practice-comparison header').textContent"),/Dano/);
+    await trial([.22,.88,.74,.4]);
+    await until(()=>gm.run("document.querySelector('.practice-impact').textContent.includes('Acertou')"),'cover overcome');
+    await gm.run("document.querySelector('.practice-sight').scrollIntoView({block:'center'})");
+    for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(300)}
+    fs.writeFileSync('release/previews/sight108.png',(await gm.w.webContents.capturePage()).toPNG());
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id===c.activeMapId?{...m,terrainCells:{'5,4':'wall'}}:m)}))");
+    await until(()=>gm.run("!document.querySelector('.practice-impact')"),'changed cover clears old result');
+    await gm.run("document.querySelector('.practice-opponents>div button:nth-child(2)').click()");
+    await until(()=>gm.run("document.querySelector('.practice-roll').disabled"),'no valid targets');
+    assert.deepEqual(await run(snapshot),placedSnapshot);
+    await gm.run("document.querySelector('.practice-toggle').click()");
+    await gm.run(button('Usar alvo fictício')+".click()");
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id===c.activeMapId?{...m,terrainCells:{},tokens:m.tokens.slice(0,2)}:m)}))");
+    console.log('PASS tactical practice cover, blocked sight, range, invalidation and player isolation');
     await gm.run(button('Remover acerto e usar salvaguarda')+".click()");
     await until(()=>gm.run("!!document.querySelector('.roll-plan select')"),'save control');
     assert.match(await preview(),/CD 16/);

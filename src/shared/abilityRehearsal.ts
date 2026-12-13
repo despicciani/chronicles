@@ -1,15 +1,17 @@
 import type {AbilityDef,CampaignState,Character,MapToken} from './types';
 import {abilityRollPlan} from './abilityRollPlan';
 import {creatureAbility} from './npcMana';
-import {buildMonsterAttackFromAbility,buildPendingAttackFromMonsterAttack,computeCharacterStats,
+import {buildMonsterAttackFromAbility,buildPendingAttackFromMonsterAttack,computeCharacterStats,duelReach,evaluateLineOfSightAndCover,
   evaluateFormula,resolveDamageWithAffinities,resolveFormulaVariablesToRaw,type RollAdvantageMode,validDiceFormula} from './rulesEngine';
 import {tacticalSaveDice,tokenSaveBonus} from './tacticalSaves';
 
+import {rangedAttack} from './attackRange';
 import {forecast} from './rollForecast';
 
 export type Actor={hero:Character}|{token:MapToken};
 export function practiceSheet(c:CampaignState,a:AbilityDef,actor:Actor){
   let ability=a;
+  let actionCost:string=a.actionType;
   let origin='Atributos da ficha · sem bônus adicionais de ataque ou dano';
   if('token' in actor){
     const {token}=actor;
@@ -20,6 +22,7 @@ export function practiceSheet(c:CampaignState,a:AbilityDef,actor:Actor){
     const bonus=npc?4:Math.max(2,Math.floor(((entity.attributes?.int??10)-10)/2)+2);
     const attack=linked||buildMonsterAttackFromAbility(a,bonus);
     const action=buildPendingAttackFromMonsterAttack({token,attack,campaign:c});
+    actionCost=action.actionCost||actionCost;
     origin=linked?'Ataque vinculado · usa os valores salvos na criatura':'Exemplo de novo vínculo · bônus padrão da criatura';
     ability={...a,attackFormula:action.attackFormula,damageFormula:action.damageFormula,damageType:action.damageType,
       saveDcFormula:action.saveDcFormula,saveSkillId:action.saveSkillId,halfOnSuccess:action.halfOnSuccess,
@@ -37,7 +40,9 @@ export function practiceSheet(c:CampaignState,a:AbilityDef,actor:Actor){
   const damage=effect?numeric(effect.value):undefined;
   if(!attack&&!save&&!damage)return;
   if([attack,save,damage].some(s=>s!==undefined&&!validDiceFormula(s)))return;
-  return {origin,attack,saveId:ability.saveSkillId,personal:check?.label==='Teste pessoal',save,damage,
+  const aim=ability.aoeShape||ability.isTeleport||/pessoal/i.test(ability.range)?undefined:
+    {range:ability.range,actionTitle:ability.name,actionCost};
+  return {origin,aim,attack,saveId:ability.saveSkillId,personal:check?.label==='Teste pessoal',save,damage,
     type:ability.damageType,heal:effect?.kind==='heal',half:ability.halfOnSuccess!==false};
 }
 
@@ -64,7 +69,21 @@ export function practiceRange(formula:string){
   return f&&[f.min,f.max].filter((n,i)=>!i||n!==f.min).join('–');
 }
 
-export function practiceTarget(c:CampaignState,token:MapToken,sheet:Sheet){
+export function practiceSight(map:CampaignState['maps'][number],source:MapToken,target:MapToken,sheet:Sheet,unit:number){
+  if(!sheet.aim)return;
+  const reach=duelReach(source,target,sheet.aim,unit);
+  const ranged=rangedAttack(sheet.aim.range,sheet.aim.actionTitle,reach.distance.squares3D);
+  const sight=evaluateLineOfSightAndCover(map,source,target,ranged);
+  const self=source.id===target.id||(source.type==='character'&&target.type==='character'&&source.referenceId===target.referenceId);
+  const blocked=self&&!sheet.heal?'Não pode atacar a si mesmo':
+    !reach.within?'Fora de alcance · '+(reach.missing===1?'falta 1 q':'faltam '+reach.missing+' q'):
+    sight.blockedByWall?'Parede ou porta fechada':undefined;
+  const cover=!blocked&&sheet.attack?sight.coverAcBonus:0;
+  return {blocked,cover,steps:reach.distance.squares3D,vertical:reach.distance.verticalMeters,limit:sheet.aim.actionCost==='Reação'?null:reach.limit,
+    origin:[source.x,source.y,source.size],destination:[target.x,target.y,target.size]};
+}
+
+export function practiceTarget(c:CampaignState,token:MapToken,sheet:Sheet,sight?:ReturnType<typeof practiceSight>){
   const hero=token.type==='character'?c.characters.find(h=>h.id===token.referenceId):undefined;
   const entity=hero??(token.type==='npc'?c.npcs:token.type==='monster'?c.compendium.monsters:[]).find(e=>e.id===token.referenceId);
   const stats=hero?computeCharacterStats(hero,c):undefined;
@@ -75,7 +94,7 @@ export function practiceTarget(c:CampaignState,token:MapToken,sheet:Sheet){
     activeConditionIds:[...(token.activeConditionIds||[]),...(hero?.activeConditionIds||[])],
   };
   return {
-    id:token.id,name:token.name,armor:token.defense,hp:hero?.hp??token.hp,maxHp:Math.max(1,stats?.maxHp??token.maxHp),
+    id:token.id,name:token.name,sight,armor:token.defense+(sight?.cover||0),hp:hero?.hp??token.hp,maxHp:Math.max(1,stats?.maxHp??token.maxHp),
     dead:!!hero&&(!!hero.deathSaves?.dead||(hero.deathSaves?.failures??0)>=3),temp:hero?.tempHp??0,
     bonus:saveId?tokenSaveBonus(c,token,saveId,stats):0,extra,
     affinities:{...affinities,compendiumConditions:c.compendium.conditions.filter(cond=>affinities.activeConditionIds.includes(cond.id))},
@@ -86,7 +105,7 @@ type Target=ReturnType<typeof practiceTarget>;
 export function compareTargets(sheet:Sheet,targets:Target[],mode:RollAdvantageMode){
   // Compare the same hit and damage against different defenses. Saves are rolled individually.
   let shared:Sample|undefined;
-  return targets.map(target=>{
+  return targets.filter(target=>!target.sight?.blocked).map(target=>{
     const roll=rehearse(sheet,target.armor,target.bonus,mode,shared,target.extra);
     shared={check:sheet.save?undefined:roll.check,dc:roll.dc,damage:roll.damage};
     const {finalAmount,modifierLabel}=resolveDamageWithAffinities(roll.total,sheet.heal?undefined:sheet.type,target.affinities);
