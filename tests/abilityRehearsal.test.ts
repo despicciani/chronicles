@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {campaignFixture,tokenFixture} from './fixtures';
+import {practiceArea} from '../src/shared/areaPractice';
 import {tokenSaveBonus} from '../src/shared/tacticalSaves';
 import {compareTargets,practiceSight,practiceTarget,practiceSheet,rehearse} from '../src/shared/abilityRehearsal';
 import {validDiceFormula,buildMonsterAttackFromAbility} from '../src/shared/rulesEngine';
@@ -101,4 +102,33 @@ test('positioned rehearsals use live walls, doors, blockers, reach and altitude 
   assert.equal(aim().steps,8);
   assert.equal(foe.defense,14);
   assert.equal(practiceSight(map,archer,foe,practiceSheet(c,{...a,aoeShape:'sphere'},{hero})!,1.5),undefined);
+});
+
+test('area rehearsal rotates a cone and a line around the chosen origin and uses center hits',()=>{
+  const c=campaignFixture(),map=c.maps[0],source=tokenFixture('s',{type:'character',x:4,y:4,referenceId:c.characters[0].id});
+  c.settings.gridSquareMeters=1;
+  map.terrainCells={};map.wallMeta={};map.gmMarkers=[];
+  map.tokens=[source,tokenFixture('east',{x:7,y:4}),tokenFixture('south',{x:4,y:7}),tokenFixture('near',{x:6,y:5}),tokenFixture('hidden',{x:5,y:4,isHidden:true})];
+  const area=practiceSheet(c,{...a,aoeShape:'cone',aoeSizeMeters:4,aoeTargetFilter:'exclude-caster'},{hero:c.characters[0]})!.area!;
+  const targets=(aoeShape:typeof area.aoeShape,angle:number)=>practiceArea(c,map,source,{...area,aoeShape},{x:4.4,y:4.6,angle},false).hits.map(t=>t.id);
+  assert.deepEqual(targets('cone',0),['east','near']);
+  assert.deepEqual(targets('cone',90),['south']);
+  assert.deepEqual(targets('line',0),['east']);
+  assert.deepEqual(targets('line',90),['south']);
+  assert.deepEqual(targets('cube',90),['near']);
+  assert.deepEqual(targets('sphere',0),[]);
+});
+test('private area honors allies, player range and wall shadow even on free placement',()=>{
+  const c=campaignFixture(),map=c.maps[0],source=tokenFixture('s',{type:'character',x:1,y:1,referenceId:c.characters[0].id});
+  c.settings.gridSquareMeters=1;
+  map.wallMeta={};map.terrainCells={'9,1':'wall'};map.gmMarkers=[];
+  map.tokens=[source,tokenFixture('ally',{x:8,y:2,faction:'ally'}),tokenFixture('guard',{x:8,y:3}),tokenFixture('protected',{x:10,y:1})];
+  const area=practiceSheet(c,{...a,range:'3m',aoeShape:'sphere',aoeSizeMeters:6,aoeTargetFilter:'exclude-allies'},{hero:c.characters[0]})!.area!;
+  const point={x:8.5,y:1.5,angle:0};
+  const blocked=practiceArea(c,map,source,area,point,false);
+  assert.equal(blocked.placement.problem,'range');
+  assert.equal(blocked.hits.length,0);
+  const free=practiceArea(c,map,source,area,point,true);
+  assert.deepEqual(free.hits.map(t=>t.id),['guard']);
+  assert.deepEqual(free.excluded.map(t=>t.reason),['Aliado','Parede']);
 });

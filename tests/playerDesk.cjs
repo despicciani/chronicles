@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.108').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.109').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -2744,6 +2744,44 @@ app.whenReady().then(async () => {
     await gm.run("document.querySelector('[aria-label^=\"Rolar Luar\"]').click()");
     await until(()=>gm.run("table.pendingManualRoll?.formula==='1d8 + 4'"),'healing dice without attack');
     console.log('PASS exact NPC copy, individual condition, aiming without debit, INT bonus and healing without d20');return;
+  }
+  if(process.argv.includes('--practice-area')){
+    await gm.run("window.watchMap=true;window.rollEditor=true;table.updateCampaign(c=>({...c,settings:{...c.settings,gridSquareMeters:1.5},combat:{...c.combat,active:false},maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,terrainCells:{'9,6':'wall','9,5':'wall','9,4':'wall','3,3':'cover','4,3':'cover'},wallMeta:{},gmMarkers:[],tokens:[{...m.tokens[0],x:5,y:6,faction:'ally'},{...m.tokens[1],x:6,y:5,faction:'ally'},...['Sentinela','Espectro','Guarda'].map((name,i)=>({...m.tokens[1],id:'area-'+i,name,type:'monster',referenceId:c.compendium.monsters[0].id,x:[8,10,7][i],y:[7,6,9][i]}))]}),compendium:{...c.compendium,abilities:[{...c.compendium.abilities[0],id:'blast',name:'Véu de Gelo',category:'Magia',actionType:'Padrão',range:'6m',isTeleport:false,aoeShape:'sphere',aoeSizeMeters:9,aoeTargetFilter:'exclude-caster',damageType:'Frio',damageFormula:'2d8',attackFormula:'',saveSkillId:'reflexos',saveDcFormula:'16',halfOnSuccess:true,costMp:2,applyConditionId:undefined}]}}))");
+    const press=async label=>{
+      const q="[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='"+label+"')";
+      await until(()=>gm.run("!!"+q),label);await gm.run(q+".click()");await wait(140);
+    };
+    await press('Editar entrada');await press('Rolagens');await press('Ensaiar habilidade');
+    await gm.run("(()=>{const s=document.querySelector('.practice-actor');s.selectedIndex=0;s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await press('Posicionar área no mapa');
+    const snap="[table.campaign.characters.map(h=>[h.hp,h.mp]),table.campaign.rollLog,table.campaign.combatLog,table.activeSavePrompt,table.activeDuel,table.pendingAttackChoice]";
+    const before=await run(snap);
+    const move=async(x,y)=>{await gm.run("(()=>{const svg=document.querySelector('.practice-area svg');const p=new DOMPoint("+x+","+y+").matrixTransform(svg.getScreenCTM());svg.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:p.x,clientY:p.y}))})()");await wait(140)};
+    await move(7.5,6.5);
+    const text=()=>gm.run("document.querySelector('.practice-area').innerText");
+    assert.match(await text(),/3 alvos/);
+    assert.match(await text(),/Fogo amigo/);
+    assert.match(await text(),/conjurador\)/);
+    assert.match(await text(),/parede\)/);
+    await gm.run("document.querySelector('.practice-roll').click()");
+    await until(()=>gm.run("document.querySelectorAll('.practice-impact').length===3"),'area saves');
+    await gm.run("document.querySelector('.practice-area').scrollIntoView({block:'center'})");
+    for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(300)}
+    fs.writeFileSync('release/previews/area109.png',(await gm.w.webContents.capturePage()).toPNG());
+    await move(14,8);
+    assert.match(await text(),/Fora de alcance/);
+    assert.equal(await gm.run("document.querySelector('.practice-roll').disabled"),true);
+    assert.equal(await gm.run("!!document.querySelector('.practice-impact')"),false);
+    await move(9.5,6.5);assert.match(await text(),/bloqueada/);
+    await gm.run("document.querySelector('.practice-area input').click()");
+    await until(async()=>/para o jogador/.test(await text()),'gm override');
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,abilities:c.compendium.abilities.map(a=>({...a,aoeShape:'line'}))}}))");
+    await press('Posicionar área no mapa');
+    await move(8.5,5.5);
+    await gm.run("document.querySelector('.practice-area svg').dispatchEvent(new KeyboardEvent('keydown',{key:'e',bubbles:true}))");
+    await until(async()=>/15°/.test(await text()),'angle');
+    assert.deepEqual(await run(snap),before);
+    console.log('PASS private area placement, three targets, wall shadow, caster filter, range, override, keyboard and stale result');return;
   }
   if(process.argv.includes('--roll-editor')){
     await gm.run("window.watchMap=true;window.rollEditor=true;table.updateCampaign(c=>({...c,compendium:{...c.compendium,abilities:[{...c.compendium.abilities[0],id:'spark',name:'Centelha de Inverno',description:'Uma faísca de gelo explode no ar. O alvo testa Resiliência para evitar o dano.',category:'Magia',actionType:'Padrão',range:'12m',isTeleport:false,aoeShape:undefined,damageType:'Frio',damageFormula:'2d8',attackFormula:'1 d 20 + @int',saveSkillId:c.compendium.skills.find(s=>s.isSavingThrow).id,saveDcFormula:'16',halfOnSuccess:true,costMp:0,applyConditionId:undefined}]}}))");

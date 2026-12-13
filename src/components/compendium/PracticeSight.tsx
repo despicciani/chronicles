@@ -9,14 +9,7 @@ type Target=ReturnType<typeof practiceTarget>;
 const center=(t:MapToken)=>({x:t.x+(t.size||1)/2,y:t.y+(t.size||1)/2});
 const tone=(t:Target)=>t.sight?.blocked?'#f69e88':t.sight?.cover?'#e3bd73':'#94d2c0';
 
-export function PracticeSight({map,source,targets}:{map:TacticalMap;source:MapToken;targets:Target[]}){
-  const grid=useId().replace(/:/g,'');
-  const origin=center(source);
-  const points=targets.map(t=>center(map.tokens.find(token=>token.id===t.id)!));
-  const xs=[origin.x,...points.map(p=>p.x)],ys=[origin.y,...points.map(p=>p.y)];
-  const left=Math.floor(Math.min(...xs))-1,top=Math.floor(Math.min(...ys))-1;
-  const width=Math.ceil(Math.max(...xs))-left+1,height=Math.ceil(Math.max(...ys))-top+1;
-  const radius=Math.max(.36,width/40,height/23);
+export function PracticeTerrain({map,left,top,width,height}:{map:TacticalMap;left:number;top:number;width:number;height:number}){
   const walls=useMemo(()=>{
     const meta=getEffectiveWallMeta(map);
     return Object.entries(getEffectiveTerrainCells(map)).flatMap(([key,kind])=>{
@@ -28,11 +21,22 @@ export function PracticeSight({map,source,targets}:{map:TacticalMap;source:MapTo
         <polygon key={key} points={shape.points}/>];
     });
   },[map,left,top,width,height]);
+  return <g fill="#717783">{walls}</g>;
+}
+
+export function PracticeSight({map,source,targets}:{map:TacticalMap;source:MapToken;targets:Target[]}){
+  const grid=useId().replace(/:/g,'');
+  const origin=center(source);
+  const points=targets.map(t=>center(map.tokens.find(token=>token.id===t.id)!));
+  const xs=[origin.x,...points.map(p=>p.x)],ys=[origin.y,...points.map(p=>p.y)];
+  const left=Math.floor(Math.min(...xs))-1,top=Math.floor(Math.min(...ys))-1;
+  const width=Math.ceil(Math.max(...xs))-left+1,height=Math.ceil(Math.max(...ys))-top+1;
+  const radius=Math.max(.36,width/40,height/23);
   return <div className="practice-sight">
     <svg viewBox={[left-radius,top-radius,width+2*radius,height+2*radius].join(' ')} role="img" aria-label={'Linhas de visão de '+source.name}>
       <defs><pattern id={grid} width="1" height="1" patternUnits="userSpaceOnUse"><path d="M0 1V0H1" fill="none" stroke="#9c927356" strokeWidth=".04"/></pattern></defs>
       <rect x={left} y={top} width={width} height={height} fill={'url(#'+grid+')'}/>
-      <g fill="#717783">{walls}</g>
+      <PracticeTerrain {...{map,left,top,width,height}}/>
       {map.tokens.filter(t=>!t.isHidden&&t.hp>0&&t.id!==source.id&&!targets.some(o=>o.id===t.id)).map(t=>{
         const p=center(t);
         return <circle key={t.id} cx={p.x} cy={p.y} r=".28" fill="#645b50" stroke="#958776" strokeWidth=".05"><title>{t.name}</title></circle>;

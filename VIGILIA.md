@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 109 · Ensaio de áreas no mapa
+
+Em Ensaiar habilidade, use “Posicionar área no mapa” com o conjurador presente. Clique no minimapa ou mova a mira em meio quadrado com as setas. Shift e as setas movem um quadrado. Q e E giram linhas e cones em 15°. “Mapa inteiro” permite mirar mais longe e “Ver de perto” enquadra o ponto escolhido.
+
+O ensaio usa os mesmos centros de miniaturas, filtros e paredes da conjuração. “Posição livre do mestre” permite apontar fora do alcance ou além de uma parede, mantendo a proteção entre a origem da área e cada alvo. A lista mostra fogo amigo e exclusões. A simulação cobre o impacto inicial de áreas sem teleporte. Não aplica condições, reações ou superfícies.
+
 ## Vigília 108 · Linhas de visão no ensaio
 
 Ao ensaiar uma habilidade de alvo direto com o atacante e os alvos no mapa, ative “Usar posições do mapa”. Um minimapa privado mostra distância em quadrados, desnível, cobertura e bloqueios. As linhas tracejadas indicam alvos excluídos. O teste contra CA inclui a defesa extra de cobertura. A vantagem é manual e o ensaio não resolve reações nem flanqueamento. Desative a opção para voltar à comparação livre. Áreas, teleporte e habilidades pessoais seguem sem esse modo.
