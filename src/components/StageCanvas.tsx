@@ -2737,7 +2737,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       : '';
 
   const mapPings=pings.filter(p=>p.mapId===activeMap.id&&(!p.route||
-    (validRoute(activeMap,p.route)&&routeVisible(p.route,routeFog,role==='gm'?null:darknessLitCells))));
+    (!route&&validRoute(activeMap,p.route)&&routeVisible(p.route,routeFog,role==='gm'?null:darknessLitCells))));
   const mapPointers = Object.values(activePointers).filter(
     (p) => p.active && p.mapId === activeMap.id
   );
@@ -2749,7 +2749,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 relative overflow-hidden">
-      {route&&<RouteToolbar points={route.points} blocked={!routeVisible(route.points,routeFog,null)}
+      {route&&<RouteToolbar scale={sqMeters} edit={points=>setDraft(d=>d&&{...d,points})} points={route.points} blocked={!routeVisible(route.points,routeFog,null)}
         cancel={cancelRoute} undo={()=>setDraft(d=>d&&d.points.length>1?{...d,points:d.points.slice(0,-1)}:d)}
         share={()=>sendRoute(route.mapId,route.points)} finish={count=>{
           cancelRoute();
@@ -2760,7 +2760,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         sendPing(point.mapId,point.x,point.y,point.color,kind);
         setPoint(undefined);setTool('select');
       }}/>}
-      {(mapPings.length>0||backFromSignal)&&<SignalLocators pings={mapPings} cell={cellPx}
+      {(mapPings.length>0||backFromSignal)&&<SignalLocators scale={sqMeters} pings={mapPings} cell={cellPx}
         pan={cameraPan} width={totalW} height={totalH} focus={focusSignal} back={backFromSignal}/>}
       {/* Subtle atmospheric tabletop edge vignette framing the full-bleed map */}
       <div
@@ -9967,8 +9967,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
             )}
 
             {/* Map Pings (Single crisp pulse + sender badge) */}
-            {route&&<RouteGuide draft points={route.points} cell={cellPx} blocked={!routeVisible(route.points,routeFog,null)}/>}
-            {mapPings.filter(p=>p.route).map(p=><RouteGuide key={p.id} points={p.route!} cell={cellPx}/>)}
+            {route&&<RouteGuide scale={sqMeters} draft points={route.points} cell={cellPx} blocked={!routeVisible(route.points,routeFog,null)}/>}
+            {mapPings.filter(p=>p.route).map(p=><RouteGuide scale={sqMeters} key={p.id} points={p.route!} cell={cellPx}/>)}
             {mapPings.filter(p=>!p.route)
               .map((p) => (
                 <React.Fragment key={p.id}>

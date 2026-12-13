@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.92').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.93').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -566,18 +566,35 @@ app.whenReady().then(async () => {
     const state="JSON.stringify([table.campaign.maps.map(m=>[m.drawings,m.tokens.map(t=>[t.x,t.y]),m.revealedCells]),table.campaign.combat])";
     const before=await run(state);
     await press(markTool);await mark(7,6);await press('.route-start');
-    await mark(10,6);await mark(13,8);await mark(14,8);
+    await mark(8,7);await mark(10,6);await mark(13,8);
+    await press('.draft-stops li:nth-child(2) button');
+    await press('.trail-total button');
+    assert.match(await gm.run("document.querySelector('.draft-stops button').title"),/14, 9/);
+    await press('.trail-total button');
+    await mark(14,8);
     await press('.route-tools button[title^=Remover]');
     assert.equal(await gm.run("document.querySelectorAll('.map-route g').length"),3);
     assert.equal(await run("table.pings.length"),0);
     await gm.run("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));void 0");
     await until(()=>run("document.querySelectorAll('.map-route g').length===3"),'shared guide');
+    assert.equal(await run("document.querySelectorAll('.map-route .leg-caption').length"),2);
+    const frame="document.querySelector('.battle-frame').style.transform";
+    const gmView=await gm.run(frame),origin=await run(frame);
+    await click('.trail-visit button');
+    assert.equal(await run("document.querySelectorAll('.trail-visit li').length"),3);
+    await click('.trail-visit li:nth-child(2) button');
+    assert.notEqual(await run(frame),origin);
+    assert.equal(await gm.run(frame),gmView);
+    await click('.signal-return');
+    assert.equal(await run(frame),origin);
+    for(let i=0;i<3;i++){await w.webContents.capturePage();await wait(150)}
+    fs.writeFileSync('release/previews/trail93.png',(await w.webContents.capturePage()).toPNG());
     assert.equal(await run(state),before);
     await w.webContents.capturePage();await wait(150);
     const box=await run("(()=>{const r=document.querySelector('.map-route polyline').getBoundingClientRect();return {x:Math.floor(r.left)-38,y:Math.floor(r.top)-52,width:Math.ceil(r.width)+76,height:Math.ceil(r.height)+104}})()");
     fs.writeFileSync('release/previews/rota55.png',(await w.webContents.capturePage(box)).toPNG());
     await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,fogEnabled:true,revealedCells:['7,6','10,6','13,8']}))}))");
-    await until(()=>run("!document.querySelector('.map-route')"),'fog hides route immediately');
+    await until(()=>run("!document.querySelector('.map-route,.trail-visit')"),'fog hides route and stops immediately');
     assert.equal(await gm.run("table.sendRoute(table.campaign.activeMapId,[{x:7,y:6},{x:10,y:6}])"),-1);
     await press(markTool);await mark(7,6);await press('.route-start');await mark(10,6);
     assert.ok(await gm.run("document.querySelector('.route-tools button[title^=Mostrar]').disabled"));

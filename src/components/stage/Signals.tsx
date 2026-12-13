@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import {RouteStops} from './MapRoute';
 import {signalLifetime} from '../../shared/mapSignals';
 import { Check,ArrowUp, Undo2, Eye, Footprints, MapPin, TriangleAlert, Users, X } from 'lucide-react';
 import './signal-bank.css';
@@ -57,10 +58,11 @@ export function SignalBadge({ping,cell,confirm}:{ping:MapPing;cell:number;confir
   </div></>;
 }
 type LocatorProps={
-  pings:MapPing[];cell:number;pan:{x:number;y:number};width:number;height:number;
+  pings:MapPing[];cell:number;scale:number;pan:{x:number;y:number};width:number;height:number;
   focus:(destination:{x:number;y:number})=>void;back?:()=>void;
 };
-export function SignalLocators({pings,cell,pan,width,height,focus,back}:LocatorProps) {
+export function SignalLocators({pings,cell,scale,pan,width,height,focus,back}:LocatorProps) {
+  const trail=pings.find(p=>p.route);
   const [screen,resize]=useState(()=>({w:innerWidth,h:innerHeight}));
   useEffect(()=>{
     const refresh=()=>resize({w:innerWidth,h:innerHeight});
@@ -91,8 +93,10 @@ export function SignalLocators({pings,cell,pan,width,height,focus,back}:LocatorP
     </button>}
     {(['left','right'] as const).map(side=>{
       const items=markers.filter(({dx})=>side===(dx<0?'left':'right'));
-      if(!items.length)return null;
+      if(!items.length&&!(trail&&side==='left'))return null;
       return <div key={side} className="signal-bank" data-side={side} role="group" aria-label={'Sinais à '+(side==='left'?'esquerda':'direita')}>
+        {side==='left'&&trail?.route&&<RouteStops key={trail.id} points={trail.route} scale={scale}
+          visit={p=>focus({x:width/2-(p.x+.5)*cell,y:height/2-(p.y+.5)*cell})}/>}
         {items.map(({key,dx,dy,destination,ping,Icon,label,title,color})=>
           <button key={key} type="button" className="v-locator" title={title} aria-label={'Centralizar · '+title}
             onClick={()=>focus(destination)} style={{color}}>

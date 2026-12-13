@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 93 · Distâncias nas trilhas
+
+Ao traçar uma rota, clique em uma parada para removê-la ou use **Inverter** para trocar ida e volta. O mapa mostra as distâncias que cabem entre as paradas. A diagonal vale uma casa e o terreno não altera a medida.
+
+Durante os 12 segundos de exibição, abra a lista de paradas à esquerda para ver cada trecho e o total acumulado. Clique para visitar uma parada e use o retorno da câmera para voltar. Isso só muda sua visão. A trilha só aparece para quem vê o caminho inteiro.
+
 ## Vigília 92 · Sinais do grupo
 
 Clique em Entendi na marca de Perigo, Investigar, Reagrupar ou Por aqui. O autor recebe as confirmações no próprio mapa. A resposta é opcional, não muda a câmera nem aparece no chat. A marca fica no ponto indicado até o aviso sumir. Shift + clique continua como sinal breve.

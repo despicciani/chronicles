@@ -19,3 +19,23 @@
 .route-tools div:last-child button:last-child{padding:7px 9px;border:1px solid #65867c;border-radius:8px 3px;background:#263c38;color:#c3eee3}
 .route-tools button:disabled{opacity:.5;cursor:default}
 .route-tools button:hover:enabled{color:white}
+
+.route-tools {max-height:calc(100vh - 185px);overflow:auto;scrollbar-width:thin}
+.trail-total {margin-top:6px;padding:5px 0;border-block:1px solid #b28e533f;color:#cebfab}
+.trail-total b {color:#a3e0d2;font-size:16px}
+.route-tools .trail-total button {color:#ecd39c;font-size:12px}
+.draft-stops,.trail-visit ol {list-style:none;margin:0;padding:0}
+.draft-stops {display:flex;gap:4px;flex-wrap:wrap;margin-top:8px}
+.draft-stops button {font-size:12px;color:#decdb6;background:#0e10118c;border:1px solid #735c394d;border-radius:7px 2px}
+.draft-stops button:hover {border-color:#e49575}
+.draft-stops button svg {color:#e9ad92}
+.draft-stops b,.trail-visit b {display:grid;place-items:center;font:600 11px var(--font-ui);color:#a6dfd2;border:1px solid #a6dfd293;border-radius:50%;width:18px;height:18px}
+.trail-visit {pointer-events:auto;background:linear-gradient(120deg,#28221bfa,#131518fa);border:1px solid #927347;border-radius:10px 3px;box-shadow:0 4px 12px #0008;font:600 12px var(--font-ui);color:#edd9b6}
+.trail-visit button {display:flex;align-items:center;gap:7px;width:100%;padding:8px 9px;cursor:pointer}
+.trail-visit button:hover {color:#fff0cd;background:#83623d42}
+.trail-visit button[aria-expanded=true] svg:last-child {transform:rotate(180deg)}
+.trail-visit ol {max-height:175px;overflow:auto;scrollbar-width:thin}
+.trail-visit li {border-top:1px solid #8f713643}
+.trail-visit strong {margin-left:auto;color:#f5d492}
+.trail-visit b {color:#efd395;border-color:#a6864d}
+.trail-visit span {color:#bcb1a1}
