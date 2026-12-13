@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.95').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.96').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -169,6 +169,32 @@ app.whenReady().then(async () => {
     await until(()=>gm.run("!!document.querySelector('.v-voyage header select')&&!!document.querySelector('button.v-passenger')"),'atlas grouped travel');
     await gm.run("document.querySelector('.v-embark').click()");
     for(const client of [gm,player])await until(()=>client.run("table.campaign.maps[0].tokens.length===2 && table.campaign.maps[1].tokens.length===0"),'group return');
+    await until(()=>gm.run("!document.querySelector('.v-voyage')"),'return complete');
+    await gm.run("window.dispatchEvent(new CustomEvent('vigilia:travel',{detail:'gate95'}))");
+    await until(()=>gm.run("document.querySelectorAll('.v-formation option').length===3"),'formation editor');
+    const pick=async index=>{await gm.run("(()=>{const e=document.querySelector('.v-formation select');e.selectedIndex="+index+";e.dispatchEvent(new Event('change',{bubbles:true}))})()");await wait(100)};
+    const place=async(x,y)=>{await gm.run("(()=>{const e=document.querySelector('.v-chart svg'),p=new DOMPoint("+x+"+.5,"+y+"+.5).matrixTransform(e.getScreenCTM());e.dispatchEvent(new MouseEvent('click',{clientX:p.x,clientY:p.y,bubbles:true}))})()");await wait(100)};
+    await pick(2);await place(10,6);
+    assert.equal(await gm.run("document.querySelector('.v-embark').disabled"),true);
+    await place(6,4);await pick(1);await place(6,4);
+    assert.equal(await gm.run("document.querySelector('.v-embark').disabled"),true);
+    await place(13,7);
+    await until(()=>gm.run("document.querySelectorAll('.v-chart circle[fill=\"#8dd8ed\"]').length===2"),'both fixed');
+    for(let i=0;i<3;i++){await gm.w.webContents.capturePage();await wait(150)}
+    fs.writeFileSync('release/previews/formation96.png',(await gm.w.webContents.capturePage()).toPNG());
+    await gm.run("document.querySelector('.v-formation button').click()");
+    await until(()=>gm.run("document.querySelectorAll('.v-chart circle[fill=\"#8dd8ed\"]').length===1"),'release only one');
+    await pick(1);await place(12,7);
+    const keyboard=key=>gm.run("document.querySelector('.v-chart svg').dispatchEvent(new KeyboardEvent('keydown',{key:'"+key+"',bubbles:true}))");
+    await keyboard('ArrowRight');await wait(100);
+    assert.equal(await gm.run("document.querySelector('.v-embark').disabled"),true);
+    await keyboard('Enter');await wait(100);
+    await gm.run("document.querySelector('.v-embark').click()");
+    for(const client of [gm,player]){
+      await until(()=>client.run("table.campaign.maps[1].tokens.length===2"),'formation sent');
+      assert.deepEqual(await client.run("table.campaign.maps[1].tokens.map(t=>[t.id,t.x,t.y])"),[['t0',13,7],['t1',6,4]]);
+    }
+    console.log('PASS manual formation, hazard, overlap, release, roster order and exact positions on both screens');
     console.log('PASS Atlas return after individual transfer');
     console.log('PASS radar transfer preview, hazard avoidance, cancellation and individual travel');
     console.log('PASS GM party framing, low HP filter, both tokens visible, local zoom and return');return;

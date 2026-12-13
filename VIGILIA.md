@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 96 · Formação de chegada
+
+Na **Viagem do grupo**, escolha um herói em **Posicionar**. Clique na casa desejada ou use as setas e Enter no mapa. As miniaturas azuis têm posição fixa. As douradas procuram espaço ao redor do ponto de entrada. Para uma miniatura grande, marque a casa superior esquerda.
+
+**Soltar posição** devolve só o herói escolhido à distribuição automática. **Reagrupar todos** remove todas as reservas. Se a posição reservada deixar de estar livre, a viagem é recusada por inteiro.
+
 ## Vigília 95 · Chegada pelo radar
 
 Ao usar **Enviar**, **Trazer** ou **Colocar** no radar, marque a casa de chegada no mapa tático ou escolha uma entrada salva. Confira a posição dourada antes de confirmar. Fogo, gelo e ácido são evitados por padrão. A janela avisa se houver cópias antigas que serão reunidas. Fechar cancela o envio.

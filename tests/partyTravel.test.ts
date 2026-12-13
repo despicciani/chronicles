@@ -121,3 +121,31 @@ test('Radar cria só uma miniatura a partir da ficha mais recente e recusa uma o
   src.tokens.push(old);
   assert.throws(()=>travelParty(c,command),/chegada mudou/);
 });
+
+test('A reserva do segundo viajante vem antes da escolha automática sem mudar a numeração',()=>{
+  const {c,dst,ids}=fixture();
+  const anchor={x:3,y:3};
+  const plan=planTravel(c,dst.id,ids,anchor,'token-map',true,[{heroId:ids[1],...anchor}]);
+  assert.deepEqual(plan.placed.map(t=>t.referenceId),ids);
+  assert.deepEqual(plan.placed.map(t=>t.x===3&&t.y===3),[false,true]);
+  const next=travelParty(c,plan.command);
+  assert.deepEqual(next.maps.find(m=>m.id===dst.id)?.tokens.map(t=>t.referenceId),ids);
+  dst.tokens.push(tokenFixture('novo',{x:3,y:3,isHidden:true}));
+  const before=structuredClone(c);
+  assert.throws(()=>travelParty(c,plan.command),/indisponível/);
+  assert.deepEqual(c,before);
+});
+test('A formação considera todas as casas da miniatura, as bordas e as superfícies',()=>{
+  const {c,src,dst,ids}=fixture();
+  src.tokens[0].size=2;
+  const pin={heroId:ids[0],x:2,y:2};
+  const plan=(spots:typeof pin[],avoid=true)=>planTravel(c,dst.id,ids,{x:4,y:4},'follow-gm',avoid,spots);
+  assert.throws(()=>plan([pin,{heroId:ids[1],x:3,y:3}]),/indisponível/);
+  assert.throws(()=>plan([{...pin,x:dst.gridWidth-1}]),/indisponível/);
+  assert.throws(()=>plan([pin,pin]),/reservadas/);
+  assert.throws(()=>plan([{...pin,heroId:'ausente'}]),/reservadas/);
+  assert.throws(()=>plan([{...pin,y:2.3}]),/reservadas/);
+  dst.elementalSurfaces={'3,3':'fire'};
+  assert.throws(()=>plan([pin]),/indisponível/);
+  assert.equal(plan([pin],false).placed[0].x,2);
+});

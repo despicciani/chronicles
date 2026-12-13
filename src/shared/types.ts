@@ -1642,6 +1642,7 @@ export interface DeploymentCommand {
 
 export interface TravelCommand {
   kind: 'travel';
+  formation?: Array<{heroId:string;x:number;y:number}>;
   avoidHazards: boolean;
   destination: string;
   from: string;

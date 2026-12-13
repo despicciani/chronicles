@@ -36,7 +36,7 @@ function withoutParty(map:TacticalMap, ids:Set<string>) {
   return tokens.length===map.tokens.length ? map : {...map,tokens};
 }
 
-export function planTravel(c:CampaignState,destination:string,heroIds:string[],anchor:TravelCommand['anchor'],view:TravelCommand['view'],avoidHazards=true){
+export function planTravel(c:CampaignState,destination:string,heroIds:string[],anchor:TravelCommand['anchor'],view:TravelCommand['view'],avoidHazards=true,formation:TravelCommand['formation']=[]){
   const map=c.maps.find(m=>m.id===destination);
   if(!map || map.mode!=='tactical') throw Error('Escolha um mapa tático.');
   if(!anchor || !Number.isInteger(anchor.x)||!Number.isInteger(anchor.y)||anchor.x<0||anchor.y<0||
@@ -64,20 +64,35 @@ export function planTravel(c:CampaignState,destination:string,heroIds:string[],a
     // Effective terrain already includes the actual door states.
     placement={...destinationMap,terrainCells,wallMeta,gmMarkers:map.gmMarkers?.filter(m=>m.kind!=='door')};
   }
-  const arrival=prepareMapArrival(destinationMap,tokens,c,anchor,placement);
+  if(typeof avoidHazards!=='boolean')throw Error('Confira as superfícies de chegada.');
+  if(!Array.isArray(formation)||formation.length>party.length||(view==='radar'&&formation.length))
+    throw Error('Confira a formação do grupo.');
+  const reserved=new Map<string,TravelCommand['anchor']>();
+  for(const spot of formation){
+    const member=party.find(p=>p.hero.id===spot?.heroId);
+    if(!member||reserved.has(member.token.id)||!Number.isInteger(spot.x)||!Number.isInteger(spot.y)||
+      spot.x<0||spot.y<0||spot.x>=map.gridWidth||spot.y>=map.gridHeight)
+      throw Error('Confira as posições reservadas.');
+    reserved.set(member.token.id,{x:spot.x,y:spot.y});
+  }
+  // Place reserved footprints before the automatic search, then restore roster numbering.
+  const ordered=reserved.size?[...tokens].sort((a,b)=>Number(reserved.has(b.id))-Number(reserved.has(a.id))):tokens;
+  const arrival=prepareMapArrival(destinationMap,ordered,c,anchor,placement,reserved);
   if(!arrival)throw Error('Falta espaço para o grupo inteiro. Escolha menos heróis ou outro mapa.');
-  const placed=arrival.tokens.slice(-party.length);
+  const positions=new Map(arrival.tokens.slice(-party.length).map(t=>[t.id,t]));
+  const placed=tokens.map(t=>positions.get(t.id)!);
+  arrival.tokens=[...destinationMap.tokens,...placed];
   const passengers=party.map(({hero,map,token},i)=>({
     heroId:hero.id,source:map?.id??'',tokenId:token.id,x:placed[i].x,y:placed[i].y,size:token.size
   }));
-  const command:TravelCommand={kind:'travel',avoidHazards,destination,from:c.activeMapId,revision:c.travelRevision||0,anchor,view,passengers};
+  const command:TravelCommand={kind:'travel',...(formation.length?{formation}:{}),avoidHazards,destination,from:c.activeMapId,revision:c.travelRevision||0,anchor,view,passengers};
   return {command,arrival,ids,placed,destinationMap};
 }
 
 export function travelParty(c:CampaignState,cmd:TravelCommand){
   if(cmd.from!==c.activeMapId || cmd.revision!==(c.travelRevision||0) || !Array.isArray(cmd.passengers) ||
       cmd.passengers.length>c.characters.length) throw Error('A mesa mudou. Confira a viagem.');
-  const {command,arrival,ids}=planTravel(c,cmd.destination,cmd.passengers.map(p=>p.heroId),cmd.anchor,cmd.view,cmd.avoidHazards);
+  const {command,arrival,ids}=planTravel(c,cmd.destination,cmd.passengers.map(p=>p.heroId),cmd.anchor,cmd.view,cmd.avoidHazards,cmd.formation);
   if(command.passengers.some((p,i)=>{
     const seen=cmd.passengers[i];
     return seen.source!==p.source||seen.tokenId!==p.tokenId||seen.size!==p.size||seen.x!==p.x||seen.y!==p.y||seen.heroId!==p.heroId;

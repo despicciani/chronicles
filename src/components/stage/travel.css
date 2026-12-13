@@ -59,3 +59,8 @@
 .v-voyage aside .v-solo-hero{border-top:0;border-bottom:1px solid #75604480;padding:4px 0 18px;color:#f1e0c1;font:600 16px var(--font-display);overflow-wrap:anywhere}
 .v-solo-hero small{font:13px var(--font-ui)}
 .v-voyage aside .v-landing{padding-top:6px;color:#edcf8d}
+
+.v-voyage aside .v-formation{border-top:1px solid #725c3b;padding:12px 0 0}
+.v-formation label{align-items:stretch;flex-direction:column;color:#e4be81}
+.v-voyage .v-formation select{width:100%;max-width:100%}
+.v-voyage .v-formation button{color:#9bdadf;margin-top:4px}
