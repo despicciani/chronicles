@@ -1662,7 +1662,7 @@ export type GmTableCommand =
   | { kind: 'tick'; id: string; delta: 1 | -1 | 'remove' }
   | { kind: 'quest-complete'; questId: string }
   | SkillChallengeCommand
-  | { kind: 'correct'; entryId: string; revision: number; amount: number }
+  | { kind: 'correct'; entryId: string; revision: number; amount: number; preview?:string }
   | { kind: 'assign'; socketId: string; characterId: string }
   | { kind: 'kick'; socketId: string };
 

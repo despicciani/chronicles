@@ -10,7 +10,7 @@ import {sceneName} from './StrikeGallery';
 import {audience,planMessage} from '../shared/chat';
 import './chat.css';
 import { TokenPortrait } from './TokenPortrait';
-import { openAlertDialog, openTextPrompt } from '../services/dialogs';
+import {CorrectionReview} from './CorrectionReview';
 import {
   ArrowDown, Clapperboard, CheckCircle2, MapPinned, ShieldCheck, ShieldX, Diamond, DiamondMinus,
   Dices,
@@ -89,7 +89,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     connectedPlayers,
     applyDamage,
     updateCampaign,
-    runGmCommand,
+
     chatMessages,
     unreadChatCount,
     sendChatMessage,
@@ -98,7 +98,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     resolveAssetUrl, strikeReels, viewedMapId, activeDuel, activeSavePrompt, pendingManualRoll,
   } = useCampaignFields(
     'campaign', 'role', 'myPlayerId', 'myCharacter', 'connectedPlayers',
-    'applyDamage', 'updateCampaign', 'runGmCommand', 'chatMessages', 'unreadChatCount', 'sendChatMessage',
+    'applyDamage', 'updateCampaign', 'chatMessages', 'unreadChatCount', 'sendChatMessage',
     'markChatRead', 'serverUrl', 'resolveAssetUrl', 'strikeReels', 'viewedMapId', 'activeDuel', 'activeSavePrompt', 'pendingManualRoll'
   );
 
@@ -144,24 +144,13 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     return () => window.removeEventListener('keydown', onKey);
   }, [lightboxImageUrl]);
 
-  const correctionButton = (entry: CombatLogEntry) => (role === 'gm' && entry.vitality && (
-                        <button type="button" className="mt-1 flex items-center gap-1 text-[10px] text-[#d4ad5c] hover:underline"
-                          onClick={async () => {
-                            const record = entry.vitality!;
-                            const input = await openTextPrompt(
-                              `Corrigir ${entry.category === 'heal' ? 'cura' : 'dano'} de ${entry.actorName}`, String(record.amount),
-                              { description: 'Digite o valor bruto correto. A diferença será aplicada aos PV atuais e registrada na Crônica.', confirmLabel: 'Registrar correção' }
-                            );
-                            if (input === null) return;
-                            if (!/^\d+$/.test(input.trim()) || !Number.isSafeInteger(Number(input))) {
-                              await openAlertDialog('Informe um número inteiro a partir de zero.');
-                              return;
-                            }
-                            await runGmCommand({ kind: 'correct', entryId: entry.id, revision: record.revision, amount: Number(input) });
-                          }}>
-                          <Pencil size={11} /> Corrigir valor{entry.vitality.revision > 0 && ` · atual ${entry.vitality.amount}`}
-                        </button>
-                      ));
+  const [correction,review]=useState<CombatLogEntry>();
+  const correctionButton = (entry:CombatLogEntry) => role==='gm'&&entry.vitality&&(
+    <button type="button" className="mt-1 flex items-center gap-1 text-[10px] text-[#d4ad5c] hover:underline"
+      data-correct={entry.id} onClick={()=>review(entry)}>
+      <Pencil size={11}/> Corrigir valor{entry.vitality.revision>0&&' · atual '+entry.vitality.amount}
+    </button>
+  );
   const combatEntries = campaign.combatLog || [];
   const tokensById = useMemo(() => new Map(campaign.maps.flatMap(map => map.tokens.map(token => [token.id, token] as const))), [campaign.maps]);
   const viewedMap=campaign.maps.find(m=>m.id===viewedMapId)??campaign.maps.find(m=>m.id===campaign.activeMapId);
@@ -698,7 +687,8 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                         <ul>{(entry.saveResults || entry.eventTargets)!.map(target => {
                           const save = entry.saveResults?.find(t => t.tokenId === target.tokenId);
                           const linked = (groupedEvents.get(entry.eventId || '') || []).filter(r => r.eventTargetId === target.tokenId);
-                          const token = tokensById.get(target.tokenId);
+                          const sourceMap=linked.find(row=>row.vitality?.mapId)?.vitality?.mapId;
+                          const token = sourceMap ? campaign.maps.find(m=>m.id===sourceMap)?.tokens.find(t=>t.id===target.tokenId):tokensById.get(target.tokenId);
                           const hideHealth=concealHealth(token,campaign,role==='gm');
                           const {hp,ward,calculated,focus:concentration}=targetOutcome(entry,entry.concentrationState?[entry,...linked]:linked,target.tokenId);
                           const visible = role === 'gm' || !!token && (!token.isHidden || !!myCharacter && token.visibleToCharacterIds?.includes(myCharacter.id));
@@ -1266,6 +1256,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
           </div>,
           document.body
         )}
+      {correction&&role==='gm'&&<CorrectionReview key={correction.id} entry={correction} close={()=>review(undefined)}/>}
     </aside>
   );
 };

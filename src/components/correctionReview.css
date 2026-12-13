@@ -1,0 +1,24 @@
+dialog.correction-review {margin:auto;width:min(425px,94vw);max-height:90vh;padding:23px;color:#ded2bf;background:radial-gradient(ellipse at top,#382824,transparent 58%),#131417;border:1px solid #987349;outline:1px solid #ad86484d;outline-offset:-6px;border-radius:20px 4px;box-shadow:0 22px 90px #000c;font-size:14px}
+.correction-review::backdrop {background:#07070bca;backdrop-filter:blur(3px)}
+.correction-review :is(header,label,footer,.review-change,.review-location) {display:flex;align-items:center;gap:10px}
+.correction-review header {color:#d9b37a;letter-spacing:.13em;text-transform:uppercase;font-size:11px}
+.review-change span {margin-right:auto}
+.correction-review header button {margin:0 0 0 auto}
+.correction-review h2 {font:600 25px var(--font-display,Georgia);color:#f4e3c5;margin-top:10px;overflow-wrap:anywhere}
+.correction-review p {font-size:13px;line-height:1.45;color:#c3b5a2;margin:8px 0}
+.correction-review .review-location {margin:2px 0 17px;color:#dbbd8d;gap:5px}
+.correction-review label {color:#d9bf97;padding:7px 0}
+.correction-review label strong {margin:0 0 0 auto;font-size:17px}
+.correction-review input {width:94px;max-width:32%;padding:5px 9px;background:#100f10;color:#ffedca;border:1px solid #9c774b;border-radius:5px;text-align:right;font:600 18px var(--font-body,Georgia)}
+.review-totals {margin:10px 0;background:linear-gradient(90deg,#74533022,transparent);border-block:1px solid #8d6d464c;padding:7px 4px}
+.review-change {font-variant-numeric:tabular-nums;padding:5px;font-size:13px}
+.review-change b {font-size:16px}
+.review-change svg:first-child {color:#d98e78}
+.review-change+.review-change svg:first-child {color:#91c6e2}
+.review-change em {min-width:34px;text-align:right;font-style:normal}
+.review-change [data-sign="1"] {color:#8fdbab}
+.review-change [data-sign="-1"],.correction-review [role=alert] {color:#ffab92}
+.correction-review footer {justify-content:flex-end;flex-wrap:wrap;margin-top:18px}
+.correction-review button {cursor:pointer}
+.correction-review button:disabled {opacity:.5;cursor:default}
+.correction-review footer button {font-size:13px;padding:7px 10px}

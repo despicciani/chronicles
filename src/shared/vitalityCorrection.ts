@@ -2,9 +2,9 @@ import {originalToken} from './impactTarget';
 import { removeTrackedEffectsFromState } from './trackedEffects';
 import { adjustedDamage } from './damageAffinity';
 import { computeCharacterStats } from './rulesEngine';
-import type { CampaignState, CombatLogEntry, VitalityRecord } from './types';
+import type { CampaignState, CombatLogEntry } from './types';
 
-export function correctVitality(state: CampaignState, entryId: string, revision: number, amount: number): CampaignState {
+export function previewVitality(state:CampaignState,entryId:string,revision:number,amount:number){
   const history = state.combatLog || [];
   const entry = history.find(row => row.id === entryId);
   const record = entry?.vitality;
@@ -12,7 +12,7 @@ export function correctVitality(state: CampaignState, entryId: string, revision:
     throw new Error('Este registro já não está disponível para correção.');
   if (record.revision !== revision) throw new Error('Este valor já foi corrigido. Abra o registro novamente.');
   if (!Number.isSafeInteger(amount) || amount < 0) throw new Error('Informe um número inteiro a partir de zero.');
-  if (amount === record.amount) return state;
+
 
   const character = state.characters.find(c => c.id === record.characterId);
   const origin=originalToken(state,record);
@@ -24,6 +24,7 @@ export function correctVitality(state: CampaignState, entryId: string, revision:
   // Price the replacement against the original hit, then settle only the difference today.
   const heal = entry.category === 'heal';
   const effective = heal ? amount : adjustedDamage(amount, record.affinity);
+  if(!Number.isSafeInteger(effective))throw Error('O valor calculado excede o limite.');
   const tempUsed = heal ? 0 : Math.min(record.tempBefore, effective);
   const originalDelta = heal ? Math.min(record.maxHpBefore - record.hpBefore, effective)
     : -Math.min(record.hpBefore, effective - tempUsed);
@@ -35,9 +36,25 @@ export function correctVitality(state: CampaignState, entryId: string, revision:
   const tempHp = Math.max(0, tempBefore - tempUsed - record.tempApplied);
   const hpChange = hp - currentHp;
   const downed = currentHp > 0 && hp === 0;
+  const waking = currentHp === 0 && hp > 0;
+  const location=state.maps.find(m=>m.id===(origin?.mapId??record.mapId))?.name;
+  const name=character?.name??token!.name;
+  const focus=character?.concentratingSpell;
+  const stamp=JSON.stringify([entryId,revision,amount,record.amount,record.characterId,record.tokenId,origin?.mapId,
+    name,location,currentHp,currentMax,tempBefore,hp,tempHp,dead,focus,effective,character?.deathSaves?.successes,character?.deathSaves?.failures]);
+  return {entry,record,origin,character,heal,effective,currentHp,currentMax,tempBefore,hp,tempHp,hpChange,
+    downed,waking,dead,focus,location,name,stamp,originalDelta};
+}
+
+export function correctVitality(state:CampaignState,entryId:string,revision:number,amount:number,preview?:string):CampaignState{
+  const plan=previewVitality(state,entryId,revision,amount);
+  if(preview!==undefined&&preview!==plan.stamp)throw Error('Os dados do alvo mudaram. Confira a nova prévia antes de confirmar.');
+  const {entry,record,origin,character,heal,effective,tempBefore,hp,tempHp,hpChange,
+    downed,waking,dead,originalDelta}=plan;
+  if(amount===record.amount)return state;
+  const history=state.combatLog||[];
   if (downed && character) state = removeTrackedEffectsFromState(state,character.id,(character.activeTrackedEffects || []).filter(e => e.isConcentration));
   const conditions = (ids: string[] = []) => downed ? [...new Set([...ids,'cond-inconsciente'])] : ids.filter(id => id !== 'cond-inconsciente');
-  const waking = currentHp === 0 && hp > 0;
   const tempChange = tempHp - tempBefore;
   const updated = { ...record, mapId:origin?.mapId??record.mapId, amount, revision: revision + 1,
     hpApplied: dead ? originalDelta : record.hpApplied + hpChange, tempApplied: record.tempApplied + tempChange };

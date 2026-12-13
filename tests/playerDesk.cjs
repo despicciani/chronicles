@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.90').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.91').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -109,6 +109,36 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--correction-review')){
+    for(const cl of [gm,player])await cl.run("window.watchMap=true;window.testCombat=true;window.drawer=true");
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===0?{...h,tempHp:3}:h)}))");
+    await until(()=>run("table.myCharacter.tempHp===3"),'temporary HP ready');
+    const hp=await run('table.myCharacter.hp');
+    await gm.run("table.applyDamage('t0',8,false)");
+    await until(()=>gm.run("!!document.querySelector('[data-correct]')"),'correction visible');
+    assert.equal(await run("!!document.querySelector('[data-correct]')"),false);
+    await gm.run("document.querySelector('[data-correct]').click()");
+    const draft=async v=>gm.run("(()=>{const el=document.querySelector('.correction-review input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'"+v+"');el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    const submit=()=>gm.run("document.querySelector('.correction-review footer button:last-child').click()");
+    const values="Array.from(document.querySelectorAll('.review-change b'),el=>Number(el.innerText))";
+    await draft(2);
+    assert.deepEqual(await gm.run(values),[hp-5,hp,0,1]);
+    assert.equal(await run('table.myCharacter.hp'),hp-5);
+    await gm.run("table.applyDamage('t0',2,false)");
+    await until(()=>gm.run("!!document.querySelector('.correction-review [role=alert]')"),'stale preview');
+    assert.deepEqual(await gm.run(values),[hp-7,hp-2,0,1]);
+    await submit();
+    assert.equal(await run('table.myCharacter.hp'),hp-7);
+    for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(200)}
+    fs.writeFileSync('release/previews/correction91.png',(await gm.w.webContents.capturePage()).toPNG());
+    await submit();
+    for(const cl of [gm,player]){
+      await until(()=>cl.run('table.campaign.characters[0].hp==='+ (hp-2)+' && table.campaign.characters[0].tempHp===1'),'applied once');
+      assert.equal(await cl.run("table.campaign.combatLog.filter(e=>e.correctionOf).length"),1);
+    }
+    console.log('PASS preview and stale HP review, two impacts, ward restoration, correction synchronized once');
+    return;
+  }
   if(process.argv.includes('--map-impact')){
     await gm.run(`table.updateCampaign(c=>{const m=c.maps.find(m=>m.id===c.activeMapId);
       const t={...m.tokens[1],id:'mirror',name:'Guardião',type:'monster',referenceId:'mon-esqueleto',hp:16,maxHp:20};

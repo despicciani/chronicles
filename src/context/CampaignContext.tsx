@@ -10988,10 +10988,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             } else if (command.kind === 'quest-complete' && !serverUrlRef.current) {
               updateCampaign(prev => completeQuest(prev, command.questId));
             } else if (command.kind === 'correct' && !serverUrlRef.current) {
-              updateCampaign(prev => correctVitality(prev, command.entryId, command.revision, command.amount));
+              updateCampaign(prev => correctVitality(prev, command.entryId, command.revision, command.amount,command.preview));
             } else throw new Error('A sala está desconectada.');
           } catch (error) {
-            if(command.kind==='battle-archive'||command.kind==='battle-xp'||command.kind==='deploy'||command.kind==='travel'||command.kind==='vault-balance'||command.kind==='vault-access')throw error;
+            if((command.kind==='correct'&&command.preview!==undefined)||command.kind==='battle-archive'||command.kind==='battle-xp'||command.kind==='deploy'||command.kind==='travel'||command.kind==='vault-balance'||command.kind==='vault-access')throw error;
             await openAlertDialog(error instanceof Error ? error.message : 'Verifique a conexão e o histórico.', 'Comando da mesa');
           }
         },

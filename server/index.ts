@@ -1919,7 +1919,7 @@ io.on('connection', (socket) => {
         campaignState = completeQuest(campaignState,cmd.questId);
       } else if (cmd.kind === 'correct') {
         const before=campaignState;
-        campaignState = correctVitality(before, cmd.entryId, cmd.revision, cmd.amount);
+        campaignState = correctVitality(before, cmd.entryId, cmd.revision, cmd.amount,cmd.preview);
         if(before!==campaignState)campaignState=reviseCredit(campaignState,cmd.entryId);
         const target=before.combatLog?.find(e=>e.id===cmd.entryId)?.vitality;
         const tokenId=target?.tokenId||target?.characterId;

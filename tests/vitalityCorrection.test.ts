@@ -2,7 +2,7 @@ import { buildCombatInitiative } from '../src/shared/combatInitiative';
 import { switchCombatMap } from '../src/shared/mapCombat';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { correctVitality } from '../src/shared/vitalityCorrection';
+import { correctVitality,previewVitality } from '../src/shared/vitalityCorrection';
 import { campaignFixture, tokenFixture } from './fixtures';
 import type { CombatLogEntry } from '../src/shared/types';
 
@@ -116,4 +116,42 @@ test('linked hero corrections ignore monsters sharing a token ID',()=>{
   const corrected=correctVitality(state,'event',0,4);
   assert.equal(corrected.characters[0].hp,5);
   assert.deepEqual(corrected.maps[1].tokens.map(t=>t.hp),[9,5]);
+});
+
+test('correction preview is pure and server refuses stale HP or changed target',()=>{
+  const state=scenario('damage');
+  const before=structuredClone(state);
+  const preview=previewVitality(state,'event',0,4);
+  assert.deepEqual(state,before);
+  assert.equal(preview.currentHp,3);
+  assert.equal(preview.hp,5);
+  state.maps[0].tokens[0].hp=2;
+  assert.throws(()=>correctVitality(state,'event',0,4,preview.stamp),/mudaram/);
+  const revised=previewVitality(state,'event',0,4);
+  const after=correctVitality(state,'event',0,4,revised.stamp);
+  assert.equal(after.maps[0].tokens[0].hp,revised.hp);
+  assert.equal(revised.hp,4);
+  assert.throws(()=>correctVitality(after,'event',0,1,revised.stamp),/corrigido/);
+});
+
+test('preview handles healing to the cap, temporary HP, unconsciousness and waking',()=>{
+  const heal=scenario('heal');
+  assert.equal(previewVitality(heal,'event',0,99).hpChange,0);
+  assert.equal(previewVitality(heal,'event',0,0).hp,1);
+  const state=scenario('damage');
+  state.maps[0].tokens[0].hp=2;
+  const plan=previewVitality(state,'event',0,10);
+  assert.ok(plan.downed);
+  assert.equal(plan.hp,0);
+  const down=correctVitality(state,'event',0,10,plan.stamp);
+  const waking=previewVitality(down,'event',1,6);
+  assert.ok(waking.waking);
+  assert.equal(waking.hp,2);
+  const hero=state.characters[0];
+  Object.assign(state.combatLog![0].vitality!,{characterId:hero.id,affinity:'resistant',tempBefore:4,tempApplied:-4,hpApplied:-2,amount:12});
+  const reduced=previewVitality(state,'event',0,6);
+  assert.equal(reduced.effective,3);
+  assert.equal(reduced.tempHp,(hero.tempHp??0)+1);
+  hero.tempHp=(hero.tempHp??0)+5;
+  assert.throws(()=>correctVitality(state,'event',0,6,reduced.stamp),/mudaram/);
 });
