@@ -79,7 +79,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { QuickTest } from './stage/QuickTest';
 import {maxStops,routeVisible,validRoute,type Waypoint} from '../shared/mapRoute';
 import {RouteGuide,RouteToolbar} from './stage/MapRoute';
-import { SignalMenu, SignalBadge, SignalLocator, type SignalPoint } from './stage/Signals';
+import { SignalMenu, SignalBadge, SignalLocators, type SignalPoint } from './stage/Signals';
 import { SceneCues } from './SceneCues';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { openConfirmDialog, openTextPrompt } from '../services/dialogs';
@@ -2504,7 +2504,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   if(publicTurn&&activeTurnCombatant&&turnMiniature&&visibleTarget(turnMiniature)){
     visitTargets['turn:'+activeTurnCombatant.id]=turnMiniature.id;
   }
-  const visitingToken=useMapVisit({mapId:activeMap.id,zoom,pan:cameraPan,move:setCameraPan,
+  const {visitingToken,focusSignal,back:backFromSignal}=useMapVisit({mapId:activeMap.id,zoom,pan:cameraPan,move:setCameraPan,
     grid:gridRef,viewport:viewportRef,targets:visitTargets});
 
   // Only a miniature rendered for this viewer can move their camera.
@@ -2741,8 +2741,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         sendPing(point.mapId,point.x,point.y,point.color,kind);
         setPoint(undefined);setTool('select');
       }}/>}
-      {mapPings.slice(-1).map(p=><SignalLocator key={p.id} ping={p} cell={cellPx}
-        pan={cameraPan} width={totalW} height={totalH} focus={()=>setCameraPan({x:totalW/2-(p.x+.5)*cellPx,y:totalH/2-(p.y+.5)*cellPx})}/>)}
+      {(mapPings.length>0||backFromSignal)&&<SignalLocators pings={mapPings} cell={cellPx}
+        pan={cameraPan} width={totalW} height={totalH} focus={focusSignal} back={backFromSignal}/>}
       {/* Subtle atmospheric tabletop edge vignette framing the full-bleed map */}
       <div
         className="fixed inset-0 pointer-events-none z-[5]"

@@ -185,7 +185,6 @@
 .v-beacon {pointer-events:none;transform:translate(-50%,calc(-100% - 14px));animation:v-signal 5.5s both}
 .v-beacon small {display:block;color:#e5d7bf;max-width:160px;overflow:hidden;text-overflow:ellipsis}
 .v-beacon:after {content:'';position:absolute;bottom:-7px;left:50%;transform:translateX(-50%);border:6px solid transparent;border-bottom:none;border-top-color:currentColor}
-.v-locator {position:fixed;transform:translate(-50%,-50%);max-width:200px;overflow:hidden}
 @keyframes v-signal {0%,90%{opacity:1}100%{opacity:0}}
 .v-focus .table-interior > main > div > aside {visibility:hidden;pointer-events:none}
 

@@ -51,7 +51,7 @@ export function useMapVisit(lens:Lens){
       setVisit(undefined);
       return;
     }
-    if(visit&&lens.targets[visit.key]!==visit.token){
+    if(visit&&visit.key!=='signal'&&lens.targets[visit.key]!==visit.token){
       lens.move(visit.origin);
       setVisit(undefined);
     }
@@ -82,5 +82,12 @@ export function useMapVisit(lens:Lens){
     publish({targets:latest.current.targets,looking:visit?.key,visit:look});
     return ()=>publish(idle);
   },[key,visit,publish]);
-  return visit?.token;
+  // A transient signal may expire while the player is reading the map.
+  // Keep the initial framing until they return or deliberately move the camera.
+  function focusSignal(destination:Point){
+    setVisit({mapId:lens.mapId,zoom:lens.zoom,origin:visit?.origin??lens.pan,destination,key:'signal',token:''});
+    lens.move(destination);
+  }
+  const back=visit?.key==='signal'?()=>{lens.move(visit.origin);setVisit(undefined);}:undefined;
+  return {visitingToken:visit?.token||undefined,focusSignal,back};
 }

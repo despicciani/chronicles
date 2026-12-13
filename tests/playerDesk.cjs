@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.55').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.56').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -49,7 +49,7 @@ app.whenReady().then(async () => {
     if(!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
-    if(process.argv.includes('--route'))await run('window.watchMap=true');
+    if(process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
     if(process.argv.includes('--bookmarks'))await run('window.watchMap=true');
     if(process.argv.includes('--save-roster'))await run('window.watchMap=true;window.csTest=true');
     if(process.argv.includes('--seats'))await run(role==='gm'?'window.watchMap=true':'window.seatTest=true');
@@ -121,6 +121,52 @@ app.whenReady().then(async () => {
     assert.deepEqual(await run("[table.myCharacter.hp,table.campaign.combat.combatants[0].reactionAvailable]"),[hp,false]);
     console.log('PASS two falls, competing rescues, stale manual roll, one log and payment, 24m self rescue');
     return;
+  }
+  if(process.argv.includes('--signals')){
+    await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,active:false},maps:c.maps.map(m=>({...m,gridWidth:64,gridHeight:40,gridSizePx:60,fogEnabled:false,darknessEnabled:false}))}))");
+    await until(()=>run("table.campaign.maps[0].gridWidth===64"),'large map');
+    await wait(550);
+    const frame="document.querySelector('.battle-frame').style.transform";
+    const before=await run(frame),gmBefore=await gm.run(frame);
+    await gm.run(`['inspect','danger','rally','danger'].forEach((kind,i)=>table.sendPing(table.campaign.activeMapId,[60,58,2,58][i],10,'#aaaaaa',kind))`);
+    await until(()=>run("document.querySelectorAll('.v-locator').length===3"),'three distinct signals');
+    await gm.run("table.sendPing(table.campaign.activeMapId,32,20,'#dfbb78')");
+    await wait(200);
+    assert.equal(await run(frame),before);
+    const right='.signal-bank[data-side=right] .v-locator';
+    const left='.signal-bank[data-side=left] .v-locator';
+    const boxes=await run(`[...document.querySelectorAll('${right}')].map(b=>[b.innerText,b.getBoundingClientRect().top,b.getBoundingClientRect().bottom])`);
+    assert.equal(boxes.length,2);
+    assert.match(boxes[0][0],/Perigo/);
+    assert.ok(boxes[0][2]<boxes[1][1]);
+    await w.webContents.capturePage();await wait(100);
+    const box=await run(`(()=>{const r=document.querySelector('.signal-bank[data-side=right]').getBoundingClientRect();return {x:Math.floor(r.left)-18,y:Math.floor(r.top)-16,width:Math.ceil(r.width)+26,height:Math.ceil(r.height)+32}})()`);
+    fs.writeFileSync('release/previews/sinais56.png',(await w.webContents.capturePage(box)).toPNG());
+    await click(right);
+    const moved=await run(frame);
+    assert.notEqual(moved,before);
+    await click(left);
+    assert.notEqual(await run(frame),moved);
+    assert.equal(await gm.run(frame),gmBefore);
+    await until(()=>run("!table.pings.length"),'expiry');
+    assert.ok(await run("!!document.querySelector('.signal-return')"));
+    await click('.signal-return');
+    assert.equal(await run(frame),before);
+    assert.equal(await run("!!document.querySelector('.signal-return')"),false);
+    assert.equal(await gm.run("table.sendRoute(table.campaign.activeMapId,[{x:2,y:8},{x:32,y:20},{x:60,y:6}])"),1);
+    await until(()=>run("document.querySelectorAll('.v-locator').length===2"),'both trail endpoints');
+    assert.match(await run("document.querySelector('.signal-bank[data-side=left]').innerText"),/Início da trilha/);
+    await click(left);
+    await until(()=>run("document.querySelectorAll('.v-locator').length===1"),'reached trailhead');
+    assert.match(await run("document.querySelector('.v-locator').innerText"),/Fim da trilha/);
+    await click(right);
+    await click('.signal-return');
+    assert.equal(await run(frame),before);
+    await click(left);
+    await run("document.querySelector('.battle-frame').dispatchEvent(new MouseEvent('mousedown',{button:1,bubbles:true,clientX:250,clientY:300}));window.dispatchEvent(new MouseEvent('mousemove',{buttons:4,clientX:305,clientY:330}));window.dispatchEvent(new MouseEvent('mouseup',{button:1}));void 0");
+    await until(()=>run("!document.querySelector('.signal-return')"),'manual pan replaces visit');
+    console.log('PASS both trail endpoints, manual camera takeover');
+    console.log('PASS concurrent signals, priority, deduplication, local camera, return after expiry');return;
   }
   if(process.argv.includes('--route')){
     await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,fogEnabled:false,darknessEnabled:false}))}))");

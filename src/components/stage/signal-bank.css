@@ -1,0 +1,43 @@
+.signal-bank {
+  position:fixed;
+  z-index:34;
+  top:max(149px,29vh);
+  max-height:calc(100vh - max(149px,29vh) - 156px);
+  display:grid;
+  gap:6px;
+  padding:5px;
+  overflow:auto;
+  scrollbar-width:thin;
+  scrollbar-color:#836a48 transparent;
+  pointer-events:none;
+}
+.signal-bank[data-side=left]{left:65px}
+.signal-bank[data-side=right]{right:12px}
+.signal-bank .v-locator {
+  position:relative;
+  display:grid;
+  grid-template-columns:18px minmax(0,1fr) 19px;
+  width:clamp(145px,16vw,176px);
+  text-align:left;
+  border:1px solid color-mix(in srgb,currentColor 52%,#211e1b);
+  border-inline-end:3px solid currentColor;
+  background:linear-gradient(100deg,#15171afc,#1d1d21fa);
+  border-radius:12px 3px;
+  padding:7px 10px;
+  box-shadow:0 2px 5px #0007;
+  pointer-events:auto;
+}
+.signal-bank[data-side=left] .v-locator{border-inline-width:3px 1px;border-radius:3px 12px}
+.signal-bank[data-side=left] .v-locator svg:last-child{order:-1}
+.signal-bank[data-side=left] .v-locator svg:first-child{order:1}
+.signal-bank .v-locator span{font:600 13px/1.3 var(--font-ui)}
+.signal-bank .v-locator small{display:block;overflow:hidden;text-overflow:ellipsis;color:#d3c7b3;font:500 11px/1.4 var(--font-ui)}
+.signal-return{
+  position:fixed;top:clamp(128px,20vh,172px);left:50%;transform:translateX(-50%);z-index:34;
+  display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:20px;
+  background:#181612f7;color:#efd7a9;border:1px solid #8c7552;box-shadow:0 3px 8px #0006;
+  cursor:pointer;font:600 13px var(--font-ui)
+}
+.signal-bank .v-locator:is(:hover,:focus-visible),.signal-return:is(:hover,:focus-visible){
+  border-color:currentColor;background:#292622;outline:1px solid #e9c6866b;outline-offset:2px
+}

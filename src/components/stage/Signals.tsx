@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
-import { Eye, Footprints, MapPin, TriangleAlert, Users, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUp, Undo2, Eye, Footprints, MapPin, TriangleAlert, Users, X } from 'lucide-react';
+import './signal-bank.css';
 import type { MapPing } from '../../context/campaign/types';
 
 const signals = {
@@ -38,16 +39,50 @@ export function SignalBadge({ping,cell}:{ping:MapPing;cell:number}) {
     <sig.Icon/><span>{sig.label}<small>{ping.sender}</small></span>
   </div>;
 }
-export function SignalLocator({ping,cell,pan,width,height,focus}:{ping:MapPing;cell:number;pan:{x:number;y:number};width:number;height:number;focus:()=>void}) {
-  const dx=(ping.x+.5)*cell-width/2+pan.x;
-  const dy=(ping.y+.5)*cell-height/2+pan.y;
-  const rx=Math.max(40,innerWidth/2-168),ry=Math.max(40,innerHeight/2-155);
-  const scale=Math.max(Math.abs(dx)/rx,Math.abs(dy)/ry);
-  if(scale<=1)return null;
-  const sig=ping.signal&&signals[ping.signal];
-  const Icon=sig?.Icon||MapPin;
-  return <button className="v-locator" title="Centralizar neste sinal" onClick={focus}
-    style={{left:innerWidth/2+dx/scale,top:innerHeight/2+dy/scale,color:sig?.color||ping.color}}>
-    <Icon/>{sig?.label||ping.sender}<b style={{transform:'rotate('+Math.atan2(dy,dx)+'rad)'}}>➤</b>
-  </button>;
+type LocatorProps={
+  pings:MapPing[];cell:number;pan:{x:number;y:number};width:number;height:number;
+  focus:(destination:{x:number;y:number})=>void;back?:()=>void;
+};
+export function SignalLocators({pings,cell,pan,width,height,focus,back}:LocatorProps) {
+  const [screen,resize]=useState(()=>({w:innerWidth,h:innerHeight}));
+  useEffect(()=>{
+    const refresh=()=>resize({w:innerWidth,h:innerHeight});
+    window.addEventListener('resize',refresh);
+    return ()=>window.removeEventListener('resize',refresh);
+  },[]);
+  const seen=new Set<string>();
+  const anchors=pings.slice().reverse().flatMap(ping=>ping.route?.length
+    ? [{ping:{...ping,...ping.route[0]},endpoint:'Início da trilha'},{ping,endpoint:'Fim da trilha'}]
+    : [{ping,endpoint:''}]);
+  const markers=anchors.flatMap(({ping,endpoint})=>{
+    const destination={x:width/2-(ping.x+.5)*cell,y:height/2-(ping.y+.5)*cell};
+    const dx=pan.x-destination.x,dy=pan.y-destination.y;
+    if(Math.abs(dx)<=Math.max(40,screen.w/2-110)&&Math.abs(dy)<=Math.max(40,screen.h/2-145))return [];
+    const key=JSON.stringify([ping.x,ping.y,ping.sender,endpoint||ping.signal]);
+    if(seen.has(key))return [];
+    seen.add(key);
+    const sig=ping.signal&&signals[ping.signal];
+    const label=endpoint||sig?.label||'Sinal';
+    const title=label+' · '+ping.sender+' · '+(ping.x+1)+', '+(ping.y+1);
+    const Icon=sig?.Icon||MapPin;
+    return [{key,dx,dy,destination,ping,Icon,label,title,color:sig?.color||'#efcf91'}];
+  });
+  markers.sort((a,b)=>Number(b.ping.signal==='danger')-Number(a.ping.signal==='danger'));
+  return <>
+    {back&&<button type="button" className="signal-return" onClick={back} title="Voltar à posição anterior no mapa">
+      <Undo2 size={15}/> Voltar à vista anterior
+    </button>}
+    {(['left','right'] as const).map(side=>{
+      const items=markers.filter(({dx})=>side===(dx<0?'left':'right'));
+      if(!items.length)return null;
+      return <div key={side} className="signal-bank" data-side={side} role="group" aria-label={'Sinais à '+(side==='left'?'esquerda':'direita')}>
+        {items.map(({key,dx,dy,destination,ping,Icon,label,title,color})=>
+          <button key={key} type="button" className="v-locator" title={title} aria-label={'Centralizar · '+title}
+            onClick={()=>focus(destination)} style={{color}}>
+            <Icon/><span>{label}<small>{ping.sender}</small></span>
+            <ArrowUp style={{transform:'rotate('+(Math.atan2(dy,dx)+Math.PI/2)+'rad)'}}/>
+          </button>)}
+      </div>;
+    })}
+  </>;
 }
