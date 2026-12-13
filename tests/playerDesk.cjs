@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.129').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.130').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -127,6 +127,55 @@ app.whenReady().then(async () => {
     const mana='.skill-command[data-skill-name="Elixir de Mana"]';
     const use=async()=>{await click(mana);await until(()=>run("table.pendingManualRoll?.formula==='2d4'"),'roll mana')};
     const state="(()=>{const h=table.campaign.characters[0];return [h.mp,h.inventory[1].quantity,table.campaign.combat.combatants[0].bonusActionAvailable]})()";
+    if(process.argv.includes('--recipe')){
+      const initial=await gm.run(state);
+      await gm.run("window.watchMap=true;window.rollEditor=true;table.updateCampaign(c=>({...c,compendium:{...c.compendium,items:c.compendium.items.map(i=>i.id==='item-pocao-mana'?{...i,valueGold:17}:i)}}))");
+      const press=async (selector,name)=>{
+        const target="[...document.querySelectorAll("+JSON.stringify(selector)+")].find(e=>e.textContent.includes("+JSON.stringify(name)+"))";
+        await until(()=>gm.run("!!"+target),name);
+        await gm.run(target+'.click()');await wait(160);
+      };
+      await press('.book-tabs button','Itens & Armas');
+      await press('[aria-label="Elixir de Mana"]','Elixir de Mana');
+      await press('button','Editar entrada');
+      const mode=async key=>{
+        await gm.run("document.querySelector('.elixir-desk [data-mode="+key+"]').click()");
+        await until(()=>run("(table.campaign.compendium.items.find(i=>i.id==='item-pocao-mana').consumption||'auto')==='"+key+"'"),'mode '+key);
+      };
+      const formula=async f=>{
+        await gm.run("(()=>{const el=document.querySelector('.brew-fields input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,"+JSON.stringify(f)+");el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+        await until(()=>run("table.campaign.compendium.items.find(i=>i.id==='item-pocao-mana').damageFormula==='"+f+"'"),'formula '+f);
+      };
+      await until(()=>gm.run("!!document.querySelector('.elixir-desk')"),'recipe editor');
+      assert.match(await gm.run("document.querySelector('.elixir-desk').innerText"),/descrição · 2d4/);
+      await openItems();
+      const button=()=>run("document.querySelector('.skill-command[data-skill-name=\"Elixir de Mana\"]').innerText");
+      await mode('hp');
+      await until(async()=>/2–8 PV/.test(await button()),'hp over name');
+      await mode('harm');
+      assert.match(await button(),/Falta o tipo/i);
+      await mode('roll');await formula('3d');
+      assert.match(await button(),/inválida/i);
+      await formula('1d6 + 2');
+      assert.match(await button(),/Rolagem 3–8/);
+      await mode('plain');
+      assert.doesNotMatch(await button(),/3–8/);
+      await mode('auto');
+      await until(async()=>/3–8 PM/.test(await button()),'restore legacy');
+      await mode('hp');
+      assert.deepEqual(await gm.run(state),initial);
+      await gm.run("document.querySelector('.elixir-desk').scrollIntoView({block:'center'})");
+      for(let i=0;i<5;i++){await gm.w.webContents.capturePage();await wait(180)}
+      const rect=await gm.run("(()=>{const b=document.querySelector('.elixir-desk').getBoundingClientRect();return {x:Math.floor(b.x)-4,y:Math.floor(b.y)-4,width:Math.ceil(b.width)+8,height:Math.ceil(b.height)+8}})()");
+      assert.ok(await gm.run("(()=>{const el=document.querySelector('.elixir-desk');return getComputedStyle(el.querySelector('header')).backgroundImage.includes('alchemy.svg')&&el.scrollWidth<=el.clientWidth+1})()"));
+      fs.writeFileSync('release/previews/recipe130.png',(await gm.w.webContents.capturePage(rect)).toPNG());
+      await click(mana);
+      await until(()=>run("table.pendingManualRoll?.formula==='1d6 + 2'"),'manual healing');
+      await run('table.executeManualRoll()');
+      await until(()=>gm.run("table.campaign.characters[0].hp===37"),'healed');
+      assert.deepEqual(await gm.run(state),[9,2,false]);
+      console.log('PASS recipe editor, all modes, invalid entries blocked, legacy restore, HP overrides mana and reaches cap');return;
+    }
     const before=await gm.run(state);
     await openItems();
     const list=()=>run("[...document.querySelectorAll('.skill-tile[data-school=items]')].map(b=>b.innerText).join(' ')");

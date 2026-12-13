@@ -1,0 +1,24 @@
+.elixir-desk{grid-column:1/-1;container-type:inline-size;overflow:hidden;min-width:0;background:#19171a;color:#e5d8c4;border:1px solid #76583b;border-radius:15px 4px;padding:0 13px 11px;box-shadow:inset 0 0 0 3px #0c0a0c}
+.elixir-desk header,.elixir-desk [role=group],.elixir-desk button,.elixir-desk footer,.brew-fields{display:flex;align-items:center;gap:7px}
+.elixir-desk header{padding:10px 15px;margin:0 -13px 10px;border-bottom:1px solid #694e36;background:linear-gradient(95deg,#271c19 0%,#241c1eec 48%,#1b151733),url('/vignettes/alchemy.svg') right center/auto 100% no-repeat #21191a;image-rendering:pixelated}
+.elixir-desk header i{width:45px;height:49px;display:grid;place-items:center;border-radius:15px 15px 24px 24px;background:#120f15;border:1px solid var(--brew);box-shadow:inset 0 0 0 3px #332826;flex:none}
+.elixir-desk .flask{width:32px;height:35px}
+.elixir-desk small{font:600 11px var(--font-ui);color:#e1c399;letter-spacing:.06em}
+.elixir-desk strong{display:block;font:600 19px/1.25 Alegreya,serif;overflow-wrap:anywhere;color:var(--brew);text-shadow:0 1px 3px #000}
+.elixir-desk header div{min-width:0}
+.elixir-desk [role=group],.elixir-desk footer,.brew-fields{flex-wrap:wrap}
+.elixir-desk [role=group]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+@container(max-width:455px){.elixir-desk [role=group]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.elixir-desk button{justify-content:center;cursor:pointer;padding:6px 9px;color:#dbcdb6;font:600 14px Alegreya,serif;border-radius:8px 3px;border:1px solid #68513e;background:#211f21}
+.elixir-desk button:is([aria-pressed=true],:hover){color:var(--brew);border-color:var(--brew);background:color-mix(in srgb,var(--brew) 9%,#17151a)}
+.elixir-desk p{margin:7px 0;color:#d2c3ae;font-size:13px}
+.elixir-desk [role=alert]{color:#ffa095}
+.elixir-desk label,.elixir-desk footer div{min-width:0;flex:1 1 160px}
+.elixir-desk .rpg-input{display:block;width:100%;margin-top:4px}
+.elixir-desk footer{margin-top:10px;padding:9px 0 0;border-top:1px solid #795735;gap:16px}
+.elixir-desk footer span{color:#e0c9a7}
+@media(prefers-reduced-motion:no-preference){
+.elixir-desk header i{animation:brew-set .43s ease-out}
+.elixir-desk button{transition:color .2s,border-color .2s}
+}
+@keyframes brew-set{from{transform:translateY(-5px) rotate(-12deg);opacity:.2}60%{filter:brightness(1.65)}}

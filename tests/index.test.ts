@@ -3,6 +3,7 @@ import './campRest.test';
 import './lootDivision.test';
 import './gearOffer.test';
 import './equipmentChange.test';
+import './consumables.test';
 import './abilityRehearsal.test';
 import './encounter.test';
 import './spotlight.test';

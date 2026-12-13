@@ -35,7 +35,7 @@ import {payBattle} from '../shared/battleRewards';
 import { applyXp, eligibleForPartyReward } from '../shared/partyRewards';
 import { applyDuelEffects, decideDefense, defenseOptions, type DefenseChoice } from '../shared/duelDefense';
 import { tokenSaveBonus, saveController, findShield, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../shared/tacticalSaves';
-import {consumableAccess,consumableEffect} from '../shared/consumables';
+import {consumableAccess,consumableEffect,consumptionProblem} from '../shared/consumables';
 import { combatOnMap, switchCombatMap } from '../shared/mapCombat';
 import { clearSavedCondition } from '../shared/endTurnTests';
 import { SavePromptQueue, upsertSaveHistory } from '../shared/savePromptQueue';
@@ -10705,6 +10705,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       if(itemDef.type!=='Consumível')return;
+      const problem=consumptionProblem(itemDef);
+      if(problem){showTacticalAlert(problem+' · '+itemDef.name);return;}
       const {mapId,token:charTok,actor:charCb,cost}=consumableAccess(curr,char,roleRef.current);
       const effect=consumableEffect(itemDef);
       const turnKey = (state: CampaignState) => {
@@ -10715,7 +10717,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const hero = state.characters.find(h => h.id === characterId);
         const current=state.compendium.items.find(i=>i.id===itemId);
         if (!hero || !hero.inventory.some(i => i.id === inventoryEntryId && i.itemId === itemId && i.quantity > 0)) return 'Consumível indisponível.';
-        if(current?.type!=='Consumível'||current.damageType!==itemDef.damageType||JSON.stringify(consumableEffect(current))!==JSON.stringify(effect))
+        if(current?.type!=='Consumível'||consumptionProblem(current)||current.damageType!==itemDef.damageType||JSON.stringify(consumableEffect(current))!==JSON.stringify(effect))
           return 'O efeito mudou. Selecione o consumível novamente.';
         const access=consumableAccess(state,hero,roleRef.current);
         if(access.mapId!==mapId||turnKey(state)!==turnKey(curr)||access.token?.id!==charTok?.id||access.actor?.id!==charCb?.id)
@@ -10814,7 +10816,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           rolledDice: rollRes ? rollRes.rolledDice : [],
           total: rolledTotal || 0,
           damageTotal: rolledTotal,
-          damageType: isMpPotion ? resShort : isHpPotion ? 'Cura' : itemDef.damageType,
+          damageType: isMpPotion ? resShort : isHpPotion ? 'Cura' : itemDef.consumption&&!damagingPotion ? undefined : itemDef.damageType,
           applied: Boolean(rolledTotal && (isHpPotion || damagingPotion)),
           isSecret: false,
           details: summaryText + (itemDef.description ? ` • ${itemDef.description}` : ''),
@@ -10822,7 +10824,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         showTacticalAlert(`🧪 ${char.name} ${summaryText}!`);
       };
 
-      if (effectiveFormula && /\d*d\d+/i.test(effectiveFormula)) {
+      if (effectiveFormula && /d\s*\d+/i.test(effectiveFormula)) {
         openManualRoll({
           title: itemDef.name,
           subtitle: (isMpPotion?'Recuperação de '+(curr.settings.resourceName||'Mana'):isHpPotion?'Poção de cura':damagingPotion?'Dano próprio':'Consumível')+' · '+cost,

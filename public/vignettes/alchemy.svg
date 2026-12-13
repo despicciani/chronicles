@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 56" width="420" height="112" shape-rendering="crispEdges">
+<defs>
+ <radialGradient id="glow"><stop stop-color="#c67440" stop-opacity=".8"/><stop offset="1" stop-color="#752d25" stop-opacity="0"/></radialGradient>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#232036"/><stop offset="1" stop-color="#ad6d62"/></linearGradient>
+ <g id="vial"><path fill="#15131b" stroke="#756376" d="M-3-21h6v3H2v7l5 5v5l-2 1H-5l-2-1v-5l5-5v-7h-1z"/>
+ <path fill="currentColor" d="M-5-7h3v1h6v-1h1v2h1v3H4v1H-4v-1h-2v-3h1z"/>
+ <path fill="#ffe3a1" d="M-5-7h3v1h-3zm3-11h1v7h-1zm-2 9h1v1h-1zm0 4h1v2h-1z"/>
+ <path fill="#975138" d="M-2-24h4v4h-4z"/><path fill="#d79964" d="M-2-24h3v1h-3z"/></g>
+</defs>
+<style>
+@media(prefers-reduced-motion:no-preference){
+#light{animation:flicker 1.8s steps(6) infinite alternate}
+#bubbles path{animation:rise 2.6s steps(12) infinite}
+#bubbles path+path{animation-delay:-1.2s}
+#simmer{animation:flicker 1.1s steps(4) infinite alternate}
+}
+@keyframes flicker{from{opacity:.56}to{opacity:1}}
+@keyframes rise{from{transform:translateY(2px);opacity:0}30%{opacity:1}to{transform:translateY(-13px);opacity:0}}
+</style>
+<rect width="210" height="56" fill="#19141a"/>
+<path fill="url(#sky)" d="M119 43V13l4-6 9-6 9 6 4 6v30z"/>
+<path fill="#ffc789" d="M138 11v5h-2v2h-4v-1h-2v-3h1v1h4v-1h2v-3zM124 21h1v1h-1zm16-1h1v1h-1z"/>
+<path fill="#211826" d="M118 38l6-14 3 5 2-5 5 7 5-6 2 4 5-9v24h-28zM130 0h2v41h-2zM119 22h26v2h-26z"/>
+<path fill="#412829" d="M83 8h31v3H83zm68 10h59v3h-59zm0-3h59v1h-59zM78 41h132v8H78z"/>
+<path fill="#754133" d="M90 41h120v2H90zm69-23h36v1h-36z"/>
+<g id="light"><ellipse cx="182" cy="27" rx="35" ry="33" fill="url(#glow)"/>
+<path fill="#f5a83f" d="M182 18h1v4l2 3v3l-2 2h-3v-1h-1v-5h1v-2h2z"/><path fill="#ffedaf" d="M181 24h2v2h1v3h-4v-3h1z"/></g>
+<path fill="#c5915e" d="M178 30h8v12h-8z"/><path fill="#f7d583" d="M178 30h8v2h-3v3h-2v-3h-3z"/>
+<path fill="#120f19" d="M186 12h4V4h8v8h4v6h-16zM152 15h4V8h2V4h-1V2h9v2h-1v4h2v7h2v3h-17z"/>
+<use href="#vial" transform="translate(141 44) scale(.7)" color="#b45055"/>
+<use href="#vial" transform="translate(155 44) scale(1.2)" color="#57b2b4"/>
+<use href="#vial" transform="translate(170 46) scale(.9)" color="#ae7eae"/>
+<g id="bubbles" fill="#95e3d2"><path d="M153 18h2v2h-2zm5-5h1v1h-1z"/><path d="M156 19h1v1h-1zm-5-5h1v1h-1z"/></g>
+<path fill="#16121a" d="M109 43h27v4h-27zm-2 5h26v4h-26zM136 51h74v5h-74zM187 42h18v8h-18zM189 39h14v4h-14z"/>
+<path id="simmer" fill="#86e9d4" d="M148 35h7v1h-7zm3 10h8v1h-8zm-4 2h7v1h-7z"/>
+<path fill="#c29267" d="M119 44h13v2h-13zm-1 5h13v1h-13zm55-1h13v1h-13zm15-5h15v1h-15z"/>
+</svg>

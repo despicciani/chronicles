@@ -72,6 +72,7 @@ import { FileUploadButton } from './FileUploadButton';
 import { CampaignRulePages } from './compendium/CampaignRulePages';
 import { CreateEntry } from './compendium/CreateEntry';
 import {AbilityRollPreview} from './compendium/AbilityRollPreview';
+import { ElixirDesk } from './compendium/ElixirDesk';
 import { LetterDesk } from './compendium/LetterDesk';
 import { EditorPage, EditorPages } from './compendium/EditorPages';
 import { EntryPage } from './compendium/EntryPage';
@@ -2533,6 +2534,8 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                           {(inventoryCategory(item)==='Arma'||item.attackFormula)&&<AttackRangeField range={item.range}
                             name={item.name} disabled={!canEdit} change={range=>patch({range})}/>}
                           {inventoryCategory(item)==='Arma' && <ItemWeaponFields item={item} compendium={campaign.compendium} disabled={!canEdit} addFamily={addWeaponFamily} change={weapon=>patch({weapon})}/>}
+                          {item.type==='Consumível'&&canEdit&&<ElixirDesk key={item.id} item={item} campaign={campaign}
+                            types={campaignDamageTypes} patch={patch}/>}
                           {item.type === 'Carta' && canEdit && <LetterDesk
                             key={JSON.stringify([campaign.id,item.id])} campaign={campaign} item={item}
                             src={item.imageUrl?resolveAssetUrl(item.imageUrl):undefined}

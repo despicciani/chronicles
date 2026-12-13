@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 130 · Bancada de alquimia
+
+No compêndio do mestre, em **Itens & Armas → Editar entrada → Identidade**, escolha o efeito de um consumível. A prévia calcula a faixa para a ficha escolhida sem fazer uma rolagem ou alterar o inventário. A edição do item vale para todas as cópias.
+
+**Automático** mantém as regras anteriores. Os demais modos permitem curar PV, restaurar o recurso da mesa, causar dano próprio, rolar sem alterar os recursos ou apenas consumir. A fórmula pode vir da descrição quando o campo está vazio. **Só consumir** ignora os dados e preserva a fórmula para uso futuro. Uma fórmula inválida em modo explícito bloqueia o uso.
+
 ## Vigília 129 · Consumíveis
 
 Ações → Itens e a mochila mostram a faixa da rolagem, o custo e quanto falta para encher os PV ou a mana quando a rolagem puder exceder o limite. Frascos com cruz, gota e marca de perigo distinguem cura, recurso e dano próprio. Imagens do mestre continuam prioritárias.

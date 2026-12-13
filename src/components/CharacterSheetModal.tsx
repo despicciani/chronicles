@@ -2776,7 +2776,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                           {item.description}
                         </p>
                         {info&&dose&&<div className="satchel-dose" style={{color:tinctures[info.kind]}} title={info.formula}>
-                          {[info.effect,info.cap].filter(Boolean).join(' · ')} <small>{dose.reason||dose.cost}</small>
+                          {[info.effect,info.cap].filter(Boolean).join(' · ')} <small>{info.problem||dose.reason||dose.cost}</small>
                         </div>}
                         <PackPower item={item} inv={inv} name={ability?.name}/>
                         {inv.customNotes && (
@@ -2852,9 +2852,9 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                           </button>
                         ) : item.type === 'Consumível' ? (
                           <button
-                            disabled={!!dose?.reason}
+                            disabled={!!(info?.problem||dose?.reason)}
                             onClick={() => useConsumable(character.id, inv.id, item.id)}
-                            title={dose?.reason||'Consumir este item'}
+                            title={info?.problem||dose?.reason||'Consumir este item'}
                             className="rpg-btn-primary px-2.5 py-1 rounded text-[11px] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                           >
                             Consumir

@@ -3905,7 +3905,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     tooltip:[info.formula,info.cap,def.description].filter(Boolean).join(' · '),
                     icon:<Flask kind={info.kind}/>,accentColor:tinctures[info.kind],
                     economy:dose.actor?'Bônus':'Livre',costLabel:dose.cost,
-                    reason:dose.reason,disabled:!!dose.reason,selected:false,
+                    reason:info.problem||dose.reason,disabled:!!(info.problem||dose.reason),selected:false,
                     onClick:()=>handleUseConsumable(entry.id,def.id),
                   };
                 }),

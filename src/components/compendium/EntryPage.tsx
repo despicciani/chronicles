@@ -1,3 +1,4 @@
+import {consumptionLabel,consumptionProblem} from '../../shared/consumables';
 import {abilityRollPlan} from '../../shared/abilityRollPlan';
 import {criticalFaces,criticalMultiplier} from '../../shared/criticalDice';
 import { classTraining, inventoryCategory, isMagical, weaponClass } from '../../shared/weaponRules';
@@ -38,7 +39,9 @@ function describe(entry: Entry, campaign: CampaignState) {
     ['Mágico', isMagical(entry) ? 'Sim' : undefined],
     ['Classe da arma', inventoryCategory(entry) === 'Arma' ? [weaponClass(entry)?.group, weaponClass(entry)?.family, ...(weaponClass(entry)?.properties ?? [])].filter(Boolean).join(' · ') || 'Classificação pendente' : undefined],
     ['Peso', entry.weight + ' kg'], ['Valor', entry.valueGold + ' PO'], ['Alcance', entry.range],
-    ['Ataque', entry.attackFormula], ['Dano', [entry.damageFormula, entry.damageType].filter(Boolean).join(' ')],
+    ['Ataque', entry.attackFormula],entry.type==='Consumível'
+      ?['Ao consumir',consumptionProblem(entry)||consumptionLabel(entry,settings.resourceShort)]
+      :['Dano', [entry.damageFormula, entry.damageType].filter(Boolean).join(' ')],
     ['Crítico',inventoryCategory(entry)==='Arma'?criticalFaces(entry.critRange)+' no d20 · dados ×'+criticalMultiplier(entry.critMultiplier):undefined],
     ['Bônus de defesa', entry.defenseBonus], ['Cargas', entry.maxCharges],
   ] as Fact[] };

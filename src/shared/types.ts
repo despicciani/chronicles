@@ -253,6 +253,7 @@ export interface ItemDef {
   valueGold: number;
   description: string;
   letterText?: string;
+  consumption?: 'hp'|'mp'|'harm'|'roll'|'plain';
   attackFormula?: string;
   damageFormula?: string;
   damageType?: string;
