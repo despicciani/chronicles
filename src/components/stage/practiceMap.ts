@@ -9,7 +9,7 @@ export function practiceAttack(cue:PixelStrikeCue,result:PracticeResult){
   const kind=cue.shot?'arrow':cue.ranged?cue.kind:'slash';
   const strike:MapProjectileVfx={
     id:'practice',mapId:'practice',kind,shot:cue.shot,melee:cue.melee,
-    impactKind:physical && cue.kind!=='slash' && cue.kind!=='arrow'?cue.kind:undefined,
+    impactKind:physical && cue.kind!==kind && cue.kind!=='arrow'?cue.kind:undefined,
     fromX:cue.ranged?1.5:2.5,fromY:1.5,toX:cue.ranged?5.5:4.5,toY:1.5,
     flightMs:practiceContact,outcome:result==='hit'?undefined:result
   };

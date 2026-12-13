@@ -2,9 +2,14 @@ import {MATERIALS} from './materials';
 import {visibleForScene} from './strikeFoe';
 import type {Character,PixelStrikeCue,TacticalMap,TokenFrameStyle} from './types';
 
+export const partyNames={azar:'Azar',aurora:'Aurora',cezar:'Cezar',prowler:'Prowler',nikita:'Nikita'} as const;
+export type PartyLook=keyof typeof partyNames;
+export function partyLook(look:unknown):look is PartyLook{
+  return typeof look==='string'&&Object.hasOwn(partyNames,look);
+}
 export const strikeLooks={
   lion:'Leão da Aurora',raven:'Corvo do Véu',stag:'Cervo da Mata',
-  moon:'Oráculo Lunar',oni:'Máscara de Brasas',rose:'Rosa de Ferro'
+  moon:'Oráculo Lunar',oni:'Máscara de Brasas',rose:'Rosa de Ferro',...partyNames
 };
 export type StrikeLook=keyof typeof strikeLooks;
 export function validLook(value:unknown):value is StrikeLook{

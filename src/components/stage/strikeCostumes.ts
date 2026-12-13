@@ -1,9 +1,9 @@
-import {trimColors,validLook,type StrikeLook} from '../../shared/strikeHero';
+import {trimColors,validLook,partyLook,type PartyLook,type StrikeLook} from '../../shared/strikeHero';
 import type {PixelStrikeCue} from '../../shared/types';
 
 // Right-facing, 13×18. Boots share the same baseline and grip as the attack poses.
 // r/R/y are dyed cloth, b/s/h are armour, m is the eye or inlaid sigil.
-const suits:Record<StrikeLook,{metal:string[];rows:string[]}>={
+const suits:Record<Exclude<StrikeLook,PartyLook>,{metal:string[];rows:string[]}>={
   lion:{metal:['#57404c','#c58954','#fff1b1'],rows:[
     '..RRyyy......',
     '.RRrrrrRR....',
@@ -127,7 +127,7 @@ const suits:Record<StrikeLook,{metal:string[];rows:string[]}>={
 };
 
 export function costume(cue:PixelStrikeCue,accent:string){
-  if(!validLook(cue.heroLook))return;
+  if(!validLook(cue.heroLook)||partyLook(cue.heroLook))return;
   const {rows,metal:[b,s,h]}=suits[cue.heroLook];
   const [r,R,y]=trimColors(cue.heroTrim);
   return {rows,colors:{b,s,h,r,R,y,m:accent}};

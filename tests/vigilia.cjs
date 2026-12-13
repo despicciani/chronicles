@@ -13,7 +13,7 @@ app.disableHardwareAcceleration();
 app.on('window-all-closed', () => {});
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function until(fn, label) {
-  for (let i = 0; i < 120; i++) { if (await fn()) return; await wait(60); }
+  for (let i = 0; i < (label==='server'?400:120); i++) { if (await fn()) return; await wait(60); }
   throw Error('Timeout: ' + label);
 }
 let server;
@@ -24,7 +24,7 @@ app.whenReady().then(async () => {
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHRONICLES_DIST_DIR:path.resolve('dist'),PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:dataDir}});
   server.stderr.pipe(process.stderr);
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.168').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.169').then(r=>r.ok).catch(()=>false),'server');
 
   const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{backgroundThrottling:false,...(legacy?{preload:path.resolve('electron/legacy-preload.cjs')}:{})}});
   if(legacy)require('../electron/legacy-library.cjs').installLibrary(require('electron').ipcMain,w,url,temp);
@@ -121,17 +121,25 @@ app.whenReady().then(async () => {
   await click('.campaign-volume-actions button');
   await wait(2800);
 
-  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.168').then(r=>r.json());
+  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.169').then(r=>r.json());
   const beforeWave=await snapshot();
   if(process.argv.includes('--look')){
     await click('.v-open');
     await run("Array.from(document.querySelectorAll('.v-results button')).find(b=>b.innerText.includes('Ficha do herói')).click()");
     await click('.sheet-index button:nth-child(4)');
     await until(()=>run("!!document.querySelector('#hero-look')"),'costume picker');
-    for(const id of ['lion','raven','stag','moon','oni','rose','']){
+    for(const id of ['lion','raven','stag','moon','oni','rose','azar','aurora','cezar','prowler','nikita','']){
       await run("(()=>{const s=document.querySelector('#hero-look');s.value="+JSON.stringify(id)+";s.dispatchEvent(new Event('change',{bubbles:true}));s.scrollIntoView({block:'center'})})()");
       await until(async()=>((await snapshot()).characters[0].strikeLook||'')===id,'stored '+id);
       assert.equal(await run("document.querySelector('.hero-costume canvas').dataset.look"),id||'auto');
+      const signature={azar:'slash',aurora:'radiant',cezar:'poison',prowler:'arrow',nikita:'slash'};
+      if(signature[id]){
+        assert.equal(await run("document.querySelector('.hero-costume canvas').dataset.kind"),signature[id]);
+        await click('.costume-poses button:first-child');
+        await wait(100);
+        assert.equal(await run("document.querySelector('.hero-costume canvas').dataset.kind"),'slash');
+        assert.equal((await snapshot()).characters[0].strikeLook,id);
+      }
       if(id==='moon'){
         await click('.costume-poses button:nth-child(3)');
         await run("(()=>{const e=document.querySelector('.hero-costume input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'680');e.dispatchEvent(new Event('input',{bubbles:true}))})()");
@@ -231,6 +239,34 @@ app.whenReady().then(async () => {
     await click('.codex-seal ~ button');
     await run("Array.from(document.querySelectorAll('.editor-pages nav button')).find(b=>b.textContent.includes('Som e animação')).click()");
     await until(()=>run("!!document.querySelector('#strike-choice')"),'scene picker');
+    const baseline=(await snapshot()).compendium.abilities.find(a=>a.name==='Ataque Poderoso');
+    assert.equal(await run("document.querySelectorAll('#map-effect option').length"),15);
+    const effect=async value=>{
+      await run("(()=>{const s=document.querySelector('#map-effect');s.value="+JSON.stringify(value)+";s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+      await until(async()=>(await snapshot()).compendium.abilities.find(a=>a.id===baseline.id).vfxKind===(value||undefined),'persist effect');
+    };
+    await click('[aria-label="Próximo efeito"]');
+    await wait(350);
+    assert.deepEqual((await snapshot()).compendium.abilities.find(a=>a.id===baseline.id),baseline);
+    await click('.map-trial-choice .trial-tabs + .trial-tabs button');
+    await until(async()=>(await snapshot()).compendium.abilities.find(a=>a.id===baseline.id).vfxKind==='fireball','preview applied');
+    assert.equal(await run("document.querySelector('.map-trial strong').textContent"),'Corpo a corpo · Fogo');
+    const beforeTrial=await snapshot();
+    await click('.map-trial [title="Ir ao impacto"]');
+    await snap('release/previews/ensaio169');
+    for(const [i,result] of ['hit','block','miss'].entries()){
+      await click('.map-trial-board .trial-tabs button:nth-child('+(i+1)+')');
+      await until(()=>run("document.querySelector('.map-trial canvas').dataset.practice==='"+result+"'"),'practice outcome');
+    }
+    await click('.map-trial [title="Câmera lenta"]');
+    await click('.map-trial [title="Repetir ensaio"]');
+    await wait(400);
+    const trial=await snapshot();
+    assert.deepEqual(trial.compendium.abilities.find(a=>a.id===baseline.id),{...baseline,vfxKind:'fireball'});
+    assert.deepEqual(trial.combatLog,beforeTrial.combatLog);
+    assert.deepEqual(trial.characters,beforeTrial.characters);
+    await effect(baseline.vfxKind||'');
+    console.log('PASS map trial, 14 effects, reach, scrub, outcomes and private replay');
     const setScene=async scene=>{
       await run("(()=>{const s=document.querySelector('#strike-choice');s.value="+JSON.stringify(scene)+";s.dispatchEvent(new Event('change',{bubbles:true}))})()");
       await wait(320);
@@ -358,7 +394,7 @@ app.whenReady().then(async () => {
   const resultMap=waveMap(await snapshot());
   assert.equal(resultMap.tokens.length,originalCount+4);
   assert.equal(resultMap.tokens.filter(t=>t.id.startsWith('wave-')&&t.isHidden).length,4);
-  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.168&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
+  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.169&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
   console.log('PASS preview, move one, save, reopen and deploy four hidden reinforcements');
   await run("window.dispatchEvent(new Event('vigilia:deploy'))");
   await click('.v-rank-reveal');

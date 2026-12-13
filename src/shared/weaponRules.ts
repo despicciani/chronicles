@@ -133,7 +133,7 @@ export function strongHitMaximum(duel: Strike) {
 }
 
 // Emit only public animation data, never a character name or a private sheet.
-function meleeStyle(duel:CombatDuelState,item?:ItemDef):PixelStrikeCue['melee']{
+function meleeStyle(duel:Partial<CombatDuelState>,item?:ItemDef):PixelStrikeCue['melee']{
   const family=item&&weaponClass(item)?.family;
   // A renamed weapon retains its family. Only use the title as a fallback.
   for(const text of [family,item?.name,duel.actionTitle]){
@@ -149,7 +149,7 @@ function meleeStyle(duel:CombatDuelState,item?:ItemDef):PixelStrikeCue['melee']{
   }
 }
 
-function shotStyle(duel:CombatDuelState,kind:PixelStrikeCue['kind'],item?:ItemDef):PixelStrikeCue['shot']{
+function shotStyle(duel:Partial<CombatDuelState>,kind:PixelStrikeCue['kind'],item?:ItemDef):PixelStrikeCue['shot']{
   const clean=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const family=clean(item ? weaponClass(item)?.family||'' : '');
   const title=clean([item?.name,duel.actionTitle].join(' '));
@@ -166,7 +166,7 @@ function shotStyle(duel:CombatDuelState,kind:PixelStrikeCue['kind'],item?:ItemDe
 }
 
 // Use only the public silhouette. A cinematic override never changes the map attack.
-export function duelProjectile(duel: CombatDuelState, items: ItemDef[]): Pick<MapProjectileVfx,'kind'|'impactKind'|'melee'|'shot'> {
+export function duelProjectile(duel: Partial<CombatDuelState>, items: ItemDef[]): Pick<MapProjectileVfx,'kind'|'impactKind'|'melee'|'shot'> {
   const fx=resolveMapAttackVfx(duel);
   const item=items.find(i=>i.id===duel.weaponItemId);
   if(fx.kind==='slash')return {...fx,melee:meleeStyle(duel,item)};

@@ -177,6 +177,7 @@ test('trajes sobrevivem à importação e ao replay sem revelar quem lançou a m
     assert.equal(normalizeHeroCharacter(hero,c).strikeLook,look);
     assert.deepEqual(outfit(),{heroLook:look,heroTrim:'crimson'});
   }
+  hero.strikeLook='rose';
   const replay=areaStrike('area','arcane',6,'2d4','Arcano',map,c.characters,hero.id);
   hero.strikeLook='moon';
   assert.equal(replay?.heroLook,'rose');

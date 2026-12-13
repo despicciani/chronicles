@@ -4,6 +4,9 @@ import { CampaignBindingsProvider } from '../src/context/campaign/useCampaign';
 import type { CampaignContextValue } from '../src/context/campaign/types';
 import {ProjectileVfxCanvas} from '../src/components/ProjectileVfxCanvas';
 import { SceneEffectLayer } from '../src/components/stage/SceneEffectLayer';
+import {partyNames,type PartyLook} from '../src/shared/strikeHero';
+import {strikeScenes} from '../src/shared/strikeScenes';
+import {paintStrike} from '../src/components/stage/pixelStage';
 import {paintProjectile,projectileAnimation} from '../src/components/stage/projectileFrames';
 import { drawSupportImpact } from '../src/components/stage/drawSupportImpact';
 import { showSceneEffect, tokenCenter, type SceneEffect } from '../src/shared/sceneEffects';
@@ -36,6 +39,20 @@ export async function checkSceneEffects(check: (value: boolean, label: string) =
       'six distinct spell silhouettes without color at '+time+' ms');
     check(ctx.globalAlpha===1&&ctx.globalCompositeOperation==='source-over'&&ctx.getTransform().isIdentity,
       'casting restores the surface at '+time+' ms');
+  }
+  const film=document.createElement('canvas');
+  film.width=224;film.height=104;
+  const pen=film.getContext('2d',{willReadFrequently:true})!;
+  for(const [,styles] of strikeScenes)for(const [pose,,style] of styles){
+    const models=Object.keys(partyNames) as PartyLook[];
+    const images=models.map(heroLook=>{
+      paintStrike(pen,240,{id:'cast',heroLook,damage:7,max:8,...style});
+      const image=pen.getImageData(20,32,60,55).data;
+      paintStrike(pen,760,{id:'cast',heroLook,damage:7,max:8,...style});
+      return image.reduce((h,v)=>Math.imul(h^v,16777619),0);
+    });
+    check(new Set(images).size===models.length&&pen.getTransform().isIdentity,
+      'five distinct party models in '+pose);
   }
   const host = document.createElement('div');
   document.body.appendChild(host);

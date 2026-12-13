@@ -221,3 +221,33 @@ test('Loucura e palavras com cura no meio não disparam cura por engano',()=>{
     assert.equal(detectProjectileKind({title}),'heal');
   }
 });
+
+import {abilityPreview} from '../src/shared/abilityPreview';
+import {partySprites} from '../src/components/stage/partySprites';
+import {partyNames} from '../src/shared/strikeHero';
+
+test('Ensaio distingue alcance misto, impacto elemental e magia de área sem afetar a cutscene',()=>{
+  const ability={id:'a',name:'Machado',range:'Corpo a corpo ou arremesso 12m',costMp:0,
+    category:'Ataque Especial',duration:'',actionType:'Padrão',description:'',attackFormula:'1d20',
+    damageFormula:'1d6',vfxKind:'fireball',strikeScene:'bow'} as const;
+  const near=abilityPreview(ability,false);
+  assert.equal(near.cue.melee,'axe');
+  assert.equal(near.effect.impactKind,'fireball');
+  assert.equal(near.cue.ranged,false);
+  assert.equal(abilityPreview(ability,true).effect.kind,'fireball');
+  const area=abilityPreview({...ability,aoeShape:'sphere'},false);
+  assert.equal(area.effect.kind,'fireball');
+  assert.equal(area.canMiss,false);
+  assert.equal(ability.strikeScene,'bow');
+});
+
+test('Os cinco modelos de atacante têm rostos e trajes distintos com paletas completas',()=>{
+  assert.deepEqual(Object.keys(partySprites),Object.keys(partyNames));
+  const models=Object.values(partySprites);
+  assert.equal(new Set(models.map(m=>m.head)).size,5);
+  assert.equal(new Set(models.map(m=>m.coat)).size,5);
+  for(const model of models){
+    for(const key of model.coat+model.head)
+      assert.ok('.#spfrT\n'.includes(key)||key in model.colors,'Cor ausente '+key);
+  }
+});

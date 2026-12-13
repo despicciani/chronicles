@@ -1,5 +1,7 @@
 import {castSpell,schoolFor,spellColor,spellImpact} from './spellStage';
 import {drawMelee,meleeStep} from './meleeStage';
+import {partyLook,trimColors} from '../../shared/strikeHero';
+import {drawPartyHero,partySprites} from './partySprites';
 import {costume} from './strikeCostumes';
 import {drawOpponent,foeWeight} from './strikeOpponents';
 import {foeLabels} from '../../shared/strikeFoe';
@@ -98,7 +100,7 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
   const ice=kind==='frost', fire=kind==='fireball', shock=kind==='lightning';
   const school=schoolFor(kind);
   const accent=school?spellColor(school):shot&&kind==='arrow'?'#ffbd68':fire?'#ff702e':
-    ice?'#74efff':shock?'#c1a1ff':ranged?'#50e6fc':'#ffbb50';
+    ice?'#74efff':shock?'#c1a1ff':ranged?'#50e6fc':cue.heroLook==='azar'?'#ff5263':'#ffbb50';
   const ink='#100d1c',light='#fff4cb';
   const elapsed=t-570;
   const hit=elapsed>=0;
@@ -236,32 +238,63 @@ export function paintStrike(ctx:CanvasRenderingContext2D,ms:number,cue:PixelStri
     if(u<0||u>1)continue;
     p((i<5?21:85)+(i<5?-1:1)*u*(6+i%5*3),41-4*u*(1-u)*(2+i%4),u<.5?2:1,1,sky[6]);
   }
-  sprite(suit?.rows??(shot?outfit[shot].rows:ranged?mage:knight),ax,ay,false);
+  const party=partyLook(cue.heroLook)?cue.heroLook:undefined;
+  const arm=party?partySprites[party].arm:suit?.colors.s;
+  if(party)drawPartyHero(party,p,ax,ay,ms,ranged?2*thrust-2*crouch:3*(charge-settle)-2*crouch,
+    ranged?0:Math.sin(charge*Math.PI),2*crouch,trimColors(cue.heroTrim)[2]);
+  else sprite(suit?.rows??(shot?outfit[shot].rows:ranged?mage:knight),ax,ay,false);
   if(foe==='wraith')sprite(wraith,bx,by,true);
   else drawOpponent(foe,bx,by,ms,recoil,landing,hit&&elapsed<76,accent,p);
   if(shot){
-    drawShot(shot,t,ax,ay,p,line,tween,accent,suit?.colors.s);
+    drawShot(shot,t,ax,ay,p,line,tween,accent,arm,party==='prowler');
   }else if(!ranged){
-    drawMelee(melee??'blade',t,ax,ay,p,line,tween,accent,suit?.colors.s);
+    if(party==='azar'){
+      const surge=tween(245,540)-tween(610,1020);
+      for(let i=0;i<12;i++){
+        const u=(i*.423+ms/720)%1;
+        const xx=ax+6-u*(5+surge*15),yy=ay+3+i%8-u*5+Math.sin(t/112+i);
+        p(xx,yy,1+surge*4,1,'#170d22');p(xx,yy,.5,.5,i%2?'#bd3656':'#ff8f6a');
+      }
+    }
+    drawMelee(melee??'blade',t,ax,ay,p,line,tween,accent,arm);
   }else{
     const gripX=ax+10+4*thrust-2*crouch;
     const gripY=ay+11+thrust+crouch;
     line(ax+8,ay+11,gripX,gripY,ink);
-    line(ax+8,ay+10,gripX,gripY-1,suit?.colors.h??'#aa96df');
+    line(ax+8,ay+10,gripX,gripY-1,arm??suit?.colors.h??'#aa96df');
     const wind=Math.min(1,t/310);
-    const castX=gripX+4-6*crouch+6*thrust,castY=gripY-13+5*thrust;
-    if(t<480){
+    const innate=party==='azar'||party==='aurora'||party==='cezar';
+    const castX=innate?gripX+4+thrust*3:gripX+4-6*crouch+6*thrust;
+    const castY=innate?gripY-5+thrust:gripY-13+5*thrust;
+    if(!innate&&t<480){
       const radius=3+wind*7;
       for(let i=0;i<32;i++){
         const a=i*Math.PI/16+t/170;
         p(castX+Math.cos(a)*radius*.6,castY+Math.sin(a)*radius,1,1,i%4?accent+'99':light);
       }
     }
+    if(innate){
+      const palm=party==='azar'?'#4c3047':'#f0b785';
+      line(gripX,gripY-1,gripX+1.5,gripY-2,palm);
+      p(gripX+1,gripY-2,1.5,.5,light);
+      if(t<560){
+        for(let i=0;i<16;i++){
+          const a=i*Math.PI/8+t/130;
+          const r=(party==='cezar'?2+Math.sin(i*4+t/92):2.8)*(1+wind*.44);
+          const color=party==='azar'?i%3?'#372040':'#ff7867':party==='aurora'?'#ffdb77':'#63eca88c';
+          p(castX+Math.cos(a)*r,castY+Math.sin(a)*r,i%3?1:.5,1,color);
+        }
+        if(party==='aurora'){p(castX,castY-3,.5,6,light);p(castX-2,castY,4,.5,light);}
+        else if(party==='azar'){p(castX-2,castY-1,4,2,ink);p(castX-.5,castY-1,1,2,'#ff513a');}
+        else p(castX-1,castY-1,2,2,'#d3ff93');
+      }
+    }else{
     line(gripX-1,gripY+5,castX,castY,'#ae8255');
     line(gripX-1,gripY+4,castX-1,castY,'#62436c');
     line(castX-4,castY-3,castX,castY+3,'#ffdc93');
     line(castX+4,castY-3,castX,castY+3,'#ffdc93');
     p(castX-1,castY-2,3,3,accent);
+    }
     if(!hit&&school)castSpell(school,t,castX,castY,p,line);
     else if(!hit){
       if(t<360){

@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.168').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.169').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -5501,8 +5501,8 @@ app.whenReady().then(async () => {
   }
   if(process.argv.includes('--melee')){
     if(process.argv.includes('--foe')){
-      await run("table.updateCampaign(c=>({...c,characters:c.characters.map(h=>h.id===table.myCharacter.id?{...h,strikeLook:'moon'}:h)}))");
-      await until(()=>gm.run("table.campaign.characters[0].strikeLook==='moon'"),'player look saved');
+      await run("table.updateCampaign(c=>({...c,characters:c.characters.map(h=>h.id===table.myCharacter.id?{...h,strikeLook:'azar'}:h)}))");
+      await until(()=>gm.run("table.campaign.characters[0].strikeLook==='azar'"),'player look saved');
     }
     const axe=process.argv.includes('--axe');
     await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,abilities:[...c.compendium.abilities,{id:'ash',name:'Corte de Cinzas',category:'Ataque Especial',strikeScene:"+(axe?"undefined":"'bow'")+",damageType:'Fogo',damageFormula:'2d4+6',costMp:0,actionType:'Padrão'}]}}))");
@@ -5523,7 +5523,7 @@ app.whenReady().then(async () => {
       assert.equal(await client.run("table.pixelStrike?.shot"),axe?undefined:'bow');
       assert.equal(await client.run("table.pixelStrike?.melee"),axe?'axe':undefined);
       assert.equal(await client.run("table.pixelStrike?.foe"),process.argv.includes('--foe')?'dragon':'wraith');
-      if(process.argv.includes('--foe'))assert.deepEqual(await client.run("[table.pixelStrike.heroLook,table.pixelStrike.heroTrim]"),['moon','crimson']);
+      if(process.argv.includes('--foe'))assert.deepEqual(await client.run("[table.pixelStrike.heroLook,table.pixelStrike.heroTrim]"),['azar','crimson']);
       assert.deepEqual(await client.run("table.projectileVfx.map(p=>[p.kind,p.impactKind,p.melee??null])"),[['slash','fireball',axe?'axe':null]]);
     }
     await until(()=>run("!!document.querySelector('.v-strike-stage .v-pixel-strike')"),'film');

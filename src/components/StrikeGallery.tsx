@@ -43,7 +43,7 @@ export function sceneName(cue:PixelStrikeCue){
 
 const reduced=()=>!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-export function Viewer({cue,practice,loop=false,rate,onRate}:{cue:PixelStrikeCue;practice?:PracticeResult;loop?:boolean;rate?:number;onRate?:(speed:number)=>void}){
+export function Viewer({cue,practice,loop=false,rate,onRate,practiceLabel}:{practiceLabel?:string;cue:PixelStrikeCue;practice?:PracticeResult;loop?:boolean;rate?:number;onRate?:(speed:number)=>void}){
   const anim=useMemo(()=>practice?practiceAttack(cue,practice):null,[practice,cue]);
   const board=useMemo(()=>practice?practiceBoard(cue.ranged):null,[practice,cue.ranged]);
   const duration=anim?anim.flightMs+anim.impactMs+140:length;
@@ -80,16 +80,16 @@ export function Viewer({cue,practice,loop=false,rate,onRate}:{cue:PixelStrikeCue
   },[cue,ms,anim,board]);
   return <div className="v-screening">
     {practice?<canvas data-practice={practice} width={672} height={288} ref={canvas}
-      aria-label={sceneName(cue)+' no mapa · '+results[practice][0]}/>:<canvas data-kind={cue.kind} data-melee={cue.melee} data-look={cue.heroLook||'auto'} data-foe={cue.foe||'wraith'} width={224} height={104} ref={canvas} aria-label={meleeLabel(cue)??(validLook(cue.heroLook)?strikeLooks[cue.heroLook]:weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?sceneName(cue):'Cavaleiro em investida'))}/>}
+      aria-label={(practiceLabel??sceneName(cue))+' no mapa · '+results[practice][0]}/>:<canvas data-kind={cue.kind} data-melee={cue.melee} data-look={cue.heroLook||'auto'} data-foe={cue.foe||'wraith'} width={224} height={104} ref={canvas} aria-label={meleeLabel(cue)??(validLook(cue.heroLook)?strikeLooks[cue.heroLook]:weapons.find(w=>w.shot===cue.shot)?.label??(cue.ranged?sceneName(cue):'Cavaleiro em investida'))}/>}
     <div className="v-transport">
-      <button aria-label={playing?'Pausar':ms>=duration?'Rever':'Reproduzir'} onClick={()=>{
+      <button type="button" aria-label={playing?'Pausar':ms>=duration?'Rever':'Reproduzir'} onClick={()=>{
         if(ms>=duration)seek(0);
         play(!playing);
       }}>{playing?<Pause/>:ms>=duration?<RotateCcw/>:<Play/>}</button>
       <input aria-label="Instante da animação" type="range" min="0" max={duration} value={Math.round(ms)}
         onChange={event=>{play(false);seek(Number(event.target.value));}}/>
-      {onRate&&<button title="Ir ao impacto" aria-label="Ir ao impacto" onClick={()=>{play(false);seek(practice?practiceContact+56:STRIKE_IMPACT+38)}}><Crosshair/></button>}
-      <button aria-pressed={speed===.4} title="Câmera lenta" onClick={()=>setSpeed(speed===1 ? .4 : 1)}>{speed===1?'1×':'0,4×'}</button>
+      {onRate&&<button type="button" title="Ir ao impacto" aria-label="Ir ao impacto" onClick={()=>{play(false);seek(practice?practiceContact+56:STRIKE_IMPACT+38)}}><Crosshair/></button>}
+      <button type="button" aria-pressed={speed===.4} title="Câmera lenta" onClick={()=>setSpeed(speed===1 ? .4 : 1)}>{speed===1?'1×':'0,4×'}</button>
     </div>
   </div>;
 }

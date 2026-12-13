@@ -53,7 +53,7 @@ export const outfit={
 
 // All sequences meet the defender on the same frame as the magic and melee scenes.
 export function drawShot(style:ShotStyle,t:number,x:number,y:number,dot:Dot,line:Stroke,
-  tween:(a:number,b:number)=>number,accent:string,sleeve?:string){
+  tween:(a:number,b:number)=>number,accent:string,sleeve?:string,marksman=false){
   const ink='#180f21',gold='#eab363',white='#fff5ce',steel='#aadaed';
   const release=style==='shot'?464:style==='bolt'?387:320;
   const draw=tween(35,release-30), relax=tween(735,1280);
@@ -86,17 +86,29 @@ export function drawShot(style:ShotStyle,t:number,x:number,y:number,dot:Dot,line
     }
   }else if(style==='bolt'||style==='shot'){
     const gun=style==='shot';
-    const a=hand-2*snap,b=level-(gun?5:1)*snap;
+    const a=hand-2*snap,b=level-(marksman?1.5:gun?5:1)*snap;
     arm(a,b+1);
     line(x+5,level+1,a+7,b,ink);line(x+6,level,a+7,b-1,steel);
     line(x+6,level+2,a+4,b+1,gold);
     if(gun){
+      if(marksman){
+        dot(a-5,b-1,12,2.5,'#101825');dot(a-4,b-.5,10,.5,'#71859b');
+        dot(a-1,b+1,2,2,'#172333');dot(a-1,b+1,1,1,'#49617a');
+        dot(a-3,b-3,8,1,ink);dot(a-2,b-3,5,.5,steel);
+        dot(a-3,b-3.5,1,2,'#516479');dot(a+4,b-3.5,1,2,'#8097ab');
+        dot(a+4.5,b-3,1,1,'#7fefff');dot(a,b-2,1,2,ink);
+        dot(a+6,b,5,1,'#6b8997');dot(a+8,b-.5,4,1.5,'#475771');
+        dot(a+8,b-.5,4,.5,'#9aaabc');dot(a+6,b-.5,2,.5,'#b1cce4');
+      }
       dot(a+6,b-2,2,4,ink);dot(a,b-1,1,2,gold);
       if(t>release&&t<release+104){
-        for(let i=-2;i<=2;i++)line(a+8,b,a+10+snap*(9-3*Math.abs(i)),b+i*3,i?'#ff9532':white);
-        dot(a+8,b-2,4,4,white);
+        for(let i=-2;i<=2;i++)line(a+(marksman?12:8),b,a+(marksman?14:10)+snap*(9-3*Math.abs(i)),b+i*3,i?'#ff9532':white);
+        dot(a+(marksman?12:8),b-2,4,4,white);
       }
-      if(t>=release&&t<570)line(36+u*36,33-u*3,44+u*30,32-u*3,white);
+      if(t>=release&&t<570){
+        if(marksman)line(a+12+(72-a-12)*u,b+(30-b)*u,a+15+(74-a-15)*u,b+(30-b)*u,white);
+        else line(36+u*36,33-u*3,44+u*30,32-u*3,white);
+      }
       for(let i=0;i<13;i++){
         const m=(t-release-i*9)/560;
         if(m<0||m>1)continue;

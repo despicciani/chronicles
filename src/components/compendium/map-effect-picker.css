@@ -1,0 +1,18 @@
+.map-trial{display:flex;align-items:center;flex-wrap:wrap;gap:12px 22px;padding:6px 0 16px;margin:0 0 9px;border-bottom:1px solid #ad90514a}
+.map-trial-choice{flex:1 1 212px;min-width:0}
+.map-trial-choice label,.map-trial-choice strong{display:flex;gap:7px;align-items:center}
+.map-trial-choice label{color:#eaca8f;margin-bottom:6px}
+.map-trial-choice strong{margin:12px 0 4px;font:600 14px var(--font-ui)}
+.map-trial-choice p{font:12px/1.45 var(--font-ui);color:#c9bfb0}
+.map-trial-board{flex:1.25 1 275px;min-width:0;max-width:380px;margin:auto}
+.map-trial-board .v-screening{border:1px solid #94744999;border-radius:21px 4px;overflow:hidden;box-shadow:0 5px 16px #0005}
+.map-trial-board .v-transport{background:linear-gradient(#32272177,#111117);padding:4px 8px;gap:4px}
+.map-trial-board .v-transport button{width:32px;min-height:28px;color:#ebd2a0;display:grid;place-items:center;font-size:12px;cursor:pointer}
+.map-trial-board .v-transport svg{width:15px;height:15px}
+.map-trial-board .v-transport input{flex:1;min-width:0;width:100%}
+.map-trial .trial-tabs{display:flex;gap:3px;margin-top:7px;flex-wrap:wrap}
+.map-trial .trial-tabs button{display:flex;align-items:center;justify-content:center;flex:auto;gap:5px;padding:6px 4px;color:#bcb5a9;border-bottom:1px solid #ae8a5538;font:12px var(--font-ui);cursor:pointer}
+.map-trial .trial-tabs span{align-self:center;font:12px var(--font-ui);color:#dfcca9;min-width:100px;text-align:center}
+.map-trial button:hover{color:#ffebc4}
+.map-trial button[aria-pressed=true]{background:linear-gradient(transparent,#c58c3830);border-color:#ca9e5d;color:#ffda94}
+.map-trial button:focus-visible{outline:1px solid #ffd696;outline-offset:1px}

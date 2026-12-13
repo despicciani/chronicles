@@ -52,6 +52,14 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 169 · O grupo nas cutscenes
+
+Em Ficha → Retrato e história → Atacante da cutscene, escolha Azar, Aurora, Cezar, Prowler ou Nikita. Os seis trajes anteriores continuam disponíveis. Cada herói guarda seu próprio modelo e a opção Por ataque restaura o visual automático.
+
+Azar abre a prévia com uma investida de espada, Aurora com luz, Cezar com gás, Prowler com um tiro e Nikita com um soco. Troque o golpe na prévia para comparar poses. A animação real depende da habilidade e da cutscene configurada. A aparência não muda o alcance, o elemento ou o dano. A gravação da Crônica preserva a aparência do momento do ataque.
+
+Em Compêndio → Poderes e Magias → Som e animação, use as setas para testar efeitos em uma arena privada. Use o botão Usar para aplicar a amostra ou Voltar ao salvo para descartá-la. O seletor principal salva diretamente. Em uma habilidade com teste de acerto, compare acerto, bloqueio e erro. O ensaio permite pausar, ir ao impacto, repetir e reduzir a velocidade. A área é demonstrada em um único alvo.
+
 ## Vigília 168 · Seis sinais de magia
 
 No mapa, acompanhe as folhas da cura, as asas douradas da bênção, as bolhas do veneno e o cristal da magia arcana. O olho da maldição se abre acima da vítima. Na magia necrótica, sombras em forma de meia-lua se fecham ao redor do retrato. Os seis efeitos têm trajetórias retas e desenhos diferentes em voo e no impacto.

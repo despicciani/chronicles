@@ -12,6 +12,7 @@ import {eventId} from '../utils/eventId';
 import { EncounterBrief } from './compendium/EncounterBrief';
 import { useReadingScroll, useTableBookmark } from './useTableBookmark';
 import { OpponentPicker } from './compendium/OpponentPicker';
+import { MapEffectPicker } from './compendium/MapEffectPicker';
 import { StrikeScenePicker } from './compendium/StrikeScenePicker';
 import { AbilityIcon, AbilityIconPicker } from './AbilityIcon';
 import { grantsShield } from '../shared/tacticalSaves';
@@ -2068,6 +2069,8 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                           </div>
                         </EditorPage>
                         <EditorPage title="Som e animação" icon={Sparkles}>
+                          <MapEffectPicker key={'map-'+item.id} ability={item} canEdit={canEdit}
+                            onChange={vfxKind=>patch({vfxKind})}/>
                           <StrikeScenePicker map={destination} key={item.id} ability={item} canEdit={canEdit}
                             onChange={strikeScene=>patch({strikeScene})}/>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
@@ -2109,35 +2112,6 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                                   🔊
                                 </button>
                               </div>
-                            </div>
-                            <div>
-                              <label className="block mb-1">Efeito Visual (VFX no Mapa)</label>
-                              <select
-                                disabled={!canEdit}
-                                value={item.vfxKind || ''}
-                                onChange={(e) =>
-                                  patch({
-                                    vfxKind: (e.target.value || undefined) as AbilityDef['vfxKind'],
-                                  })
-                                }
-                                className="rpg-input w-full"
-                              >
-                                <option value="">✨ Automático (Inteligente)</option>
-                                <option value="fireball">🔥 Bola de Fogo / Explosão</option>
-                                <option value="lightning">⚡ Relâmpago Ramificado</option>
-                                <option value="frost">❄️ Gelo / Estilhaços Cristalinos</option>
-                                <option value="radiant">☀️ Pilar de Luz Radiante</option>
-                                <option value="necrotic">💀 Sombrio / Necrótico</option>
-                                <option value="poison">🧪 Veneno / Ácido Borbulhante</option>
-                                <option value="blood">🩸 Sangue / Runas Infernais</option>
-                                <option value="thunder">💥 Onda de Trovão / Choque</option>
-                                <option value="heal">💚 Espiral de Cura</option>
-                                <option value="blessing">✨ Halo de Bênção Dourada</option>
-                                <option value="arcane">🔮 Raio / Runa Arcana</option>
-                                <option value="curse">🟣 Maldição / Hex</option>
-                                <option value="arrow">🏹 Flecha / Disparo</option>
-                                <option value="slash">⚔️ Corte de Lâmina</option>
-                              </select>
                             </div>
                           </div>
                           <div className="pt-2 border-t border-white/10 space-y-2.5">
