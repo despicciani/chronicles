@@ -1,3 +1,5 @@
+import {criticalFormula} from '../src/shared/criticalDice';
+import {evaluateFormula} from '../src/shared/rulesEngine';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {campaignFixture,tokenFixture} from './fixtures';
@@ -49,4 +51,16 @@ test('Perda de recurso ou de consciência antes do clique não consome a defesa 
   assert.equal(decideDefense(c,d,'dodge'),undefined);
   assert.equal(decideDefense(c,d,'pass')?.campaign,c);
   assert.equal(decideDefense(c,{...d,phase:'damage-result'},'pass'),undefined);
+});
+
+test('critical preview and resolved damage count only dice, never the flat modifier',()=>{
+  for(const [value,n] of [[undefined,2],[1,2],[3,3],[9,4]] as const){
+    const result=evaluateFormula('1d12 + d4 + 4',undefined,undefined,{isCritDamage:true,critMultiplier:value});
+    assert.equal(result.resolvedFormula,n+'d12+'+n+'d4+4');
+    assert.equal(result.rolledDice.length,n*2);
+    assert.equal(result.total,result.rolledDice.reduce((s,d)=>s+d.value,4));
+    assert.equal(criticalFormula('1D12 + @for - 2d4',value),n+'d12 + @for - '+2*n+'d4');
+  }
+  assert.equal(criticalFormula('4 + @des',3),'4 + @des');
+  assert.equal(evaluateFormula('1d12+4',undefined,undefined,{critMultiplier:3}).resolvedFormula,'1d12+4');
 });

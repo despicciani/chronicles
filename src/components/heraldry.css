@@ -109,3 +109,6 @@
   .duel-folio.rpg-panel,.dice-folio.rpg-glass-panel {padding:12px}
   .duel-lineup {gap:3px}.duel-tray,.dice-well {padding-inline:5px}
 }
+
+.hud-skill-hint .skill-facts {font:600 12px/1.5 var(--font-ui);color:#b3cfda;padding:5px 0;margin-top:4px;border-block:1px solid #c7ab742b}
+.skill-inscription > span.action-reach {font-size:11px;color:#b7cbd4}

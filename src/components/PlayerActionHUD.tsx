@@ -13,7 +13,8 @@ import { RollMounts } from './RollMounts';
 import { SkillHint } from './SkillHint';
 import { HeroMedal, EconomySeal } from './HudHeraldry';
 import { AbilityIcon } from './AbilityIcon';
-import { checkCharacterResource } from '../shared/abilityResources';
+import {actionFacts} from './actionFacts';
+import { checkCharacterResource,getAbilityUsesRemaining } from '../shared/abilityResources';
 import { searchText } from '../utils/searchText';
 import {
   AlertTriangle,
@@ -3584,6 +3585,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 hotkey?: number;
                 title: string;
                 subtitle: string;
+                facts?:ReturnType<typeof actionFacts>;
                 tooltip: string;
                 description?: string;
                 icon: React.ReactNode;
@@ -3620,12 +3622,13 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   const access = weaponAccess(hero, atk.weaponItemId, campaign.compendium);
                   const preview = damagePreview(atk, stats, hero);
                   return {
+                    facts:actionFacts({...atk,damageFormula:preview.formula},hero,campaign,'weapon'),
                     key: `slot-atk-${atk.id}`,
                     category: 'attacks', weapon:true, blocked:Boolean(access.blocked)||isDead,
                     hotkey: hotkey <= 9 ? hotkey : undefined,
                     title: atk.name,
                     subtitle: isSel ? 'Cancelar' : preview.label,
-                    tooltip: ['Dano: ' + preview.formula, 'Acerto: ' + weaponAttackFormula(atk.attackBonusFormula, stats!, hero, access.untrained), atk.range, atk.notes, access.untrained ? 'Arma sem proficiência: desvantagem no acerto' : undefined].filter(Boolean).join(' • '),
+                    tooltip: ['Dano: ' + preview.formula, 'Acerto: ' + weaponAttackFormula(atk.attackBonusFormula, stats!, hero, access.untrained), atk.notes, access.untrained ? 'Arma sem proficiência: desvantagem no acerto' : undefined].filter(Boolean).join(' • '),
                     icon: <Swords className="w-3.5 h-3.5 text-[#d6575b]" />,
                     imageUrl: atk.imageUrl,
                     economy:'Padrão', costLabel: 'Ação',
@@ -3658,12 +3661,13 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   const access = weaponAccess(hero, wp.id, campaign.compendium);
                   const preview = damagePreview(wp, stats, hero);
                   return {
+                    facts:actionFacts({...wp,damageFormula:preview.formula},hero,campaign,'weapon'),
                     key: `slot-wp-${wp.id}`, rule:wp.publicToPlayers?'Item/'+wp.id:undefined,
                     category: 'attacks', weapon:true, blocked:Boolean(access.blocked)||isDead,
                     hotkey: hotkey <= 9 ? hotkey : undefined,
                     title: wp.name,
                     subtitle: isSel ? 'Cancelar' : preview.label,
-                    tooltip: ['Dano: ' + preview.formula, 'Acerto: ' + weaponAttackFormula(wp.attackFormula || '', stats!, hero, access.untrained), wp.range, wp.description, access.untrained ? 'Arma sem proficiência: desvantagem no acerto' : undefined].filter(Boolean).join(' • '),
+                    tooltip: ['Dano: ' + preview.formula, 'Acerto: ' + weaponAttackFormula(wp.attackFormula || '', stats!, hero, access.untrained), wp.description, access.untrained ? 'Arma sem proficiência: desvantagem no acerto' : undefined].filter(Boolean).join(' • '),
                     icon: <Swords className="w-3.5 h-3.5 text-[#d4ad5c]" />,
                     economy:'Padrão', costLabel: 'Ação',
                     untrained: access.untrained,
@@ -3698,17 +3702,14 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   );
                   const hitDamage = abilityDamagePreview(ab, stats, hero);
                   return {
+                    facts:actionFacts(ab,hero,campaign,'ability'),
                     key: `slot-qab-${ab.id}`, rule:'Pessoal/'+hero.id+'/'+ab.id,
                     imageUrl: ab.iconId ? undefined : ab.imageUrl,
                     category: 'spells',
                     hotkey: hotkey <= 9 ? hotkey : undefined,
                     title: ab.name,
                     description: [hitDamage?.formula, ab.description].filter(Boolean).join(' • '),
-                    subtitle: hitDamage && !isSel ? hitDamage.label : isSel
-                      ? 'Cancelar'
-                      : ab.costMp > 0
-                        ? `${ab.costMp} ${campaign.settings.resourceShort}`
-                        : ab.actionType,
+                    subtitle: isSel ? 'Cancelar' : hitDamage?.label || '',
                     tooltip: `${ab.name} • ${ab.actionType} • ${ab.description}`,
                     icon: <AbilityIcon ability={ab} />,
                     economy:cost, amount:ab.costMp, resource:ab.costResourceId,
@@ -3738,14 +3739,8 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   const cost = toEconomyCost(ab.actionType);
                   const spent = isActionSlotSpent(cost);
                   const resource = checkCharacterResource(hero, ab.costMp, ab.costResourceId, campaign);
-                  const maxUses = ab.maxUsesPerRest && ab.maxUsesPerRest > 0 ? ab.maxUsesPerRest : null;
-                  const remUses =
-                    maxUses !== null
-                      ? typeof hero.abilityUsesRemaining?.[ab.id] === 'number'
-                        ? Math.max(0, hero.abilityUsesRemaining[ab.id])
-                        : maxUses
-                      : null;
-                  const outOfUses = remUses !== null && remUses <= 0;
+                  const remUses=getAbilityUsesRemaining(hero,ab);
+                  const outOfUses=remUses===0;
                   const isSel = Boolean(
                     pendingAttackChoice &&
                       pendingAttackChoice.attackerCharacterId === hero.id &&
@@ -3753,6 +3748,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   );
                   const hitDamage = abilityDamagePreview(ab, stats, hero);
                   return {
+                    facts:actionFacts(ab,hero,campaign,'ability'),
                     key: `slot-cab-${ab.id}`, rule:ab.publicToPlayers?'Habilidade/'+ab.id:undefined,
                     imageUrl: ab.iconId ? undefined : ab.imageUrl,
                     category: 'spells',
@@ -3760,25 +3756,11 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     title: ab.name,
                     description: [ab.requiresConcentration && (hero.concentratingSpell && hero.concentratingSpell!==ab.name
                       ? 'Substitui a concentração em '+hero.concentratingSpell : 'Exige concentração'), hitDamage?.formula, ab.description].filter(Boolean).join(' • '),
-                    subtitle: hitDamage && !isSel ? hitDamage.label : isSel
-                      ? 'Cancelar'
-                      : remUses !== null
-                        ? `${remUses}/${maxUses}`
-                        : ab.costMp > 0
-                          ? `${ab.costMp} ${
-                              ab.costResourceId === 'hp'
-                                ? 'PV'
-                                : ab.costResourceId && ab.costResourceId !== 'mp'
-                                  ? campaign.compendium.customResources?.find(
-                                      (r) => r.id === ab.costResourceId
-                                    )?.shortName || campaign.settings.resourceShort
-                                  : campaign.settings.resourceShort
-                            }`
-                          : ab.actionType,
+                    subtitle: isSel ? 'Cancelar' : hitDamage?.label || '',
                     tooltip: `${ab.name} • ${ab.actionType} • ${ab.range} • ${ab.description}`,
                     icon: <AbilityIcon ability={ab} />,
                     economy:cost, amount:ab.costMp, resource:ab.costResourceId,
-                    costLabel: costText(cost, ab.costMp, ab.costResourceId),
+                    costLabel: [costText(cost, ab.costMp, ab.costResourceId),remUses!==null&&remUses+'/'+ab.maxUsesPerRest+(ab.maxUsesPerRest===1?' uso':' usos')].filter(Boolean).join(' · '),
                     reason: isDead ? 'Herói caído' : isSel ? undefined : outOfUses ? 'Sem usos restantes' : !resource.ok ? resource.error : spent ? economyReason(cost) : undefined,
                     blocked: isDead || outOfUses,
                     disabled: isDead || (!isSel && (spent || !resource.ok || outOfUses)),
@@ -3825,7 +3807,10 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       pendingAttackChoice.actionTitle === ab.name
                   );
                   const hitDamage = abilityDamagePreview(ab, stats, hero);
+                  const remUses=getAbilityUsesRemaining(hero,ab);
+                  const outOfUses=remUses===0;
                   return {
+                    facts:actionFacts(ab,hero,campaign,'ability'),
                     key: `slot-cond-${cond.id}-${ab.id}`, rule:ab.publicToPlayers?'Habilidade/'+ab.id:undefined,
                     imageUrl: ab.iconId ? undefined : ab.imageUrl,
                     category: 'spells',
@@ -3836,9 +3821,10 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     tooltip: `[${cond.name}] ${ab.name} • ${ab.actionType} • ${ab.description}`,
                     icon: <AbilityIcon ability={ab} />,
                     economy:cost, amount:ab.costMp, resource:ab.costResourceId,
-                    costLabel: costText(cost, ab.costMp, ab.costResourceId),
-                    reason: isDead ? 'Herói caído' : isSel ? undefined : !resource.ok ? resource.error : spent ? economyReason(cost) : undefined,
-                    disabled: isDead || (!isSel && (spent || !resource.ok)),
+                    costLabel: [costText(cost, ab.costMp, ab.costResourceId),remUses!==null&&remUses+'/'+ab.maxUsesPerRest+(ab.maxUsesPerRest===1?' uso':' usos')].filter(Boolean).join(' · '),
+                    reason: isDead ? 'Herói caído' : isSel ? undefined : outOfUses ? 'Sem usos restantes' : !resource.ok ? resource.error : spent ? economyReason(cost) : undefined,
+                    blocked:isDead||outOfUses,
+                    disabled: isDead || (!isSel && (spent || !resource.ok || outOfUses)),
                     selected: isSel,
                     accentColor: cond.color || '#d4ad5c',
                     onClick: () =>
@@ -3872,6 +3858,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     const outOfCharges = maxCharges > 0 && chargesRemaining <= 0;
                     const hitDamage = abilityDamagePreview(ab, stats, hero);
                     return {
+                      facts:actionFacts(ab,hero,campaign,'item'),
                       key: `slot-chg-${inventoryEntryId}`, rule:ab.publicToPlayers?'Habilidade/'+ab.id:undefined,
                       imageUrl: ab.iconId ? undefined : ab.imageUrl || itemDef.imageUrl,
                       category: 'items',
@@ -3916,7 +3903,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
               const matchesSearch = (text: string) => !q || searchText(text).includes(q);
 
               const matchSlot=(s:DirectSlot)=>(!availableOnly||!s.disabled) && (costFilter==='all'||s.economy===costFilter)
-                && matchesSearch([s.title,s.subtitle,s.tooltip,s.description,s.costLabel].filter(Boolean).join(' '));
+                && matchesSearch([s.title,s.subtitle,s.tooltip,s.description,s.costLabel,s.facts?.tags,s.reason].filter(Boolean).join(' '));
               const attackSlots = allDirectSlots.filter(
                 (s) => s.category === 'attacks' && matchSlot(s)
               );
@@ -4107,7 +4094,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 !showPlayerActions && !showSkillsMenu && !showRestMenu && !showSceneMenu && !showPrivateNotes;
               const hintProps = (slot: DirectSlot) => ({
                 'data-skill-name': slot.title, 'data-skill-cost': slot.costLabel,
-                'data-skill-detail': slot.description ?? slot.tooltip, 'data-skill-reason': slot.reason,
+                'data-skill-facts':slot.facts?.hint, 'data-skill-detail': slot.description ?? slot.tooltip, 'data-skill-reason': slot.reason,
               });
               const renderActionSlotCard = (slot: DirectSlot) => (
                 <div key={slot.key} className="skill-tile" data-school={slot.category}
@@ -4123,6 +4110,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       <strong>{slot.title}</strong>
                       {slot.untrained && <WeaponTrainingWarning />}
                       {slot.subtitle && slot.subtitle !== slot.costLabel && <span>{slot.subtitle}</span>}
+                      {slot.facts?.tags&&<span className="action-reach">{slot.facts.tags}</span>}
                       {(slot.reason || slot.costLabel) && <small>{slot.reason || slot.costLabel}</small>}
                     </span>
                   </button>

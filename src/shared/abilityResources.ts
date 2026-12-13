@@ -1,7 +1,7 @@
 import { getCharacterCustomResourceState } from './rulesEngine';
 import type { CampaignState, Character } from './types';
 
-function getAbilityUsesRemaining(
+export function getAbilityUsesRemaining(
   char: Character,
   ability: { id: string; maxUsesPerRest?: number } | undefined
 ): number | null {

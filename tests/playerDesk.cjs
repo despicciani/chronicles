@@ -20,8 +20,21 @@ let server;
 app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
+  if(process.argv.includes('--axe-critical')){
+    const seed=await build({entryPoints:['tests/fixtures.ts'],platform:'node',format:'cjs',bundle:true,write:false});
+    const fixturePath=path.join(temp,'seed.cjs');
+    fs.writeFileSync(fixturePath,seed.outputFiles[0].text);
+    const legacy=require(fixturePath).campaignFixture();
+    const axe=legacy.compendium.items.find(i=>i.id==='item-machado-guerra');
+    assert.equal(axe.critMultiplier,2);
+    legacy.classicRulesRevision=1;
+    axe.critMultiplier=3;
+    legacy.compendium.items.push({...axe,id:'other-axe'});
+    fs.mkdirSync(path.join(temp,'campaign','campaigns'),{recursive:true});
+    fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
+  }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.76').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.77').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -68,6 +81,10 @@ app.whenReady().then(async () => {
     return {run,w};
   };
   const gm=await open('gm'); let player=await open('player');
+  if(process.argv.includes('--axe-critical')){
+    assert.deepEqual(await gm.run("['item-machado-guerra','other-axe'].map(id=>table.campaign.compendium.items.find(i=>i.id===id)?.critMultiplier)"),[2,3]);
+    assert.equal(await gm.run("table.campaign.classicRulesRevision"),2);
+  }
   await gm.run(`table.updateCampaign(prev=>{
     const c=fixture();c.id=prev.id;
     const [a,b]=c.characters; a.ownerPlayerId='player'; a.mp=6; b.mp=6;
@@ -800,6 +817,57 @@ app.whenReady().then(async () => {
     await until(()=>guest.run("table.myCharacter?.ownerPlayerId==='guest'"),'new owner');
     assert.equal(await guest.run("table.myCharacter.hp"),hp);
     console.log('PASS reserved hero, duplicate import, reconnect and approved transfer');return;
+  }
+  if(process.argv.includes('--axe-critical')){
+    await gm.run(`table.updateCampaign(c=>{
+      const axe=c.compendium.items.find(i=>i.id==='item-machado-guerra');
+      if(axe.critMultiplier!==2)throw Error('Unexpected starter axe critical');
+      const [a,b]=c.characters;
+      return {...c,characters:[{...a,inventory:[{id:'axe',itemId:axe.id,quantity:1,equipped:true}],customAttacks:[],
+        customAbilities:[{id:'blood',name:'Pacto rubro',costMp:2,costResourceId:'hp',actionType:'Padrão',range:'Ranged',attackFormula:'1d20'}],
+        activeConditionIds:['blessed'],abilityUsesRemaining:{pulse:0}},
+        {...b,activeConditionIds:['cond-paralisado']},...c.characters.slice(2)],
+        compendium:{...c.compendium,abilities:[...c.compendium.abilities,{id:'pulse',name:'Pulso',actionType:'Padrão',maxUsesPerRest:1,costMp:0}],
+        conditions:[...c.compendium.conditions,{id:'blessed',name:'Vigília',grantedAbilityIds:['pulse'],modifiers:[]}],
+        items:c.compendium.items}};
+    })`);
+    await until(()=>run("table.myCharacter?.inventory[0]?.id==='axe'"),'axe equipped');
+    for(const c of [gm,player]){
+      await until(()=>c.run("table.campaign.classicRulesRevision===2 && table.campaign.compendium.items.find(i=>i.id==='item-machado-guerra')?.critMultiplier===2"),'legacy axe upgraded');
+    }
+
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'a'}));void 0");
+    const axe='.skill-command[data-skill-name="Machado de Guerra"]';
+    await until(()=>run("!!document.querySelector("+JSON.stringify(axe)+")"),'axe available');
+    assert.ok(await run("document.querySelector('.skill-command[data-skill-name=Pulso]').disabled"));
+    const blood=await run("Array.from(document.querySelectorAll('.skill-command')).find(b=>b.textContent.includes('Pacto rubro')).textContent");
+    assert.match(blood,/2 PV/);assert.match(blood,/À distância · 18 m/);assert.doesNotMatch(blood,/PM/);
+    await run("document.querySelector("+JSON.stringify(axe)+").scrollIntoView({block:'nearest'})");
+    await wait(450);
+    await run("document.querySelector("+JSON.stringify(axe)+").dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))");
+    await until(()=>run("document.querySelector('#hud-skill-hint')?.textContent.includes('2d12')"),'critical formula on hover');
+    await shot('machado77');
+    await click(axe);
+    await until(()=>run("!!table.pendingAttackChoice"),'targeting');
+    await run("Math.random=()=>0.6;table.startCombatDuel(table.pendingAttackChoice,table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[1]);void 0");
+    await until(()=>run("table.activeDuel?.phase==='ready-attack'"),'axe duel');
+    await run('table.rollDuelAttack()');
+    await until(()=>run("table.activeDuel?.phase==='attack-result'"),'critical');
+    for(const c of [player,gm]){
+      await until(()=>c.run("table.activeDuel?.isCrit && table.activeDuel.autoCritOnHit && table.activeDuel.critMultiplier===2"),'automatic critical');
+    }
+    await gm.run("table.dismissDuelReaction()");
+    await until(()=>run("document.querySelector('.duel-tray')?.textContent.includes('2d12')"),'button shows double dice');
+    await shot('critico77');
+    await run('table.rollDuelDamage()');
+    for(const c of [player,gm]){
+      await until(()=>c.run("table.activeDuel?.phase==='damage-result'"),'critical damage');
+      assert.deepEqual(await c.run("table.activeDuel.damageRolledDice.map(d=>d.sides)"),[12,12]);
+      assert.match(await c.run("table.activeDuel.resolvedDamageFormula"),/^2d12/);
+      assert.equal(await c.run("table.activeDuel.damageTotal"),await c.run("table.activeDuel.damageRolledDice.reduce((s,d)=>s+d.value,0)+Number(table.activeDuel.resolvedDamageFormula.slice(4))"));
+    }
+    await shot('dano77');
+    console.log('PASS hero resource, granted ability uses, axe vs paralysis, 2d12 plus one flat modifier on GM and player');return;
   }
   if(process.argv.includes('--scene-cast')){
     const data=fs.readFileSync('public/paperdoll/arcane.jpg').toString('base64');

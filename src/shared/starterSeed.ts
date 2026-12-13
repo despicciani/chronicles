@@ -571,7 +571,7 @@ export function createStarterCampaign(): CampaignState {
           damageType: 'Corte',
           range: 'Corpo a Corpo (1,5m)',
           critRange: 20,
-          critMultiplier: 3,
+          critMultiplier: 2,
         },
         {
           id: 'item-arco-longo',
@@ -1100,7 +1100,7 @@ export function createStarterCampaign(): CampaignState {
         templates: [],
       },
     ],
-    classicRulesRevision: 1,
+    classicRulesRevision: 2,
     activeMapId: 'map-cripta',
     combat: {
       active: false,

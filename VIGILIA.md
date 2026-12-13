@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 77 · Dados do crítico
+
+A ficha e as ações mostram o crítico da arma. O Machado de Guerra padrão passa a ter crítico ×2 nas mesas novas e antigas. O dano de 1d12 + FOR vira 2d12 + FOR. A paralisia de um alvo adjacente torna o acerto crítico. O multiplicador vem da arma. O botão de rolar e o resultado mostram os dados já multiplicados.
+
+Em **Ações**, confira o alcance e a área. Passe o mouse para ver o saldo após o custo. As habilidades pessoais mostram o recurso certo e as concedidas por condições respeitam o limite de usos na barra.
+
 ## Vigília 76 · Resumos da jornada
 
 Abra uma cena no **Diário da jornada → Preparar resumo → Montar resumo**. Escolha o personagem, o lugar, a sequência, as decisões, as cenas marcadas ou as mais recentes. Uma busca no arquivo também vira seleção. A prévia é privada. **Usar no rascunho** preserva a trilha e as legendas das cenas em comum. **Restaurar rascunho anterior** recupera a última montagem neste computador.

@@ -12,6 +12,7 @@ type Choice=PlannedStep & {
   selected:boolean;
   reason?:string;
   costLabel?:string;
+  facts?:{hint:string};
   subtitle:string;
   imageUrl?:string;
   untrained?:boolean;
@@ -37,7 +38,7 @@ export function PlanShortcuts({hero,campaign,slots,keys,resolve,edit,fold}:{
       const detail=missing||s.reason||(s.weapon && s.costLabel ? cost+' · '+s.subtitle : cost);
       return <button type="button" className="v-plan-pick" key={key} disabled={s.disabled}
         aria-label={s.title+' · '+detail+(s.untrained?' · Desvantagem por falta de proficiência':'')}
-        data-skill-name={s.title} data-skill-cost={cost} data-skill-detail={s.description||s.tooltip}
+        data-skill-name={s.title} data-skill-facts={s.facts?.hint} data-skill-cost={cost} data-skill-detail={s.description||s.tooltip}
         data-skill-reason={s.reason} onClick={s.onClick}>
         {s.imageUrl?<img src={resolve(s.imageUrl)} alt=""/>:s.icon}
         <span>{s.title}<small>{detail}</small></span>

@@ -1,3 +1,4 @@
+import {criticalFormula} from './criticalDice';
 import type {CampaignState,CombatState,CombatDuelState,CombatLogEntry} from './types';
 import {computeCharacterStats,formatSigned,isTokenIncapacitated,resolveFormulaVariablesToRaw} from './rulesEngine';
 import {decrementAbilityUse,deductCharacterResource} from './abilityResources';
@@ -35,8 +36,8 @@ export function defenseOptions(c:CampaignState,d:CombatDuelState){
 export function dodgeRange(c:CampaignState,d:CombatDuelState){
   const hero=c.characters.find(h=>h.id===d.attackerCharacterId);
   const raw=resolveFormulaVariablesToRaw(d.damageFormula||'',hero&&computeCharacterStats(hero,c),hero);
-  const multiplier=d.isCrit?Math.max(2,Math.min(4,Math.floor(d.critMultiplier||2))):1;
-  const range=damageBounds(raw.replace(/(\d*)d(\d+)/gi,(_,n,s)=>Number(n||1)*multiplier+'d'+s));
+  const formula=d.isCrit?criticalFormula(raw,d.critMultiplier):raw;
+  const range=damageBounds(formula);
   if(!range)return;
   const half=(v:number)=>Math.max(1,Math.floor(v/2));
   return {...range,low:half(range.min),high:half(range.max)};

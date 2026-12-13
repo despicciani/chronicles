@@ -1,3 +1,4 @@
+import {criticalFormula,criticalMultiplier} from './criticalDice';
 import {attackRange,rangedAttack,linkedRange} from './attackRange';
 import {validLook} from './strikeHero';
 import { creatureAbility, npcSkillManaCost } from './npcMana';
@@ -1592,7 +1593,7 @@ export function evaluateFormula(
 
       // Multiply dice on critical hit damage if requested (supports x2, x3 weapon critMultiplier!)
       if (options?.isCritDamage) {
-        const mult = Math.max(2, Math.min(4, Math.floor(options.critMultiplier || 2)));
+        const mult = criticalMultiplier(options.critMultiplier);
         count *= mult;
       }
 
@@ -1660,7 +1661,7 @@ export function evaluateFormula(
     d20Natural,
     isCrit,
     isFumble,
-    resolvedFormula: formula,
+    resolvedFormula: options?.isCritDamage?criticalFormula(formula,options.critMultiplier):formula,
     details: detailParts.join(' ').replace(/^\+/, ''),
   };
 }

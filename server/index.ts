@@ -751,6 +751,12 @@ function normalizeCampaign(c: CampaignState): CampaignState {
       })}))
     }};
   }
+  if ((c.classicRulesRevision ?? 0) < 2) {
+    const items=(c.compendium?.items||[]).map(item=>
+      item.id==='item-machado-guerra'&&item.critMultiplier===3
+        ? {...item,critMultiplier:2} : item);
+    c={...c,classicRulesRevision:2,compendium:{...c.compendium,items}};
+  }
   const existingConds = (c.compendium?.conditions || []).map(condition => {
     if (condition.id === 'cond-furia' && condition.resistances === undefined) return { ...condition, resistances: ['Corte', 'Perfuração', 'Concussão'] };
     if (condition.id === 'cond-molhado' && condition.vulnerabilities === undefined) return { ...condition, vulnerabilities: ['Elétrico', 'Gelo'] };

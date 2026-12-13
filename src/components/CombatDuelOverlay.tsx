@@ -1,3 +1,4 @@
+import {criticalFormula,criticalMultiplier} from '../shared/criticalDice';
 import {DuelImpact} from './DuelImpact';
 import {duelImpact} from '../shared/duelImpact';
 import {concealHealth} from '../shared/combatOutcome';
@@ -490,7 +491,7 @@ export const CombatDuelOverlay: React.FC = () => {
                         <div className="inline-flex items-center gap-2 px-4 py-1 rounded-md bg-amber-950/70 border border-amber-400/70 text-amber-200 font-display font-bold text-xs tracking-wider shadow">
                           <Flame className="w-4 h-4 text-amber-400" />
                           {activeDuel.isCrit
-                            ? `ACERTO CRÍTICO! (Dados de dano ×${Math.max(2,Math.min(4,Math.floor(activeDuel.critMultiplier||2)))})`
+                            ? `ACERTO CRÍTICO! (Dados de dano ×${criticalMultiplier(activeDuel.critMultiplier)})`
                             : `ACERTOU! Superou a CA ${displayedAc}!`}
                         </div>
                       )}
@@ -517,7 +518,7 @@ export const CombatDuelOverlay: React.FC = () => {
                             >
                               <Sparkles className="w-4 h-4" />
                               <span>
-                                {`Rolar ${isHeal ? 'Cura' : 'Dano'} (${formatFormulaForDisplay(activeDuel.damageFormula)})${activeDuel.reactionUncannyDodgeApplied ? ' • ½ Dano' : ''}`}
+                                {`Rolar ${isHeal ? 'Cura' : 'Dano'} (${formatFormulaForDisplay(activeDuel.isCrit?criticalFormula(activeDuel.damageFormula,activeDuel.critMultiplier):activeDuel.damageFormula)})${activeDuel.reactionUncannyDodgeApplied ? ' • ½ Dano' : ''}`}
                               </span>
                             </button>
                           ) : (
