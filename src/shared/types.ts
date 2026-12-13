@@ -1624,6 +1624,8 @@ export interface VitalityRecord {
 }
 
 export interface StoryClock {
+  tone?: 'danger'|'goal';
+  revision?: number;
   id: string;
   mapId: string;
   title: string;
@@ -1659,8 +1661,8 @@ export type GmTableCommand =
   | {kind:'vault-balance'; gold:number; previous:number}
   | TravelCommand
   | DeploymentCommand
-  | { kind: 'clock'; mapId: string; title: string; steps: number }
-  | { kind: 'tick'; id: string; delta: 1 | -1 | 'remove' }
+  | { kind: 'clock'; mapId: string; title: string; steps: number; tone?: 'danger'|'goal' }
+  | { kind: 'tick'; id: string; delta: 1 | -1 | 'remove' | 'reset'; revision?:number }
   | { kind: 'quest-complete'; questId: string }
   | SkillChallengeCommand
   | { kind: 'correct'; entryId: string; revision: number; amount: number; preview?:string }

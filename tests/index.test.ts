@@ -25,6 +25,7 @@ import './rollForecast.test';
 import './chat.test';
 import './sessionRecovery.test';
 import './partyTravel.test';
+import './storyClock.test';
 import './parcel.test';
 import './mapAttack.test';
 import './turnPlan.test';

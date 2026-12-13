@@ -28,6 +28,7 @@ import { npcMana, npcManaError } from '../src/shared/npcMana';
 import {criticalMultiplier,criticalThreshold} from '../src/shared/criticalDice';
 import { duelUnavailable } from '../src/shared/duelAvailability';
 import { removeTrackedEffectsFromState } from '../src/shared/trackedEffects';
+import {changeStoryClock} from '../src/shared/storyClock';
 import {travelParty} from '../src/shared/partyTravel';
 import {deployGroup} from '../src/shared/encounter';
 import { addLateCombatants } from '../src/shared/lateCombatants';
@@ -1890,23 +1891,8 @@ io.on('connection', (socket) => {
         campaignState=travelParty(campaignState,cmd);
       } else if (cmd.kind === 'deploy') {
         campaignState=deployGroup(campaignState,cmd);
-      } else if (cmd.kind === 'clock') {
-        const clocks = campaignState.storyClocks || [];
-        if (!campaignState.maps.some(m => m.id === cmd.mapId) || typeof cmd.title !== 'string' ||
-            !cmd.title.trim() || cmd.title.length > 48 || ![4,6,8,12].includes(cmd.steps)) throw new Error('Relógio inválido.');
-        if (clocks.some(c => c.mapId === cmd.mapId)) throw new Error('Este mapa já tem um relógio.');
-        const clock = { id: crypto.randomUUID(), title: cmd.title.trim(), mapId: cmd.mapId, steps: cmd.steps, filled: 0 };
-        campaignState = { ...campaignState, storyClocks: [...clocks,clock] };
-      } else if (cmd.kind === 'tick') {
-        const clocks = campaignState.storyClocks || [];
-        const current = clocks.find(c=>c.id===cmd.id);
-        if (!current || ![1,-1,'remove'].includes(cmd.delta)) throw new Error('Relógio indisponível.');
-        if (cmd.delta === 'remove') {
-          campaignState = {...campaignState, storyClocks: clocks.filter(c=>c.id!==cmd.id)};
-        } else {
-          const filled = Math.max(0, Math.min(current.steps,current.filled+cmd.delta));
-          campaignState = {...campaignState, storyClocks: clocks.map(c=>c===current?{...c,filled}:c)};
-        }
+      } else if (cmd.kind==='clock'||cmd.kind==='tick') {
+        campaignState=changeStoryClock(campaignState,cmd,()=>crypto.randomUUID());
       } else if (cmd.kind === 'challenge') {
         campaignState = applyChallengeCommand(campaignState, cmd);
         if (activeSkillCheck?.challengeId === cmd.id &&

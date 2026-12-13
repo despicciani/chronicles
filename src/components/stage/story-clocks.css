@@ -1,0 +1,32 @@
+.v-clock{position:fixed;left:76px;bottom:calc(106px + var(--v-dock-height,70px));z-index:23;max-width:min(320px,35vw);max-height:40vh;overflow:auto;scrollbar-width:thin;padding:5px 10px;color:#ead7ae;background:linear-gradient(120deg,#1d1915f7,#0a0e12f5);border:1px solid #937449;border-radius:13px 3px;box-shadow:0 5px 18px #0009}
+.v-clock header,.v-clock button,.scene-meter div,.clock-entry,.clock-entry>div,.clock-desk form>div{display:flex;align-items:center;gap:6px}
+.v-clock header{justify-content:space-between;font:600 12px var(--font-display);color:#ccb382}
+.v-clock button{padding:4px;cursor:pointer;border-radius:4px}
+.v-clock button:hover:enabled{color:#ffedc4;background:#ffda921c}
+.v-clock button:disabled{opacity:.33}
+.v-clock svg{width:14px;height:14px;flex:none}
+.v-clock button[aria-expanded=false]>svg{transform:rotate(-90deg)}
+.v-clock header small{display:flex;font:600 12px var(--font-ui)}
+.v-clock [data-done=true]{color:#ffe4ac}
+.scene-meter{--glow:#efad70;padding:7px 2px;font:13px var(--font-ui);min-width:0;flex:1}
+.v-clock .scene-meter{border-top:1px solid #977d4b55}
+.scene-meter[data-goal=true]{--glow:#8dd9cb}
+.scene-meter strong{flex:1;overflow-wrap:anywhere;color:#f7ebce}
+.scene-meter div>svg,.scene-meter small,.scene-meter span{color:var(--glow);flex:none;font-size:12px}
+.scene-meter [role=progressbar]{margin:5px 3px 2px;transform:skew(-22deg);gap:3px}
+.scene-meter i{height:5px;flex:1;background:#49423b;transition:background .3s}
+.scene-meter i[data-lit=true]{background:var(--glow);box-shadow:0 0 6px color-mix(in srgb,var(--glow) 42%,transparent)}
+.scene-meter span:not(:empty){display:block;margin-top:6px}
+.scene-meter[data-full=true] strong{color:var(--glow)}
+@media(prefers-reduced-motion:no-preference){
+.scene-meter[data-full=true] [role=progressbar]{animation:clock-light 1.1s ease-out}
+@keyframes clock-light{30%{filter:brightness(1.6);transform:skew(-22deg) scaleY(1.6)}}}
+.clock-desk .v-form{padding:16px 22px 22px}
+.clock-desk .v-form>small{color:#c3b59c}
+.clock-entry{gap:22px;border-bottom:1px solid #8e744942;padding-bottom:7px}
+.clock-desk form{display:grid;gap:14px;margin-top:8px}
+.clock-desk form>div{flex-wrap:wrap}
+.clock-desk form label{display:grid;gap:6px}
+.clock-desk button[aria-pressed=true]{border-color:#d0aa68;background:#513c2699;color:#fff0cd}
+.clock-desk .v-gold{margin-left:auto}
+.clock-desk [role=alert],.scene-meter [role=alert]{color:#ffad95}

@@ -27,6 +27,7 @@ import { findHelpRecipient, resolveJump } from '../shared/combatManeuvers';
 import {signalLifetime,type SignalReceipt} from '../shared/mapSignals';
 import {impactInitiative} from '../shared/impactInitiative';
 import {impactMap} from '../shared/impactTarget';
+import {changeStoryClock} from '../shared/storyClock';
 import {editBattle} from '../shared/battleArchive';
 import {payBattle} from '../shared/battleRewards';
 import { applyXp, eligibleForPartyReward } from '../shared/partyRewards';
@@ -10992,6 +10993,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             } else if (command.kind === 'challenge' && !serverUrlRef.current) {
               applyChallengeCommand(campaignRef.current, command);
               updateCampaign(prev => applyChallengeCommand(prev, command));
+            } else if((command.kind==='clock'||command.kind==='tick')&&!socket&&!serverUrlRef.current){
+              const id=crypto.randomUUID();
+              changeStoryClock(campaignRef.current,command,()=>id);
+              updateCampaign(prev=>changeStoryClock(prev,command,()=>id));
             } else if(command.kind==='battle-archive'&&!socket&&!serverUrlRef.current){
               updateCampaign(prev=>editBattle(prev,command));
             } else if(command.kind==='battle-xp'&&!socket&&!serverUrlRef.current){
@@ -11002,7 +11007,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               updateCampaign(prev => correctVitality(prev, command.entryId, command.revision, command.amount,command.preview));
             } else throw new Error('A sala está desconectada.');
           } catch (error) {
-            if((command.kind==='correct'&&command.preview!==undefined)||command.kind==='battle-archive'||command.kind==='battle-xp'||command.kind==='deploy'||command.kind==='travel'||command.kind==='vault-balance'||command.kind==='vault-access')throw error;
+            if(command.kind==='clock'||command.kind==='tick'||(command.kind==='correct'&&command.preview!==undefined)||command.kind==='battle-archive'||command.kind==='battle-xp'||command.kind==='deploy'||command.kind==='travel'||command.kind==='vault-balance'||command.kind==='vault-access')throw error;
             await openAlertDialog(error instanceof Error ? error.message : 'Verifique a conexão e o histórico.', 'Comando da mesa');
           }
         },

@@ -84,17 +84,7 @@
   overflow-y:auto;scrollbar-width:thin;scrollbar-color:#806747 transparent;
 }
 .table-interior .v-gm-drawer{max-width:calc(100vw - 85px)}
-.v-clock {position:fixed;left:76px;bottom:calc(106px + var(--v-dock-height,70px));z-index:23;max-width:min(320px,35vw);padding:8px 12px;color:#e8cf9d;background:linear-gradient(120deg,#171514f5,#090c10ed);border:1px solid #987649;border-radius:12px 3px;box-shadow:0 4px 15px #0008}
-.v-clock div {display:flex;align-items:center;gap:6px;font:13px var(--font-ui)}
-.v-clock strong {overflow-wrap:anywhere}
-.v-clock svg,.v-clock small {flex:none}
-.v-clock button {padding:3px;cursor:pointer}
-.v-clock button:disabled {opacity:.35}
-.v-clock [role=progressbar] {margin:6px 3px 1px;transform:skew(-22deg);gap:3px}
-.v-clock i {height:5px;flex:1;background:#423831;transition:background .5s}
-.v-clock i[data-lit=true]{background:#e9b96c;box-shadow:0 0 6px #ca862d77}
-.v-clock[data-full=true] {color:#ffb9a0;border-color:#b85837}
-.v-clock[data-full=true] i {background:#ed7245}
+
 
 .v-director fieldset {min-width:0;border:0;padding:0}
 .v-media {display:flex;align-items:stretch;gap:6px;min-width:0}

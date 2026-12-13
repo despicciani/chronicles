@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 98 · Relógios da cena
+
+Use **Ctrl+K → Relógio de tensão** para marcar até três acontecimentos no mesmo mapa. A ampulheta de cobre acompanha uma ameaça e a bandeira verde acompanha um objetivo. Cada marcador tem 4, 6, 8 ou 12 etapas. O mestre controla o avanço manualmente. Ao faltar uma etapa ou completar o relógio, a indicação muda para todos que estejam vendo o mapa.
+
+Clique em **Nesta cena** para recolher o painel só na sua tela. A pena abre o controle do mestre para criar outro relógio, reiniciar ou retirar um marcador. O progresso de cada relógio permanece independente.
+
 ## Vigília 97 · Formações salvas
 
 No Atlas, abra **Viagem do grupo → Formações**. Salvar registra todas as posições da prévia em relação à entrada. O modelo fica neste computador e pode ser usado em outros mapas da mesma campanha. Ao aplicar, só os viajantes presentes no modelo ganham posições fixas. Os demais continuam no automático.

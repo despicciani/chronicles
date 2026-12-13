@@ -4,7 +4,7 @@ import {RuleReference,RuleMark,ruleIndex,ruleKind,type Rule} from './RuleReferen
 import {restoreTablePanels} from './DraggablePanel';
 import {PackDelivery} from './PackDelivery';
 import {PartyTravel} from './stage/PartyTravel';
-import { Star, PanelsTopLeft, Archive, Package, MapPin, Clapperboard, Hourglass, Minus, Plus, BookOpen, CloudRain, Compass, Dices, Eye, Feather, Moon, Search, Sparkles, Sun, User, X, type LucideIcon } from 'lucide-react';
+import { Star, PanelsTopLeft, Archive, Package, MapPin, Clapperboard, Hourglass, BookOpen, CloudRain, Compass, Dices, Eye, Feather, Moon, Search, Sparkles, Sun, User, X, type LucideIcon } from 'lucide-react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import {readBookmarks,tableSearch} from '../utils/tableSearch';
 import { searchText } from '../utils/searchText';
@@ -17,6 +17,7 @@ import { StrikeGallery } from './StrikeGallery';
 import {openDeployment} from '../services/deployment';
 import { Journey } from './Journey';
 import './vigilia.css';
+import {ClockDesk,ClockHud} from './stage/StoryClocks';
 
 const moods = [
   { title:'Vigília sob chuva', weather:'rain', timeOfDay:'night', Icon:CloudRain },
@@ -29,13 +30,11 @@ type Action = { rule?:string; bookmark?:string; title:string; hint:string; Icon:
 type Props = { open:(id:ActiveModalType)=>void; chronicle:()=>void; blocked:boolean };
 
 export function Vigil({open, chronicle, blocked}: Props) {
-  const {campaign,role,myPlayerId,activeCharacterId,myCharacter,strikeReels,sceneView,runGmCommand,updateCampaign,viewedMapId,quickRollFormula,showTacticalAlert} =
-    useCampaignFields('campaign','role','myPlayerId','activeCharacterId','myCharacter','strikeReels','sceneView','runGmCommand','updateCampaign','viewedMapId','quickRollFormula','showTacticalAlert');
+  const {campaign,role,myPlayerId,activeCharacterId,myCharacter,strikeReels,sceneView,updateCampaign,viewedMapId,quickRollFormula,showTacticalAlert} =
+    useCampaignFields('campaign','role','myPlayerId','activeCharacterId','myCharacter','strikeReels','sceneView','updateCampaign','viewedMapId','quickRollFormula','showTacticalAlert');
   const [objective,setObjective]=useState<string>();
   const [memory,setMemory]=useState<string>();
   const [mode,setMode] = useState<'index'|'director'|'clock'|'journey'|'evidence'|'gallery'|'recap'|null>(null);
-  const [clockTitle,setClockTitle] = useState('');
-  const [steps,setSteps] = useState(6);
   const [focus,setFocus] = useState(false);
   const [query,setQuery] = useState('');
   const [cursor,setCursor] = useState(0);
@@ -62,7 +61,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
     input.current?.focus();
   }
   const map = campaign.maps.find(m=>m.id===viewedMapId);
-  const clock = campaign.storyClocks?.find(c=>c.mapId===map?.id);
+  const clocks = campaign.storyClocks?.filter(c=>c.mapId===map?.id)??[];
   useLayoutEffect(()=>{
     const dock=document.querySelector('.hud-dock-shell');
     const controls=document.querySelector<HTMLElement>('.v-map-controls');
@@ -162,7 +161,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
   const ruleId=trail[trail.length-1]||page?.rule;
   function results() {
     const list:Action[]=[];
-    if (gm && map) list.push({bookmark:'clock',title:clock?'Gerenciar relógio':'Relógio de tensão',hint:'Progresso compartilhado neste mapa',Icon:Hourglass,run:()=>setMode('clock')});
+    if (gm && map) list.push({bookmark:'clock',title:clocks.length?'Gerenciar relógios':'Relógio de tensão',hint:'Ameaças e objetivos deste mapa',Icon:Hourglass,run:()=>setMode('clock')});
     if (gm) list.push({bookmark:'director',title:'Direção de cena',hint:'Narração, arte e votação secreta',Icon:Feather,run:()=>setMode('director')});
     if (gm && map) list.push({bookmark:'cues',title:'Lembretes de cena',hint:'Marcar no mapa · só o mestre',Icon:Compass,run:()=>window.dispatchEvent(new Event('vigilia:cues'))});
     const journal=(id?:string)=>{setObjective(undefined);setMemory(id);setMode('journey');};
@@ -230,32 +229,12 @@ export function Vigil({open, chronicle, blocked}: Props) {
     <PackDelivery key={'parcel-'+campaign.id}/>
     {gm&&<PartyTravel key={campaign.id}/>}
     {!mode && !blocked && !focus && !sceneView && <QuestCompass open={id=>{setMemory(undefined);setObjective(id);setMode('journey');}}/>}
-    {clock && !focus && !sceneView && <aside className="v-clock" data-full={clock.filled===clock.steps}>
-      <div><Hourglass size={15}/><strong>{clock.title}</strong><small>{clock.filled}/{clock.steps}</small>
-      {gm && <>
-        <button aria-label="Recuar relógio" disabled={!clock.filled} onClick={()=>runGmCommand({kind:'tick',id:clock.id,delta:-1})}><Minus size={14}/></button>
-        <button aria-label="Avançar relógio" disabled={clock.filled===clock.steps} onClick={()=>runGmCommand({kind:'tick',id:clock.id,delta:1})}><Plus size={14}/></button>
-        <button title="Gerenciar relógio" onClick={()=>setMode('clock')}><Feather size={14}/></button></>}
-      </div>
-      <div role="progressbar" aria-label={clock.title} aria-valuenow={clock.filled} aria-valuemax={clock.steps}>
-        {Array.from({length:clock.steps},(_,i)=><i key={i} data-lit={i<clock.filled}/>)}
-      </div>
-    </aside>}
+    {!!clocks.length&&!focus&&!sceneView&&<ClockHud key={map?.id} clocks={clocks} gm={gm} manage={()=>setMode('clock')}/>}
     {focus && <button className="v-return" onClick={()=>setFocus(false)}><Eye size={16}/>Voltar à mesa · Esc</button>}
     {sceneView && <LiveScene key={sceneView.id} scene={sceneView}/>}
     {mode && <dialog ref={dialog} data-modal-overlay="true" onKeyDown={e=>e.stopPropagation()} className="v-dialog" aria-label="Vigília" onCancel={close}
       onClick={event=>{if(event.target===dialog.current)close();}}>
-      {mode==='recap'&&gm?<Journey recap close={close}/>:mode==='gallery'?<StrikeGallery close={close} map={map} recent={strikeReels}/>:mode==='evidence'?<FieldBook close={close}/>:mode==='journey'?<Journey objective={objective} close={close} initial={memory}/> : mode==='clock' && map && gm ? <section className="v-index">
-        <header><Hourglass/>Relógio de tensão<button onClick={close} aria-label="Fechar"><X/></button></header>
-        <div className="v-form" style={{padding:20}}>
-          {clock ? <><strong>{clock.title} · {clock.filled}/{clock.steps}</strong>
-            <button onClick={()=>{void runGmCommand({kind:'tick',id:clock.id,delta:'remove'});close();}}>Retirar relógio do mapa</button></> :
-          <><label>O que acontece quando o relógio encher?<input maxLength={48} placeholder="A guarda chega ao portão" value={clockTitle} onChange={e=>setClockTitle(e.target.value)}/></label>
-          <label>Etapas<select value={steps} onChange={e=>setSteps(Number(e.target.value))}>{[4,6,8,12].map(n=><option key={n}>{n}</option>)}</select></label>
-          <span>Todos neste mapa verão o progresso. Use + e − para controlar o ritmo.</span>
-          <button disabled={!clockTitle.trim()} className="v-gold" onClick={()=>{void runGmCommand({kind:'clock',mapId:map.id,title:clockTitle,steps});close();}}>Mostrar no mapa</button></>}
-        </div>
-      </section> : mode==='director' && gm ? <Director close={close}/> :
+      {mode==='recap'&&gm?<Journey recap close={close}/>:mode==='gallery'?<StrikeGallery close={close} map={map} recent={strikeReels}/>:mode==='evidence'?<FieldBook close={close}/>:mode==='journey'?<Journey objective={objective} close={close} initial={memory}/> : mode==='clock' && map && gm ? <ClockDesk key={map.id} map={map} clocks={clocks} close={close}/> : mode==='director' && gm ? <Director close={close}/> :
         <section className="v-index">
           {ruleId ? <RuleReference key={ruleId} id={ruleId} rules={rules} back={back} close={close}
             depth={trail.length} visit={next=>setTrail(stack=>next===page?.rule?[]:stack.includes(next)?stack.slice(0,stack.indexOf(next)+1):[...stack,next])}

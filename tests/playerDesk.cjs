@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.97').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.98').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -62,7 +62,7 @@ app.whenReady().then(async () => {
     if(!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
-    if(process.argv.includes('--radar')||process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
+    if(process.argv.includes('--scene-clocks')||process.argv.includes('--radar')||process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
     if(process.argv.includes('--bookmarks')||process.argv.includes('--scene-cast'))await run('window.watchMap=true');
     if(process.argv.includes('--gm-attack')||process.argv.includes('--save-roster')||process.argv.includes('--cues'))await run('window.watchMap=true;window.csTest=true');
     if(process.argv.includes('--seats'))await run(role==='gm'?'window.watchMap=true':'window.seatTest=true');
@@ -109,6 +109,31 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--scene-clocks')){
+    await gm.run("table.runGmCommand({kind:'clock',mapId:table.campaign.activeMapId,title:'A guarda chega',steps:4})");
+    await until(()=>gm.run("!!document.querySelector('.v-clock header button[title^=Gerenciar]')"),'clock');
+    const press=async selector=>{await gm.run("document.querySelector("+JSON.stringify(selector)+").click()");await wait(150)};
+    await press('.v-clock header button[title^=Gerenciar]');
+    await press('.clock-desk form button:nth-child(2)');
+    await gm.run("(()=>{const el=document.querySelector('.clock-desk form input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'O portal se abre');el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await wait(150);await press('.clock-desk .v-gold');
+    await until(()=>run("document.querySelectorAll('.v-clock .scene-meter').length===2 && table.campaign.storyClocks[1].tone==='goal'"),'goal');
+    assert.equal(await run("document.querySelectorAll('.v-clock .scene-meter button').length"),0);
+    const results=await gm.run("Promise.allSettled([1,2].map(()=>table.runGmCommand({kind:'tick',id:table.campaign.storyClocks[0].id,delta:1,revision:0}))).then(r=>r.map(e=>e.status).sort())");
+    assert.deepEqual(results,['fulfilled','rejected']);
+    await click('.v-clock header button');
+    assert.equal(await gm.run("document.querySelectorAll('.v-clock .scene-meter').length"),2);
+    await click('.v-clock header button');
+    for(let i=0;i<3;i++)await press('.v-clock button[aria-label="Avançar A guarda chega"]');
+    for(let i=0;i<5;i++)await press('.v-clock button[aria-label="Avançar O portal se abre"]');
+    await until(()=>run("document.querySelector('.v-clock').textContent.includes('Falta uma etapa') && document.querySelector('.v-clock').textContent.includes('concretizou')"),'two outcomes');
+    await shot('clocks98');
+    await press('.v-clock header button[title^=Gerenciar]');
+    await press('.clock-desk button[title^=Reiniciar]');
+    await press('.clock-entry>div button:last-child');
+    await until(()=>run("table.campaign.storyClocks[0].filled===0&&table.campaign.storyClocks[1].filled===5"),'reset');
+    console.log('PASS two clocks, stale tick, player controls, local collapse, warning, completion and reset');return;
+  }
   if(process.argv.includes('--radar')){
     await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,active:false},characters:c.characters.slice(0,2).map((h,i)=>({...h,hp:i?1:34,tokenMapId:c.activeMapId})),maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,gridWidth:44,tokens:m.tokens.map((t,i)=>i?{...t,hp:1,x:41,y:11}:t)})}))");
     await until(()=>run("table.campaign.characters[1].hp===1 && document.querySelector('.battle-frame')!==null"),'radar sync');
