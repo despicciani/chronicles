@@ -1115,6 +1115,8 @@ export interface CombatDuelState {
   actionCost?: ActionEconomyCost;
   autoStartCombatOnClose?: boolean;
   /** Preserves original attack choice metadata so canceling in ready-attack can refund deferred costs cleanly */
+  /** Server receipt retained across a lost NPC debit acknowledgement. */
+  npcManaPaid?: boolean;
   deferredCostCommitted?: boolean;
   isLegendaryAction?: boolean;
   costMp?: number;

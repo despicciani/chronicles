@@ -3858,7 +3858,7 @@ export function buildPendingAttackFromMonsterAttack(params: {
     diceSkin: diceSkin || 'blood',
     costMp: token.type === 'npc' ? npcSkillManaCost(linkedAb) : undefined,
     actionTitle: titlePrefix ? `${titlePrefix}${attack.name}` : attack.name,
-    attackFormula: skipAttackRoll ? undefined : `1d20 + ${attack.attackBonus}`,
+    attackFormula: skipAttackRoll ? undefined : `1d20 + ${Number.isFinite(attack.attackBonus)?attack.attackBonus:0}`,
     damageFormula: isCondOnly ? undefined : resolvedDamageFormula || undefined,
     damageType: resolvedDamageType || undefined,
     range: linkedRange(attack,campaign.compendium) || attack.range || linkedAb?.range || (resolvedAoeShape ? 'Distância Média (18m)' : 'Corpo a Corpo (1,5m)'),

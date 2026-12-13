@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.80').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.81').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -64,7 +64,7 @@ app.whenReady().then(async () => {
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
     if(process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
     if(process.argv.includes('--bookmarks')||process.argv.includes('--scene-cast'))await run('window.watchMap=true');
-    if(process.argv.includes('--save-roster')||process.argv.includes('--cues'))await run('window.watchMap=true;window.csTest=true');
+    if(process.argv.includes('--gm-attack')||process.argv.includes('--save-roster')||process.argv.includes('--cues'))await run('window.watchMap=true;window.csTest=true');
     if(process.argv.includes('--seats'))await run(role==='gm'?'window.watchMap=true':'window.seatTest=true');
     if(process.argv.includes('--opening'))await run('window.openingTest=true;window.watchMap=true');
     if(process.argv.includes('--fall-panel'))await run('window.fallTest=true');
@@ -2175,6 +2175,24 @@ app.whenReady().then(async () => {
     assert.equal(await run("table.campaign.combatLog.some(e=>e.vitality)"),false);
     console.log('PASS GM correction refreshes player review without replaying concentration');
     return;
+  }
+  if(process.argv.includes('--gm-attack')){
+    await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,active:false},npcs:[{id:'caster-npc',name:'Oráculo',mp:3,maxMp:3,revealedToPlayers:true,combatEnabled:true}],maps:c.maps.map(m=>({...m,terrainCells:{},wallMeta:{},gmMarkers:[],tokens:[{...m.tokens[0],id:'oracle',type:'npc',referenceId:'caster-npc',name:'Oráculo',x:2,y:2,hp:30,activeConditionIds:[]},{...m.tokens[1],x:3,y:2}]}))}))");
+    await until(()=>run("table.campaign.npcs.some(n=>n.id==='caster-npc')"),'NPC ready');
+    await gm.run("table.startCombatDuel({attackerTokenId:'oracle',attackerName:'Oráculo',attackerColor:'#fff',actionTitle:'Estilhaço',attackFormula:'1d20+2',damageFormula:'1d4',damageType:'Fogo',actionCost:'Livre',costMp:3,range:'18m',diceSkin:'gold'},table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[1]);void 0");
+    const button="document.querySelector('.duel-tray .roll-launch')";
+    await until(()=>gm.run("!!"+button),'GM attack button');
+    await gm.run("(()=>{const s=window.reactionSocket,original=s.emit;s.emit=function(name,...args){if(name==='npc:spend-mana'){s.emit=original;args.at(-1)(null,'Falha de teste ao gastar mana');return this}return original.call(this,name,...args)}})()");
+    await gm.run(button+".click()");
+    await until(()=>gm.run("document.querySelector('.duel-tray [role=alert]')?.textContent.includes('Falha de teste')"),'inline NPC error');
+    assert.equal(await gm.run("table.campaign.npcs[0].mp"),3);
+    // Lose only the acknowledgement of the second debit. The server's duel receipt still arrives.
+    await gm.run("(()=>{const s=window.reactionSocket,original=s.emit;s.emit=function(name,...args){if(name==='npc:spend-mana'){s.emit=original;const cb=args.at(-1);args[args.length-1]=()=>setTimeout(()=>cb(new Error('ack lost')),100);}return original.call(this,name,...args)}})()");
+    await gm.run(button+".click()");
+    await until(()=>gm.run("table.counterspellPrompt?.spellName==='Estilhaço'"),'counterspell after retry');
+    await gm.run("table.dismissCounterspellPrompt()");
+    for(const c of [gm,player])await until(()=>c.run("table.activeDuel?.phase==='attack-result' && table.campaign.npcs[0].mp===0"),'retry succeeds once');
+    console.log('PASS GM attack click, failed NPC debit visible, retry succeeds on both clients');return;
   }
   if(process.argv.includes('--caster-filter')){
     await gm.run("table.updateCampaign(c=>({...c,settings:{...c.settings,gridSquareMeters:1},maps:c.maps.map(m=>({...m,terrainCells:{},wallMeta:{},gmMarkers:[],fogEnabled:false,darknessEnabled:false,tokens:m.tokens.slice(0,2).map((t,i)=>({...t,x:4+i,y:4}))})),compendium:{...c.compendium,abilities:[...c.compendium.abilities,...['all','exclude-caster'].map(filter=>({id:'spark-'+filter,name:'Centelha Final',aoeTargetFilter:filter,aoeShape:'sphere',aoeSizeMeters:9,costMp:0,damageFormula:'12',damageType:'Radiante',saveSkillId:c.compendium.skills[0].id,saveDcFormula:'16',range:'12m',actionType:'Padrão'}))]}}))");

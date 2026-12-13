@@ -3,11 +3,13 @@ import { checkCharacterResource, checkAbilityUsesRemaining } from './abilityReso
 import { getToken3DDistance, evaluateLineOfSightAndCover, parseAttackRangeSquares, getCombatantActionsRemaining, getCombatantBonusActionsRemaining, isTokenIncapacitated } from './rulesEngine';
 import {rangedAttack} from './attackRange';
 import { npcManaError } from './npcMana';
+import { combatOnMap } from './mapCombat';
 import { weaponAccess } from './weaponRules';
 
 export function duelUnavailable(c: CampaignState, d: CombatDuelState): string | undefined {
   if (d.deferredCostCommitted) return;
-  const { combat } = c;
+  if(d.phase==='ready-attack' && !(d.rawAttackFormula||d.attackFormula)?.trim())return 'Ataque sem fórmula de acerto. Revise a habilidade.';
+  const combat=combatOnMap(c,d.cost?.mapId);
   const turn = combat.active ? combat.round + '/' + combat.combatants[combat.currentTurnIndex]?.id : 'idle';
   if (d.cost?.openedTurn && turn !== d.cost.openedTurn) return 'O turno mudou. Selecione o ataque novamente.';
   const map = c.maps.find(m => m.id === (d.cost?.mapId || c.activeMapId));
@@ -22,7 +24,7 @@ export function duelUnavailable(c: CampaignState, d: CombatDuelState): string | 
   }
   const hero = c.characters.find(h => h.id === d.attackerCharacterId);
   if (token && isTokenIncapacitated(token, hero, c.compendium.conditions)) return 'Atacante incapacitado.';
-  if (token?.type === 'npc') {
+  if (token?.type === 'npc' && !d.npcManaPaid) {
     const error = npcManaError(c.npcs.find(n => n.id === token.referenceId), d.costMp ?? 0);
     if (error) return error;
   }

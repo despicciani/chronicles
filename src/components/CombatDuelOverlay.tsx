@@ -1,4 +1,5 @@
 import {criticalFormula,criticalMultiplier,criticalFaces,criticalOdds,hasCriticalDie} from '../shared/criticalDice';
+import {duelUnavailable} from '../shared/duelAvailability';
 import {DuelImpact} from './DuelImpact';
 import {duelImpact} from '../shared/duelImpact';
 import {concealHealth} from '../shared/combatOutcome';
@@ -12,7 +13,7 @@ import {
   getHeroInspirationPoints,
   getMonsterWoundStatus,
   isTokenNameHiddenFromPlayers,
-  maskHiddenNameForRole,
+  maskHiddenNameForRole, maskHiddenNamesInText,
 } from '../shared/rulesEngine';
 import { OrnateDivider, OrnateFrame, OrnateHeaderBanner, SculptedHealthBar } from './OrnateFrame';
 import { PolyhedronShape } from './PolyhedralDiceOverlay';
@@ -25,7 +26,7 @@ export const CombatDuelOverlay: React.FC = () => {
     role,
     myCharacter,
     activeCutIn,
-    activeDuel, counterspellPrompt,
+    activeDuel, counterspellPrompt, tacticalAlert,
     rollDuelAttack,
     rollDuelDamage,
     rerollDuelAttackWithInspiration,
@@ -35,7 +36,7 @@ export const CombatDuelOverlay: React.FC = () => {
     advanceDuelPhase,
     dismissDuel,
   } = useCampaignFields(
-    'campaign', 'role', 'myCharacter', 'activeCutIn', 'activeDuel', 'counterspellPrompt', 'rollDuelAttack',
+    'campaign', 'role', 'myCharacter', 'activeCutIn', 'activeDuel', 'counterspellPrompt', 'tacticalAlert', 'rollDuelAttack',
     'rollDuelDamage', 'rerollDuelAttackWithInspiration', 'triggerDuelShieldReaction',
     'triggerDuelUncannyDodgeReaction', 'dismissDuelReaction', 'advanceDuelPhase', 'dismissDuel'
 
@@ -100,6 +101,7 @@ export const CombatDuelOverlay: React.FC = () => {
     role === 'gm' ||
     isOwnedSummonAttacker ||
     Boolean(activeDuel.attackerCharacterId && myCharacter?.id === activeDuel.attackerCharacterId);
+  const blockedReason=isReadyAttack && canRollDuel ? duelUnavailable(campaign,activeDuel) : undefined;
   const canDismissDuelViaClose =
     role === 'gm' ||
     (canRollDuel &&
@@ -413,7 +415,7 @@ export const CombatDuelOverlay: React.FC = () => {
                     displayValue={`d${die.sides}`}
                     skin={activeDuel.diceSkin}
                     rolling={false}
-                    onClick={canRollDuel ? rollDuelAttack : undefined}
+                    onClick={canRollDuel && !blockedReason ? rollDuelAttack : undefined}
                   />
                 ))}
               </div>
@@ -427,14 +429,18 @@ export const CombatDuelOverlay: React.FC = () => {
               {canRollDuel ? (
                 <div className="space-y-1.5">
                   <button
+                    disabled={!!blockedReason}
                     onClick={rollDuelAttack}
                     className="roll-launch mx-auto"
                   >
                     <Dices className="w-4 h-4" />
                     <span>
-                      Rolar ataque
+                      {blockedReason?'Ataque indisponível':'Rolar ataque'}
                     </span>
                   </button>
+                  {(blockedReason||tacticalAlert) && <p role="alert" className="text-xs text-amber-200 px-3">
+                    {maskHiddenNamesInText(blockedReason || tacticalAlert?.message || '',role,campaign)}
+                  </p>}
                   <div className="text-[10px] font-lore italic" style={{ color: 'var(--text-muted)' }}>
                     {activeDuel.deferredCostCommitted ? 'Clique no dado para girar o teste de acerto' : (
                       <button type="button" onClick={dismissDuel} className="cursor-pointer underline underline-offset-4 hover:text-amber-100">

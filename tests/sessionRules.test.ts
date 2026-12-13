@@ -191,6 +191,18 @@ test('simultaneous training and a stale backpack edit preserve independent grant
   assert.equal(result.gold,15);
 });
 
+test('duels outside the combat map use their own turn and NPC payment receipt',()=>{
+  const c=campaignFixture(),map={...c.maps[0],id:'other',terrainCells:{},wallMeta:{},gmMarkers:[],
+    tokens:[tokenFixture('a',{type:'npc',referenceId:'oracle',x:1}),tokenFixture('b',{x:2})]};
+  c.maps.push(map);
+  c.combat.active=true;
+  const duel={phase:'ready-attack',rawAttackFormula:'1d20',cost:{mapId:'other',openedTurn:'idle'},
+    attackerTokenId:'a',defenderTokenId:'b',range:'18m',actionTitle:'Estilhaço',costMp:3} as Parameters<typeof duelUnavailable>[1];
+  assert.match(duelUnavailable(c,duel)||'',/NPC/);
+  assert.equal(duelUnavailable(c,{...duel,npcManaPaid:true}),undefined);
+  assert.match(duelUnavailable(c,{...duel,rawAttackFormula:''})||'',/fórmula/);
+});
+
 test('an open attack rechecks distance before spending action or mana', () => {
   const c=campaignFixture(), map=c.maps.find(m=>m.id===c.activeMapId)!;
   map.tokens=[tokenFixture('a',{x:1}),tokenFixture('b',{x:2})];

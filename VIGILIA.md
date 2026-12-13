@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 81 · Rolagem do mestre
+
+- O painel de acerto mostra o motivo do bloqueio. Corrigir o impedimento libera uma nova tentativa. A conferência de turno considera o mapa do ataque.
+- O servidor libera a rolagem se o débito do NPC falhar. Se a confirmação se perder depois da cobrança, o registro no duelo evita gastar os mesmos PM duas vezes.
+- Ataques vinculados usam a habilidade selecionada no compêndio mesmo quando o nome é repetido. Ataques antigos de criaturas sem bônus numérico passam a usar +0.
+
 ## Vigília 80 · Alvos em área e histórico de golpes
 
 - A mira indica quem fica de fora. A ficha, os atalhos e os itens usam a habilidade escolhida mesmo quando há nomes repetidos. O mestre pode alterar o filtro antes de confirmar a área.

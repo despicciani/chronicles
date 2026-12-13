@@ -3677,18 +3677,29 @@ io.on('connection', (socket) => {
     }
     reply(true);
   });
-  socket.on('npc:spend-mana', (id: string, cost: number, reply: (error: string | null) => void) => {
+  socket.on('npc:spend-mana', (id: string, cost: number, request: string | ((error:string|null)=>void), ack?: (error:string|null)=>void) => {
+    const reply=typeof request==='function'?request:ack;
     if (typeof reply !== 'function') return;
     const controller = connectedPlayers.get(socket.id)?.characterId;
     const controlled = controller && campaignState.maps.some(m => m.tokens.some(t =>
       t.type === 'npc' && t.referenceId === id && t.controlledByCharacterId === controller));
     if (!isSocketGm(socket.id) && !controlled) return reply('Você não controla esse NPC.');
     if (!Number.isFinite(cost) || cost <= 0) return reply('Custo de mana inválido.');
+    const payingDuel=typeof request==='string' && liveDuel?.id===request && liveDuel.phase==='ready-attack' && duelClaimed===socket.id &&
+      liveDuel.costMp===cost && campaignState.maps.find(m=>m.id===liveDuel?.cost?.mapId)?.tokens
+        .some(t=>t.id===liveDuel?.attackerTokenId && t.type==='npc' && t.referenceId===id)
+      ? liveDuel : undefined;
+    if(typeof request==='string' && !payingDuel)return reply('O ataque mudou. Confira o alvo antes de rolar.');
+    if(payingDuel?.npcManaPaid)return reply(null);
     const npc = campaignState.npcs.find(n => n.id === id);
     const error = npcManaError(npc, cost);
     if (!npc || error) return reply(error || 'Ficha do NPC indisponível.');
     campaignState = { ...campaignState, npcs: campaignState.npcs.map(n =>
       n === npc ? { ...n, mp: npcMana(n).current - cost } : n) };
+    if(payingDuel){
+      liveDuel={...payingDuel,npcManaPaid:true};
+      io.emit('duel:updated',liveDuel);
+    }
     broadcastCampaignUpdated();
     void persistState().catch(console.error);
     reply(null);
@@ -3739,7 +3750,7 @@ io.on('connection', (socket) => {
     void persistState().catch(console.error);
     reply(true);
   });
-  socket.on('duel:claim-roll', (id: string, reply: (ok: boolean) => void) => {
+  socket.on('duel:claim-roll', (id: string, reply: (ok: boolean, reason?:string) => void) => {
     if (typeof reply !== 'function') return;
     const player = connectedPlayers.get(socket.id);
     const duel = liveDuel;
@@ -3747,11 +3758,21 @@ io.on('connection', (socket) => {
       ?.tokens.find(t => t.id === duel.attackerTokenId)?.controlledByCharacterId;
     const allowed = isSocketGm(socket.id) || (player?.characterId &&
       (player.characterId === liveDuel?.attackerCharacterId || player.characterId === controller));
-    if (!allowed || !liveDuel || liveDuel.id !== id || liveDuel.phase !== 'ready-attack' || duelClaimed) return reply(false);
-    if (liveCounterspell && liveCounterspell.duelId === id && !liveCounterspell.resolved) return reply(false);
-    if (duelUnavailable(campaignState, liveDuel)) return reply(false);
+    if (!liveDuel || liveDuel.id !== id || liveDuel.phase !== 'ready-attack') {
+      socket.emit('duel:updated',liveDuel);
+      return reply(false,'A mesa já atualizou o ataque.');
+    }
+    if (!allowed) return reply(false,'Só o mestre ou quem controla o atacante pode rolar.');
+    if (liveCounterspell?.duelId === id && !liveCounterspell.resolved) return reply(false,'Aguarde a Contramágica.');
+    if (duelClaimed) return reply(false,'Rolagem já solicitada. Aguarde o resultado.');
+    const unavailable=duelUnavailable(campaignState,liveDuel);
+    if (unavailable) return reply(false,unavailable);
     duelClaimed = socket.id;
     reply(true);
+  });
+  socket.on('duel:release-roll',(id:string)=>{
+    if(liveDuel?.id===id && liveDuel.phase==='ready-attack' && !liveDuel.deferredCostCommitted &&
+       duelClaimed===socket.id)duelClaimed=false;
   });
   socket.on('duel:defend',(id:string,choice:DefenseChoice,reply:(accepted:boolean)=>void)=>{
     if(typeof reply!=='function')return;

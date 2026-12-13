@@ -2282,13 +2282,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   }, []);
 
-  const spendNpcMana = useCallback(async (npcId: string | undefined, cost = 0) => {
+  const spendNpcMana = useCallback(async (npcId: string | undefined, cost = 0, duelId?:string) => {
     if (cost <= 0) return true;
     const socket = socketRef.current;
     if (socket) {
       if (socket.connected) {
         try {
-          const error = await socket.timeout(5000).emitWithAck('npc:spend-mana', npcId, cost);
+          const error = await socket.timeout(5000).emitWithAck('npc:spend-mana', npcId, cost, ...(duelId?[duelId]:[]));
           if (!error) return true;
           showTacticalAlertRef.current?.(error);
           return false;
@@ -5315,7 +5315,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!cost) return true;
     const map = campaignRef.current.maps.find(m => m.id === cost.mapId);
     const caster = map?.tokens.find(t => t.id === duel.attackerTokenId);
-    if (caster?.type === 'npc' && !await spendNpcMana(caster.referenceId, duel.costMp)) return false;
+    if (caster?.type === 'npc' && !duel.npcManaPaid && !await spendNpcMana(caster.referenceId, duel.costMp, duel.phase==='ready-attack' ? duel.id : undefined) &&
+        !(activeDuelRef.current?.id===duel.id && activeDuelRef.current.npcManaPaid)) return false;
     const actionCost = duel.actionCost || 'Padrão';
     const hasAttackRoll = Boolean(duel.rawAttackFormula);
 
@@ -5509,7 +5510,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         );
         return;
       }
-      const atkCondIds = char?.activeConditionIds || attackerToken?.activeConditionIds || [];
+      const atkCondIds = [...(char?.activeConditionIds || []), ...(attackerToken?.activeConditionIds || [])];
       const atkIncapCond = atkCondIds
         .map((cid) => currCampaign.compendium.conditions.find((c) => c.id === cid))
         .find(
@@ -5517,10 +5518,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             c &&
             /paralisad|atordoad|petrificad|inconscient|incapacitad/i.test(c.name)
         );
-      if (atkIncapCond && roleRef.current === 'player') {
+      if (atkIncapCond || (attackerToken && isTokenIncapacitated(attackerToken,char,currCampaign.compendium.conditions))) {
         setPendingAttackChoice(null);
         showTacticalAlert(
-          `${choice.attackerName} está ${atkIncapCond.icon} ${atkIncapCond.name} e não pode agir!`
+          `${choice.attackerName} está ${atkIncapCond ? atkIncapCond.icon+' '+atkIncapCond.name : 'incapacitado'} e não pode agir!`
         );
         return;
       }
@@ -5569,13 +5570,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       // 4. Action Economy Validation (always cross-check ability definition so Bonus abilities NEVER spend Standard Action!)
-      const matchedAbilityForDuelCost =
+      const matchingAbilityDef = currCampaign.compendium.abilities.find(ab=>!choice.isWeaponAttack &&
+        (choice.sourceAbilityId ? ab.id===choice.sourceAbilityId : normalizeAbilityKey(ab.name)===normalizeAbilityKey(choice.actionTitle)));
+      const matchedAbilityForDuelCost = matchingAbilityDef && choice.sourceAbilityId ? matchingAbilityDef :
         char?.customAbilities?.find(
           (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
         ) ||
-        currCampaign.compendium.abilities.find(
-          (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
-        );
+        matchingAbilityDef;
       const rawPassedDuelCost = normalizeActionEconomyCost(choice.actionCost);
       const actionCost: ActionEconomyCost =
         rawPassedDuelCost !== 'Reação' && matchedAbilityForDuelCost?.actionType
@@ -6129,9 +6130,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
 
-      const matchingAbilityDef = currCampaign.compendium.abilities.find(
-        (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
-      );
       if (!paid && char) {
         const usesCheck = checkAbilityUsesRemaining(char, matchingAbilityDef);
         if (!usesCheck.ok) {
@@ -7150,11 +7148,26 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const unavailable = duelUnavailable(campaignRef.current, duel);
     if (unavailable) { showTacticalAlert(unavailable); return; }
     if (socketRef.current && !socketRef.current.connected) { showTacticalAlert('Aguarde a reconexão.'); return; }
+    const claim=(onReady:()=>void)=>{
+      const socket=socketRef.current;
+      if(!socket)return onReady();
+      if(!socket.connected)return showTacticalAlert('Aguarde a reconexão.');
+      socket.emit('duel:claim-roll',duel.id,(ok:boolean,reason?:string)=>{
+        const current=activeDuelRef.current;
+        if(current?.id!==duel.id || current.phase!=='ready-attack')return;
+        if(ok)onReady();
+        else showTacticalAlert(reason || 'A mesa não confirmou a rolagem. Tente novamente.');
+      });
+    };
     const proceed = async () => {
       if (activeDuelRef.current?.id !== duel.id || activeDuelRef.current.phase !== 'ready-attack') return;
       const paid = { ...duel, deferredCostCommitted: true };
       if (!duel.deferredCostCommitted) {
-        if (!await commitDuelCost(duel)) return;
+        if (!await commitDuelCost(duel)) {
+          socketRef.current?.emit('duel:release-roll',duel.id);
+          return;
+        }
+        if(activeDuelRef.current?.id!==duel.id)return;
         emitDuelState(paid);
         const map = campaignRef.current.maps.find(m => m.id === duel.cost?.mapId);
         const caster = map?.tokens.find(t => t.id === duel.attackerTokenId);
@@ -7162,15 +7175,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           duelId: duel.id, casterToken: caster, casterName: duel.attackerName, casterColor: duel.attackerColor,
           spellName: duel.actionTitle, costMp: duel.costMp || 0, activeMap: map,
           onProceedIfNotCountered: () => { if (activeDuelRef.current?.id !== duel.id) return;
-            if (socketRef.current?.connected) socketRef.current.emit('duel:claim-roll', duel.id, (ok: boolean) => { if (ok) executeRollDuelAttackCore(paid); });
-            else executeRollDuelAttackCore(paid); },
+            claim(()=>executeRollDuelAttackCore(paid)); },
         })) return;
       }
       executeRollDuelAttackCore(paid);
     };
-    const socket = socketRef.current;
-    if (socket?.connected) socket.emit('duel:claim-roll', duel.id, (granted: boolean) => { if (granted) proceed(); });
-    else if (!counterspellPromptRef.current || counterspellPromptRef.current.resolved) proceed();
+    if (socketRef.current?.connected || !counterspellPromptRef.current || counterspellPromptRef.current.resolved) claim(proceed);
+    else showTacticalAlert('Aguarde a Contramágica.');
   }, [commitDuelCost, executeRollDuelAttackCore, showTacticalAlert]);
 
   resumePaidDuelRef.current = rollDuelAttack;
