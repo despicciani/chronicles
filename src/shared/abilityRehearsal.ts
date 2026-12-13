@@ -26,7 +26,7 @@ export function practiceSheet(c:CampaignState,a:AbilityDef,actor:Actor){
     origin=linked?'Ataque vinculado · usa os valores salvos na criatura':'Exemplo de novo vínculo · bônus padrão da criatura';
     ability={...a,attackFormula:action.attackFormula,damageFormula:action.damageFormula,damageType:action.damageType,
       saveDcFormula:action.saveDcFormula,saveSkillId:action.saveSkillId,halfOnSuccess:action.halfOnSuccess,
-      aoeShape:action.aoeShape,aoeSizeMeters:action.aoeSizeMeters,aoeTargetFilter:action.aoeTargetFilter,isTeleport:action.isTeleport,range:action.range||a.range};
+      aoeShape:action.aoeShape,aoeSizeMeters:action.aoeSizeMeters,aoeTargetFilter:action.aoeTargetFilter,isTeleport:action.isTeleport,teleportRequiresSight:action.teleportRequiresSight,teleportAoeOrigin:action.teleportAoeOrigin,range:action.range||a.range};
   }
   const plan=abilityRollPlan(ability,c.compendium.skills);
   if(plan.errors.length||plan.passive)return;
@@ -38,11 +38,12 @@ export function practiceSheet(c:CampaignState,a:AbilityDef,actor:Actor){
   const save=plan.useSave?numeric(ability.saveDcFormula?.trim()||'12'):undefined;
   const effect=plan.steps.find(step=>step.kind==='damage'||step.kind==='heal');
   const damage=effect?numeric(effect.value):undefined;
-  if(!attack&&!save&&!damage)return;
+  if(!attack&&!save&&!damage&&!ability.isTeleport)return;
   if([attack,save,damage].some(s=>s!==undefined&&!validDiceFormula(s)))return;
   const aim=ability.aoeShape||ability.isTeleport||/pessoal/i.test(ability.range)?undefined:
     {range:ability.range,actionTitle:ability.name,actionCost};
-  const area=ability.aoeShape&&!ability.isTeleport?{
+  const area=ability.aoeShape||ability.isTeleport?{
+    isTeleport:ability.isTeleport,teleportAoeOrigin:ability.teleportAoeOrigin,teleportRequiresSight:ability.teleportRequiresSight,
     aoeShape:ability.aoeShape,aoeSizeMeters:ability.aoeSizeMeters,aoeTargetFilter:ability.aoeTargetFilter,
     actionTitle:ability.name,range:ability.range,damageType:ability.damageType,
   }:undefined;

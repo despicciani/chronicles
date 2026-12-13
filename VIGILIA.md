@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 110 · Teleporte no ensaio privado
+
+Em Ensaiar habilidade → Escolher aterrissagem, clique no minimapa ou use as setas para conferir o destino de um teleporte. A prévia considera o tamanho da miniatura, ocupação, alcance, exigência de visão e névoa. “Validar como mestre” considera ocupantes ocultos e permite casas na névoa. O painel também avisa sobre superfícies já presentes no destino.
+
+Nas magias combinadas, a área aparece na partida ou na chegada conforme o cadastro. Os alvos são verificados após projetar o conjurador no destino, sem movimentar a miniatura real. Teleportes simples não exigem rolagem.
+
 ## Vigília 109 · Ensaio de áreas no mapa
 
 Em Ensaiar habilidade, use “Posicionar área no mapa” com o conjurador presente. Clique no minimapa ou mova a mira em meio quadrado com as setas. Shift e as setas movem um quadrado. Q e E giram linhas e cones em 15°. “Mapa inteiro” permite mirar mais longe e “Ver de perto” enquadra o ponto escolhido.

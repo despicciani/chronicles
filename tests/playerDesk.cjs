@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.109').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.110').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -2781,6 +2781,35 @@ app.whenReady().then(async () => {
     await gm.run("document.querySelector('.practice-area svg').dispatchEvent(new KeyboardEvent('keydown',{key:'e',bubbles:true}))");
     await until(async()=>/15°/.test(await text()),'angle');
     assert.deepEqual(await run(snap),before);
+    const positions="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.map(t=>[t.id,t.x,t.y,t.hp])";
+    const originalPositions=await run(positions);
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,fogEnabled:false,elementalSurfaces:{'8,8':'fire'}})),compendium:{...c.compendium,abilities:c.compendium.abilities.map(a=>({...a,isTeleport:true,aoeShape:'sphere',aoeSizeMeters:6,teleportAoeOrigin:'departure'}))}}))");
+    await press('Escolher aterrissagem');
+    await move(6.5,5.5);
+    assert.match(await text(),/ocupado/);
+    assert.equal(await gm.run("document.querySelector('.practice-roll').disabled"),true);
+    await move(8.5,8.5);
+    assert.match(await text(),/partida/);
+    assert.match(await text(),/1 alvo/);
+    assert.match(await text(),/Lyra/);
+    assert.match(await text(),/Fogo · Dano base/);
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,abilities:c.compendium.abilities.map(a=>({...a,teleportAoeOrigin:'arrival'}))}}))");
+    await until(async()=>/chegada/.test(await text()),'move area to arrival');
+    assert.match(await text(),/2 alvos/);
+    assert.match(await text(),/conjurador\)/);
+    await gm.run("document.querySelector('.practice-roll').click()");
+    await until(()=>gm.run("document.querySelectorAll('.practice-impact').length===2"),'two at destination');
+    await gm.run("document.querySelector('.practice-area').scrollIntoView({block:'center'})");
+    for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(300)}
+    fs.writeFileSync('release/previews/arrival110.png',(await gm.w.webContents.capturePage()).toPNG());
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,abilities:c.compendium.abilities.map(a=>({...a,aoeShape:undefined,saveSkillId:'',damageFormula:'',saveDcFormula:'',damageType:''}))}}))");
+    await press('Escolher aterrissagem');
+    await move(8.5,8.5);
+    assert.match(await text(),/Destino livre/);
+    assert.equal(await gm.run("!!document.querySelector('.practice-roll')"),false);
+    assert.deepEqual(await run(positions),originalPositions);
+    assert.deepEqual(await run(snap),before);
+    console.log('PASS plain and combined teleport rehearsal, blocked destination, departure and arrival, hazard and unchanged players');
     console.log('PASS private area placement, three targets, wall shadow, caster filter, range, override, keyboard and stale result');return;
   }
   if(process.argv.includes('--roll-editor')){

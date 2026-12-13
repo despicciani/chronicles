@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { ShieldAlert, Crosshair, Footprints, Scan, Sparkles } from 'lucide-react';
-import type {Landing} from './LandingAim';
+import type {Landing} from '../../shared/landingPreview';
 import {teleportRange} from '../../shared/rulesEngine';
 import {jumpRangeMeters} from '../../shared/combatManeuvers';
 import {attackRange} from '../../shared/attackRange';

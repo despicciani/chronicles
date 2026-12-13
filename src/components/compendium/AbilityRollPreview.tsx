@@ -32,7 +32,7 @@ export function AbilityRollPreview({ability:a,book,patch}:{
         <option value="half">Metade do dano</option><option value="none">Nenhum dano</option>
       </select>
     </label>}
-    {!errors.length&&steps.some(s=>['attack','damage','heal','save'].includes(s.kind))&&<AbilityRehearsal key={a.id} ability={a}/>}
+    {!errors.length&&steps.some(s=>['attack','damage','heal','save','move'].includes(s.kind))&&<AbilityRehearsal key={a.id} ability={a}/>}
     {errors.length>0&&<small>Use até 100 dados por fórmula, de 1 a 10.000 faces. Exemplo · 2d6 + FOR</small>}
   </section>;
 }

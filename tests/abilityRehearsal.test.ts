@@ -132,3 +132,31 @@ test('private area honors allies, player range and wall shadow even on free plac
   assert.deepEqual(free.hits.map(t=>t.id),['guard']);
   assert.deepEqual(free.excluded.map(t=>t.reason),['Aliado','Parede']);
 });
+
+test('landing practice moves only the projected caster before resolving departure and arrival',()=>{
+  const c=campaignFixture(),map=c.maps[0],h=c.characters[0];
+  c.settings.gridSquareMeters=1;
+  const caster=tokenFixture('caster',{type:'character',referenceId:h.id,x:1,y:1});
+  map.tokens=[caster,tokenFixture('old',{x:2,y:1}),tokenFixture('new',{x:8,y:2})];
+  map.terrainCells={};map.gmMarkers=[];map.fogEnabled=false;map.elementalSurfaces={'8,1':'acid'};
+  const area=practiceSheet(c,{...a,isTeleport:true,aoeShape:'sphere',aoeSizeMeters:4},{hero:h})!.area!;
+  const point={x:8.5,y:1.5,angle:150};
+  const original=JSON.stringify(c);
+  const departure=practiceArea(c,map,caster,area,point,false);
+  assert.deepEqual(departure.hits.map(t=>t.id),['old']);
+  assert.equal(departure.angle,0);
+  assert.match(departure.hazard!,/Ácido/);
+  const arrival=practiceArea(c,map,caster,{...area,teleportAoeOrigin:'arrival'},point,false);
+  assert.deepEqual(arrival.hits.map(t=>t.id),['caster','new']);
+  assert.equal(arrival.hits[0].x,8);
+  assert.equal(JSON.stringify(c),original);
+  const occupied=practiceArea(c,map,caster,area,{...point,y:2},true);
+  assert.match(occupied.landing!.reason!,/ocupado/);
+  assert.equal(occupied.hits.length,0);
+  map.fogEnabled=true;map.revealedCells=[];
+  assert.equal(practiceArea(c,map,caster,area,point,false).blocked,true);
+  assert.equal(practiceArea(c,map,caster,area,point,true).blocked,false);
+  map.terrainCells={'5,1':'wall'};
+  assert.equal(practiceArea(c,map,caster,area,point,true).blocked,true);
+  assert.equal(practiceArea(c,map,caster,{...area,teleportRequiresSight:false},point,true).blocked,false);
+});

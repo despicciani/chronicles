@@ -52,9 +52,10 @@ function Practice({ability}:{ability:AbilityDef}){
   const ids=chosen.map===viewedMapId?chosen.ids.filter(id=>tokens.some(t=>t.id===id)):[];
   const sourceToken='hero' in actor?tokens.find(t=>t.type==='character'&&t.referenceId===actor.hero.id):actor.token;
   const positioned=positions&&!!sheet?.aim&&!!map&&!!sourceToken;
-  const scope=JSON.stringify([viewedMapId,sourceToken?.id,sheet?.area?.aoeShape]);
+  const travelOnly=sheet?.area?.isTeleport&&!sheet.area.aoeShape;
+  const scope=JSON.stringify([viewedMapId,sourceToken?.id,sheet?.area?.aoeShape,sheet?.area?.isTeleport]);
   const area=map&&sourceToken&&sheet?.area&&aim?.scope===scope?practiceArea(c,map,sourceToken,sheet.area,aim.point,aim.free):undefined;
-  const targetIds=area?area.hits.map(t=>t.id):ids;
+  const targetIds=travelOnly?[]:area?area.hits.map(t=>t.id):ids;
   const targets=sheet&&!sheet.personal?targetIds.map(id=>{
     const token=tokens.find(t=>t.id===id)!;
     const sight=positioned?practiceSight(map,sourceToken,token,sheet,c.settings.gridSquareMeters||1.5):undefined;
@@ -62,7 +63,7 @@ function Practice({ability}:{ability:AbilityDef}){
   }):[];
   const out=area?!targets.length:targets.length>0&&targets.every(t=>t.sight?.blocked);
   const manual=!area&&!targets.length;
-  const key=JSON.stringify([actor.id,sheet,armor,bonus,mode,targets,viewedMapId,area&&[area.x,area.y,area.angle,area.free]]);
+  const key=JSON.stringify([actor.id,sheet,armor,bonus,mode,targets,viewedMapId,area&&[area.x,area.y,area.angle,area.free,area.landing?.point]]);
   const rows=comparison?.key===key&&comparison.rows.length?comparison.rows:undefined;
   const selectTargets=(next:string[])=>{
     setChosen({map:viewedMapId,ids:next});compare(undefined);show(undefined);
@@ -83,17 +84,17 @@ function Practice({ability}:{ability:AbilityDef}){
           <option value="normal">Normal</option><option value="advantage">Vantagem</option><option value="disadvantage">Desvantagem</option>
         </select></label>}
     </div>
-    {sheet?<><small>{sheet.origin}</small>
+    {sheet?<>{!travelOnly&&<small>{sheet.origin}</small>}
       {sheet.area&&sourceToken&&map&&<>
         <button type="button" className="practice-toggle area-toggle" aria-pressed={!!area} onClick={()=>{
-          setAim(area?undefined:{scope,point:{...tokenCenter(sourceToken),angle:0},free:false});compare(undefined);show(undefined);
-        }}>{area?'Voltar à comparação livre':'Posicionar área no mapa'}</button>
+          setAim(area?undefined:{scope,point:{...(sheet.area?.isTeleport?{x:sourceToken.x,y:sourceToken.y}:tokenCenter(sourceToken)),angle:0},free:false});compare(undefined);show(undefined);
+        }}>{area?(travelOnly?'Fechar mapa':'Voltar à comparação livre'):sheet.area.isTeleport?'Escolher aterrissagem':'Posicionar área no mapa'}</button>
         {area&&<PracticeArea key={scope} source={sourceToken} map={map} view={area} aim={(point,free)=>{
           setAim({scope,point,free});compare(undefined);
         }}/>}
       </>}
       {sheet.area&&!sourceToken&&<small>Coloque o conjurador no mapa para posicionar a área.</small>}
-      {!area&&!sheet.personal&&tokens.length>0&&<div className="practice-opponents">
+      {!travelOnly&&!area&&!sheet.personal&&tokens.length>0&&<div className="practice-opponents">
         <label>Comparar com
           <select className="rpg-input" aria-label="Adicionar alvo do mapa" disabled={ids.length>=6} value="" onChange={e=>{
             if(e.target.value)selectTargets([...ids,e.target.value]);
@@ -112,7 +113,7 @@ function Practice({ability}:{ability:AbilityDef}){
       {!manual&&sheet?.aim&&!sourceToken&&<small>Coloque quem usa a habilidade no mapa para conferir a distância e a cobertura.</small>}
       {!manual&&positioned&&<PracticeSight map={map} source={sourceToken} targets={targets}/>}
       {badExtra&&<p role="alert">Revise os dados adicionais de salvaguarda dos alvos.</p>}
-      <div className="practice-readout">
+      {!travelOnly&&<div className="practice-readout">
         <div>
           {sheet.attack&&<div>{sheet.personal?'Teste':'Acerto'} <strong>{sheet.attack}</strong></div>}
           {sheet.save&&<div>Salvaguarda · CD <strong>{sheet.save}</strong> · {sheet.half?'metade ao passar':'zero ao passar'}</div>}
@@ -120,7 +121,7 @@ function Practice({ability}:{ability:AbilityDef}){
         </div>
         <button type="button" className="practice-roll" disabled={!valid} onClick={()=>manual?show({key,roll:rehearse(sheet,Number(armor),Number(bonus),mode)}):compare({key,rows:compareTargets(sheet,targets,mode)})}>
           <Dices size={17}/>{out?'Nenhum alvo válido':roll||rows?'Rolar de novo':'Rolar em privado'}</button>
-      </div>
+      </div>}
       {roll&&<output aria-live="polite" data-good={roll.passed||!roll.check}>
         <strong>{roll.verdict}</strong>
         {roll.check&&<span className="practice-line"><Faces dice={roll.check.rolledDice}/>{roll.check.details} = {roll.check.total} {roll.dc?'vs CD '+roll.dc:sheet.personal?'':'vs CA '+armor}</span>}
@@ -150,7 +151,7 @@ function Practice({ability}:{ability:AbilityDef}){
             </div>
           </div>)}
       </section>}
-      <small>{area?'Prévia do impacto inicial. Sem superfícies, reações ou efeitos posteriores.':manual?'Simulação local antes de resistências.':positioned?'Só os alvos válidos entram no ensaio. Vantagem manual, sem reações ou bônus de flanco.':sheet.heal?'Cura limitada aos PV máximos.':sheet.damage?'Mesma rolagem de dano para todos. Inclui resistências e PV temporários. Sem cobertura, reações ou efeitos de posição.':'Sem cobertura, reações ou efeitos de posição.'} Sem gasto de recursos ou registro na Crônica.</small>
+      <small>{travelOnly?'Ensaio privado, sem deslocar o personagem.':area?'Prévia do impacto inicial. Sem superfícies, reações ou efeitos posteriores.':manual?'Simulação local antes de resistências.':positioned?'Só os alvos válidos entram no ensaio. Vantagem manual, sem reações ou bônus de flanco.':sheet.heal?'Cura limitada aos PV máximos.':sheet.damage?'Mesma rolagem de dano para todos. Inclui resistências e PV temporários. Sem cobertura, reações ou efeitos de posição.':'Sem cobertura, reações ou efeitos de posição.'} Sem gasto de recursos ou registro na Crônica.</small>
     </>:<p>Confira a ficha e as fórmulas da habilidade vinculada.</p>}
   </section>;
 }

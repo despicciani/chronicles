@@ -10,3 +10,5 @@
 @media(max-width:800px){.practice-area{grid-template-columns:1fr}}
 .ability-rehearsal button.area-toggle{display:flex;margin:5px 0}
 .practice-friendly{color:#f79d88;font-weight:600}
+.practice-destination{color:#97d5dc;padding-top:7px}
+.practice-destination small{color:#eabb83}
