@@ -27,7 +27,7 @@ export function SignalMenu({point,send,close,route}:{point:SignalPoint;route?:()
       <div className="v-line"><MapPin/>Sinalizar · {point.x+1}, {point.y+1}<button aria-label="Fechar" onClick={close}><X/></button></div>
       <div className="v-compass">{(Object.keys(signals) as Kind[]).map((kind,i)=>{
         const {Icon,label,color}=signals[kind];
-        return <button key={kind} onClick={()=>send(kind)} style={{color}}><Icon/>{label}<kbd>{i+1}</kbd></button>;
+        return <button data-signal={kind} key={kind} onClick={()=>send(kind)} style={{color}}><Icon/>{label}<kbd>{i+1}</kbd></button>;
       })}</div>
       <button className="v-simple" onClick={()=>send()}>Marcar ponto <kbd>Shift + clique</kbd></button>
       {route&&<button className="route-start" onClick={route}><Footprints size={15}/>Traçar rota <kbd>5</kbd></button>}
@@ -46,7 +46,8 @@ export function SignalBadge({ping,cell,confirm}:{ping:MapPing;cell:number;confir
   const position={left:(ping.x+.5)*cell,top:(ping.y+.5)*cell,color:sig.color,animationDuration:signalLifetime+'ms'};
   return <>
     <i aria-hidden="true" className="signal-point" style={position}/>
-    <div className="v-beacon" role="status" style={position}>
+    <div className="v-beacon" data-signal={ping.signal} role="status" style={position}>
+    <i className="signal-sand" aria-hidden="true"/>
     <sig.Icon/><span>{sig.label}<small>{ping.sender}</small><Answers ping={ping}/></span>
     {ping.canConfirm&&confirm&&<button type="button" className="signal-confirm" aria-pressed={!!ping.confirmed}
       aria-label={ping.confirmed?'Sinal confirmado':'Confirmar sinal de '+ping.sender}
@@ -98,7 +99,7 @@ export function SignalLocators({pings,cell,scale,pan,width,height,focus,back}:Lo
         {side==='left'&&trail?.route&&<RouteStops key={trail.id} points={trail.route} scale={scale}
           visit={p=>focus({x:width/2-(p.x+.5)*cell,y:height/2-(p.y+.5)*cell})}/>}
         {items.map(({key,dx,dy,destination,ping,Icon,label,title,color})=>
-          <button key={key} type="button" className="v-locator" title={title} aria-label={'Centralizar · '+title}
+          <button key={key} type="button" className="v-locator" data-signal={ping.signal} title={title} aria-label={'Centralizar · '+title}
             onClick={()=>focus(destination)} style={{color}}>
             <Icon/><span>{label}<small>{ping.sender}</small><Answers ping={ping}/></span>
             <ArrowUp style={{transform:'rotate('+(Math.atan2(dy,dx)+Math.PI/2)+'rad)'}}/>

@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.116').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.117').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -301,13 +301,37 @@ app.whenReady().then(async () => {
     const camera="JSON.stringify([document.querySelector('.battle-frame').style.transform,document.querySelector('.battle-frame').offsetWidth])";
     await wait(350);
     const original=await gm.run(camera),other=await run(camera);
+    if(process.argv.includes('--art')){
+      await gm.run("document.querySelector('button[title^=\"Pedir teste de perícia\"]').click()");
+      await until(()=>gm.run("!!document.querySelector('.v-test .v-request')"),'quick panel');
+      for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(160)}
+      const panel=await gm.run("(()=>{const r=document.querySelector('.v-test').getBoundingClientRect();return {x:Math.floor(r.left),y:Math.floor(r.top),width:Math.ceil(r.width),height:Math.ceil(r.height)}})()");
+      assert.ok(panel.x>=0&&panel.y>=0);
+      fs.writeFileSync('release/previews/roll117.png',(await gm.w.webContents.capturePage(panel)).toPNG());
+      await gm.run("document.querySelector('.v-test header button').click()");
+      await until(()=>gm.run("!document.querySelector('.v-test')"),'close quick panel');
+    }
     await gm.run(openRadar);
     await until(()=>gm.run("document.querySelectorAll('.radar-vital').length===2"),'both heroes');
     for(let i=0;i<3;i++){await gm.w.webContents.capturePage();await wait(150)}
-    fs.writeFileSync('release/previews/radar94.png',(await gm.w.webContents.capturePage()).toPNG());
+    assert.equal(await gm.run("document.querySelectorAll('.radar-land i').length"),2);
+    assert.equal(await run("!!document.querySelector('.radar-land')"),false);
+    await gm.run("document.querySelector('.radar-locate').dispatchEvent(new PointerEvent('pointerover',{bubbles:true}))");
+    await until(()=>gm.run("!!document.querySelector('.radar-land i[data-active=true]')"),'marker highlight');
+    const crop=await gm.run("(()=>{const r=document.querySelector('.radar-folio').getBoundingClientRect();return {x:Math.floor(r.x),y:Math.floor(r.y),width:Math.ceil(r.width),height:Math.ceil(r.height)}})()");
+    assert.ok(crop.y>=0);
+    await gm.w.webContents.capturePage();await wait(250);
+    fs.writeFileSync('release/previews/chart117.png',(await gm.w.webContents.capturePage(crop)).toPNG());
+    fs.writeFileSync('release/previews/radar117.png',(await gm.w.webContents.capturePage()).toPNG());
+    const collapse="document.querySelector('.radar-chart>button').click()";
+    await gm.run(collapse);
+    await until(()=>gm.run("!document.querySelector('.radar-land')&&!!document.querySelector('.radar-frame')"),'hide chart');
+    await gm.run(collapse);
+    await until(()=>gm.run("!!document.querySelector('.radar-mesh')"),'restore chart');
     const low="document.querySelector('.radar-filter button:last-child').click()";
     await gm.run(low);
     await until(()=>gm.run("document.querySelectorAll('.radar-entry').length===1 && !!document.querySelector('.radar-vital[data-low=true]')"),'low hp');
+    assert.equal(await gm.run("document.querySelectorAll('.radar-land i').length===1&&!!document.querySelector('.radar-land i[data-wounded=true]')"),true);
     const online="document.querySelector('.radar-filter button:first-child').click()";
     await gm.run(online);
     await until(()=>gm.run("!!document.querySelector('.radar-atlas [role=status]')&&!document.querySelector('.radar-frame')"),'both filters');
@@ -323,6 +347,28 @@ app.whenReady().then(async () => {
     await until(async()=>await gm.run(camera)===original,'restore zoom and pan');
     assert.equal(await run(camera),other);
     assert.deepEqual(await run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.map(t=>t.x)"),[2,41]);
+    await gm.run(openRadar);
+    await until(()=>gm.run("!!document.querySelector('.radar-land')"),'chart');
+    await wait(440);
+    const target=await gm.run("(()=>{const b=document.querySelector('.radar-land').getBoundingClientRect();return {x:Math.round(b.left+b.width*.75),y:Math.round(b.top+b.height*.5)}})()");
+    for(const type of ['mouseDown','mouseUp'])gm.w.webContents.sendInputEvent({type,...target,button:'left',clickCount:1});
+    await until(()=>gm.run("!!document.querySelector('.signal-return')&&!document.querySelector('.radar-atlas')"),'chart focus');
+    assert.notEqual(await gm.run(camera),original);
+    assert.equal(await run(camera),other);
+    await gm.run("document.querySelector('.signal-return').click()");
+    await until(async()=>await gm.run(camera)===original,'restore after chart');
+    const [oldW,oldH]=gm.w.getContentSize();
+    gm.w.setContentSize(960,600);
+    await wait(450);
+    await gm.run(openRadar);
+    await until(()=>gm.run("!!document.querySelector('.radar-land')"),'compact chart');
+    await wait(240);
+    const fits=await gm.run("(()=>{const el=document.querySelector('.radar-folio'),b=el.getBoundingClientRect();return [b.x,b.y,innerWidth-b.right,innerHeight-b.bottom,el.clientWidth-el.scrollWidth]})()");
+    assert.ok(fits.every(n=>n>=-1),JSON.stringify(fits));
+    await gm.run("document.querySelector('[title=\"Fechar Radar\"]').click()");
+    gm.w.setContentSize(oldW,oldH);
+    await wait(450);
+    console.log('PASS private miniature, focus, filtering, click and return');
     const source=await gm.run("table.campaign.activeMapId");
     await gm.run("table.updateCampaign(c=>({...c,maps:[c.maps.find(m=>m.id===c.activeMapId),{...c.maps.find(m=>m.id===c.activeMapId),id:'gate95',name:'Jardim das Cinzas',tokens:[],gridWidth:20,gridHeight:12,elementalSurfaces:{'10,6':'fire'}}]}))");
     await until(()=>run("table.campaign.maps.some(m=>m.id==='gate95')"),'radar destination');
@@ -804,6 +850,7 @@ app.whenReady().then(async () => {
     const before=await run(frame),gmBefore=await gm.run(frame);
     await gm.run("table.sendPing(table.campaign.activeMapId,32,20,'#e2bc80','rally')");
     await until(()=>run("!!document.querySelector('.signal-confirm')"),'confirmable signal');
+    assert.equal(await run("document.querySelector('.v-beacon[data-signal=rally] .signal-sand')?.getAttribute('aria-hidden')"),'true');
     const pos=await run("(()=>{const b=document.querySelector('.signal-confirm').getBoundingClientRect();return {x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)}})()");
     assert.equal(await run("document.elementFromPoint("+pos.x+","+pos.y+")?.closest('button')?.className"),'signal-confirm');
     for(const type of ['mouseDown','mouseUp'])w.webContents.sendInputEvent({type,...pos,button:'left',clickCount:1});

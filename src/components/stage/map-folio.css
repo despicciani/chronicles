@@ -1,0 +1,81 @@
+/* Miniatura do mestre e ferramentas da mesa */
+.radar-folio.rpg-glass-panel,.v-test[aria-label],dialog.v-signals[open]{
+  background:linear-gradient(130deg,#302920 0,#17181b 27%,#10131a 72%,#201e1d);
+  border:1px solid #a78a5e;border-radius:14px 4px;
+  box-shadow:inset 0 0 0 3px #0e1013,inset 0 0 0 4px #bd955731,0 9px 30px #000b;
+}
+.radar-folio.rpg-glass-panel{padding:10px;width:min(362px,calc(100vw - 24px))}
+.radar-folio>div:first-child,.v-test[aria-label]>header,dialog.v-signals .v-line{
+  padding:7px 8px 9px;border-bottom:1px solid #a5845366;
+  background:linear-gradient(90deg,#181719 14%,#18171999 62%,#17181b55),url('/vignettes/keep.svg') right center / auto 100% no-repeat;
+}
+.radar-folio>div:first-child>div>div:first-child{font-size:15px}
+.radar-folio>div:first-child>div>div:last-child{font-size:12px;color:#cebea2}
+.radar-folio .radar-atlas{max-height:min(58vh,calc(100vh - 250px));scrollbar-color:#92774b #161718}
+.radar-atlas .radar-chart{padding:3px 0;background:#12161a}
+.radar-chart>button{display:flex;align-items:center;gap:6px;width:100%;color:#eddbb7;padding:4px 9px;font-size:12px;cursor:pointer}
+.radar-chart>button small{margin-left:auto;font-size:11px;color:#c8baa2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:54%}
+.radar-chart>button[aria-expanded=false] svg:last-child{rotate:-90deg}
+.radar-field{
+  display:grid;place-items:center;padding:5px 8px;position:relative;
+  background:repeating-linear-gradient(135deg,#cba16509 0 1px,transparent 1px 5px),#0b0d10;
+  border-block:1px solid #594932;
+}
+.radar-land{
+  display:block;position:relative;overflow:hidden;cursor:crosshair;padding:0;border:none;
+  background-color:#263338;background-size:100% 100%;box-shadow:0 0 0 1px #b89c68a1;
+}
+.radar-land .radar-mesh{position:absolute;inset:0;background:
+  linear-gradient(#c7ad7426 1px,transparent 1px),
+  linear-gradient(90deg,#c7ad7426 1px,transparent 1px),#0d14183d}
+.radar-window{position:absolute;border:1px solid #ffe5aa;background:#ffe8a611;box-shadow:0 0 0 400px #080b10a1}
+.radar-land i{
+  position:absolute;translate:-50% -50%;width:8px;height:8px;background:#97e8ca;
+  border:1px solid #fff5d8;border-radius:50%;box-shadow:0 0 0 1px #110f0c,0 1px 4px #000;
+}
+.radar-land i[data-wounded=true]{background:#f36e56;border-radius:1px;rotate:45deg}
+.radar-land i[data-active=true]{z-index:1;scale:1.45;outline:1px solid #fff7d2;outline-offset:2px}
+.radar-atlas .radar-entry:is(:hover,:focus-within){background:linear-gradient(90deg,#b8945728,#b8945709)}
+.radar-folio .radar-locate small{font-size:11px}
+.radar-folio .radar-vital i{height:4px}
+.radar-folio .radar-vital i i{box-shadow:inset 0 1px #fff5}
+.radar-folio h4{overflow-wrap:anywhere}
+.radar-folio h4 svg{flex:none}
+.radar-folio :is(button,select):focus-visible{outline:1px solid #f3d18d;outline-offset:-1px}
+.v-test[aria-label]>header{background-image:linear-gradient(90deg,#181719 14%,#18171999 62%,#17181b55),url('/vignettes/ink.svg')}
+.v-test[aria-label] .v-line:has(input[type=number]) button{border-radius:50%;aspect-ratio:1;max-width:34px;padding:3px;font-variant-numeric:tabular-nums}
+.v-test[aria-label] button[aria-pressed=true]{background:linear-gradient(145deg,#4b3c29,#241f19);box-shadow:inset 0 0 0 2px #181412,inset 0 0 0 3px #b49a6044}
+.v-test[aria-label] .v-request:enabled{border:1px solid #f6db99;box-shadow:inset 0 0 0 2px #6e5031;border-radius:11px 3px;color:#23170e;background:linear-gradient(#efdaa9,#c69d61)}
+dialog.v-signals .v-line{background-image:linear-gradient(90deg,#181719 14%,#18171999 62%,#17181b55),url('/vignettes/astrolabe.svg');font:600 15px var(--font-display)}
+.v-signals .v-compass button,.signal-bank button.v-locator,div.v-beacon{
+  background:radial-gradient(ellipse at 12% 0%,color-mix(in srgb,currentColor 13%,transparent),transparent 73%),#101319;
+  border-color:color-mix(in srgb,currentColor 48%,#23232a);
+  box-shadow:inset 0 0 0 2px #080a0d9c,0 3px 7px #0007;
+}
+.v-signals .v-compass button{border-radius:10px 2px;padding-block:7px}
+.v-signals .v-compass button:nth-child(2),.v-signals .v-compass button:nth-child(3){border-radius:2px 10px}
+.v-signals .v-compass button:is(:hover,:focus-visible){border-color:currentColor;outline-color:currentColor}
+.v-signals .v-compass button>svg,div.v-beacon>svg{width:22px;height:22px;filter:drop-shadow(0 1px 3px #0008)}
+.v-signals .v-compass kbd{color:#dcc5a0}
+.signal-bank .v-locator>span{min-width:0;white-space:normal;overflow-wrap:anywhere}
+div.v-beacon{padding-bottom:9px}
+.v-beacon .signal-sand{position:absolute;bottom:3px;left:9px;right:9px;height:2px;background:currentColor;transform-origin:left;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes folio-arrival{from{opacity:0;translate:0 6px}}
+  @keyframes folio-locate{from{opacity:.35;scale:1.8}}
+  @keyframes sand-drain{to{scale:0 1}}
+  @keyframes danger-glint{50%{filter:drop-shadow(0 0 4px currentColor);scale:1.1}}
+  .radar-field,.radar-entry,.v-test[aria-label],.v-test .v-recipients button,.signal-bank button.v-locator,.v-compass button{animation:folio-arrival .24s ease-out backwards}
+  .v-compass button:nth-child(2),.radar-entry:nth-of-type(2){animation-delay:35ms}
+  .v-compass button:nth-child(3),.radar-entry:nth-of-type(3){animation-delay:70ms}
+  .v-compass button:nth-child(4){animation-delay:105ms}
+  .radar-land i[data-active=true]{animation:folio-locate .36s ease-out}
+  .radar-window,.radar-land i{transition:top .35s,left .35s,width .3s,height .3s}
+  .radar-vital i i{transition:width .45s ease-out}
+  .v-beacon .signal-sand{animation:sand-drain linear forwards;animation-duration:inherit}
+  .v-beacon[data-signal=danger]>svg,.signal-bank [data-signal=danger]>svg:first-child{animation:danger-glint .7s ease-in-out 3}
+  .signal-point::before{content:"";position:absolute;inset:-6px;border-radius:50%;border:1px solid currentColor;animation:folio-locate .95s ease-out reverse 3}
+  .v-compass button>svg,.v-test button>svg,.radar-chart>button svg{transition:scale .18s,rotate .22s}
+  .v-compass button:hover>svg,.v-test button:hover>svg{scale:1.13}
+}
+@media(prefers-reduced-motion:reduce){.v-beacon .signal-sand{display:none}}

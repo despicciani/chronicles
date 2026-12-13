@@ -1,3 +1,5 @@
+import { RadarChart, type RadarCamera } from './RadarChart';
+
 import { Scan,HeartPulse,Users,Eye, MapPin, Search } from 'lucide-react';
 import { useState } from 'react';
 import type { Character, TacticalMap, ConnectedPlayerInfo } from '../../shared/types';
@@ -10,11 +12,12 @@ export function locateRadarHero(hero: Character, maps: TacticalMap[], activeMapI
     if (map && token) return {map, token};
   }
 }
-export function HeroRadar({ heroes, maps, current, players, maxHp, frame, follow, focus, move }: {
-  heroes: Character[]; maps: TacticalMap[]; current: TacticalMap; players: ConnectedPlayerInfo[]; follow: boolean;
+export function HeroRadar({ camera, heroes, maps, current, players, maxHp, frame, follow, focus, move }: {
+  camera?: RadarCamera; heroes: Character[]; maps: TacticalMap[]; current: TacticalMap; players: ConnectedPlayerInfo[]; follow: boolean;
   frame?:(tokens:TacticalMap['tokens'])=>void; maxHp?:(hero:Character)=>number;
   focus: (heroId:string,mapId:string,tokenId:string)=>void; move:(heroId:string,mapId:string)=>void;
 }) {
+  const [active,highlight]=useState<string>();
   const [query, setQuery] = useState('');
   const normalize = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const search = normalize(query.trim());
@@ -45,13 +48,17 @@ export function HeroRadar({ heroes, maps, current, players, maxHp, frame, follow
     if (!rows.length && (filtering || map?.id !== current.id)) return null;
     return <section data-current={map?.id === current.id} key={map?.id ?? 'unplaced'}>
       <h4><MapPin size={13}/>{map?.name || 'Sem token no mapa'} {map?.id===current.id && <small>atual</small>}<b>{rows.length}</b></h4>
+      {camera&&map===current&&map.mode==='tactical'&&rows.length>0&&<RadarChart camera={camera} map={map} active={active}
+        dots={rows.map(({hero,location,wounded})=>({id:hero.id,name:hero.name,token:location!.token,wounded}))}/>}
       {!rows.length && <p>Nenhum herói neste mapa.</p>}
       {map?.id===current.id&&frame&&rows.length>0&&<button type="button" className="radar-frame"
         title="Ajustar só a sua câmera aos heróis listados neste mapa"
         onClick={()=>frame(rows.map(row=>row.location!.token))}><Scan size={16}/>Enquadrar {rows.length===1?'herói':'grupo'}<small>Só minha câmera</small></button>}
       {rows.map(({hero,location,online,maximum,wounded})=>{
         const label = location && location.map.id!==current.id && follow ? 'Abrir '+location.map.name+' para a mesa e localizar '+hero.name : 'Localizar '+hero.name;
-        return <div key={hero.id} className="radar-entry" data-online={online}>
+        return <div key={hero.id} className="radar-entry" data-online={online}
+          onPointerEnter={()=>highlight(hero.id)} onPointerLeave={()=>highlight(undefined)}
+          onFocus={()=>highlight(hero.id)} onBlur={()=>highlight(undefined)}>
           <button type="button" className="radar-locate" disabled={!location} aria-label={label} title={label}
             onClick={()=>location && focus(hero.id,location.map.id,location.token.id)}>
             <TokenPortrait name={hero.name} imageUrl={hero.portraitUrl || location?.token.imageUrl} sizePx={32} frameStyle={hero.tokenFrameStyle} playerColor={hero.playerColor}/>

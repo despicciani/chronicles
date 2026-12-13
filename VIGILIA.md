@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 117 · Radar do mestre
+
+No radar, expanda **Visão do mapa** e clique onde quiser olhar. A moldura clara mostra sua câmera e **Voltar à vista anterior** desfaz a visita. Os pontos acompanham os filtros. Passe o mouse ou use Tab na lista para destacar um herói. Losangos indicam até metade dos PV. A miniatura do mestre mostra o fundo completo, inclusive sob a névoa.
+
+Os sinais ganharam uma linha de tempo e um pulso de perigo. O pedido rápido de testes e o radar receberam cabeçalhos ilustrados.
+
 ## Vigília 116 · Janelas ilustradas
 
 As janelas da Vigília ganharam gravuras, cantos de latão e iluminação própria. A fogueira e o acampamento mudam entre descanso curto e longo. A forja acompanha as trocas de equipamento, o astrolábio marca o tempo e o diário abre sobre uma escrivaninha à luz de vela.

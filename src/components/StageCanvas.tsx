@@ -4184,7 +4184,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
               </button>
 
               {showPlayerRadar && (
-                <div className="absolute bottom-10 left-0 w-[350px] max-w-[calc(100vw-24px)] rpg-glass-panel rounded-lg p-2.5 z-50 shadow-2xl border border-[#d4ad5c]/40 space-y-2 animate-popover">
+                <div className="radar-folio absolute bottom-10 left-0 w-[350px] max-w-[calc(100vw-24px)] rpg-glass-panel rounded-lg p-2.5 z-50 shadow-2xl border border-[#d4ad5c]/40 space-y-2 animate-popover">
                   <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/10">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 text-[11px] font-display font-bold text-[#f0dcb4]">
@@ -4205,7 +4205,10 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                     </button>
                   </div>
 
-                  <HeroRadar maxHp={hero=>computeCharacterStats(hero,campaign).maxHp} frame={tokens=>{
+                  <HeroRadar camera={{viewport:viewportRef,pan:cameraPan,cell:cellPx,background:resolvedMapBg||'',visit:position=>{
+                      setShowPlayerRadar(false);
+                      focusSignal(position);
+                    }}} maxHp={hero=>computeCharacterStats(hero,campaign).maxHp} frame={tokens=>{
                       const bounds=viewportRef.current?.getBoundingClientRect();
                       if(!bounds)return;
                       const shot=partyFrame(activeMap,tokens,bounds);
