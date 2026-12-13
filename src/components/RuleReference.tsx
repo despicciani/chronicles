@@ -1,22 +1,25 @@
-import {ArrowLeft,ArrowUpRight,BookOpen,Clock,Coins,Crosshair,Dices,Droplet,Flame,Focus,Hourglass,Package,Shield,ShieldCheck,Star,Swords,Weight,X,type LucideIcon} from 'lucide-react';
+import {PanelsTopLeft,ArrowLeft,ArrowUpRight,BookOpen,Clock,Coins,Crosshair,Dices,Droplet,Flame,Focus,Hourglass,Package,Shield,ShieldCheck,Star,Swords,Weight,X,type LucideIcon} from 'lucide-react';
 import {useCampaignFields} from '../context/campaign/useCampaign';
 import {computeCharacterStats,getConditionExtraEconomy,formatSigned,formatFormulaForDisplay,resolveFormulaVariablesToRaw} from '../shared/rulesEngine';
 import {damageBounds} from '../shared/weaponRules';
 import {planCost} from '../shared/turnPlan';
-import type {AbilityDef,CampaignState,ConditionDef,ItemDef,SkillDef} from '../shared/types';
+import type {AbilityDef,CampaignState,Character,ConditionDef,ItemDef,SkillDef} from '../shared/types';
 import {AbilityIcon} from './AbilityIcon';
 import './rule-reference.css';
 
-export type Rule=AbilityDef|ConditionDef|ItemDef|SkillDef;
+export type Rule=(AbilityDef & {personal?:boolean})|ConditionDef|ItemDef|SkillDef;
 
 // Use the same visibility defaults as the compendium, including older unmarked entries.
-export function ruleIndex(book:CampaignState['compendium'],gm:boolean){
+export function ruleIndex(book:CampaignState['compendium'],gm:boolean,hero?:Character|null){
   const entries=new Map<string,Rule>();
   for(const [kind,group] of [['Condição',book.conditions],['Habilidade',book.abilities],['Item',book.items],['Perícia',book.skills]] as const){
     for(const entry of group){
       if(gm||kind==='Perícia'||('publicToPlayers' in entry&&entry.publicToPlayers))
         entries.set(kind+'/'+entry.id,entry);
     }
+  }
+  if(hero&&!gm)for(const ab of hero.customAbilities||[]){
+    entries.set('Pessoal/'+hero.id+'/'+ab.id,{...ab,category:'Habilidade de Classe',duration:'',personal:true});
   }
   return entries;
 }
@@ -25,7 +28,7 @@ const actions={Padrão:'Ação',Bônus:'Ação bônus',Reação:'Reação',Movim
 const shapes={sphere:'Esfera',line:'Linha',cone:'Cone',cube:'Cubo'};
 const surfaces={fire:'Fogo',ice:'Gelo',water:'Água',acid:'Ácido'};
 export function ruleKind(entry:Rule){
-  if('actionType' in entry)return entry.category;
+  if('actionType' in entry)return entry.personal?'Habilidade pessoal':entry.category;
   if('weight' in entry)return entry.type;
   if('defaultAttributeId' in entry)return entry.isSavingThrow?'Salvaguarda':'Perícia';
   return 'Condição';
@@ -39,9 +42,9 @@ export function RuleMark({entry,size=16}:{entry:Rule;size?:number}){
 }
 
 type Props={id:string;rules:Map<string,Rule>;back:()=>void;close:()=>void;visit:(link:string)=>void;
-  pinned:boolean;toggle:()=>void;depth:number};
+  pinned:boolean;toggle:()=>void;depth:number;detach?:()=>void;floating?:boolean};
 
-export function RuleReference({id,rules,back,close,visit,pinned,toggle,depth}:Props){
+export function RuleReference({id,rules,back,close,visit,pinned,toggle,depth,detach,floating}:Props){
   const {campaign,role,myCharacter}=useCampaignFields('campaign','role','myCharacter');
   const entry=rules.get(id);
   if(!entry)return <article><p>Esta referência não está mais disponível na mesa.</p><button onClick={back}>Voltar</button></article>;
@@ -110,9 +113,9 @@ export function RuleReference({id,rules,back,close,visit,pinned,toggle,depth}:Pr
     if(entry.preventsOpportunityAttacks)add(Shield,'Movimento','Sem ataques de oportunidade');
   }
   return <article className="rule-reference">
-    <header><RuleMark entry={entry} size={29}/><div><small>{ruleKind(entry)}</small><h2>{entry.name}</h2></div>
+    {!floating&&<header><RuleMark entry={entry} size={29}/><div><small>{ruleKind(entry)}</small><h2>{entry.name}</h2></div>
       <button onClick={toggle} aria-label={pinned?'Desafixar':'Fixar'} aria-pressed={pinned}><Star fill={pinned?'currentColor':'none'}/></button>
-      <button onClick={close} aria-label="Fechar"><X/></button></header>
+      <button onClick={close} aria-label="Fechar"><X/></button></header>}
     <section>
       <p>{entry.description||'Sem descrição no compêndio.'}</p>
       {!!facts.length&&<dl>{facts.map(({Icon,label,value,note},i)=><div key={i}>
@@ -125,6 +128,8 @@ export function RuleReference({id,rules,back,close,visit,pinned,toggle,depth}:Pr
           <RuleMark entry={linked}/>{linked.name}<ArrowUpRight/></button>;
       })}
     </section>
-    <footer><button onClick={back}><ArrowLeft/>{depth?'Voltar':'Voltar à busca'}</button></footer>
+    {!floating&&<footer><button onClick={back}><ArrowLeft/>{depth?'Voltar':'Voltar à busca'}</button>
+      <button className="rule-detach" onClick={detach} title="Deixar esta referência aberta enquanto usa o mapa"><PanelsTopLeft/>Manter no mapa</button>
+    </footer>}
   </article>;
 }

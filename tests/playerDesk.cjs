@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.53').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.54').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -120,6 +120,45 @@ app.whenReady().then(async () => {
     assert.deepEqual(await run("[table.myCharacter.hp,table.campaign.combat.combatants[0].reactionAvailable]"),[hp,false]);
     console.log('PASS two falls, competing rescues, stale manual roll, one log and payment, 24m self rescue');
     return;
+  }
+  if(process.argv.includes('--rule-desk')){
+    const spell='Bola de Fogo';
+    const publish=flag=>gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,abilities:c.compendium.abilities.map(a=>a.name==='Bola de Fogo'?{...a,publicToPlayers:"+flag+"}:a)}}))");
+    await publish(true);
+    await until(()=>run("table.campaign.compendium.abilities.some(a=>a.name==='Bola de Fogo'&&a.publicToPlayers)"),'publication');
+    const state="JSON.stringify([table.myCharacter.mp,table.campaign.combat,table.campaign.rollLog])";
+    const before=await run(state);
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'a'}));void 0");
+    await click('[aria-label="Consultar Luar"]');
+    assert.ok(await run("document.querySelector('.rule-current').textContent.includes('Luar') && !table.pendingAttackChoice"));
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true}));void 0");
+    await until(()=>run("!!document.querySelector('.v-index input')"),'search');
+    await run("var q=document.querySelector('.v-index input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(q,'fogo bola');q.dispatchEvent(new Event('input',{bubbles:true}));void 0");
+    await until(()=>run("document.querySelector('.v-results button span')?.textContent==='Bola de Fogo'"),spell);
+    await click('.v-results button');
+    await click('.rule-detach');
+    const title="document.querySelector('.rule-current strong')?.textContent";
+    assert.equal(await run(title),spell);
+    assert.equal(await run("document.querySelectorAll('.rule-tabs button').length"),2);
+    await click('.rule-desk .rule-link');
+    assert.equal(await run(title),'Reflexos');
+    await click('.rule-tabs button:nth-child(2)');
+    await w.webContents.capturePage();await wait(200);
+    const box=await run("(()=>{const r=document.querySelector('.rule-desk').getBoundingClientRect();return {x:Math.floor(r.left)-12,y:Math.floor(r.top)-12,width:Math.ceil(r.width)+24,height:Math.ceil(r.height)+24}})()");
+    fs.writeFileSync('release/previews/consulta54.png',(await w.webContents.capturePage(box)).toPNG());
+    assert.equal(await run(state),before);
+    await run("table.setPendingAttackChoice({attackerCharacterId:table.myCharacter.id,attackerTokenId:'t0',actionTitle:'Luar',range:'6m',damageFormula:'1d6'})");
+    await until(()=>run("document.querySelector('.rule-current')?.ariaExpanded==='false'"),'folded on targeting');
+    await run("table.setPendingAttackChoice(null)");
+    await until(()=>run("document.querySelector('.rule-current')?.ariaExpanded==='true'"),'restore after aim');
+    await publish(false);
+    await until(()=>run("!document.querySelector('.rule-desk').textContent.includes('Bola de Fogo') && document.querySelectorAll('.rule-tabs button').length===2"),'withdraw open rule');
+    await click('.rule-desk button[aria-label="Fechar referência"]');
+    assert.equal(await run(title),'Luar');
+    await click('.rule-desk button[aria-label="Fechar referência"]');
+    assert.ok(!await run("!!document.querySelector('.rule-desk')"));
+    assert.equal(await run(state),before);
+    console.log('PASS action reference, linked tabs, targeting fold, removal and unchanged resources');return;
   }
   if(process.argv.includes('--bookmarks')){
     await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,abilities:c.compendium.abilities.map(a=>a.name==='Bola de Fogo'?{...a,publicToPlayers:true}:a)}}))");

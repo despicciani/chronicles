@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { GripHorizontal } from 'lucide-react';
 
-const panels=['gm-left-command-roster','player-mini-sheet','tactical-save-prompt','gm-pending-requests','bg3-combat-log'] as const;
+const panels=['gm-left-command-roster','player-mini-sheet','tactical-save-prompt','gm-pending-requests','bg3-combat-log','rule-desk'] as const;
 type PanelKey=typeof panels[number];
 type Point={x:number;y:number};
 const origin={x:0,y:0};

@@ -75,6 +75,7 @@ import {
   maskHiddenNamesInText,
 } from '../shared/rulesEngine';
 import { ActionEconomyCost, NpcEntry, } from '../shared/types';
+import {showRule} from './RuleDesk';
 import {SaveRoster} from './SaveRoster';
 import { DraggablePanel, DragGripBadge } from './DraggablePanel';
 import { OrnateFrame, SculptedHealthBar } from './OrnateFrame';
@@ -3705,6 +3706,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
             {(() => {
               const isDead = hero.hp <= 0;
               type DirectSlot = {
+                rule?:string;
                 blocked?:boolean;
                 weapon?:boolean;
                 surge?:boolean;
@@ -3787,7 +3789,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   const access = weaponAccess(hero, wp.id, campaign.compendium);
                   const preview = damagePreview(wp, stats, hero);
                   return {
-                    key: `slot-wp-${wp.id}`,
+                    key: `slot-wp-${wp.id}`, rule:wp.publicToPlayers?'Item/'+wp.id:undefined,
                     category: 'attacks', weapon:true, blocked:Boolean(access.blocked)||isDead,
                     hotkey: hotkey <= 9 ? hotkey : undefined,
                     title: wp.name,
@@ -3827,7 +3829,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   );
                   const hitDamage = abilityDamagePreview(ab, stats, hero);
                   return {
-                    key: `slot-qab-${ab.id}`,
+                    key: `slot-qab-${ab.id}`, rule:'Pessoal/'+hero.id+'/'+ab.id,
                     imageUrl: ab.iconId ? undefined : ab.imageUrl,
                     category: 'spells',
                     hotkey: hotkey <= 9 ? hotkey : undefined,
@@ -3882,7 +3884,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   );
                   const hitDamage = abilityDamagePreview(ab, stats, hero);
                   return {
-                    key: `slot-cab-${ab.id}`,
+                    key: `slot-cab-${ab.id}`, rule:ab.publicToPlayers?'Habilidade/'+ab.id:undefined,
                     imageUrl: ab.iconId ? undefined : ab.imageUrl,
                     category: 'spells',
                     hotkey: hotkey <= 9 ? hotkey : undefined,
@@ -3954,7 +3956,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   );
                   const hitDamage = abilityDamagePreview(ab, stats, hero);
                   return {
-                    key: `slot-cond-${cond.id}-${ab.id}`,
+                    key: `slot-cond-${cond.id}-${ab.id}`, rule:ab.publicToPlayers?'Habilidade/'+ab.id:undefined,
                     imageUrl: ab.iconId ? undefined : ab.imageUrl,
                     category: 'spells',
                     hotkey: hotkey <= 9 ? hotkey : undefined,
@@ -4000,7 +4002,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     const outOfCharges = maxCharges > 0 && chargesRemaining <= 0;
                     const hitDamage = abilityDamagePreview(ab, stats, hero);
                     return {
-                      key: `slot-chg-${inventoryEntryId}`,
+                      key: `slot-chg-${inventoryEntryId}`, rule:ab.publicToPlayers?'Habilidade/'+ab.id:undefined,
                       imageUrl: ab.iconId ? undefined : ab.imageUrl || itemDef.imageUrl,
                       category: 'items',
                       title: ab.name,
@@ -4019,7 +4021,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   }
                 ),
                 ...quickConsumables.map(({ entry, def }): DirectSlot => ({
-                  key: `slot-cons-${entry.id}`,
+                  key: `slot-cons-${entry.id}`, rule:def.publicToPlayers?'Item/'+def.id:undefined,
                   category: 'items',
                   title: def.name,
                   subtitle: `×${entry.quantity}`,
@@ -4254,6 +4256,9 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       {(slot.reason || slot.costLabel) && <small>{slot.reason || slot.costLabel}</small>}
                     </span>
                   </button>
+                  {slot.rule&&<button type="button" className="skill-reference" title="Consultar no mapa sem usar a ação"
+                    aria-label={'Consultar '+slot.title} onClick={()=>{setShowPlayerActions(false);showRule(slot.rule!);}}>
+                    <BookOpen size={14}/></button>}
                   {heroCombatant && <button className="v-flag" type="button" aria-pressed={planned.includes(slot.key)}
                     disabled={!planned.includes(slot.key)&&planned.length>=3}
                     title={planned.includes(slot.key)?'Retirar do plano':planned.length>=3?'Plano cheio':'Planejar · sem gastar recursos'}

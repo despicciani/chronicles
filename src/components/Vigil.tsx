@@ -1,4 +1,5 @@
 import { useMemo, useLayoutEffect, useEffect, useRef, useState } from 'react';
+import {RuleDesk,showRule} from './RuleDesk';
 import {RuleReference,RuleMark,ruleIndex,ruleKind,type Rule} from './RuleReference';
 import {restoreTablePanels} from './DraggablePanel';
 import {PackDelivery} from './PackDelivery';
@@ -152,7 +153,10 @@ export function Vigil({open, chronicle, blocked}: Props) {
     close();
     action.run?.();
   }
-  const rules=useMemo(()=>mode==='index'?ruleIndex(campaign.compendium,gm):new Map<string,Rule>(),[mode,campaign.compendium,gm]);
+  const rules=useMemo(()=>{
+    if(mode!=='index')return new Map<string,Rule>();
+    return ruleIndex(campaign.compendium,gm,gm?undefined:myCharacter);
+  },[mode,campaign.compendium,gm,myCharacter]);
   const ruleId=trail[trail.length-1]||page?.rule;
   function results() {
     const list:Action[]=[];
@@ -219,6 +223,8 @@ export function Vigil({open, chronicle, blocked}: Props) {
   const pinned=(row:Action)=>!!row.bookmark&&pins.includes(row.bookmark);
   const hasPins=!query.trim()&&rows.some(pinned);
   return <>
+    <RuleDesk key={bookmarkKey} hidden={!!mode||blocked||focus||!!sceneView} pins={pins}
+      toggle={id=>toggleBookmark({bookmark:id})}/>
     <PackDelivery key={'parcel-'+campaign.id}/>
     {gm&&<PartyTravel key={campaign.id}/>}
     {!mode && !blocked && !focus && !sceneView && <QuestCompass open={id=>{setMemory(undefined);setObjective(id);setMode('journey');}}/>}
@@ -251,7 +257,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
         <section className="v-index">
           {ruleId ? <RuleReference key={ruleId} id={ruleId} rules={rules} back={back} close={close}
             depth={trail.length} visit={next=>setTrail(stack=>next===page?.rule?[]:stack.includes(next)?stack.slice(0,stack.indexOf(next)+1):[...stack,next])}
-            pinned={pins.includes(ruleId)} toggle={()=>toggleBookmark({bookmark:ruleId})}/> : page ? <article><header><BookOpen/>{page.title}<button aria-label="Fechar" onClick={close}><X/></button></header>
+            detach={()=>{close();showRule(ruleId);}} pinned={pins.includes(ruleId)} toggle={()=>toggleBookmark({bookmark:ruleId})}/> : page ? <article><header><BookOpen/>{page.title}<button aria-label="Fechar" onClick={close}><X/></button></header>
             <strong>{page.hint}</strong><p>{page.detail}</p><button onClick={()=>setPage(undefined)}>Voltar à busca</button></article> :
           <>
           <header><Search/><input ref={input} value={query} aria-label="Buscar na mesa" placeholder="Buscar ações, regras, itens ou rolar 2d6+3" onChange={e=>{setQuery(e.target.value);setCursor(0);}}

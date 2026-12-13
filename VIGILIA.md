@@ -52,6 +52,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 54 · Referências no mapa
+
+- No Ctrl+K, abra uma regra e escolha **Manter no mapa**. O painel é local e arrastável. Abra mais de uma referência para alternar entre elas pelas abas. O X fecha somente a aba atual.
+- Na lista de ações do jogador, o livro consulta a habilidade pessoal ou a entrada pública do compêndio sem usá-la. Os favoritos pessoais ficam vinculados ao herói.
+- Clique no título para recolher ou expandir. Ao começar a mirar, o painel se recolhe. Durante duelos, salvaguardas e cenas ele sai de vista. Regras retiradas pelo mestre deixam o painel.
+- As abas duram enquanto a mesa estiver aberta. Use a estrela para reencontrar uma referência no Ctrl+K depois.
+
 ## Vigília 53 · Consulta de regras
 
 - No Ctrl+K, abra uma habilidade, item, condição ou perícia. A referência usa a ficha atual do jogador para estimar a CD e a faixa de dano base. O mestre vê as fórmulas. Consultar não faz rolagens nem consome recursos.
