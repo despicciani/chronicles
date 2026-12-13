@@ -6,6 +6,7 @@ import {RescueButton} from './Rescue';
 import './stage/map-labels.css';
 import {DeploymentLayer} from './stage/DeploymentLayer';
 import {useNameplates} from './stage/useNameplates';
+import {CarriedAura,LightSelector,LightShortcut} from './stage/CarriedLight';
 import {LampAura,LampGlyph,MapLamp,LampInfo} from './stage/MapLamp';
 import {lampRadius} from '../shared/mapLighting';
 import {MapFindings,MarkerAudience} from './stage/MapFindings';
@@ -110,12 +111,9 @@ import { openConfirmDialog, openTextPrompt } from '../services/dialogs';
 import { openEntitySheet, openInspectEntity } from '../services/entityWindows';
 import {
   computeDarknessLitCells,
-  getCharacterAvailableLightOptions,
   getTokenSharedLightRadiusMeters,
-  ResolvedLightOption,
-  resolveTokenLightForViewer,
+  lightReach,
   revealFogCellsAroundToken,
-  TOKEN_LIGHT_PRESETS,
 } from '../shared/mapLighting';
 import {
   buildPendingAttackFromMonsterAttack,
@@ -727,7 +725,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   const dynamicLightCircles = useMemo<DynamicLightCircle[]>(() => {
     if (!activeMap?.darknessEnabled) return [];
     const circles: DynamicLightCircle[] = [];
-    const rainMul = activeMap.weatherEffectsEnabled && activeMap.weather === 'rain' ? 0.5 : 1;
+
 
     for (const tok of activeMap.tokens) {
       if (tok.isHidden) continue;
@@ -759,17 +757,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         }
         if (!inFog) continue;
       }
-      const { sharedRadiusM, personalRadiusM, immediateSenseM } = resolveTokenLightForViewer(
-        tok,
-        campaign,
-        role,
-        myCharacter?.id
-      );
-      const effSharedM = sharedRadiusM * rainMul;
-      let radiusM = Math.max(effSharedM, personalRadiusM, immediateSenseM);
-      if (activeMap.weatherEffectsEnabled && activeMap.weather === 'mist' && role !== 'gm') {
-        radiusM = Math.min(radiusM, 6);
-      }
+      const {shared:effSharedM,personal:personalRadiusM,immediate:immediateSenseM,radius:radiusM}=
+        lightReach(campaign,activeMap,tok,role==='gm',myCharacter?.id);
       if (radiusM <= 0) continue;
       const isImmediateOnly = effSharedM <= 0 && personalRadiusM <= 0 && immediateSenseM > 0;
       circles.push({
@@ -4297,7 +4286,11 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         </div>
 
         <div className="rpg-rail rounded-md h-8 px-1 flex items-center gap-0.5">
-          {!pendingAttackChoice&&<MapFindings key={JSON.stringify([campaign.id,activeMap.id,role,myCharacter?.id])}
+          {role==='player'&&myCharacter&&!pendingAttackChoice&&(()=>{
+            const hero=activeMap.tokens.find(t=>t.type==='character'&&t.referenceId===myCharacter.id);
+            return hero&&<LightShortcut key={activeMap.id+'-'+hero.id} map={activeMap} token={hero}/>;
+          })()}
+          {!pendingAttackChoice&&<MapFindings key={JSON.stringify(['findings',campaign.id,activeMap.id,role,myCharacter?.id])}
             gm={role==='gm'} place={activeMap.name} meters={sqMeters} markers={visibleMarkers}
             hero={role==='player'&&myCharacter?activeMap.tokens.find(t=>t.type==='character'&&t.referenceId===myCharacter.id):undefined}
             inspect={marker=>{
@@ -5944,48 +5937,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   }
                   if (!anyFogCell) return null;
                 }
-                const { sharedRadiusM, personalRadiusM } = resolveTokenLightForViewer(
-                  tok,
-                  campaign,
-                  role,
-                  myCharacter?.id
-                );
-                const rainDampen =
-                  activeMap.weatherEffectsEnabled && activeMap.weather === 'rain' ? 0.5 : 1;
-                const effSharedM = sharedRadiusM * rainDampen;
-                let radiusM = Math.max(effSharedM, personalRadiusM);
-                if (activeMap.weatherEffectsEnabled && activeMap.weather === 'mist') {
-                  radiusM = Math.min(radiusM, 6);
-                }
-                if (radiusM <= 0) return null;
-                const radiusPx = (radiusM / Math.max(0.5, sqMeters)) * cellPx;
-                const cx = (tok.x + auraSz / 2) * cellPx;
-                const cy = (tok.y + auraSz / 2) * cellPx;
-                const isPersonalOnly = effSharedM <= 0 && personalRadiusM > 0;
-                const isTorch = tok.lightSource === 'torch';
-                const rainOpacity = rainDampen < 1 && !isPersonalOnly ? 0.65 : 1;
-                const grad = isPersonalOnly
-                  ? 'radial-gradient(circle, rgba(170,190,216,0.085) 0%, rgba(125,157,190,0.044) 55%, transparent 78%)'
-                  : isTorch
-                    ? 'radial-gradient(circle, rgba(251,146,60,0.28) 0%, rgba(245,158,11,0.14) 50%, rgba(217,119,6,0.04) 74%, transparent 100%)'
-                    : 'radial-gradient(circle, rgba(253,224,71,0.24) 0%, rgba(250,204,21,0.12) 55%, transparent 82%)';
-                return (
-                  <div
-                    key={`light-${tok.id}`}
-                    className={`absolute rounded-full pointer-events-none transition-opacity duration-200 ${
-                      isTorch ? 'animate-torch-flicker' : ''
-                    }`}
-                    style={{
-                      left: cx - radiusPx,
-                      top: cy - radiusPx,
-                      width: radiusPx * 2,
-                      height: radiusPx * 2,
-                      opacity: rainOpacity,
-                      background: grad,
-                      mixBlendMode: 'screen',
-                    }}
-                  />
-                );
+                return <CarriedAura key={tok.id} map={activeMap} token={tok} size={auraSz} cell={cellPx} meters={sqMeters}/>;
               })}
             </div>
 
@@ -7307,102 +7259,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       <details className="token-command-group">
                         <summary>Luz e furtividade</summary>
                         <div className="space-y-2">
-                      {/* Light Source / Torch Controls (GM free on any token; Player ONLY from owned light items/abilities!) */}
-                      {(role === 'gm' ||
-                        (linkedChar && linkedChar.id === myCharacter?.id) ||
-                        (myCharacter && tok.controlledByCharacterId === myCharacter.id)) &&
-                        (() => {
-                          const charLight = linkedChar
-                            ? getCharacterAvailableLightOptions(linkedChar, campaign)
-                            : { toggleOptions: [], passiveDarkvisionMeters: 0 };
-                          const lightMeta = resolveTokenLightForViewer(
-                            tok,
-                            campaign,
-                            role,
-                            myCharacter?.id
-                          );
-                          const effectiveRadius = Math.max(
-                            lightMeta.sharedRadiusM,
-                            lightMeta.personalRadiusM
-                          );
-                          const applyLightOption = (opt: ResolvedLightOption) => {
-                            updateActiveMap((m) => {
-                              const nextTok: MapToken = {
-                                ...tok,
-                                lightSource: opt.id,
-                                lightMode: opt.mode,
-                                lightRadiusMeters: opt.radiusMeters || undefined,
-                                lightLabel: opt.id === 'none' ? undefined : opt.label,
-                              };
-                              return {
-                                ...m,
-                                tokens: m.tokens.map((t) => (t.id === tok.id ? nextTok : t)),
-                                revealedCells:
-                                  opt.mode === 'shared' &&
-                                  opt.radiusMeters > 0 &&
-                                  m.fogEnabled &&
-                                  !nextTok.isHidden
-                                    ? revealFogCellsAroundToken(m, nextTok, sqMeters, campaign)
-                                    : m.revealedCells,
-                              };
-                            });
-                          };
-                          const optionsToRender: ResolvedLightOption[] =
-                            role === 'gm'
-                              ? [...TOKEN_LIGHT_PRESETS, ...charLight.toggleOptions]
-                              : charLight.toggleOptions.length > 0
-                                ? [TOKEN_LIGHT_PRESETS[0], ...charLight.toggleOptions]
-                                : [];
-
-                          return (
-                            <div
-                              className="space-y-1 border-b pb-2"
-                              style={{ borderColor: 'var(--border-subtle)' }}
-                            >
-                              <div className="text-[10px] uppercase tracking-wider text-amber-300/90 font-display font-bold flex items-center justify-between">
-                                <span>Iluminação / Visão</span>
-                                {effectiveRadius > 0 && (
-                                  <span className="font-mono-dice text-[9px] text-amber-200">
-                                    {effectiveRadius}m
-                                  </span>
-                                )}
-                              </div>
-                              {charLight.passiveDarkvisionMeters > 0 && (
-                                <div className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-950/70 border border-indigo-400/50 text-indigo-200">
-                                  👁 Visão no Escuro Passiva ativa ({charLight.passiveDarkvisionMeters}m • só você vê)
-                                </div>
-                              )}
-                              {optionsToRender.length > 0 ? (
-                                <div className="flex flex-wrap gap-1">
-                                  {optionsToRender.map((opt) => {
-                                    const activeLight = (tok.lightSource || 'none') === opt.id;
-                                    return (
-                                      <button
-                                        key={opt.id}
-                                        type="button"
-                                        onClick={() => applyLightOption(opt)}
-                                        title={opt.label}
-                                        className={`px-1.5 py-1 rounded text-[10px] font-display font-bold border cursor-pointer transition text-center ${
-                                          activeLight
-                                            ? opt.mode === 'personal-darkvision'
-                                              ? 'bg-indigo-600/35 border-indigo-400 text-indigo-100'
-                                              : 'bg-amber-600/35 border-amber-400 text-amber-100'
-                                            : 'rpg-card hover:border-amber-400/60 opacity-85'
-                                        }`}
-                                      >
-                                        {opt.short}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              ) : (
-                                <div className="text-[10px] italic opacity-70">
-                                  Sem item ou magia de luz na mochila/grimório.
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })()}
+                      {(role==='gm'||linkedChar&&linkedChar.id===myCharacter?.id||myCharacter&&tok.controlledByCharacterId===myCharacter.id)&&
+                        <LightSelector map={activeMap} token={tok}/>}
 
                       {/* Real Stealth Breakdown vs Passive Perception + 1-click Reveal */}
                       {tok.stealthTotal != null &&

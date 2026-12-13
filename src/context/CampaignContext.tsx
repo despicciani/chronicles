@@ -7,6 +7,7 @@ import {useStrikeReels} from './campaign/useStrikeReels';
 import { npcMana, npcManaError } from '../shared/npcMana';
 import {resolveCamp} from '../shared/campRest';
 
+import {changeCarriedLight} from '../shared/carriedLight';
 import {spotMarkers} from '../shared/spotMarkers';
 import {disarm,type TrapResult} from '../shared/traps';
 import {operateDoor,type DoorResult} from '../shared/door';
@@ -10958,6 +10959,19 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         sendHandout,
         triggerSound,
         listenToRoom,
+        chooseLight:async q=>{
+          const socket=socketRef.current;
+          if(!socket){
+            try{
+              updateCampaign(prev=>changeCarriedLight(prev,q,role==='gm'?undefined:myCharacter?.id||''));
+              return '';
+            }catch(e){return (e as Error).message;}
+          }
+          if(!socket.connected)return 'Aguarde a reconexão.';
+          return new Promise<string>(resolve=>socket.timeout(6000).emit('light:choose',q,(error:Error|null,message:string)=>{
+            resolve(error?'Sem confirmação. Confira a fonte atual.':message);
+          }));
+        },
         checkFloor:path=>{
           const socket=socketRef.current;
           if(!socket)return false;

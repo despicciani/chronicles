@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.159').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.160').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -60,9 +60,9 @@ app.whenReady().then(async () => {
     w.webContents.on('console-message',(_,level,message)=>{if(level>=3)console.log(message)});
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
-    if(process.argv.includes('--lamp')||process.argv.includes('--findings')||process.argv.includes('--traps')||process.argv.includes('--passage')||process.argv.includes('--cache')||process.argv.includes('--doors'))await run('window.watchMap=true');
+    if(process.argv.includes('--carried')||process.argv.includes('--lamp')||process.argv.includes('--findings')||process.argv.includes('--traps')||process.argv.includes('--passage')||process.argv.includes('--cache')||process.argv.includes('--doors'))await run('window.watchMap=true');
     if(process.argv.includes('--music-return')||process.argv.includes('--foley')||process.argv.includes('--music-blend'))await run('window.soundTest=true;window.watchMap=true');
-    if(!process.argv.includes('--lamp')&&!process.argv.includes('--findings')&&!process.argv.includes('--traps')&&!process.argv.includes('--passage')&&!process.argv.includes('--cache')&&!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
+    if(!process.argv.includes('--carried')&&!process.argv.includes('--lamp')&&!process.argv.includes('--findings')&&!process.argv.includes('--traps')&&!process.argv.includes('--passage')&&!process.argv.includes('--cache')&&!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
     if(process.argv.includes('--entrance')||process.argv.includes('--scene-clocks')||process.argv.includes('--radar')||process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
@@ -113,6 +113,45 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--carried')){
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,items:[...c.compendium.items,{...c.compendium.items[0],id:'brand',name:'Tocha de breu',lightMode:'shared',lightRadiusMeters:6},{...c.compendium.items[0],id:'wick',name:'Lanterna dos vigias',lightMode:'shared',lightRadiusMeters:9}],abilities:[...c.compendium.abilities,{...c.compendium.abilities[0],id:'night',name:'Olhos da noite',actionType:'Passiva',lightMode:'personal-darkvision',lightRadiusMeters:18}]},characters:c.characters.map((h,i)=>i===0?{...h,inventory:[{itemId:'brand',quantity:1},{itemId:'wick',quantity:1}],knownAbilityIds:['night']}:i===1?{...h,ownerPlayerId:'witness',knownAbilityIds:[]}:h),maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,fogEnabled:false,darknessEnabled:true,weather:'rain',weatherEffectsEnabled:true,terrainCells:{'4,2':'wall'}})}))");
+    const witness=await open('player','witness');
+    await until(()=>witness.run("!!table.myCharacter&&!!document.querySelector('.map-miniature')"),'second player');
+    await click('.vc-shortcut > button');
+    const cmd="table.chooseLight({mapId:table.campaign.activeMapId,tokenId:'t0',revision:0,source:'item:brand'})";
+    assert.ok(await witness.run(cmd));
+    assert.ok(await run(cmd.replace('item:brand','lantern')));
+    const torch='[data-source="item:brand"]';
+    await click(torch);
+    const pool="document.querySelector('[data-pool=fire]')";
+    await until(()=>witness.run("!!"+pool),'visible torch');
+    assert.ok(await run("document.querySelector('.vc-reach').innerText.includes('18 m')"));
+    assert.ok(await run("document.querySelector('.vc-reach').innerText.includes('3 m')"));
+    assert.ok(await run(pool+".style.clipPath.startsWith('polygon(')"));
+    assert.ok(await witness.run("!document.querySelector('[data-pool=personal]')"));
+    assert.ok(await run(cmd.replace('item:brand','none')));
+    for(let i=0;i<5;i++){w.webContents.invalidate();await w.webContents.capturePage();await wait(170)}
+    const b=await run("(()=>{const b=document.querySelector('.vc-shortcut aside').getBoundingClientRect();return {x:Math.max(0,Math.floor(b.left)-8),y:Math.max(0,Math.floor(b.top)-8),width:Math.ceil(b.width)+16,height:Math.ceil(b.height)+60}})()");
+    fs.writeFileSync('release/previews/tocha160.png',(await w.webContents.capturePage()).crop(b).toPNG());
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,items:c.compendium.items.map(i=>i.id==='brand'?{...i,lightRadiusMeters:10}:i)}}))");
+    await until(()=>run("document.querySelector('.vc-reach').innerText.includes('5 m')"),'live compendium');
+    await Promise.all([gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,gold:1234})}))"),click('[data-source="item:wick"]')]);
+    await until(()=>run("table.myCharacter.gold===1234&&document.querySelector('.vc-reach').innerText.includes('4,5 m')"),'concurrent source');
+    await click('[data-source=none]');
+    await until(()=>witness.run("!document.querySelector('[data-pool=light]')"),'extinguished');
+    assert.ok(await run("!!document.querySelector('[data-pool=personal]')"));
+    w.setContentSize(800,500);
+    await wait(380);
+    assert.ok(await run("(()=>{const r=document.querySelector('.vc-shortcut aside').getBoundingClientRect();return r.x>=0&&r.y>=0&&r.bottom<=innerHeight&&r.right<=innerWidth})()"));
+    const select="document.querySelector('[data-voice-anchor=t0]').dispatchEvent(new MouseEvent('mouseup',{button:0,bubbles:true}))";
+    await gm.run(select);await wait(160);
+    await gm.run(select);
+    await until(()=>gm.run("!!document.querySelector('.token-command-group .vc-light')"),'GM token illumination menu');
+    await gm.run("document.querySelector('.token-command-group .vc-light').closest('details').open=true");
+    await gm.run("document.querySelector('.token-command-group [data-source=lantern]').click()");
+    await until(()=>run("document.querySelector('.vc-reach').innerText.includes('4,5 m')"),'GM lantern');
+    console.log('PASS torch and personal sight, privacy, ownership, compendium update, simultaneous sheet edit, power');return;
+  }
   if(process.argv.includes('--lamp')){
     await gm.run("table.updateCampaign(c=>({...c,settings:{...c.settings,gridSquareMeters:1.5},characters:c.characters.map((h,i)=>i===1?{...h,ownerPlayerId:'watcher'}:h),maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,fogEnabled:false,darknessEnabled:true,weather:'rain',weatherEffectsEnabled:true,terrainCells:{'6,3':'wall','6,4':'wall','6,5':'wall','4,6':'wall','3,6':'wall'},gmMarkers:[{id:'bonfire',kind:'light',x:4,y:4,title:'Braseiro da vigília',revealed:false,visibleToCharacterIds:[c.characters[0].id],lightRadiusMeters:9},{id:'gate',kind:'door',x:6,y:4,title:'Portão',doorState:'closed',revealed:true}]})}))");
     const watcher=await open('player','watcher');
@@ -173,6 +212,8 @@ app.whenReady().then(async () => {
     await witness.run("document.querySelector('.vf-compass').click()");
     await gm.run("document.querySelector('.vf-compass').click()");
     const count="document.querySelectorAll('[data-find]').length";
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,gold:876})}))");
+    await until(()=>run("table.myCharacter.gold===876"),'sheet patch during map index');
     await until(()=>gm.run(count+"===5"),'all GM markers');
     assert.equal(await witness.run(count),2);
     assert.equal(await run(count),4);

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  computeDarknessLitCells,addLampCells,lampRadius,weatherRadius,
+  computeDarknessLitCells,lightReach,addLampCells,lampRadius,weatherRadius,
   resolveTokenLightForViewer,
   revealFogCellsAroundToken,
 } from '../src/shared/mapLighting';
 import type { WallCellShape } from '../src/shared/types';
 import { rotateWallShape } from '../src/shared/wallGeometry';
+import {changeCarriedLight,preserveCarriedLights} from '../src/shared/carriedLight';
 import { campaignFixture, tokenFixture } from './fixtures';
 
 test('darkvision remains personal while torchlight is shared with the party', () => {
@@ -93,4 +94,55 @@ test('A prévia da lanterna usa a mesma oclusão e o mesmo clima das casas ilumi
   assert.equal(weatherRadius(map,3),3);
   map.weatherEffectsEnabled=false;
   assert.equal(weatherRadius(map,16),16);
+});
+
+function expedition(){
+  const c=campaignFixture(),h=c.characters[0],map=c.maps[0];
+  c.activeMapId=map.id;
+  c.settings.mapViewMode='follow-gm';
+  map.fogEnabled=true;map.revealedCells=[];map.terrainCells={};map.wallMeta={};map.gmMarkers=[];
+  map.weatherEffectsEnabled=true;map.weather='rain';
+  const t=tokenFixture('hero',{type:'character',referenceId:h.id});
+  map.tokens=[t];
+  const torch={...c.compendium.items[0],id:'torch',name:'Tocha antiga',lightMode:'shared' as const,lightRadiusMeters:6};
+  c.compendium.items=[torch];
+  h.inventory=[{id:'i',itemId:torch.id,equipped:false,quantity:1}];
+  h.activeConditionIds=[];
+  h.knownAbilityIds=['sight'];
+  c.compendium.abilities=[{...c.compendium.abilities[0],id:'sight',name:'Visão noturna',actionType:'Passiva',lightMode:'personal-darkvision',lightRadiusMeters:18}];
+  const choice={mapId:map.id,tokenId:t.id,source:'item:torch',revision:0};
+  return {c,h,map,t,choice};
+}
+
+test('O alcance compartilhado acompanha o compêndio e a mochila, sem revelar a visão passiva',()=>{
+  const {c,h,choice}=expedition();
+  const next=changeCarriedLight(c,choice,h.id);
+  const map=next.maps[0],t=map.tokens[0];
+  assert.deepEqual(lightReach(next,map,t,false,h.id),{shared:3,personal:18,immediate:Math.max(1.5,c.settings.gridSquareMeters),radius:18});
+  assert.equal(lightReach(next,map,t,false,'other').radius,3);
+  assert.ok(map.revealedCells.includes('2,2'));
+  assert.ok(!map.revealedCells.includes('10,2'));
+  next.compendium.items[0].lightRadiusMeters=10;
+  assert.equal(lightReach(next,map,t,false,'other').radius,5);
+  next.compendium.items[0].lightMode='none';
+  assert.equal(lightReach(next,map,t,false,'other').radius,0);
+  next.compendium.items[0].lightMode='shared';
+  h.inventory=[];
+  assert.equal(lightReach(next,map,t,false,'other').radius,0);
+  assert.equal(lightReach(next,map,t,false,h.id).radius,18);
+});
+
+test('Só o mestre pode improvisar luz. Uma atualização antiga preserva a fonte e a exploração',()=>{
+  const {c,h,choice}=expedition();
+  assert.throws(()=>changeCarriedLight(c,choice,'outra-ficha'));
+  const lantern={...choice,source:'lantern'};
+  assert.throws(()=>changeCarriedLight(c,lantern,h.id));
+  const next=changeCarriedLight(c,lantern);
+  assert.throws(()=>changeCarriedLight(next,choice,h.id));
+  const stale=structuredClone(c);
+  stale.characters[0].gold+=20;
+  const merged=preserveCarriedLights(next,stale);
+  assert.equal(merged.characters[0].gold,h.gold+20);
+  assert.equal(merged.maps[0].tokens[0].lightSource,'lantern');
+  assert.deepEqual(merged.maps[0].revealedCells,next.maps[0].revealedCells);
 });

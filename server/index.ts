@@ -1,3 +1,4 @@
+import {changeCarriedLight,preserveCarriedLights,type LightChoice} from '../src/shared/carriedLight';
 import {spotMarkers} from '../src/shared/spotMarkers';
 import {stepOnTraps,disarm,type TrapCheck,type TrapResult,type FloorPath} from '../src/shared/traps';
 import {operateDoor,preserveDoors,type DoorCommand,type DoorResult} from '../src/shared/door';
@@ -2117,7 +2118,8 @@ io.on('connection', (socket) => {
       const incomingView = isSocketGm(socket.id)
         ? nextState
         : preserveGmSecretsOnPlayerPatch(nextState, campaignState, connectedPlayers.get(socket.id));
-      const incomingSafe=preserveDoors(campaignState,incomingView,isSocketGm(socket.id));
+      const incomingLights=preserveCarriedLights(campaignState,incomingView);
+      const incomingSafe=preserveDoors(campaignState,incomingLights,isSocketGm(socket.id));
       const encounter = preserveNewCombatants(campaignState, switchCombatMap(campaignState, incomingSafe), base);
       const reconciled = addLateCombatants(campaignState, encounter).next;
       const normalized = normalizeCampaign(reconciled);
@@ -2129,7 +2131,7 @@ io.on('connection', (socket) => {
       let protectedMaps = normalized.maps;
       let protectedCombatants = normalized.combat.combatants;
       let protectedBoss = normalized.activeBoss;
-      let restoredAnyAuthoritative = crossed || compendiumReconciled || sheetsDiffer || staleLoot || reconciled !== incomingSafe || incomingSafe.combat !== nextState.combat;
+      let restoredAnyAuthoritative = incomingLights!==incomingView || crossed || compendiumReconciled || sheetsDiffer || staleLoot || reconciled !== incomingSafe || incomingSafe.combat !== nextState.combat;
 
       protectedChars = protectedChars.map(c => {
         const saved = campaignState.characters.find(hero => hero.id === c.id);
@@ -4318,7 +4320,7 @@ io.on('connection', (socket) => {
   }
   socket.on('trap:steps',(path:FloorPath)=>{
     try{
-      const hit=stepOnTraps(campaignState,path,passageOwner(),()=>crypto.randomUUID());
+      const hit=stepOnTraps(campaignState,path,roomHeroId(),()=>crypto.randomUUID());
       if(!hit.prompts.length)return;
       campaignState=hit.state;
       publishTraps(hit.prompts);
@@ -4327,7 +4329,7 @@ io.on('connection', (socket) => {
   socket.on('trap:disarm',(q:TrapCheck,reply:(r:TrapResult)=>void)=>{
     if(!q||typeof reply!=='function')return;
     try{
-      const owner=passageOwner();
+      const owner=roomHeroId();
       if(!owner)return reply({error:'Escolha um herói.'});
       if(liveDuel||tacticalSaveQueue.current)return reply({error:'Conclua a rolagem pendente.'});
       const {state,result,prompt}=disarm(campaignState,q,owner,crypto.randomUUID());
@@ -4490,7 +4492,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  function passageOwner(){
+  function roomHeroId(){
     const member=connectedPlayers.get(socket.id);
     if(!member||member.inLobby)throw Error('Entre na sala.');
     if(isSocketGm(socket.id))return undefined;
@@ -4498,9 +4500,21 @@ io.on('connection', (socket) => {
     if(!hero)throw Error('Escolha um herói.');
     return hero.id;
   }
+  socket.on('light:choose',(q:LightChoice,reply:(reason:string)=>void)=>{
+    if(!q||typeof reply!=='function')return;
+    try{
+      const next=changeCarriedLight(campaignState,q,roomHeroId());
+      if(next!==campaignState){
+        campaignState=next;
+        broadcastCampaignUpdated();
+        schedulePersistState(100);
+      }
+      reply('');
+    }catch(e){reply((e as Error).message);}
+  });
   socket.on('passage:triggered',(q:Crossing)=>{
     try{
-      const {source,entry,target,exit,token}=passageInfo(campaignState,q,passageOwner());
+      const {source,entry,target,exit,token}=passageInfo(campaignState,q,roomHeroId());
       for(const [sid,s] of io.sockets.sockets)if(isSocketGm(sid)&&sid!==socket.id)
         s.emit('passage:triggered',{id:crypto.randomUUID(),sourceMapId:source.id,markerId:entry.id,
           markerTitle:entry.title,markerDescription:entry.description,revealed:entry.revealed,
@@ -4512,7 +4526,7 @@ io.on('connection', (socket) => {
     if(!q||typeof reply!=='function')return;
     try{
       if(liveDuel||tacticalSaveQueue.current)throw Error('Conclua o ataque ou a salvaguarda antes de atravessar.');
-      campaignState=crossPassage(campaignState,q,passageOwner());
+      campaignState=crossPassage(campaignState,q,roomHeroId());
       broadcastCampaignUpdated();
       void persistState().catch(console.error);
       reply('');

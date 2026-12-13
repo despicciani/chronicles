@@ -52,6 +52,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 160 · Luz do herói
+
+- Na barra do mapa, ao lado de **Meu herói**, abra a lanterna. O atalho aparece quando há uma fonte, visão extra ou escuridão. O mestre também pode abrir **Luz e furtividade** no menu da miniatura.
+- O anel dourado indica o alcance do grupo. O azul indica a visão pessoal. A chuva reduz a luz compartilhada pela metade e a bruma limita ambos os alcances a 6 m. Paredes e portas fechadas recortam o brilho das fontes carregadas.
+- O jogador escolhe entre as fontes da ficha. O mestre também pode atribuir tocha, lanterna e visão no escuro. **Desligar fonte** mantém benefícios passivos e de condições. A troca é um controle de iluminação e não conjura a habilidade.
+- Alterações no compêndio passam a valer para a fonte acesa. Perder um item ou habilidade interrompe o efeito. A edição simultânea de outra parte da ficha preserva a escolha e o terreno revelado.
+
 ## Vigília 159 · Luz da cena
 
 - Abra um ponto de luz no mapa ou em **Marcas do mapa**. Em **Só esta fonte**, o círculo tracejado representa o raio nominal. A área colorida considera chuva, bruma, portas, paredes e névoa de exploração. Uma luz oculta só ilumina para quem recebeu acesso.

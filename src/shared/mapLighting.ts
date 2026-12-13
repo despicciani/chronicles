@@ -41,6 +41,7 @@ function getItemLightMeta(item: {
   if (item.lightMode && item.lightMode !== 'none' && (item.lightRadiusMeters ?? 0) > 0) {
     return { mode: item.lightMode, radiusMeters: item.lightRadiusMeters! };
   }
+  if(item.lightMode==='none')return null;
   const low = item.name.toLowerCase();
   if (low.includes('tocha')) return { mode: 'shared', radiusMeters: 6 };
   if (low.includes('lanterna') || low.includes('lampião') || low.includes('lampiao')) {
@@ -57,6 +58,7 @@ function getAbilityLightMeta(ab: {
   if (ab.lightMode && ab.lightMode !== 'none' && (ab.lightRadiusMeters ?? 0) > 0) {
     return { mode: ab.lightMode, radiusMeters: ab.lightRadiusMeters! };
   }
+  if(ab.lightMode==='none')return null;
   const low = ab.name.toLowerCase();
   if (low.includes('visão no escuro') || low.includes('visao no escuro') || low.includes('darkvision')) {
     return { mode: 'personal-darkvision', radiusMeters: 18 };
@@ -164,28 +166,16 @@ export function resolveTokenLightForViewer(
       const itemDef = campaign.compendium.items.find((i) => i.id === itemId);
       const stillOwns =
         !linkedChar || (linkedChar.inventory || []).some((inv) => inv.itemId === itemId && inv.quantity > 0);
-      if (!stillOwns) {
-        valid = false;
-      } else if (itemDef) {
-        const meta = getItemLightMeta(itemDef);
-        if (meta) {
-          mode = meta.mode;
-          rad = rad || meta.radiusMeters;
-        }
-      }
+      const meta=stillOwns&&itemDef?getItemLightMeta(itemDef):null;
+      if(!meta)valid=false;
+      else {mode=meta.mode;rad=meta.radiusMeters;}
     } else if (src.startsWith('ability:')) {
       const abId = src.slice(8);
       const abDef = campaign.compendium.abilities.find((a) => a.id === abId);
       const stillKnows = !linkedChar || (linkedChar.knownAbilityIds || []).includes(abId);
-      if (!stillKnows) {
-        valid = false;
-      } else if (abDef) {
-        const meta = getAbilityLightMeta(abDef);
-        if (meta) {
-          mode = meta.mode;
-          rad = rad || meta.radiusMeters;
-        }
-      }
+      const meta=stillKnows&&abDef?getAbilityLightMeta(abDef):null;
+      if(!meta)valid=false;
+      else {mode=meta.mode;rad=meta.radiusMeters;}
     }
 
     if (valid && rad > 0) {
@@ -226,6 +216,13 @@ export function resolveTokenLightForViewer(
   return { sharedRadiusM, personalRadiusM, immediateSenseM };
 }
 
+export function lightReach(c:CampaignState,map:TacticalMap,t:MapToken,gm:boolean,heroId?:string){
+  const raw=resolveTokenLightForViewer(t,c,gm?'gm':'player',heroId);
+  const shared=weatherRadius(map,raw.sharedRadiusM);
+  const personal=map.weatherEffectsEnabled&&map.weather==='mist'?Math.min(6,raw.personalRadiusM):raw.personalRadiusM;
+  return {shared,personal,immediate:raw.immediateSenseM,radius:Math.max(shared,personal,raw.immediateSenseM)};
+}
+
 export function getTokenSharedLightRadiusMeters(tok: MapToken, campaign?: CampaignState): number {
   if (campaign) {
     return resolveTokenLightForViewer(tok, campaign, 'gm').sharedRadiusM;
@@ -248,15 +245,15 @@ export function revealFogCellsAroundToken(
   // Hidden tokens NEVER reveal shared Fog of War for players!
   if (tok.isHidden) return map.revealedCells;
   // Only Shared Light reveals shared Fog of War for the party (Personal Darkvision is private!)
-  let radiusM = getTokenSharedLightRadiusMeters(tok, campaign);
-  if (map.weatherEffectsEnabled && map.weather === 'rain') radiusM *= 0.5;
-  if (map.weatherEffectsEnabled && map.weather === 'mist') radiusM = Math.min(radiusM, 6);
+  const radiusM=weatherRadius(map,getTokenSharedLightRadiusMeters(tok,campaign));
   if (!map.fogEnabled || radiusM <= 0) return map.revealedCells;
   const effTerrain = getEffectiveTerrainCells(map);
   const effWallMeta = getEffectiveWallMeta(map);
   const radiusSq = radiusM / Math.max(0.5, sqMeters);
-  const cx = tok.x + (tok.size || 1) / 2;
-  const cy = tok.y + (tok.size || 1) / 2;
+  const hero=tok.type==='character'?campaign?.characters.find(c=>c.id===tok.referenceId):undefined;
+  const size=(campaign&&getConditionVisualTransform(hero?.activeConditionIds||tok.activeConditionIds,campaign).size)??tok.size??1;
+  const cx=tok.x+size/2;
+  const cy=tok.y+size/2;
   const nextSet = new Set(map.revealedCells);
   let changed = false;
   const minX = Math.max(0, Math.floor(cx - radiusSq - 1));
@@ -289,7 +286,7 @@ export function computeDarknessLitCells(
   const lit = new Set<string>();
   const effTerrain = getEffectiveTerrainCells(map);
   const effWallMeta = getEffectiveWallMeta(map);
-  const rainMul = map.weatherEffectsEnabled && map.weather === 'rain' ? 0.5 : 1;
+
   const fogRevealedSet =
     viewerRole !== 'gm' && map.fogEnabled ? new Set(map.revealedCells || []) : null;
 
@@ -321,16 +318,7 @@ export function computeDarknessLitCells(
       }
       if (!inFog) continue;
     }
-    const { sharedRadiusM, personalRadiusM, immediateSenseM } = resolveTokenLightForViewer(
-      tok,
-      campaign,
-      viewerRole,
-      viewerCharacterId
-    );
-    let radiusM = Math.max(sharedRadiusM * rainMul, personalRadiusM, immediateSenseM);
-    if (map.weatherEffectsEnabled && map.weather === 'mist' && viewerRole !== 'gm') {
-      radiusM = Math.min(radiusM, 6);
-    }
+    const {radius:radiusM}=lightReach(campaign,map,tok,viewerRole==='gm',viewerCharacterId);
     if (radiusM <= 0) continue;
     const radiusSq = radiusM / Math.max(0.5, sqMeters);
     const cx = tok.x + tokEffSize / 2;

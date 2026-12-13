@@ -15,17 +15,7 @@ type LampProps={map:TacticalMap;m:GmMapMarker;meters:number};
 export function LampAura({m,map,meters,radius,cell}:LampProps&{radius:number;cell:number}){
   const size=radius/Math.max(.5,meters);
   const color=tint(m);
-  const clipPath=useMemo(()=>{
-    if(size<=0)return;
-    const terrain=getEffectiveTerrainCells(map),walls=getEffectiveWallMeta(map);
-    const cx=m.x+.5,cy=m.y+.5;
-    const polygon=Array.from({length:144},(_,i)=>{
-      const a=i*Math.PI/72;
-      const pt=castLightRay(terrain,walls,cx,cy,Math.cos(a),Math.sin(a),size,map.gridWidth,map.gridHeight);
-      return (50+50*(pt.x-cx)/size).toFixed(2)+'% '+(50+50*(pt.y-cy)/size).toFixed(2)+'%';
-    });
-    return 'polygon('+polygon.join(',')+')';
-  },[map.gridWidth,map.gridHeight,map.terrainCells,map.wallMeta,map.gmMarkers,m.x,m.y,size]);
+  const clipPath=useAuraClip(map,m.x+.5,m.y+.5,size);
   if(size<=0)return null;
   return <div className="vl-aura" data-light={m.id} data-motion={m.lightMotion||'flame'} style={{
     left:(m.x+.5-size)*cell,top:(m.y+.5-size)*cell,width:2*size*cell,height:2*size*cell,
@@ -33,6 +23,20 @@ export function LampAura({m,map,meters,radius,cell}:LampProps&{radius:number;cel
     background:'radial-gradient(circle,'+color+'54,'+color+'24 46%,'+color+'0c 73%,transparent 100%)'}}>
     <i/>{m.lightMotion==='pulse'&&<b/>}
   </div>;
+}
+
+export function useAuraClip(map:TacticalMap,cx:number,cy:number,size:number){
+  return useMemo(()=>{
+    if(size<=0)return;
+    const terrain=getEffectiveTerrainCells(map),walls=getEffectiveWallMeta(map);
+    if(!Object.keys(terrain).length)return;
+    const polygon=Array.from({length:144},(_,i)=>{
+      const a=i*Math.PI/72;
+      const pt=castLightRay(terrain,walls,cx,cy,Math.cos(a),Math.sin(a),size,map.gridWidth,map.gridHeight);
+      return (50+50*(pt.x-cx)/size).toFixed(2)+'% '+(50+50*(pt.y-cy)/size).toFixed(2)+'%';
+    });
+    return 'polygon('+polygon.join(',')+')';
+  },[map.gridWidth,map.gridHeight,map.terrainCells,map.wallMeta,map.gmMarkers,cx,cy,size]);
 }
 
 export function LampGlyph({m}:{m:GmMapMarker}){

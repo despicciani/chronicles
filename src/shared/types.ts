@@ -628,6 +628,7 @@ export interface MapToken {
   hideAcFromPlayers?: boolean;
   hideHpFromPlayers?: boolean;
   hideNameFromPlayers?: boolean;
+  lightRevision?: number;
   lightSource?: string;
   lightMode?: LightEmissionMode;
   lightRadiusMeters?: number;
