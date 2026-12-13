@@ -6,6 +6,8 @@ import {RescueButton} from './Rescue';
 import './stage/map-labels.css';
 import {DeploymentLayer} from './stage/DeploymentLayer';
 import {useNameplates} from './stage/useNameplates';
+import {LampAura,LampGlyph,MapLamp,LampInfo} from './stage/MapLamp';
+import {lampRadius} from '../shared/mapLighting';
 import {MapFindings,MarkerAudience} from './stage/MapFindings';
 import {canSeeMarker} from '../shared/spotMarkers';
 import {RecentVoices} from './stage/RecentVoices';
@@ -706,7 +708,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   }, [activeMap, sqMeters, campaign, role, myCharacter?.id]);
 
   const visibleMarkers=useMemo(()=>(activeMap?.gmMarkers||[]).filter(m=>role==='gm'||
-    canSeeMarker(m,myCharacter?.id,revealedFogSet,darknessLitCells)),
+    (!(m.kind==='light'&&m.lightScenery)&&canSeeMarker(m,myCharacter?.id,revealedFogSet,darknessLitCells))),
     [activeMap?.gmMarkers,role,myCharacter?.id,revealedFogSet,darknessLitCells]);
   useEffect(()=>{
     if(selectedMarkerId&&!visibleMarkers.some(m=>m.id===selectedMarkerId))setSelectedMarkerId(null);
@@ -780,12 +782,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     }
 
     for (const mk of activeMap.gmMarkers || []) {
-      if (mk.kind !== 'light' || mk.lightEnabled === false) continue;
-      if (revealedFogSet && !revealedFogSet.has(`${mk.x},${mk.y}`)) continue;
-      let radiusM = (mk.lightRadiusMeters ?? 6) * rainMul;
-      if (activeMap.weatherEffectsEnabled && activeMap.weather === 'mist' && role !== 'gm') {
-        radiusM = Math.min(radiusM, 6);
-      }
+      const radiusM=lampRadius(activeMap,mk,role,myCharacter?.id,revealedFogSet);
       if (radiusM <= 0) continue;
       circles.push({
         cx: mk.x + 0.5,
@@ -5914,36 +5911,9 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
 
             {/* Dynamic Token Light Auras (Shared Light for all; Personal Darkvision only for owner + GM!) */}
             <div className="absolute inset-0 pointer-events-none z-8 overflow-hidden">
-              {/* Static GM Map Light Point Visual Halos */}
-              {(activeMap.gmMarkers || []).map((mk) => {
-                if (mk.kind !== 'light' || mk.lightEnabled === false) return null;
-                if (revealedFogSet && !revealedFogSet.has(`${mk.x},${mk.y}`)) return null;
-                const rainDampen =
-                  activeMap.weatherEffectsEnabled && activeMap.weather === 'rain' ? 0.5 : 1;
-                let rM = (mk.lightRadiusMeters ?? 6) * rainDampen;
-                if (activeMap.weatherEffectsEnabled && activeMap.weather === 'mist') {
-                  rM = Math.min(rM, 6);
-                }
-                if (rM <= 0) return null;
-                const rPx = (rM / Math.max(0.5, sqMeters)) * cellPx;
-                const lcx = (mk.x + 0.5) * cellPx;
-                const lcy = (mk.y + 0.5) * cellPx;
-                const col = mk.lightColor || '#f59e0b';
-                return (
-                  <div
-                    key={`static-light-${mk.id}`}
-                    className="absolute rounded-full pointer-events-none transition-opacity duration-200 animate-torch-flicker"
-                    style={{
-                      left: lcx - rPx,
-                      top: lcy - rPx,
-                      width: rPx * 2,
-                      height: rPx * 2,
-                      opacity: rainDampen < 1 ? 0.6 : 0.9,
-                      background: `radial-gradient(circle, ${col}44 0%, ${col}22 48%, ${col}08 75%, transparent 100%)`,
-                      mixBlendMode: 'screen',
-                    }}
-                  />
-                );
+              {(activeMap.gmMarkers||[]).map(m=>{
+                const radius=lampRadius(activeMap,m,role,myCharacter?.id,revealedFogSet);
+                return radius>0?<LampAura key={m.id} m={m} map={activeMap} radius={radius} meters={sqMeters} cell={cellPx}/>:null;
               })}
 
               {activeMap.tokens.map((tok) => {
@@ -8396,6 +8366,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   key={marker.id}
                   data-map-chest={marker.kind==='chest'?marker.id:undefined}
                   data-finding-active={isSelected?'yes':undefined}
+                  data-map-light={marker.kind==='light'?marker.id:undefined}
                   data-map-trap={marker.kind==='trap'?marker.id:undefined}
                   data-map-door={marker.kind==='door'?marker.id:undefined}
                   onMouseDown={!hasTokenOnMarker ? handleMarkerMouseDown : undefined}
@@ -8456,24 +8427,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                           <circle cx="15" cy="14" r="1.4" fill="#fde047" />
                         </>
                       )}
-                      {marker.kind === 'light' && (
-                        <>
-                          <circle
-                            cx="12"
-                            cy="12"
-                            r="6.5"
-                            fill={marker.lightEnabled === false ? '#1e293b' : `${marker.lightColor || '#f59e0b'}44`}
-                            stroke={marker.lightEnabled === false ? '#64748b' : marker.lightColor || '#fbbf24'}
-                            strokeWidth="1.8"
-                          />
-                          <circle
-                            cx="12"
-                            cy="12"
-                            r="2.8"
-                            fill={marker.lightEnabled === false ? '#475569' : '#fef3c7'}
-                          />
-                        </>
-                      )}
+                      {marker.kind==='light'&&<LampGlyph m={marker}/>}
                       {marker.kind==='door'&&<DoorGlyph state={marker.doorState??'closed'}/>}
                     </svg>
                   </div>
@@ -8514,6 +8468,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         </button>
                       </div>
                       {marker.kind==='door'&&<MapDoor door={marker} map={activeMap}/>}
+                      {marker.kind==='light'&&<LampInfo m={marker} map={activeMap}/>}
                       {marker.kind==='trap'&&<MapTrap map={activeMap} marker={marker}/>}
                       {marker.kind==='secret'&&marker.targetMapId&&<button className="rpg-btn-primary py-1" onClick={()=>{
                         setSelectedMarkerId(null);
@@ -8546,7 +8501,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                     <MarkerPanel gm>
                       <div className="flex items-center justify-between border-b pb-1" style={{ borderColor: 'var(--border-subtle)' }}>
                         <span className="text-[10px] font-display font-bold uppercase tracking-wider text-amber-300">
-                          {marker.kind==='trap'?'Armadilha do mapa':marker.kind==='door'?'Porta do mapa':marker.kind==='chest'?'Baú do mapa':marker.kind==='item'?'Item do mapa':'Segredo do mestre'}
+                          {marker.kind==='light'?'Iluminação':marker.kind==='trap'?'Armadilha do mapa':marker.kind==='door'?'Porta do mapa':marker.kind==='chest'?'Baú do mapa':marker.kind==='item'?'Item do mapa':'Segredo do mestre'}
                         </span>
                         <button
                           onClick={() => setSelectedMarkerId(null)}
@@ -8571,7 +8526,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         placeholder="Nome do segredo..."
                       />
 
-                      {(marker.kind==='trap'||marker.kind==='secret')&&<textarea
+                      {(marker.kind==='trap'||marker.kind==='secret'||marker.kind==='light')&&<textarea
                         className="rpg-input w-full text-xs px-2 py-1 rounded resize-y" rows={2}
                         placeholder="O que os jogadores percebem…" aria-label="Descrição da descoberta"
                         value={marker.description??''} onChange={e=>{
@@ -8707,94 +8662,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       {(marker.kind==='chest'||marker.kind==='item')&&
                         <MapTreasure marker={marker} map={activeMap} onEmpty={()=>setSelectedMarkerId(null)}/>}
 
-                      {/* Map Light Point Controls (GM) */}
-                      {marker.kind === 'light' && (
-                        <div className="rpg-card p-2 rounded space-y-2 text-[10px]">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-display font-bold text-[#e8c683] flex items-center gap-1.5">
-                              <Lightbulb className="w-3.5 h-3.5 text-[#d4ad5c]" />
-                              <span>Ponto de Luz</span>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateActiveMap((m) => ({
-                                  ...m,
-                                  gmMarkers: (m.gmMarkers || []).map((gm) =>
-                                    gm.id === marker.id
-                                      ? { ...gm, lightEnabled: gm.lightEnabled === false }
-                                      : gm
-                                  ),
-                                }))
-                              }
-                              className={`px-2 py-0.5 rounded border font-display font-semibold cursor-pointer ${
-                                marker.lightEnabled !== false
-                                  ? 'bg-[#2a2112] border-[#d4ad5c] text-[#f0d89d]'
-                                  : 'bg-[#090b10] border-white/15 text-[#8c8374]'
-                              }`}
-                            >
-                              {marker.lightEnabled !== false ? 'Ligada' : 'Apagada'}
-                            </button>
-                          </div>
-                          <label className="flex items-center justify-between gap-2">
-                            <span className="text-[#a69b88]">Raio de Luz (metros)</span>
-                            <input
-                              type="number"
-                              min={1.5}
-                              max={30}
-                              step={1.5}
-                              value={marker.lightRadiusMeters ?? 6}
-                              onChange={(e) => {
-                                const r = Math.max(1.5, Math.min(30, Number(e.target.value) || 6));
-                                updateActiveMap((m) => ({
-                                  ...m,
-                                  gmMarkers: (m.gmMarkers || []).map((gm) =>
-                                    gm.id === marker.id ? { ...gm, lightRadiusMeters: r } : gm
-                                  ),
-                                }));
-                              }}
-                              className="rpg-input w-16 py-0.5 text-center font-mono-dice"
-                            />
-                          </label>
-                          <div className="space-y-1">
-                            <span className="text-[#a69b88] block">Cor da Luz</span>
-                            <div className="flex flex-wrap gap-1">
-                              {[
-                                { label: 'Fogo', color: '#f59e0b' },
-                                { label: 'Lua', color: '#60a5fa' },
-                                { label: 'Arcano', color: '#a855f7' },
-                                { label: 'Esmer.', color: '#34d399' },
-                                { label: 'Sangue', color: '#ef4444' },
-                                { label: 'Branco', color: '#fef3c7' },
-                              ].map((preset) => (
-                                <button
-                                  key={preset.color}
-                                  type="button"
-                                  onClick={() =>
-                                    updateActiveMap((m) => ({
-                                      ...m,
-                                      gmMarkers: (m.gmMarkers || []).map((gm) =>
-                                        gm.id === marker.id ? { ...gm, lightColor: preset.color } : gm
-                                      ),
-                                    }))
-                                  }
-                                  className={`px-1.5 py-0.5 rounded border flex items-center gap-1 cursor-pointer ${
-                                    (marker.lightColor || '#f59e0b') === preset.color
-                                      ? 'border-[#d4ad5c] font-semibold bg-[#221c12] text-[#ece4d5]'
-                                      : 'border-white/15 bg-[#090b10] text-[#a69b88] hover:text-[#ece4d5]'
-                                  }`}
-                                >
-                                  <span
-                                    className="w-2 h-2 rounded-full shrink-0"
-                                    style={{ backgroundColor: preset.color }}
-                                  />
-                                  <span>{preset.label}</span>
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      )}
+                      {marker.kind==='light'&&<MapLamp map={activeMap} m={marker} meters={sqMeters}
+                        apply={patch=>updateActiveMap(m=>({...m,gmMarkers:m.gmMarkers?.map(d=>d.id===marker.id?{...d,...patch}:d)}))}/>}
 
                       {marker.kind==='door'&&<MapDoor door={marker} map={activeMap}
                         changeDc={dc=>updateActiveMap(m=>({...m,gmMarkers:m.gmMarkers?.map(d=>d.id===marker.id?{...d,lockDc:dc}:d)}))}/>}

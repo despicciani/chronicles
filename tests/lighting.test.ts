@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  computeDarknessLitCells,
+  computeDarknessLitCells,addLampCells,lampRadius,weatherRadius,
   resolveTokenLightForViewer,
   revealFogCellsAroundToken,
 } from '../src/shared/mapLighting';
@@ -58,4 +58,39 @@ test('rotating wall shapes four times returns to the original geometry', () => {
   for (const shape of shapes) {
     assert.equal(rotateWallShape(rotateWallShape(rotateWallShape(rotateWallShape(shape)))), shape);
   }
+});
+
+test('Uma fonte privada só ilumina o cenário do herói autorizado e respeita a névoa',()=>{
+  const c=campaignFixture(),map=c.maps[0],hero=c.characters[0];
+  map.tokens=[];map.terrainCells={};map.wallMeta={};map.fogEnabled=false;map.weatherEffectsEnabled=false;
+  map.gmMarkers=[{id:'candle',title:'Vela',x:3,y:3,kind:'light',revealed:false,lightScenery:true,visibleToCharacterIds:[hero.id]}];
+  const lamp=map.gmMarkers[0];
+  assert.equal(computeDarknessLitCells(map,1.5,c,'player',c.characters[1].id).size,0);
+  assert.ok(computeDarknessLitCells(map,1.5,c,'player',hero.id).has('3,3'));
+  map.fogEnabled=true;map.revealedCells=[];
+  assert.equal(lampRadius(map,lamp,'player',hero.id),0);
+  assert.equal(lampRadius(map,lamp,'gm'),6);
+  map.revealedCells=['3,3'];lamp.lightEnabled=false;
+  assert.equal(lampRadius(map,lamp,'player',hero.id),0);
+});
+test('A prévia da lanterna usa a mesma oclusão e o mesmo clima das casas iluminadas',()=>{
+  const c=campaignFixture(),map=c.maps[0];
+  map.tokens=[];map.fogEnabled=false;map.weatherEffectsEnabled=true;map.weather='rain';map.terrainCells={};map.wallMeta={};
+  map.gmMarkers=[{id:'lamp',kind:'light',x:2,y:3,title:'Lua',lightRadiusMeters:12,revealed:true},
+    {id:'gate',kind:'door',x:3,y:3,title:'Portão',revealed:true,doorState:'closed'}];
+  const [lamp,gate]=map.gmMarkers;
+  const reach=lampRadius(map,lamp,'player');
+  assert.equal(reach,6);
+  for(const state of ['closed','open'] as const){
+    gate.doorState=state;
+    const preview=new Set<string>();
+    addLampCells(preview,map,lamp,1.5,reach);
+    assert.deepEqual(computeDarknessLitCells(map,1.5,c,'player'),preview);
+    assert.equal(preview.has('5,3'),state==='open');
+  }
+  map.weather='mist';
+  assert.equal(weatherRadius(map,16),6);
+  assert.equal(weatherRadius(map,3),3);
+  map.weatherEffectsEnabled=false;
+  assert.equal(weatherRadius(map,16),16);
 });

@@ -708,6 +708,8 @@ export interface GmMapMarker {
   lightRadiusMeters?: number;
   lightColor?: string;
   lightEnabled?: boolean;
+  lightMotion?: 'flame'|'steady'|'pulse';
+  lightScenery?: boolean;
   lootItems?: Array<{ itemId: string; quantity: number }>;
   lootGold?: number;
   stockRevision?:number;

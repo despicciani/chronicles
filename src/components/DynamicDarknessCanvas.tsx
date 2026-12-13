@@ -34,7 +34,7 @@ const RAY_COUNT = 144;
  * Respects exact sub-cell wall geometry (full, half, thin edge, center bar, diagonal, pillar)
  * and stops right past the front face of any wall/closed door so stonework catches warm torchlight.
  */
-function castLightRay(
+export function castLightRay(
   terrain: Record<string, TerrainCellKind>,
   wallMeta: Record<string, WallCellMeta> | undefined,
   cx: number,

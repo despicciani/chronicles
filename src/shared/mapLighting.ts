@@ -4,7 +4,7 @@ import {
   getEffectiveWallMeta,
   hasContinuousWallLineOfSight,
 } from './rulesEngine';
-import type { CampaignState, Character, LightEmissionMode, MapToken, TacticalMap } from './types';
+import type { GmMapMarker, CampaignState, Character, LightEmissionMode, MapToken, TacticalMap } from './types';
 
 export const TOKEN_LIGHT_PRESETS: Array<{
   id: 'none' | 'torch' | 'lantern' | 'darkvision';
@@ -351,32 +351,37 @@ export function computeDarknessLitCells(
     }
   }
 
-  // Static GM Map Light Points (campfires, wall torches, arcane crystals) illuminate Darkness ONLY when revealed through Fog!
-  for (const mk of map.gmMarkers || []) {
-    if (mk.kind !== 'light' || mk.lightEnabled === false) continue;
-    if (fogRevealedSet && !fogRevealedSet.has(`${mk.x},${mk.y}`)) continue;
-    let radiusM = (mk.lightRadiusMeters ?? 6) * rainMul;
-    if (map.weatherEffectsEnabled && map.weather === 'mist' && viewerRole !== 'gm') {
-      radiusM = Math.min(radiusM, 6);
-    }
-    if (radiusM <= 0) continue;
-    const radiusSq = radiusM / Math.max(0.5, sqMeters);
-    const cx = mk.x + 0.5;
-    const cy = mk.y + 0.5;
-    const minX = Math.max(0, Math.floor(cx - radiusSq - 1));
-    const maxX = Math.min(map.gridWidth - 1, Math.ceil(cx + radiusSq + 1));
-    const minY = Math.max(0, Math.floor(cy - radiusSq - 1));
-    const maxY = Math.min(map.gridHeight - 1, Math.ceil(cy + radiusSq + 1));
-    for (let gx = minX; gx <= maxX; gx++) {
-      for (let gy = minY; gy <= maxY; gy++) {
-        const dist = Math.hypot(gx + 0.5 - cx, gy + 0.5 - cy);
-        if (dist <= radiusSq + 0.45) {
-          if (hasContinuousWallLineOfSight(effTerrain, effWallMeta, cx, cy, gx + 0.5, gy + 0.5)) {
-            lit.add(`${gx},${gy}`);
-          }
-        }
-      }
-    }
+  for(const m of map.gmMarkers||[]){
+    if(m.kind!=='light')continue;
+    const radius=lampRadius(map,m,viewerRole,viewerCharacterId,fogRevealedSet);
+    if(radius>0)addLampCells(lit,map,m,sqMeters,radius,effTerrain,effWallMeta);
   }
   return lit;
+}
+
+export function weatherRadius(map:TacticalMap,meters:number){
+  if(!map.weatherEffectsEnabled)return meters;
+  return map.weather==='rain'?meters*.5:map.weather==='mist'?Math.min(meters,6):meters;
+}
+
+export function lampRadius(map:TacticalMap,m:GmMapMarker,role:'player'|'gm',heroId?:string,
+  fog:ReadonlySet<string>|null=map.fogEnabled?new Set(map.revealedCells||[]):null){
+  if(m.kind!=='light'||m.lightEnabled===false)return 0;
+  if(role==='player'){
+    if(!m.revealed&&(!heroId||!m.visibleToCharacterIds?.includes(heroId)))return 0;
+    if(fog&&!fog.has(m.x+','+m.y))return 0;
+  }
+  return weatherRadius(map,m.lightRadiusMeters??6);
+}
+
+export function addLampCells(lit:Set<string>,map:TacticalMap,m:GmMapMarker,meters:number,radius:number,
+  terrain=getEffectiveTerrainCells(map),walls=getEffectiveWallMeta(map)){
+  if(radius<=0)return;
+  const reach=radius/Math.max(.5,meters)+.45;
+  for(let x=Math.max(0,Math.ceil(m.x-reach));x<=Math.min(map.gridWidth-1,m.x+reach);x++){
+    for(let y=Math.max(0,Math.ceil(m.y-reach));y<=Math.min(map.gridHeight-1,m.y+reach);y++){
+      if(Math.hypot(x-m.x,y-m.y)<=reach&&hasContinuousWallLineOfSight(terrain,walls,m.x+.5,m.y+.5,x+.5,y+.5))
+        lit.add(x+','+y);
+    }
+  }
 }

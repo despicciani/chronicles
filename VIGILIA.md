@@ -52,6 +52,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 159 · Luz da cena
+
+- Abra um ponto de luz no mapa ou em **Marcas do mapa**. Em **Só esta fonte**, o círculo tracejado representa o raio nominal. A área colorida considera chuva, bruma, portas, paredes e névoa de exploração. Uma luz oculta só ilumina para quem recebeu acesso.
+- Troque a prévia para um herói presente. A área verde indica as casas visíveis no recorte, considerando as fontes acessíveis e os sentidos dele. O ponto central localiza a lanterna para o mestre. O contador se refere ao recorte exibido.
+- Escolha uma das seis cores ou misture uma cor personalizada. Ajuste o raio e escolha **Fixa**, **Chama** ou **Pulso**. **Aplicar luz** envia o conjunto à mesa. **Desfazer** descarta a prévia. O botão de acender ou apagar atua imediatamente.
+- **Ocultar ícone dos jogadores** remove o desenho e a entrada em Descobertas, mantendo o efeito de iluminação para quem tem acesso. Para uma luz de cenário pública, também use **Revelar aos jogadores**.
+
 ## Vigília 158 · Descobertas
 
 - Na barra do mapa, use o ícone de mapa com alfinete. **Descobertas** lista as marcas que seu herói consegue ver, com direção e distância em linha de grade. Procure por nome, tipo ou descrição. O contador indica novidades privadas desde que você abriu o mapa.
