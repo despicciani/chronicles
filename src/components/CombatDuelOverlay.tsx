@@ -191,7 +191,7 @@ export const CombatDuelOverlay: React.FC = () => {
         <div className="flex items-center justify-between gap-3">
           <OrnateHeaderBanner
             title={activeDuel.actionTitle}
-            subtitle={isDamageRolling || isDamageResult ? (isHeal ? 'Resolução de cura' : 'Resolução de dano') : 'Confronto de combate'}
+            subtitle={isDamageRolling || isDamageResult ? (isHeal ? 'Resolução de cura' : 'Resolução de dano') : activeDuel.attackFormula && activeDuel.rangedStrike!==undefined ? (activeDuel.rangedStrike?'Ataque à distância':'Ataque corpo a corpo') : 'Confronto de combate'}
             icon={<Swords className="w-5 h-5" style={{ color: activeDuel.attackerColor }} />}
           />
           {canDismissDuelViaClose && (

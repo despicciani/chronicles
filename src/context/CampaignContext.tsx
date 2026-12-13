@@ -15,6 +15,7 @@ import {useVoices} from './campaign/useVoices';
 import {routeLifetime,type Waypoint} from '../shared/mapRoute';
 import {counterspellBlock} from '../shared/counterspell';
 import {useImpacts} from './campaign/useImpacts';
+import {rangedAttack} from '../shared/attackRange';
 import { duelProjectile, completedStrike, weaponAccess, weaponAttackFormula } from '../shared/weaponRules';
 import { prepareMapArrival } from '../shared/mapArrival';
 import { compatibleVersion, TABLE_VERSION, versionMessage } from '../shared/version';
@@ -155,7 +156,7 @@ import {
   UserRole,
 } from '../shared/types';
 import { showSceneEffect, tokenCenter, type SceneEffect } from '../shared/sceneEffects';
-import { detectProjectileKind } from '../utils/projectileKind';
+import { detectProjectileKind,resolveMapAttackVfx } from '../utils/projectileKind';
 import { resolveAbilitySfxPreset, soundEngine } from '../utils/soundEngine';
 import type { FlyingTokenSnapshot } from './campaign/combat/types';
 import { useCombatLifecycle } from './campaign/combat/useCombatLifecycle';
@@ -6227,9 +6228,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
         // Line of Sight (Walls/Closed Doors) enforced BEFORE Sections 4A, 4B, 4C AND Attack Duels (skipping self-target)!
         const sqMetersVal = currCampaign.settings.gridSquareMeters || 1.5;
-        const isRangedForLos =
-          actionCost !== 'Reação' &&
-          parseAttackRangeMeters(choice.range, choice.actionTitle) > sqMetersVal + 0.05;
+        const isRangedForLos=rangedAttack(choice.range,choice.actionTitle,
+          attackerToken?getToken3DDistance(attackerToken,defenderToken,sqMetersVal).squares3D:1,!!choice.opportunityId);
         const losResult =
           !isSelfTarget && activeMap && attackerToken
             ? evaluateLineOfSightAndCover(activeMap, attackerToken, defenderToken, isRangedForLos)
@@ -6368,6 +6368,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               damageType: choice.damageType,
               applyConditionId: choice.applyConditionId,
               range: choice.range,
+              ...resolveMapAttackVfx({actionTitle:choice.actionTitle,damageType:choice.damageType,range:choice.range,
+                applyConditionId:choice.applyConditionId,rangedStrike:isRangedForLos,
+                vfxKind:choice.vfxKind||matchingAbilityDef?.vfxKind}),
             });
             
             if (!combat.active && !isSelfTarget) {
@@ -6868,7 +6871,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         manualAdvantageMode: advantageMode,
         untrainedWeapon,
         defenderDodging: Boolean(defenderCb?.dodging),
-        isReaction: actionCost === 'Reação',
+        opportunityId: choice.opportunityId,
       });
       const allSituationalBadges = losResult.coverLabel
         ? [...tacticalMods.summaryBadges, losResult.coverLabel]

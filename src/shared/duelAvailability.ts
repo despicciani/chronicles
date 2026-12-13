@@ -1,6 +1,7 @@
 import type { CampaignState, CombatDuelState } from './types';
 import { checkCharacterResource, checkAbilityUsesRemaining } from './abilityResources';
-import { getToken3DDistance, evaluateLineOfSightAndCover, parseAttackRangeSquares, parseAttackRangeMeters, getCombatantActionsRemaining, getCombatantBonusActionsRemaining, isTokenIncapacitated } from './rulesEngine';
+import { getToken3DDistance, evaluateLineOfSightAndCover, parseAttackRangeSquares, getCombatantActionsRemaining, getCombatantBonusActionsRemaining, isTokenIncapacitated } from './rulesEngine';
+import {rangedAttack} from './attackRange';
 import { npcManaError } from './npcMana';
 import { weaponAccess } from './weaponRules';
 
@@ -16,7 +17,7 @@ export function duelUnavailable(c: CampaignState, d: CombatDuelState): string | 
   if (token && target && token.id !== target.id) {
     const scale = c.settings.gridSquareMeters || 1.5;
     if (d.actionCost !== 'Reação' && getToken3DDistance(token,target,scale).squares3D > parseAttackRangeSquares(d.range,d.actionTitle,scale)) return 'O alvo saiu do alcance.';
-    const ranged = d.actionCost !== 'Reação' && parseAttackRangeMeters(d.range,d.actionTitle) > scale + 0.05;
+    const ranged=d.rangedStrike??rangedAttack(d.range,d.actionTitle,getToken3DDistance(token,target,scale).squares3D,!!d.opportunityId);
     if (evaluateLineOfSightAndCover(map,token,target,ranged).blockedByWall) return 'A linha de visão está bloqueada.';
   }
   const hero = c.characters.find(h => h.id === d.attackerCharacterId);

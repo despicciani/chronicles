@@ -1,3 +1,4 @@
+import {rangedAttack} from './attackRange';
 import {heroCostume} from './strikeHero';
 import {sharedFoe} from './strikeFoe';
 import {strikeSetting} from './strikeSetting';
@@ -183,14 +184,15 @@ export function completedStrike(duel: CombatDuelState | null, maps?: TacticalMap
       (duel.phase !== 'damage-result' && duel.phase !== 'rolling-damage')) return null;
   const max=strongHitMaximum({...duel,phase:'damage-result'});
   if(!max || duel.strikeScene==='off')return null;
-  const kind=duel.vfxKind || detectProjectileKind({title:duel.actionTitle,damageType:duel.damageType});
+  const kind=duel.vfxKind || detectProjectileKind({title:duel.actionTitle,damageType:duel.damageType,range:duel.range});
   const manual=sceneStyle(duel.strikeScene);
   if(kind==='heal' && !manual)return null;
   const item=items?.find(i=>i.id===duel.weaponItemId);
-  const contact=duel.rangedStrike!==true && (/corpo a corpo|melee|toque|adjacente/i.test(duel.range||'')||
-    (duel.rangedStrike===false && (duel.isWeaponAttack||item||!duel.cost?.spell)));
+  const useRanged=duel.rangedStrike??(duel.range?rangedAttack(duel.range,duel.actionTitle):undefined);
+  const contact=useRanged!==true && (/corpo a corpo|melee|toque|adjacente/i.test(duel.range||'')||
+    (useRanged===false && (duel.isWeaponAttack||item||!duel.cost?.spell)));
   const shot=contact?undefined:shotStyle(duel,kind,item);
-  const ranged=!contact && (!!shot || !!duel.rangedStrike || kind==='arrow' ||
+  const ranged=!contact && (!!shot || !!useRanged || kind==='arrow' ||
     (!duel.isWeaponAttack && !item && kind!=='slash' && kind!=='blood'));
   const melee=ranged?undefined:meleeStyle(duel,item);
   const map=maps?.find(m=>m.id===duel.cost?.mapId)??maps?.find(m=>m.tokens.some(t=>t.id===duel.defenderTokenId));

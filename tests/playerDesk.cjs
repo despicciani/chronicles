@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.59').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.60').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -58,7 +58,7 @@ app.whenReady().then(async () => {
     if(process.argv.includes('--reactors')||process.argv.includes('--paid-duel')||process.argv.includes('--counter-panel')||process.argv.includes('--heal-detail'))await run('window.csTest=true');
     if(process.argv.includes('--visit')||process.argv.includes('--cluster')||process.argv.includes('--turn-guard')||process.argv.includes('--outcomes'))await run('window.turnTest=true');
     if(reconnect && role==='gm')await run('window.gmRoster=true');
-    if(process.argv.includes('--melee')||process.argv.includes('--area-scene')||process.argv.includes('--outcomes'))await run("window.testCombat=true;window.drawer=false");
+    if(process.argv.includes('--ranged')||process.argv.includes('--melee')||process.argv.includes('--area-scene')||process.argv.includes('--outcomes'))await run("window.testCombat=true;window.drawer=false");
     await run(result.outputFiles[0].text);
     await until(()=>run('Boolean(window.table?.isConnected)'),role+' connected');
     await run('table.setInLobby(false)');
@@ -1436,6 +1436,38 @@ app.whenReady().then(async () => {
     await until(()=>run("!table.strikeReels.length&&!table.pixelStrike"),'clear session films');
     console.log('PASS inline replay, search by scene, no shared emission, damage or rolls, clear on lobby');
     return;
+  }
+  if(process.argv.includes('--ranged')){
+    const reaction=process.argv.includes('--reaction');
+    const range=reaction?'Distância Curta (9m)':process.argv.includes('--numeric')?'18m':'Ranged';
+    const title=range==='18m'?'Lança de gelo':'Adaga de prata';
+    const type=range==='18m'?'Frio':'Cortante';
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,wallMeta:{},fogEnabled:false,darknessEnabled:false,tokens:m.tokens.map(t=>t.id==='t1'?{...t,x:6}:t)}))}))");
+    await until(()=>run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[1].x===6"),'distant foe');
+    const action={title,range,attackFormula:'1d20+99',damageFormula:'2d4+6',damageType:type,actionCost:reaction?'Reação':'Padrão',costMp:0,isWeaponAttack:true};
+    await run("Math.random=()=>0.7;table.rollCharacterAction({..."+JSON.stringify(action)+",characterId:table.myCharacter.id});void 0");
+    await until(()=>run("!!document.querySelector('.targeting-guide')"),'aim');
+    assert.match(await run("document.querySelector('.targeting-guide').textContent"),/À distância · (9|18) m/);
+    await run("table.startCombatDuel(table.pendingAttackChoice,table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[1]);void 0");
+    await until(()=>run("table.activeDuel?.phase==='ready-attack'"),'ready');
+    for(const client of [gm,player]){
+      await until(()=>client.run("table.activeDuel?.rangedStrike===true"),'ranged rules');
+      assert.equal(await client.run("table.activeDuel.range"),range);
+    }
+    await run('table.rollDuelAttack()');
+    await until(()=>run("table.activeDuel?.phase==='attack-result'"),'hit');
+    await gm.run("table.dismissDuelReaction()");
+    await wait(280);await run('table.rollDuelDamage()');
+    await until(()=>run("table.activeDuel?.phase==='damage-result'"),'damage');
+    await run('table.dismissDuel()');
+    for(const client of [gm,player]){
+      await until(()=>client.run("table.projectileVfx.length>0"),'impact');
+      const expected=range==='18m'?'spear':'throw';
+      assert.deepEqual(await client.run("table.projectileVfx.map(p=>[p.kind,p.shot,p.impactKind??null])"),[['arrow',expected,range==='18m'?'frost':null]]);
+      assert.equal(await client.run("table.pixelStrike?.ranged"),true);
+      assert.equal(await client.run("table.pixelStrike?.shot"),expected);
+    }
+    console.log('PASS ranged aim, 4 squares, attack, damage, projectile and film on both clients',range,action.actionCost);return;
   }
   if(process.argv.includes('--melee')){
     if(process.argv.includes('--foe')){

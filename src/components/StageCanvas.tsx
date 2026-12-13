@@ -1,4 +1,5 @@
 import {seesInitiative} from '../shared/initiativeVisibility';
+import {canStrikeInMelee,rangedAttack,linkedRange} from '../shared/attackRange';
 import {useMapVisit} from './stage/MapVisit';
 import {needsAid} from '../shared/rescue';
 import {RescueButton} from './Rescue';
@@ -783,7 +784,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       const mon = campaign.compendium.monsters.find((m) => m.id === reactor.referenceId);
       if (mon) {
         const melee = mon.attacks
-          .filter((atk) => !atk.range || parseAttackRangeMeters(atk.range, atk.name) <= 3.1)
+          .filter((atk) => canStrikeInMelee(linkedRange(atk,campaign.compendium)||atk.range,atk.name))
           .map((atk) => ({
             attackerTokenId: reactor.id,
             attackerName: reactor.name,
@@ -795,7 +796,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
             attackFormula: `1d20 + ${atk.attackBonus}`,
             damageFormula: atk.damageFormula,
             damageType: atk.damageType,
-            range: atk.range || 'Corpo a Corpo (1,5m)',
+            range: linkedRange(atk,campaign.compendium) || atk.range || 'Corpo a Corpo (1,5m)',
             actionCost: 'Reação' as const,
             applyConditionId: atk.applyConditionId,
             conditionDurationRounds: atk.conditionDurationRounds,
@@ -824,7 +825,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         ? campaign.npcs.find((n) => n.id === reactor.referenceId)
         : undefined;
       const npcMelee = (npc?.attacks || [])
-        .filter((atk) => !atk.range || parseAttackRangeMeters(atk.range, atk.name) <= 3.1)
+        .filter((atk) => canStrikeInMelee(linkedRange(atk,campaign.compendium)||atk.range,atk.name))
         .map((atk) => ({
           attackerTokenId: reactor.id,
           attackerName: reactor.name,
@@ -837,7 +838,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
           attackFormula: `1d20 + ${atk.attackBonus}`,
           damageFormula: atk.damageFormula,
           damageType: atk.damageType,
-          range: atk.range || 'Corpo a Corpo (1,5m)',
+          range: linkedRange(atk,campaign.compendium) || atk.range || 'Corpo a Corpo (1,5m)',
           actionCost: 'Reação' as const,
         }));
       if (npcMelee.length > 0) return npcMelee;
@@ -864,7 +865,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       if (ch) {
         const meleeCustom = (ch.customAttacks || [])
           .filter(a => !weaponAccess(ch,a.weaponItemId,campaign.compendium).blocked)
-          .filter((a) => parseAttackRangeMeters(a.range, a.name) <= 3.1)
+          .filter((a) => canStrikeInMelee(a.range,a.name))
           .map((a) => ({
             attackerTokenId: reactor.id,
             attackerName: ch.name,
@@ -886,7 +887,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
           .map((inv) => campaign.compendium.items.find((i) => i.id === inv.itemId))
           .filter(
             (it): it is NonNullable<typeof it> =>
-              Boolean(it?.attackFormula && parseAttackRangeMeters(it.range, it.name) <= 3.1)
+              Boolean(it?.attackFormula && canStrikeInMelee(it.range,it.name))
           )
           .map((it) => ({
             attackerTokenId: reactor.id,
@@ -5513,14 +5514,10 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   const x2 = (hovTok.x + hovTok.size / 2) * cellPx;
                   const y2 = (hovTok.y + hovTok.size / 2) * cellPx;
 
-                  const maxM = parseAttackRangeMeters(
-                    pendingAttackChoice.range,
-                    pendingAttackChoice.actionTitle
-                  );
                   const {distance:dist3DInfo,within:inRange,missing}=duelReach(atkTok,hovTok,pendingAttackChoice,sqMeters);
                   const distM=dist3DInfo.meters3D;
-                  const isRangedSightline =
-                    pendingAttackChoice.actionCost !== 'Reação' && maxM > sqMeters + 0.05;
+                  const isRangedSightline=rangedAttack(pendingAttackChoice.range,pendingAttackChoice.actionTitle,
+                    dist3DInfo.squares3D,!!pendingAttackChoice.opportunityId);
                   const losSightline = evaluateLineOfSightAndCover(
                     activeMap,
                     atkTok,
@@ -5555,7 +5552,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                     flankingMode: getEffectiveFlankingMode(campaign.settings),
                     manualAdvantageMode: advantageMode,
                     defenderDodging: Boolean(defCb?.dodging),
-                    isReaction: pendingAttackChoice.actionCost === 'Reação',
+                    opportunityId: pendingAttackChoice.opportunityId,
                   });
                   const combinedBadges = losSightline.coverLabel
                     ? [losSightline.coverLabel, ...sightlineMods.summaryBadges]
@@ -6459,7 +6456,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                           attackFormula: it.attackFormula,
                           damageFormula: it.damageFormula,
                           damageType: it.damageType,
-                          range: it.range || 'Corpo a Corpo (1,5m)',
+                          range: it.range,
                           actionCost: 'Padrão' as const,
                           isWeaponAttack: true,
                           critRange: it.critRange,

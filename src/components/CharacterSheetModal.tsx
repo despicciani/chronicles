@@ -1853,7 +1853,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                                 }
                                 className="rpg-input w-full py-1"
                               >
-                                {ATTACK_RANGE_OPTIONS.map((rng) => (
+                                {atk.range && !(ATTACK_RANGE_OPTIONS as readonly string[]).includes(atk.range) && <option value={atk.range}>{atk.range}</option>}
+                                {ATTACK_RANGE_OPTIONS.map(rng => (
                                   <option key={rng} value={rng}>
                                     {rng}
                                   </option>
@@ -2328,7 +2329,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                                 }
                                 className="rpg-input w-full py-1"
                               >
-                                {ATTACK_RANGE_OPTIONS.map((rng) => (
+                                {ab.range && !(ATTACK_RANGE_OPTIONS as readonly string[]).includes(ab.range) && <option value={ab.range}>{ab.range}</option>}
+                                {ATTACK_RANGE_OPTIONS.map(rng => (
                                   <option key={rng} value={rng}>
                                     {rng}
                                   </option>

@@ -43,6 +43,7 @@ export function StrikeScenePicker({ability,canEdit,onChange,map}:Props){
         area&&!style?'Escolha uma cena para ativá-la em ataques de área ou com salvaguarda.':
         style?.melee?'O elemento muda apenas a animação. Clique de novo para remover.':
         style?'A mesa vê a cena quando o dano supera metade do máximo.':'A cena acompanha o tipo de ataque e o elemento.'}
+        {style&&!area?' Para mudar o golpe no mapa, ajuste o alcance em Uso e alcance.':''}
         {area&&style&&!noDamage?' Uma vez por conjuração.':''}</p>
     </div>
     {preview&&<div><Viewer key={selected} cue={preview}/><small><Film size={12}/> Prévia só para você</small></div>}

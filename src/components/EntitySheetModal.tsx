@@ -1,3 +1,4 @@
+import {AttackRangeField} from './AttackRangeField';
 import { inventoryCategory } from '../shared/weaponRules';
 import { NpcSkillButton } from './NpcSkillButton';
 import { creatureAbility, npcMana, npcSkillManaCost } from '../shared/npcMana';
@@ -996,6 +997,8 @@ export const EntitySheetHost: React.FC = () => {
                               </button>
                             )}
                           </div>
+                          <AttackRangeField range={atk.range} linked={campaign.compendium} attack={atk} disabled={!canEdit}
+                            change={range=>patchCommon({attacks:attacks.map((a,i)=>i===idx?{...a,range}:a)})}/>
                           {/* Optional AoE & Saving Throw Row (editable on custom attacks, synced on Compendium abilities) */}
                           <div className="sm:col-span-12 pt-1.5 border-t border-white/10 grid grid-cols-2 sm:grid-cols-12 gap-1.5 items-center text-[10px]">
                             <select

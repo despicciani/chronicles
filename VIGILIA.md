@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 60 · Ataques à distância
+
+O campo **Alcance** define o golpe na mira, no duelo e no mapa. A cutscene manual continua independente. **Ranged** e **Distância** sem metragem usam 18 m. Para golpes mistos, a uma casa vale corpo a corpo e além dela vale distância. O golpe de oportunidade continua corpo a corpo.
+
+Em Regras, confira o alcance da arma ou habilidade. NPCs e monstros usam o alcance atualizado da fonte vinculada. Ataques próprios têm seletor de alcance na ficha.
+
 ## Vigília 59 · Caderno de viagem
 
 Em **Notas**, Ctrl + F procura em todas as abas da ficha atual, mesmo sem acentos. **Pista** insere o horário. Você pode recuperar a última aba excluída enquanto a mesa estiver aberta. Ao trocar de ficha e voltar, o caderno lembra a aba selecionada nesta sessão.

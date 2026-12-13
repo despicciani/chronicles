@@ -1,3 +1,4 @@
+import {AttackRangeField} from './AttackRangeField';
 import { grantsCounterspell } from '../shared/counterspell';
 import { needsTrainingReview, weaponClass } from '../shared/weaponRules';
 import { ClassWeaponFields, ItemWeaponFields } from './compendium/WeaponFields';
@@ -2539,6 +2540,8 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                             />
                           </div>
                           <label className="flex items-center gap-2"><input type="checkbox" disabled={!canEdit} checked={isMagical(item)} onChange={e=>patch({magical:e.target.checked})}/>Item mágico</label>
+                          {(inventoryCategory(item)==='Arma'||item.attackFormula)&&<AttackRangeField range={item.range}
+                            name={item.name} disabled={!canEdit} change={range=>patch({range})}/>}
                           {inventoryCategory(item)==='Arma' && <ItemWeaponFields item={item} compendium={campaign.compendium} disabled={!canEdit} addFamily={addWeaponFamily} change={weapon=>patch({weapon})}/>}
                           {item.type === 'Carta' && role === 'gm' && (
                             <div className="p-3 rounded-lg bg-amber-950/25 border border-amber-500/40 space-y-1.5">
@@ -3896,6 +3899,8 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                                   )}
                                 </div>
                                 </div>
+                                <AttackRangeField range={atk.range} linked={campaign.compendium} attack={atk} disabled={!canEdit}
+                                  change={range=>patch({attacks:item.attacks.map((a,i)=>i===idx?{...a,range}:a)})}/>
                                 {(atk.aoeShape || atk.saveSkillId || atk.sourceAbilityId) && (
                                   <div className="text-[10px] text-amber-300/85 pl-1 flex flex-wrap items-center gap-2">
                                     <span>{formatMonsterAttackSummary(atk, campaign)}</span>

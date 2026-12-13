@@ -1,3 +1,4 @@
+import {attackRange,rangedAttack,linkedRange} from './attackRange';
 import {validLook} from './strikeHero';
 import { creatureAbility, npcSkillManaCost } from './npcMana';
 import { adjustedDamage, type HitAffinity, type SingleAffinity } from './damageAffinity';
@@ -44,6 +45,8 @@ export const DAMAGE_TYPE_OPTIONS = [
   'Cura',
 ] as const;
 
+
+
 export const ATTACK_RANGE_OPTIONS = [
   'Corpo a Corpo (1,5m)',
   'Alcance Corpo a Corpo (3m)',
@@ -53,6 +56,7 @@ export const ATTACK_RANGE_OPTIONS = [
   'Distância Média (18m)',
   'Distância Longa (36m)',
   'Distância Extrema (60m)',
+  'Corpo a Corpo ou Distância (18m)',
 ] as const;
 
 export function getCampaignDamageTypes(campaign?: Pick<CampaignState, 'compendium'> | null): string[] {
@@ -834,25 +838,7 @@ export function isTokenInsideAoE(
 }
 
 export function parseAttackRangeMeters(range?: string, actionName?: string): number {
-  const clean = (range || '').trim();
-  if (clean) {
-    const mMatch = clean.match(/(\d+(?:[.,]\d+)?)\s*(?:m\b|metros?\b)/i);
-    if (mMatch) {
-      const val = parseFloat(mMatch[1].replace(',', '.'));
-      if (!isNaN(val) && val > 0) return val;
-    }
-    if (/corpo\s*a\s*corpo|toque|adjacente|melee|pessoal|self/i.test(clean)) return 1.5;
-    if (/alcance|reach|haste/i.test(clean)) return 3;
-  }
-
-  const label = actionName || '';
-  if (/arco|besta|disparo|flecha|azagaia|sopro|raio|fogo|m[ií]sseis|rajada|arremess|dardo|varinha/i.test(label)) {
-    return 18;
-  }
-  if (/curar|b[eê]n[cç][aã]o|palavra|sagrada|grito|segundo/i.test(label)) {
-    return 9;
-  }
-  return 1.5;
+  return attackRange(range,actionName).meters;
 }
 
 export function parseAttackRangeSquares(
@@ -2800,6 +2786,7 @@ export function evaluateTacticalAttackModifiers(params: {
   untrainedWeapon?: boolean;
   defenderDodging?: boolean;
   isReaction?: boolean;
+  opportunityId?: string;
 }): TacticalAttackModResult {
   const {
     map,
@@ -2817,7 +2804,7 @@ export function evaluateTacticalAttackModifiers(params: {
     flankingMode,
     manualAdvantageMode = 'normal',
     defenderDodging = false,
-    isReaction = false,
+    opportunityId,
   } = params;
 
   const resolvedFlankingMode: 'off' | 'advantage' | 'plus2' =
@@ -2857,23 +2844,7 @@ export function evaluateTacticalAttackModifiers(params: {
     attackerToken && defenderToken
       ? getToken3DDistance(attackerToken, defenderToken, sqMeters)
       : null;
-  const maxRangeMeters = parseAttackRangeMeters(range, actionTitle);
-  const rangeLower = (range || '').toLowerCase();
-  const titleLower = (actionTitle || '').toLowerCase();
-  const isDualMeleeOrRanged =
-    /corpo a corpo.*dist[aâ]ncia|dist[aâ]ncia.*corpo a corpo/.test(rangeLower);
-  const isExplicitMelee =
-    (isDualMeleeOrRanged && (!dist3D || dist3D.squares3D <= 1)) ||
-    (/corpo a corpo|melee|toque|adjacente|pessoal|espada|machado|adaga|ma[çc]a|martelo|lan[çc]a|alabarda|garra|mordida|soco|cajado/.test(
-      `${rangeLower} ${titleLower}`
-    ) && !/dist[aâ]ncia|ranged|arco|besta|disparo|tiro|arremesso|flecha|virote|raio|bola|m[ií]ssil/.test(`${rangeLower} ${titleLower}`));
-  const isExplicitRanged =
-    (!isDualMeleeOrRanged || Boolean(dist3D && dist3D.squares3D > 1)) &&
-    /dist[aâ]ncia|ranged|arco|besta|disparo|tiro|arremesso|flecha|virote/.test(
-      `${rangeLower} ${titleLower}`
-    );
-  const isRangedAttack =
-    !isReaction && !isExplicitMelee && (isExplicitRanged || maxRangeMeters > Math.max(3.05, sqMeters * 2 + 0.05));
+  const isRangedAttack=rangedAttack(range,actionTitle,dist3D?.squares3D,!!opportunityId);
 
   // 1. Official D&D 5e Ranged Attack in Close Combat (any conscious hostile enemy within 1.5m)
   if (isRangedAttack && map && attackerToken) {
@@ -3881,7 +3852,7 @@ export function buildPendingAttackFromMonsterAttack(params: {
     attackFormula: skipAttackRoll ? undefined : `1d20 + ${attack.attackBonus}`,
     damageFormula: isCondOnly ? undefined : resolvedDamageFormula || undefined,
     damageType: resolvedDamageType || undefined,
-    range: attack.range || linkedAb?.range || (resolvedAoeShape ? 'Distância Média (18m)' : 'Corpo a Corpo (1,5m)'),
+    range: linkedRange(attack,campaign.compendium) || attack.range || linkedAb?.range || (resolvedAoeShape ? 'Distância Média (18m)' : 'Corpo a Corpo (1,5m)'),
     actionCost: resolvedActionCost,
     isLegendaryAction: isLegendaryAction || undefined,
     applyConditionId: resolvedApplyConditionId,

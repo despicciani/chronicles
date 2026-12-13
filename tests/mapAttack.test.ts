@@ -90,3 +90,43 @@ test('A adaga só é lançada no uso à distância',()=>{
   assert.equal(duelProjectile({...duel,rangedStrike:true},items).shot,'throw');
   assert.equal(duelProjectile({...duel,rangedStrike:false},items).melee,'dagger');
 });
+
+import {attackRange,canStrikeInMelee,rangedAttack} from '../src/shared/attackRange';
+import {buildPendingAttackFromMonsterAttack,duelReach,evaluateTacticalAttackModifiers} from '../src/shared/rulesEngine';
+import {campaignFixture,tokenFixture} from './fixtures';
+
+test('Alcance explícito prevalece sobre título, tamanho da casa e custo de reação',()=>{
+  const actor=tokenFixture('a'),other=tokenFixture('b',{x:4});
+  for(const range of ['Ranged','À distância','18m','18','Distância Média (18m)']){
+    assert.equal(attackRange(range,'Lança').meters,18);
+    assert.ok(duelReach(actor,other,{actionTitle:'Lança',range},1.5).within);
+    assert.equal(evaluateTacticalAttackModifiers({range,actionTitle:'Lança',isReaction:true,sqMeters:10}).isRangedAttack,true);
+  }
+  assert.equal(rangedAttack('Melee','Tiro'),false);
+  assert.equal(rangedAttack('Corpo a corpo (6m)','Flecha'),false);
+  assert.equal(attackRange('36m (Raio de 6m)').meters,36);
+  assert.equal(rangedAttack('Ranged 3m','Espada',1),true);
+  assert.equal(canStrikeInMelee('Ranged 3m'),false);
+  assert.equal(resolveMapAttackVfx({rangedStrike:true,vfxKind:'slash'}).kind,'arrow');
+});
+test('Armas mistas alternam na primeira casa e não arremessam em oportunidade',()=>{
+  for(const range of ['Corpo a Corpo ou Distância','Melee / Ranged','Toque (1,5m) ou Ranged (18m)']){
+    assert.equal(attackRange(range).meters,18);
+    assert.ok(canStrikeInMelee(range));
+    assert.equal(rangedAttack(range,'Adaga',1),false);
+    assert.equal(rangedAttack(range,'Adaga',2),true);
+    assert.equal(rangedAttack(range,'Adaga',2,true),false);
+  }
+});
+test('NPC e monstro seguem alcance editado da arma e habilidade mesmo com cópia antiga',()=>{
+  const campaign=campaignFixture();
+  const item=campaign.compendium.items[0],ability=campaign.compendium.abilities[0];
+  item.range='Ranged';ability.range='Distância Curta (9m)';
+  const attack={name:'Adaga',attackBonus:3,damageFormula:'1d4',damageType:'Corte',range:'1,5m'};
+  for(const type of ['npc','monster'] as const){
+    const token=tokenFixture('a',{type});
+    assert.equal(buildPendingAttackFromMonsterAttack({token,campaign,attack:{...attack,sourceItemId:item.id}}).range,item.range);
+    assert.equal(buildPendingAttackFromMonsterAttack({token,campaign,attack:{...attack,sourceAbilityId:ability.id}}).range,ability.range);
+    assert.equal(buildPendingAttackFromMonsterAttack({token,campaign,attack}).range,'1,5m');
+  }
+});

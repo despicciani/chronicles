@@ -1,3 +1,4 @@
+import {AttackRangeField} from './AttackRangeField';
 import { inventoryCategory } from '../shared/weaponRules';
 import { Coins, Eye, EyeOff, MapPin, Plus, ScrollText, Swords, Trash2, Users } from 'lucide-react';
 import React, { useState } from 'react';
@@ -756,6 +757,8 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ onClose, mode = 'diary' 
 
                                   {(npc.attacks || []).map((atk, aIdx) => (
                                     <div key={aIdx} className="grid grid-cols-12 gap-1 items-center">
+                                      <AttackRangeField range={atk.range} linked={campaign.compendium} attack={atk} disabled={role!=='gm'}
+                                        change={range=>updateNpc(npc.id,{attacks:(npc.attacks||[]).map((a,i)=>i===aIdx?{...a,range}:a)})}/>
                                       <input
                                         value={atk.name}
                                         onChange={(e) =>
