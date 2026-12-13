@@ -483,3 +483,26 @@ test('turn preview follows timer expiry, terrain, ownership and rewind without r
   state.combat.revisitedTurns=['1/'+b.id];
   assert.deepEqual(turnPreview(state,'gm'),[]);
 });
+
+test('terrain preview uses the altitude after expiry, and hides unrevealed fire from its owner',()=>{
+  const state=campaignFixture(),map=state.maps[0];
+  const flight={...state.compendium.conditions[0],id:'cond-voando',name:'Voando'};
+  state.compendium.conditions=[flight];
+  map.tokens=[tokenFixture('sky',{activeConditionIds:[flight.id],elevationMeters:5})];
+  map.elementalSurfaces={'2,2':'fire'};
+  map.fogEnabled=true;map.revealedCells=[];map.darknessEnabled=false;
+  map.weatherEffectsEnabled=false;
+  const {combatants}=buildCombatInitiative(state,undefined)!;
+  state.combat={active:true,round:1,currentTurnIndex:0,combatants};
+  const cb=combatants[0];
+  cb.controlledByCharacterId='pilot';
+  cb.effects=[{id:'end',label:flight.name,remainingRounds:1}];
+  const preview=(gm=false)=>turnPreview(state,gm?'gm':'player','pilot').flatMap(p=>p.steps.map(s=>s.kind));
+  assert.deepEqual(preview(),['expire','land']);
+  assert.deepEqual(preview(true),['expire','land','damage']);
+  map.revealedCells=['2,2'];
+  assert.deepEqual(preview(),['expire','land','damage']);
+  cb.effects.push({id:'later',label:flight.name,conditionId:flight.id,remainingRounds:2});
+  assert.deepEqual(preview(),[]);
+  assert.equal(map.tokens[0].elevationMeters,5);
+});

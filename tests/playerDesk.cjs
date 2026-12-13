@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.147').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.148').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -60,7 +60,7 @@ app.whenReady().then(async () => {
     w.webContents.on('console-message',(_,level,message)=>{if(level>=3)console.log(message)});
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
-    if(!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
+    if(!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
     if(process.argv.includes('--entrance')||process.argv.includes('--scene-clocks')||process.argv.includes('--radar')||process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
@@ -2590,6 +2590,67 @@ app.whenReady().then(async () => {
     assert.equal(await run("!!document.querySelector('.journey-volume .v-outcome[data-picked=true]')"),false);
     console.log('PASS two public votes, equal bars and no invented winner');
     console.log('PASS concealed NPC, public alias, portrait, late join, same-title navigation, bookmark restoration, related scenes and recap');return;
+  }
+  if(process.argv.includes('--touchdown')){
+    const ground=process.argv.includes('--acid')?'acid':process.argv.includes('--safe')?'water':'fire';
+    const airborne=process.argv.includes('--aloft');
+    await gm.run("window.ground="+JSON.stringify(ground)+";window.aloft="+airborne+";void 0");
+    await gm.run(`table.updateCampaign(prev=>{
+      const c=structuredClone(prev),m=c.maps.find(m=>m.id===c.activeMapId);
+      const f='cond-voando',h=c.characters[1],t=m.tokens[1],cb=c.combat.combatants[1];
+      h.activeConditionIds=[f];h.tempHp=0;h.damageResistances=[];h.damageImmunities=[];h.damageVulnerabilities=[];
+      if(!c.compendium.conditions.some(d=>d.id===f))c.compendium.conditions.push({id:f,name:'Voando',icon:'',description:'',modifiers:[]});
+      t.elevationMeters=6;t.activeConditionIds=[f];t.x=6;t.y=6;
+      m.fogEnabled=false;m.darknessEnabled=false;
+      m.elementalSurfaces={'6,6':window.ground};m.surfaceConfig={fireDamageFormula:'3',acidDamageFormula:'2'};
+      cb.effects=[{id:'wing',label:'Voando',conditionId:f,remainingRounds:window.aloft?2:1}];
+      return c;
+    })`);
+    const map="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId)";
+    await until(()=>run(map+".tokens[1].elevationMeters===6&&!!document.querySelector('.flight-mark')"),'flight');
+    const hp='table.campaign.characters[1].hp',before=await run(hp);
+    if(!airborne){
+      await gm.run("document.querySelector('.turn-preview-anchor button').dispatchEvent(new MouseEvent('mouseover',{bubbles:true}))");
+      await until(()=>gm.run("document.querySelector('.turn-preview')?.textContent.includes('Sem dano de queda')"),'landing preview');
+      assert.equal(await gm.run("!!document.querySelector('.turn-preview [data-kind=damage]')"),ground!=='water');
+      if(ground==='fire'){
+        for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(130)}
+        const clip=await gm.run("(()=>{const r=document.querySelector('.turn-preview').getBoundingClientRect();return {x:Math.floor(r.left)-6,y:Math.floor(r.top)-50,width:Math.ceil(r.width)+12,height:Math.ceil(r.height)+60}})()");
+        fs.writeFileSync('release/previews/touchdown148.png',(await gm.w.webContents.capturePage(clip)).toPNG());
+        for(let i=0;i<5;i++){await w.webContents.capturePage();await wait(140)}
+        const body=await run("(()=>{const r=document.querySelector('.flight-mark').parentElement.getBoundingClientRect();return {x:Math.floor(r.left)-65,y:Math.floor(r.top)-53,width:Math.ceil(r.width)+130,height:Math.ceil(r.height)+105}})()");
+        fs.writeFileSync('release/previews/flight148.png',(await w.webContents.capturePage(body)).toPNG());
+      }
+    }
+    if(process.argv.includes('--master'))await gm.run("document.querySelector('.turn-preview-anchor button').click()");
+    else await click('[aria-keyshortcuts=Space]');
+    await until(()=>run("table.campaign.combat.currentTurnIndex===1"),'advance');
+    if(!airborne)await until(()=>run("!!document.querySelector('.flight-mark[data-state=land]')"),'landing ripple');
+    if(!airborne){
+      const keyframes=await run("document.querySelector('.flight-mark[data-state=land]')?.getAnimations({subtree:true}).map(a=>a.animationName)");
+      if(!process.argv.includes('--still')){
+        console.log(keyframes,await run("(()=>{const e=document.querySelector('.flight-mark[data-state=land]');return [matchMedia('(prefers-reduced-motion: reduce)').matches,getComputedStyle(e).animation,getComputedStyle(e.querySelector('ellipse')).animation]})()"));
+        assert.ok(keyframes.includes('flight-ripple'));
+        assert.ok(keyframes.includes('flight-settle'));
+      }else assert.deepEqual(keyframes,[]);
+      if(ground==='water'){
+        await w.webContents.capturePage();await wait(210);
+        const rect=await run("(()=>{const r=document.querySelector('.flight-mark').parentElement.getBoundingClientRect();return {x:Math.floor(r.left)-65,y:Math.floor(r.top)-53,width:Math.ceil(r.width)+130,height:Math.ceil(r.height)+105}})()");
+        fs.writeFileSync('release/previews/land148.png',(await w.webContents.capturePage(rect)).toPNG());
+      }
+    }
+    await wait(1200);
+    if(!airborne)assert.equal(await run("!!document.querySelector('.flight-mark[data-state=land]')"),false);
+    const damage=airborne||ground==='water'?0:ground==='acid'?2:3;
+    for(const c of [gm,player]){
+      const logs=await c.run("table.campaign.combatLog.filter(e=>e.category==='damage').map(e=>e.summary)");
+      assert.equal(await c.run(map+".tokens[1].elevationMeters"),airborne?6:0);
+      assert.deepEqual(await c.run('table.campaign.characters[1].activeConditionIds'),airborne?['cond-voando']:[]);
+      assert.equal(await c.run(hp),before-damage,JSON.stringify(logs));
+      assert.equal(logs.length,damage?1:0);
+      if(damage)assert.ok(logs[0].includes('iniciou o turno sobre'));
+    }
+    console.log('PASS touchdown',ground,airborne?'still flying':'landed',damage);return;
   }
   if(process.argv.includes('--ticks')){
     await gm.run(`table.updateCampaign(c=>{

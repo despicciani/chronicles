@@ -420,7 +420,7 @@ export const InitiativeBar: React.FC = () => {
           const id=eventId('tick');
           window.setTimeout(()=>{
             applyDamage(token.id,amount,heal,undefined,type,undefined,undefined,false,{
-              tick:source,eventId:id,duelImpactId:id,suppressExecution:true,
+              tick:source,eventId:id,duelImpactId:id,suppressExecution:true,mapId:activeMapId,
             });
           },source.phase==='end'?140:180);
         }
@@ -484,13 +484,17 @@ export const InitiativeBar: React.FC = () => {
           scheduleTicks(nextTok,turnTicks(campaign,nextCondIds,'start',resolvedNextRound,nextHero));
 
           // Elemental Surface start-of-turn damage (Fire / Acid — flying tokens above ground are immune!)
-          const standingSurf = groundSurface(nextTokMap, nextTok, [nextTok]);
+          // nextTok is the snapshot before timers advanced. Resolve contact after landing.
+          const body=removedOnNext.size?expireTokenConditions(nextTok,[...removedOnNext],compendium.conditions,
+            nextHero?.activeConditionIds??nextTok.activeConditionIds):nextTok;
+          const standingSurf = groundSurface(nextTokMap,body,[body]);
           if (standingSurf === 'fire' || standingSurf === 'acid') {
             const surfFormula = surfaceFormula(standingSurf,nextTokMap.surfaceConfig);
             const surfDmg = Math.max(1, evaluateFormula(surfFormula).total);
+            const surfaceId=eventId('turn-surface');
             const surfDmgType = standingSurf === 'fire' ? 'Fogo' : 'Ácido';
             window.setTimeout(() => {
-              applyDamage(nextTok.id, surfDmg, false, undefined, surfDmgType, undefined, undefined, false, {surfaceTrigger:'turn'});
+              applyDamage(nextTok.id, surfDmg, false, undefined, surfDmgType, undefined, undefined, false, {surfaceTrigger:'turn',mapId:nextTokMap.id,eventId:surfaceId});
               triggerSlashVfx(nextTok.id, 'hit');
             }, 240);
           }

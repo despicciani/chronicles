@@ -1,0 +1,12 @@
+.flight-mark{position:absolute;pointer-events:none;width:148%;height:74%;left:-24%;top:62%;overflow:visible;filter:drop-shadow(0 1px 1px #111c)}
+.flight-mark ellipse{stroke-width:1.6}
+.flight-mark[data-state=land]{top:51%}
+@media(prefers-reduced-motion:no-preference){
+ .flight-mark[data-state=air] ellipse{animation:flight-stream 8s linear infinite}
+ .flight-mark[data-state=air] ellipse+ellipse{animation-direction:reverse;animation-duration:10s}
+ .flight-mark[data-state=land]{animation:flight-settle .87s ease-out forwards}
+ .flight-mark[data-state=land] ellipse{transform-origin:60px 38px;animation:flight-ripple .72s ease-out forwards}
+ @keyframes flight-stream{to{stroke-dashoffset:-192}}
+ @keyframes flight-settle{0%{translate:0 -18%}35%{translate:0 5%;opacity:1}100%{translate:0 10%;opacity:0}}
+ @keyframes flight-ripple{0%{transform:scale(.65)}40%{opacity:1}100%{opacity:0;transform:scale(1.4)}}
+}

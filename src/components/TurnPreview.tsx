@@ -1,11 +1,11 @@
 import {cloneElement,useId,useLayoutEffect,useRef,useState,type ReactElement,type ButtonHTMLAttributes} from 'react';
 import {createPortal} from 'react-dom';
-import {CloudRain,Flame,HeartPulse,Hourglass,ShieldCheck,Sunrise,Sunset} from 'lucide-react';
+import {Feather,CloudRain,Flame,HeartPulse,Hourglass,ShieldCheck,Sunrise,Sunset} from 'lucide-react';
 import type {TurnPhase} from '../shared/turnPreview';
 import type {Combatant} from '../shared/types';
 import './turnPreview.css';
 
-const symbols={damage:Flame,heal:HeartPulse,save:ShieldCheck,expire:Hourglass,rain:CloudRain};
+const symbols={land:Feather,damage:Flame,heal:HeartPulse,save:ShieldCheck,expire:Hourglass,rain:CloudRain};
 export function TurnPreview({phases,name,children}:{phases:TurnPhase[];name:(cb:Combatant)=>string;children:ReactElement<ButtonHTMLAttributes<HTMLButtonElement>>}){
   const anchor=useRef<HTMLDivElement>(null),tip=useRef<HTMLElement>(null);
   const [open,set]=useState(false);

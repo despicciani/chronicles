@@ -9,6 +9,7 @@ import {useNameplates} from './stage/useNameplates';
 import {RecentVoices} from './stage/RecentVoices';
 import { VoiceLayer, VoiceControls } from './stage/VoiceLayer';
 import {OutcomeMark,useOutcomeReview} from './stage/OutcomeReview';
+import {FlightMark} from './stage/FlightMark';
 import {TokenEffects} from './stage/TokenEffects';
 import {tokenEffects} from '../shared/tokenEffects';
 import {concealHealth,outcomeText} from '../shared/combatOutcome';
@@ -6753,7 +6754,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       <path d="M10 11l3 5-3 5-3-5z" fill="#ceb7df"/>
                     </svg>}
                   {effectiveCondIds.includes('cond-caido') && <span className="token-prone-mark" aria-label="Caído"/>}
-                  {(tok.elevationMeters || 0) > 0 && <span className="token-flight-shadow" aria-label="Em voo"/>}
+                  <FlightMark key={activeMap.id} elevated={(tok.elevationMeters||0)>0} prone={effectiveCondIds.includes('cond-caido')}/>
 
                   {outcome&&<OutcomeMark value={outcome} conceal={hideHealth} manual={reviewing} size={tokPx}/>}
                   <TokenImpacts size={tokPx} hits={tokenVfx} temp={Math.max(0,linkedChar?.tempHp||0)}/>

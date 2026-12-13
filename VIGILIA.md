@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 148 · Pouso e terreno
+
+As asas sob a miniatura indicam que ela está elevada. Os anéis se dissipam quando ela toca o chão. Se a última condição de voo terminar no início do turno, o pouso natural continua sem queda e sem a condição Caído. Fogo e ácido no local do pouso aplicam seu próprio dano uma vez. Se outra fonte de voo mantiver a criatura no ar, ela segue protegida do terreno.
+
+A prévia de turno separa o pouso do contato com o chão. Terreno encoberto pela névoa ou escuridão não aparece na prévia do jogador.
+
 ## Vigília 147 · Antes de passar o turno
 
 Um número sobre **Passar Turno** ou **Próximo** indica os eventos previstos. Passe o mouse ou use o foco do teclado para ver os efeitos de fim de turno e as salvaguardas. O mestre também vê o início do próximo turno, incluindo condições que terminam, terreno e chuva. Jogadores só recebem a prévia das criaturas que controlam.
