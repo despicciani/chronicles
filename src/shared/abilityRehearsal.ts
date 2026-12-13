@@ -2,7 +2,9 @@ import type {AbilityDef,CampaignState,Character,MapToken} from './types';
 import {abilityRollPlan} from './abilityRollPlan';
 import {creatureAbility} from './npcMana';
 import {buildMonsterAttackFromAbility,buildPendingAttackFromMonsterAttack,computeCharacterStats,
-  evaluateFormula,resolveFormulaVariablesToRaw,type RollAdvantageMode,validDiceFormula} from './rulesEngine';
+  evaluateFormula,resolveDamageWithAffinities,resolveFormulaVariablesToRaw,type RollAdvantageMode,validDiceFormula} from './rulesEngine';
+import {tacticalSaveDice,tokenSaveBonus} from './tacticalSaves';
+
 import {forecast} from './rollForecast';
 
 export type Actor={hero:Character}|{token:MapToken};
@@ -35,18 +37,21 @@ export function practiceSheet(c:CampaignState,a:AbilityDef,actor:Actor){
   const damage=effect?numeric(effect.value):undefined;
   if(!attack&&!save&&!damage)return;
   if([attack,save,damage].some(s=>s!==undefined&&!validDiceFormula(s)))return;
-  return {origin,attack,personal:check?.label==='Teste pessoal',save,damage,
+  return {origin,attack,saveId:ability.saveSkillId,personal:check?.label==='Teste pessoal',save,damage,
     type:ability.damageType,heal:effect?.kind==='heal',half:ability.halfOnSuccess!==false};
 }
 
-export function rehearse(sheet:NonNullable<ReturnType<typeof practiceSheet>>,armor:number,bonus:number,mode:RollAdvantageMode){
-  const dc=sheet.save?Math.max(5,evaluateFormula(sheet.save).total):undefined;
+type Sheet=NonNullable<ReturnType<typeof practiceSheet>>;
+type Sample={dc?:number;check?:ReturnType<typeof evaluateFormula>;damage?:ReturnType<typeof evaluateFormula>};
+
+export function rehearse(sheet:Sheet,armor:number,bonus:number,mode:RollAdvantageMode,shared?:Sample,extraDice:string[]=[]){
+  const dc=shared?.dc??(sheet.save?Math.max(5,evaluateFormula(sheet.save).total):undefined);
   const formula=dc!==undefined?'1d20 + '+bonus:sheet.attack;
-  const check=formula?evaluateFormula(formula,undefined,undefined,{advantageMode:mode}):undefined;
+  const check=shared?.check??(formula?evaluateFormula(formula,undefined,undefined,{advantageMode:mode,extraDiceBonuses:extraDice}):undefined);
   const passed=!!check&&(check.isCrit||(!check.isFumble&&check.total>=(dc??armor)));
   const critical=!!sheet.attack&&!!check?.isCrit&&!sheet.personal;
   const miss=!!sheet.attack&&!sheet.personal&&!passed;
-  const damage=sheet.damage?evaluateFormula(sheet.damage,undefined,undefined,{isCritDamage:critical}):undefined;
+  const damage=shared?.damage??(sheet.damage?evaluateFormula(sheet.damage,undefined,undefined,{isCritDamage:critical}):undefined);
   const raw=damage?Math.max(dc!==undefined?0:1,damage.total):0;
   const total=miss?0:dc!==undefined&&passed?(sheet.half?Math.floor(raw/2):0):raw;
   const verdict=sheet.personal?'Teste pessoal':dc!==undefined?(passed?'Passou':'Falhou'):critical?'Acerto crítico':
@@ -57,4 +62,37 @@ export function rehearse(sheet:NonNullable<ReturnType<typeof practiceSheet>>,arm
 export function practiceRange(formula:string){
   const f=forecast(formula,'normal');
   return f&&[f.min,f.max].filter((n,i)=>!i||n!==f.min).join('–');
+}
+
+export function practiceTarget(c:CampaignState,token:MapToken,sheet:Sheet){
+  const hero=token.type==='character'?c.characters.find(h=>h.id===token.referenceId):undefined;
+  const entity=hero??(token.type==='npc'?c.npcs:token.type==='monster'?c.compendium.monsters:[]).find(e=>e.id===token.referenceId);
+  const stats=hero?computeCharacterStats(hero,c):undefined;
+  const saveId=sheet.save&&sheet.saveId;
+  const extra=saveId?tacticalSaveDice(stats,saveId).map(s=>resolveFormulaVariablesToRaw(s,stats,hero).replace(/\(-(\d+)\)/g,'-$1')):[];
+  const affinities={
+    immunities:entity?.damageImmunities,resistances:entity?.damageResistances,vulnerabilities:entity?.damageVulnerabilities,
+    activeConditionIds:[...(token.activeConditionIds||[]),...(hero?.activeConditionIds||[])],
+  };
+  return {
+    id:token.id,name:token.name,armor:token.defense,hp:hero?.hp??token.hp,maxHp:Math.max(1,stats?.maxHp??token.maxHp),
+    dead:!!hero&&(!!hero.deathSaves?.dead||(hero.deathSaves?.failures??0)>=3),temp:hero?.tempHp??0,
+    bonus:saveId?tokenSaveBonus(c,token,saveId,stats):0,extra,
+    affinities:{...affinities,compendiumConditions:c.compendium.conditions.filter(cond=>affinities.activeConditionIds.includes(cond.id))},
+  };
+}
+
+type Target=ReturnType<typeof practiceTarget>;
+export function compareTargets(sheet:Sheet,targets:Target[],mode:RollAdvantageMode){
+  // Compare the same hit and damage against different defenses. Saves are rolled individually.
+  let shared:Sample|undefined;
+  return targets.map(target=>{
+    const roll=rehearse(sheet,target.armor,target.bonus,mode,shared,target.extra);
+    shared={check:sheet.save?undefined:roll.check,dc:roll.dc,damage:roll.damage};
+    const {finalAmount,modifierLabel}=resolveDamageWithAffinities(roll.total,sheet.heal?undefined:sheet.type,target.affinities);
+    const absorbed=sheet.heal?0:Math.min(target.temp,finalAmount);
+    const delta=sheet.heal?(target.dead?0:finalAmount):absorbed-finalAmount;
+    const after=delta===0?target.hp:Math.max(0,Math.min(target.maxHp,target.hp+delta));
+    return {target,roll,after,absorbed,modifierLabel,finalAmount,blockedHeal:sheet.heal&&target.dead};
+  });
 }

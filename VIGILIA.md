@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 107 · Comparação de alvos no ensaio
+
+Em Ensaiar habilidade, selecione até seis miniaturas do mapa que está vendo. O ensaio compara uma mesma jogada de ataque com as CAs das miniaturas. Nas salvaguardas, cada alvo rola seu próprio teste contra a mesma CD. O dano é rolado uma vez e a prévia calcula as reduções, vulnerabilidades, imunidades, PV temporários e a vida restante. Cura comum respeita a vida máxima e a morte definitiva de heróis. A comparação é privada e ignora cobertura, posição e reações.
+
+Salvaguardas novas no compêndio usam o atributo cadastrado para encontrar o bônus de NPCs e monstros. Na falta de um valor explícito, vale o modificador do atributo. A regra é compartilhada pelo ensaio e pela mesa.
+
 ## Vigília 106 · Ensaio de habilidades
 
 No Compêndio, abra Poderes & Magias → Editar entrada → Rolagens → Ensaiar habilidade. Escolha um herói ou uma criatura do mapa. Defina a CA ou o bônus de salvaguarda de um alvo fictício e role em privado. A simulação usa os atributos da ficha e, em criaturas, os valores do ataque vinculado quando disponível. Mostra o dano antes de resistências, sem efeitos do mapa, bônus adicionais de combate, consumo de recursos ou registro na Crônica. As edições da habilidade continuam valendo para a mesa normalmente.

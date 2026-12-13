@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.106').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.107').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -2778,6 +2778,26 @@ app.whenReady().then(async () => {
     assert.equal(await gm.run("!!document.querySelector('.ability-rehearsal output')"),false);
     await gm.run("document.querySelector('.practice-roll').click()");
     await until(async()=>/vs CD 16/.test(await preview()),'private saving throw');
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id===c.activeMapId?{...m,tokens:[...m.tokens,{...m.tokens[0],id:'test-ward',name:'Sentinela',x:7,y:5,type:'monster',referenceId:c.compendium.monsters[0].id}]}:m),characters:c.characters.map((h,i)=>i===0?{...h,damageResistances:['Frio'],tempHp:2}:i===1?{...h,damageVulnerabilities:['Frio']}:h)}))");
+    await until(()=>run("table.campaign.characters[0].tempHp===2"),'ward');
+    const stable=await Promise.all([gm.run(snapshot),run(snapshot)]);
+    for(let i=0;i<3;i++){
+      await gm.run("(()=>{const s=document.querySelector('.practice-opponents select');s.value=s.options[1].value;s.dispatchEvent(new Event('change',{bubbles:true}))})()");
+      await wait(100);
+    }
+    await gm.run("(()=>{const random=Math.random;try{const sequence=[0,0,.81,.67,.99,.99,0,0];Math.random=()=>sequence.shift()??.01;document.querySelector('.practice-roll').click()}finally{Math.random=random}})()");
+    await until(()=>gm.run("document.querySelectorAll('.practice-impact').length===3"),'compare targets');
+    assert.match(await preview(),/resistente/);
+    assert.match(await preview(),/vulnerável/);
+    assert.match(await preview(),/PV temp/);
+    await gm.run("document.querySelector('.practice-comparison').scrollIntoView({block:'center'})");
+    for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(300)}
+    fs.writeFileSync('release/previews/compare107.png',(await gm.w.webContents.capturePage()).toPNG());
+    assert.deepEqual(await Promise.all([gm.run(snapshot),run(snapshot)]),stable);
+    assert.equal(await gm.run("table.campaign.characters[0].tempHp"),2);
+    await gm.run("document.querySelector('.practice-opponents>div button').click()");
+    await until(()=>gm.run("!document.querySelector('.practice-impact')"),'stale comparison cleared');
+    console.log('PASS private three-target preview, resistance, vulnerability, unchanged HP and ward');
     await gm.run(button('Fechar ensaio')+".click()");
     console.log('PASS private practice attack, no resources, history or public prompt, fresh saving throw');
     await gm.run("(()=>{const s=document.querySelector('.roll-plan select');s.value='none';s.dispatchEvent(new Event('change',{bubbles:true}))})()");

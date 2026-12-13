@@ -1,7 +1,7 @@
 import {impactMap} from './impactTarget';
 import { checkCharacterResource, checkAbilityUsesRemaining } from './abilityResources';
 import { adjustedDamage } from './damageAffinity';
-import { getHeroInspirationPoints, resolveDamageWithAffinities, type ComputedCharacterStats } from './rulesEngine';
+import { computeCharacterStats, getHeroInspirationPoints, resolveDamageWithAffinities, type ComputedCharacterStats } from './rulesEngine';
 import type { AbilityDef, CampaignState, ConnectedPlayerInfo, Character, CharacterCustomAbility, MapToken, TacticalSavePrompt } from './types';
 
 export function saveController(hero:Character|undefined,players:ConnectedPlayerInfo[]){
@@ -25,6 +25,30 @@ export function findShield(hero: Character | undefined, camp: CampaignState) {
 
 export function waitsForInspiration(passed: boolean, hero?: Character) {
   return !passed && !!hero && getHeroInspirationPoints(hero) > 0;
+}
+
+const saveAttributes:Record<string,string>={
+  fortitude:'con',reflexos:'des',vontade:'sab','salv-forca':'for','salv-inteligencia':'int','salv-carisma':'car',
+  con:'con',des:'des',sab:'sab',for:'for',int:'int',car:'car',
+};
+const creatureSaves:Record<string,'fort'|'ref'|'von'|'for'|'int'|'car'>={
+  con:'fort',des:'ref',sab:'von',for:'for',int:'int',car:'car',
+};
+
+export function tokenSaveBonus(c:CampaignState,token:MapToken,skillId:string,stats?:ComputedCharacterStats){
+  const custom=c.compendium.skills.find(s=>s.id===skillId&&s.isSavingThrow);
+  const attr=Object.hasOwn(saveAttributes,skillId)?saveAttributes[skillId]:custom?.defaultAttributeId;
+  if(token.type==='character'){
+    const hero=c.characters.find(h=>h.id===token.referenceId);
+    if(!hero)return 0;
+    const sheet=stats??computeCharacterStats(hero,c);
+    return sheet.skills[skillId]?.total??(attr?sheet.attributes[attr]?.mod:undefined)??0;
+  }
+  const entity=(token.type==='monster'?c.compendium.monsters:c.npcs).find(e=>e.id===token.referenceId);
+  if(!attr||!entity)return 0;
+  const key=Object.hasOwn(creatureSaves,attr)?creatureSaves[attr]:undefined;
+  const explicit=key?entity.saves?.[key]:undefined;
+  return explicit??Math.floor(((entity.attributes?.[attr]??10)-10)/2);
 }
 
 export function tacticalSaveDice(stats: ComputedCharacterStats | undefined, skillId: string) {

@@ -32,7 +32,7 @@ import {editBattle} from '../shared/battleArchive';
 import {payBattle} from '../shared/battleRewards';
 import { applyXp, eligibleForPartyReward } from '../shared/partyRewards';
 import { applyDuelEffects, decideDefense, defenseOptions, type DefenseChoice } from '../shared/duelDefense';
-import { saveController, findShield, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../shared/tacticalSaves';
+import { tokenSaveBonus, saveController, findShield, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../shared/tacticalSaves';
 import { combatOnMap, switchCombatMap } from '../shared/mapCombat';
 import { clearSavedCondition } from '../shared/endTurnTests';
 import { SavePromptQueue, upsertSaveHistory } from '../shared/savePromptQueue';
@@ -7772,55 +7772,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [campaign.chatLog, campaign.id, myCharacter?.name, myPlayerId, myPlayerName, role]);
 
   const getTokenSaveBonus = useCallback(
-    (tok: MapToken, saveSkillId: string): number => {
-      const camp = campaignRef.current;
-      if (tok.type === 'character' && tok.referenceId) {
-        const ch = camp.characters.find((c) => c.id === tok.referenceId);
-        if (ch) {
-          const st = computeCharacterStats(ch, camp);
-          if (st.skills[saveSkillId]) return st.skills[saveSkillId].total;
-          if (saveSkillId === 'fortitude' || saveSkillId === 'con') return st.attributes['con']?.mod ?? 0;
-          if (saveSkillId === 'reflexos' || saveSkillId === 'des') return st.attributes['des']?.mod ?? 0;
-          if (saveSkillId === 'vontade' || saveSkillId === 'sab') return st.attributes['sab']?.mod ?? 0;
-          if (saveSkillId === 'salv-forca' || saveSkillId === 'for') return st.attributes['for']?.mod ?? 0;
-          if (saveSkillId === 'salv-inteligencia' || saveSkillId === 'int') return st.attributes['int']?.mod ?? 0;
-          if (saveSkillId === 'salv-carisma' || saveSkillId === 'car') return st.attributes['car']?.mod ?? 0;
-          return 0;
-        }
-      }
-      if (tok.type === 'monster' && tok.referenceId) {
-        const mon = camp.compendium.monsters.find((m) => m.id === tok.referenceId);
-        if (mon) {
-          if (saveSkillId === 'fortitude' || saveSkillId === 'con') return mon.saves.fort;
-          if (saveSkillId === 'reflexos' || saveSkillId === 'des') return mon.saves.ref;
-          if (saveSkillId === 'vontade' || saveSkillId === 'sab') return mon.saves.von;
-          if (saveSkillId === 'salv-forca' || saveSkillId === 'for')
-            return mon.saves.for ?? Math.floor(((mon.attributes['for'] ?? 10) - 10) / 2);
-          if (saveSkillId === 'salv-inteligencia' || saveSkillId === 'int')
-            return mon.saves.int ?? Math.floor(((mon.attributes['int'] ?? 10) - 10) / 2);
-          if (saveSkillId === 'salv-carisma' || saveSkillId === 'car')
-            return mon.saves.car ?? Math.floor(((mon.attributes['car'] ?? 10) - 10) / 2);
-        }
-      }
-      if (tok.type === 'npc' && tok.referenceId) {
-        const npc = camp.npcs.find((n) => n.id === tok.referenceId);
-        if (npc) {
-          if (saveSkillId === 'fortitude' || saveSkillId === 'con')
-            return npc.saves?.fort ?? Math.floor(((npc.attributes?.['con'] ?? 10) - 10) / 2);
-          if (saveSkillId === 'reflexos' || saveSkillId === 'des')
-            return npc.saves?.ref ?? Math.floor(((npc.attributes?.['des'] ?? 10) - 10) / 2);
-          if (saveSkillId === 'vontade' || saveSkillId === 'sab')
-            return npc.saves?.von ?? Math.floor(((npc.attributes?.['sab'] ?? 10) - 10) / 2);
-          if (saveSkillId === 'salv-forca' || saveSkillId === 'for')
-            return npc.saves?.for ?? Math.floor(((npc.attributes?.['for'] ?? 10) - 10) / 2);
-          if (saveSkillId === 'salv-inteligencia' || saveSkillId === 'int')
-            return npc.saves?.int ?? Math.floor(((npc.attributes?.['int'] ?? 10) - 10) / 2);
-          if (saveSkillId === 'salv-carisma' || saveSkillId === 'car')
-            return npc.saves?.car ?? Math.floor(((npc.attributes?.['car'] ?? 10) - 10) / 2);
-        }
-      }
-      return 0;
-    },
+    (token:MapToken, skill:string)=>tokenSaveBonus(campaignRef.current,token,skill),
     []
   );
 

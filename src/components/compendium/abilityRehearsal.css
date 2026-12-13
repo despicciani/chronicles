@@ -21,3 +21,18 @@
 .practice-face>div>div{animation:none!important;filter:drop-shadow(0 2px 2px #070608)!important}
 .practice-face>div>span,.practice-face .roll-face-etch{display:none}
 .practice-face .die-face-value{font:700 12px Georgia,serif;text-shadow:0 1px 3px #000}
+
+.practice-opponents{display:flex;align-items:center;flex-wrap:wrap;gap:3px 15px;margin:6px 0}
+.practice-opponents label{margin:0;min-width:0}
+.practice-opponents select{max-width:min(290px,45vw)}
+.practice-opponents>div{display:flex;gap:6px;flex-wrap:wrap;width:100%}
+.practice-opponents>div button{border:1px solid #9a886651;background:#30291f80;padding:4px 7px;border-radius:5px;overflow-wrap:anywhere}
+.practice-comparison{border-block:1px solid #ad936650;background:#0c0d1077;margin:9px 0}
+.practice-comparison header{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:5px 10px}
+.practice-impact{display:grid;grid-template-columns:1.2fr 1fr auto;align-items:center;gap:10px;border-top:1px solid #a6987a30;padding:8px 11px}
+.practice-impact>div{min-width:0;overflow-wrap:anywhere;display:grid;gap:3px}
+.practice-impact>div:last-child{text-align:right}
+.practice-impact [data-change=loss] strong{color:#f2ad94}
+.practice-impact [data-change=gain] strong{color:#98d7b5}
+.practice-impact small svg{display:inline-block;color:#a9c9e5;vertical-align:middle}
+@media(max-width:760px){.practice-impact{grid-template-columns:1fr auto}.practice-impact>div:nth-child(2){grid-row:2;grid-column:1/-1}}

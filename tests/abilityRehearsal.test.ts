@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {campaignFixture,tokenFixture} from './fixtures';
-import {practiceSheet,rehearse} from '../src/shared/abilityRehearsal';
+import {tokenSaveBonus} from '../src/shared/tacticalSaves';
+import {compareTargets,practiceTarget,practiceSheet,rehearse} from '../src/shared/abilityRehearsal';
 import {validDiceFormula,buildMonsterAttackFromAbility} from '../src/shared/rulesEngine';
 import type {AbilityDef} from '../src/shared/types';
 
@@ -37,4 +38,41 @@ test('private save rounds down, respects no damage on success and natural one',t
 test('the editor rejects oversized dice pools and impossible face counts',()=>{
   for(const value of ['0d6','101d6','60d6+41d4','2d10001','999999999999999d20'])assert.equal(validDiceFormula(value),false);
   assert.equal(validDiceFormula('1 d 20 + 99d10000 + @FOR'),true);
+});
+
+test('practice shares damage, rolls separate saves, then halves before resistance and ward',t=>{
+  const c=campaignFixture();
+  const [first,second]=c.characters;
+  Object.assign(first,{damageResistances:['Fogo'],tempHp:2,hp:10});
+  Object.assign(second,{damageVulnerabilities:['Fogo'],hp:8});
+  const spell=practiceSheet(c,{...a,attackFormula:'',saveSkillId:'reflexos',saveDcFormula:'14',damageFormula:'1d20'}, {hero:first})!;
+  const targets=[first,second].map(h=>practiceTarget(c,tokenFixture(h.id,{type:'character',referenceId:h.id}),spell));
+  const values=[.999,.70,0];
+  t.mock.method(Math,'random',()=>values.shift()??0);
+  const [one,two]=compareTargets(spell,targets,'normal');
+  assert.equal(one.roll.damage?.total,15);
+  assert.equal(two.roll.damage,one.roll.damage);
+  assert.equal(one.roll.total,7);
+  assert.equal(one.finalAmount,3);assert.equal(one.absorbed,2);assert.equal(one.after,9);
+  assert.equal(two.finalAmount,30);assert.equal(two.after,0);
+  assert.equal(first.tempHp,2);assert.equal(first.hp,10);assert.equal(second.hp,8);
+});
+test('linked save attributes use creature saves, then attribute modifiers',()=>{
+  const c=campaignFixture(),mon=c.compendium.monsters[0];
+  const token=tokenFixture('x',{referenceId:mon.id});
+  c.compendium.skills.push({id:'breath',name:'Fôlego',defaultAttributeId:'con',isSavingThrow:true});
+  mon.saves.fort=7;
+  assert.equal(tokenSaveBonus(c,token,'breath'),7);
+  assert.equal(tokenSaveBonus(c,token,'fortitude'),7);
+  assert.equal(tokenSaveBonus(c,token,'missing'),0);
+  const npc={...c.npcs[0],id:'n',attributes:{con:6},saves:undefined};
+  c.npcs=[npc];
+  assert.equal(tokenSaveBonus(c,{...token,type:'npc',referenceId:'n'},'breath'),-2);
+});
+test('healing respects the cap and cannot revive dead heroes',()=>{
+  const c=campaignFixture(),h=c.characters[0];
+  const sheet=practiceSheet(c,{...a,damageType:'Cura',damageFormula:'25'}, {hero:h})!;
+  const t=practiceTarget(c,tokenFixture('h',{type:'character',referenceId:h.id}),sheet);
+  const [living,dead]=compareTargets(sheet,[{...t,hp:t.maxHp-1},{...t,hp:0,dead:true}],'normal');
+  assert.equal(living.after,t.maxHp);assert.equal(dead.after,0);assert.equal(dead.blockedHeal,true);
 });
