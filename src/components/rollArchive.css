@@ -1,0 +1,44 @@
+.archive-tray:not([hidden]){display:contents}
+.archive-controls{padding:0 10px;background:linear-gradient(95deg,#2c241e,#17161b);border-bottom:1px solid #96734066;color:#f1d6a4}
+.archive-controls button,.archive-controls>div,.archive-controls label,.archive-faces button,.archive-sum,.archive-empty button{
+ display:flex;align-items:center;gap:7px}
+.archive-controls button,.archive-empty button,.archive-faces button{cursor:pointer}
+.archive-controls button{width:100%;padding:6px 2px;font:600 16px/1.2 Alegreya,Georgia,serif}
+.archive-controls small{margin-right:auto;color:#c9b9a5;font-size:13px}
+.archive-controls svg,.archive-empty button svg,.archive-faces button svg{width:14px;height:14px;flex:none}
+.archive-controls>div{margin:3px 0 10px}
+.archive-controls label,.archive-controls select{padding:6px;min-width:0;border:1px solid #80694785;background:#101015;color:#ebddc5;border-radius:8px 2px;font:12px var(--font-ui)}
+.archive-controls label{flex:1}
+.archive-controls input{width:100%;min-width:0;outline:none;background:none}
+.archive-controls label:focus-within{border-color:#d4af6f}
+.archive-results{background:#0e0e12;scrollbar-width:thin;scrollbar-color:#856844 transparent}
+.archive-results .archive-entry{border-radius:12px 3px;overflow-wrap:anywhere}
+.archive-entry .font-mono-dice.text-\[10px\]{max-width:48%;overflow-wrap:anywhere}
+.archive-empty{display:grid;justify-items:center;gap:9px;padding:18px 0;color:#d6c4ab;font-size:13px}
+.archive-faces button{width:100%;padding:6px 0 1px;margin-top:6px;border-top:1px solid #b896582e;color:#d8bf95;font-size:12px}
+.archive-faces button svg:last-child{margin-left:auto}
+.archive-faces button[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.archive-faces button:hover,.archive-controls button:hover{color:#ffe6ba}
+.archive-faces section{padding:9px 6px;margin-top:6px;border-radius:10px 3px;background:radial-gradient(ellipse at top,#333634,#121417);box-shadow:inset 0 0 0 1px #98744270}
+.archive-entry .font-extrabold{white-space:nowrap}
+.archive-faces header{display:flex;align-items:center;justify-content:center;gap:6px;color:#c3a775;font:600 11px var(--font-ui);letter-spacing:.1em;text-transform:uppercase}
+.archive-faces header::before,.archive-faces header::after{content:'';width:24%;height:1px;background:linear-gradient(90deg,transparent,#bc9761)}
+.archive-faces header::after{transform:scaleX(-1)}
+.archive-faces header svg{width:12px;height:12px}
+.archive-controls>div,.archive-faces section{animation:archive-open .19s ease-out}
+@keyframes archive-open{from{opacity:0;transform:translateY(-3px)}}
+@media(prefers-reduced-motion:reduce){.archive-controls>div,.archive-faces section{animation:none}}
+.archive-pool{display:flex;justify-content:center;flex-wrap:wrap;gap:7px;margin:10px 0;max-height:205px;overflow:auto;scrollbar-width:thin}
+.archive-pool>div{min-width:52px;text-align:center}
+.archive-pool>div>div>div>div{width:50px;height:50px;animation:none!important}
+.archive-pool>div>div>div>span,.archive-pool .roll-face-etch{display:none}
+.archive-pool .die-face-value{font-size:17px}
+.archive-pool small{color:#e5d7bf;font-size:11px}
+.archive-pool [data-discarded=true] small{color:#b9ada1}
+.archive-sum{justify-content:space-between;padding-inline:6px;border-top:1px solid #a78b5c61;color:#e4d4be;padding-top:5px}
+.archive-sum b{white-space:nowrap;color:#f4ce83;font:600 17px Georgia,serif}
+@media(prefers-reduced-motion:no-preference){
+ .archive-pool>div{animation:archive-cast .24s ease-out backwards}
+ .archive-faces button svg:last-child{transition:transform .2s}
+ @keyframes archive-cast{from{transform:translateY(-4px) rotate(-7deg);opacity:0}}
+}

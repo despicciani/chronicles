@@ -41,6 +41,7 @@ import { useCampaignFields } from '../context/campaign/useCampaign';
 import { searchText } from '../utils/searchText';
 import { maskHiddenNameForRole, maskHiddenNamesInText, } from '../shared/rulesEngine';
 import { CombatLogEntry } from '../shared/types';
+import {RollArchive,RollFaces} from './RollArchive';
 import { DiceTray, type TrayDraft } from './DiceTray';
 import { OrnateFrame } from './OrnateFrame';
 
@@ -404,7 +405,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
 
   const trayDraft=useRef<TrayDraft>();
   const trayKey=JSON.stringify(['vigilia-dice',campaign.id,role,role==='gm'?'gm':myPlayerId]);
-  const visibleLogs = campaign.rollLog.filter((entry) => role === 'gm' || !entry.isSecret);
+
   const recentMiniFeed = combatEntries.slice(-3);
 
   // Collapsed State: Anchored top-right Chronicle Tab + Whisper-quiet Bottom-Right Mini Feed (zero overlap!)
@@ -750,17 +751,15 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
 
         {/* TAB 2: DICE TRAY & ROLL HISTORY */}
         {activeTab === 'dice' && (
-          <>
-            <DiceTray key={trayKey} storageKey={trayKey} draft={trayDraft}/>
-
-            {/* Roll History */}
-            <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0 bg-[#090b10]">
+          <RollArchive key={trayKey} campaign={campaign} role={role}
+            tray={<DiceTray key={trayKey} storageKey={trayKey} draft={trayDraft}/>}>
+            {visibleLogs=><>
               {visibleLogs.map((entry) => {
                 const isHeal = entry.damageType?.toLowerCase() === 'cura';
                 return (
                   <div
                     key={entry.id}
-                    className={`rpg-card rounded-md p-2.5 text-xs ${
+                    className={`archive-entry rpg-card rounded-md p-2.5 text-xs ${
                       entry.isSecret ? 'border-[#9561ce]/45 bg-[#161024]' : ''
                     } ${entry.isCrit ? 'border-[#d4ad5c]/75' : ''}`}
                     style={
@@ -896,6 +895,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                       );
                     })()}
 
+                    <RollFaces entry={entry} title={maskHiddenNamesInText(entry.title,role,campaign)}/>
                     {entry.damageTotal &&
                       entry.damageTotal > 0 &&
                       entry.targetTokenId &&
@@ -962,16 +962,8 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                 );
               })}
 
-              {visibleLogs.length === 0 && (
-                <div className="text-center py-12 text-xs text-[#6c6457]">
-                  <Dices className="w-6 h-6 mx-auto mb-2 opacity-40" />
-                  <p className="font-lore italic text-sm">
-                    Nenhuma rolagem registrada. Lance um dado acima.
-                  </p>
-                </div>
-              )}
-            </div>
-          </>
+            </>}
+          </RollArchive>
         )}
 
         {/* TAB 3: RP CHAT & PRIVATE WHISPERS */}

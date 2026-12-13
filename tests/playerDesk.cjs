@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.139').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.140').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -1631,6 +1631,34 @@ app.whenReady().then(async () => {
     assert.equal((await saveBox())[0],start[0]+40);
     assert.equal((await box())[0],original[0]);
     console.log('PASS old offsets, mouse drag, Escape, resize, restore, keyboard, double click, Ctrl+K and animated saves');return;
+  }
+  if(process.argv.includes('--archive')){
+    await gm.run("window.chatTest=true;window.watchMap=true;table.setSecretRoll(true)");
+    await run("window.chatTest=true;table.setSecretRoll(true)");
+    const hit=async (client,sel)=>{const q="document.querySelector("+JSON.stringify(sel)+")";await until(()=>client.run("!!"+q),sel);await client.run(q+'.click()');await wait(120)};
+    const type=async(sel,value)=>{await run("(()=>{const e=document.querySelector("+JSON.stringify(sel)+");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,"+JSON.stringify(value)+");e.dispatchEvent(new Event('input',{bubbles:true}))})()");await wait(100)};
+    for(const client of [gm,player])await hit(client,'.ledger-masthead button:nth-child(2)');
+    await type('.v-tray form input','2d6 + 4');
+    for(const title of ['Presságio oculto','Vigília','Visão do Oráculo']){
+      const entry={rollerName:'Mestre',rollerRole:'gm',title,formula:'1d20 + 3',rolledDice:[{sides:20,value:17},{sides:20,value:5,discarded:true}],total:20,diceSkin:'gold',individualRolls:[17],isSecret:title.startsWith('Press'),details:'',checkPassed:true,difficulty:14};
+      await gm.run("table.sendRoll("+JSON.stringify(entry)+",false);void 0");await wait(250);
+    }
+    for(const client of [gm,player])await hit(client,'.archive-controls button');
+    assert.equal(await run("document.querySelector('.archive-controls select').textContent.includes('Secretas')"),false);
+    assert.equal(await run("document.querySelector('.archive-results').textContent.includes('Presságio')"),false);
+    await gm.run("document.querySelector('.archive-controls select').value='Secretas';document.querySelector('.archive-controls select').dispatchEvent(new Event('change',{bubbles:true}));void 0");
+    await until(()=>gm.run("document.querySelector('.archive-results').textContent.includes('Presságio')"),"GM secret");
+    await type('.archive-controls input','oraculo');
+    assert.equal(await run("document.querySelectorAll('.archive-entry').length"),1);
+    assert.equal(await run("document.querySelector('.archive-entry .font-extrabold').getBoundingClientRect().height<25"),true);
+    await hit(player,'.archive-faces button');
+    assert.equal(await run("document.querySelectorAll('.archive-pool [data-discarded=true]').length"),1);
+    for(let i=0;i<5;i++){await w.webContents.capturePage();await wait(160)}
+    const rect=await run("(()=>{const r=document.querySelector('.session-chronicle').getBoundingClientRect();return {x:Math.floor(r.left),y:Math.floor(r.top),width:Math.ceil(r.width),height:Math.ceil(r.height)}})()");
+    fs.writeFileSync('release/previews/archive140.png',(await w.webContents.capturePage(rect)).toPNG());
+    await hit(player,'.archive-controls button');
+    assert.equal(await run("document.querySelector('.v-tray form input').value"),'2d6 + 4');
+    console.log('PASS archive, privacy, draft and discarded dice');return;
   }
   if(process.argv.includes('--odds')){
     await gm.run("window.chatTest=true;window.watchMap=true;table.setSecretRoll(true)");
