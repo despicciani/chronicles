@@ -447,3 +447,39 @@ test('ending one legacy timer keeps a second source, rejects stale changes and l
   assert.equal(token(landed).hp,token(state).hp);
   assert.equal(landed.maps[0].tokens.find(t=>t.id!==cb.tokenId)?.elevationMeters,6);
 });
+
+import {turnPreview} from '../src/shared/turnPreview';
+
+test('turn preview follows timer expiry, terrain, ownership and rewind without rolling',()=>{
+  const state=campaignFixture();
+  const map=state.maps[0];
+  map.tokens=['a','b'].map(id=>tokenFixture(id,{activeConditionIds:['frost','frost']}));
+  const {combatants}=buildCombatInitiative(state,undefined)!;
+  state.combat={active:true,round:1,currentTurnIndex:0,combatants};
+  const [a,b]=combatants;
+  a.controlledByCharacterId='me';
+  const frost={...state.compendium.conditions[0],id:'frost',name:'Frio',
+    endOfTurnSave:{skillId:'reflex',dc:16},tickEffect:{mode:'damage' as const,trigger:'start' as const,formula:'2d8'}};
+  state.compendium.conditions=[frost];
+  b.effects=[{id:'clock',conditionId:'frost',label:'Frio',remainingRounds:1}];
+  map.elementalSurfaces={'2,2':'fire'};
+  map.weatherEffectsEnabled=true;
+  map.weather='rain';
+  const before=structuredClone(state);
+  const preview=turnPreview(state,'gm');
+  assert.deepEqual(preview.map(p=>p.steps.map(s=>s.kind)),[['save'],['expire','damage','rain']]);
+  assert.match(preview[0].steps[0].detail,/CD 16/);
+  assert.equal(preview[1].steps[1].name,'Piso em chamas');
+  assert.deepEqual(state,before);
+  assert.deepEqual(turnPreview(state,'player','me').map(p=>p.phase),['end']);
+  assert.deepEqual(turnPreview(state,'player','other'),[]);
+  b.controlledByCharacterId='me';
+  state.combat.privateSuccessor='same-round';
+  assert.deepEqual(turnPreview(state,'player','me').map(p=>p.phase),['end']);
+  state.combat.privateSuccessor=undefined;
+  map.tokens.forEach(t=>t.elevationMeters=3);
+  b.effects[0].remainingRounds=2;
+  assert.deepEqual(turnPreview(state,'gm')[1].steps.map(s=>s.detail),['Dano 2d8','Molhado']);
+  state.combat.revisitedTurns=['1/'+b.id];
+  assert.deepEqual(turnPreview(state,'gm'),[]);
+});

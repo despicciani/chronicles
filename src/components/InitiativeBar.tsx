@@ -1,3 +1,5 @@
+import {TurnPreview} from './TurnPreview';
+import {turnPreview} from '../shared/turnPreview';
 import {CloseEncounter} from './CloseEncounter';
 import { turnTicks } from '../shared/turnTicks';
 import { eventId } from '../utils/eventId';
@@ -784,6 +786,7 @@ export const InitiativeBar: React.FC = () => {
       : maskHiddenNameForRole(cb.name, role, campaign, cb.tokenId);
   };
   const visibleTurn = visibleCombatants.find((cb) => cb.id === currentActiveId);
+  const phases=waiting||!visibleTurn?[]:turnPreview(campaign,role,myCharacter?.id);
   const boss = visibleTurn && activeMap?.tokens.find(t=>t.id===visibleTurn.tokenId && t.isBoss);
   const turnName = visibleTurn ? displayName(visibleTurn) : currentActive ? 'Combatente oculto' : 'Sem combatentes';
   const isMyTurn =
@@ -835,6 +838,7 @@ export const InitiativeBar: React.FC = () => {
         <EffectClock control={clock} visible={visibleCombatants} displayName={displayName}/>
 
         {isMyTurn && (
+          <TurnPreview phases={phases} name={displayName}>
           <button
             type="button"
             onClick={() => changeTurn(1)}
@@ -844,7 +848,7 @@ export const InitiativeBar: React.FC = () => {
           >
             {waiting ? <Hourglass className="w-3.5 h-3.5"/> : <Check className="w-3.5 h-3.5" />}
             <span>Passar Turno</span>
-          </button>
+          </button></TurnPreview>
         )}
 
         {role === 'gm' && (
@@ -857,6 +861,7 @@ export const InitiativeBar: React.FC = () => {
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
+            <TurnPreview phases={phases} name={displayName}>
             <button
               type="button"
               onClick={() => changeTurn(1)}
@@ -865,7 +870,7 @@ export const InitiativeBar: React.FC = () => {
             >
               <span>Próximo</span>
               {waiting ? <Hourglass className="w-3.5 h-3.5"/> : <ChevronRight className="w-3.5 h-3.5" />}
-            </button>
+            </button></TurnPreview>
             <button
               type="button"
               onClick={() => setShowAddCombatantMenu((v) => !v)}

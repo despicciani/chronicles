@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.146').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.147').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -2603,6 +2603,24 @@ app.whenReady().then(async () => {
     const hp='table.campaign.characters.slice(0,2).map(h=>h.hp)';
     const before=await run(hp);
     const ticks="table.campaign.combatLog.filter(e=>['damage','heal'].includes(e.category))";
+    if(process.argv.includes('--preview')){
+      for(const c of [gm,player]){
+        await c.run("document.querySelector('.turn-preview-anchor button').dispatchEvent(new MouseEvent('mouseover',{bubbles:true}))");
+        await until(()=>c.run("!!document.querySelector('.turn-preview')"),'preview');
+        const text=await c.run("document.querySelector('.turn-preview').textContent");
+        assert.ok(text.includes('Dano 10 · Gelo'),text);
+        assert.equal(text.includes('Cura 8'),c===gm);
+        assert.equal(await c.run(ticks+'.length'),0);
+        assert.deepEqual(await c.run(hp),before);
+        for(let i=0;i<4;i++){await c.w.webContents.capturePage();await wait(170)}
+        if(c===gm){
+          const rect=await c.run("(()=>{const r=document.querySelector('.turn-preview').getBoundingClientRect();return {x:Math.floor(r.left)-8,y:Math.max(0,Math.floor(r.top)-55),width:Math.ceil(r.width)+16,height:Math.ceil(r.height)+66}})()");
+          fs.writeFileSync('release/previews/turn147.png',(await c.w.webContents.capturePage(rect)).toPNG());
+        }
+        await c.run("document.querySelector('.turn-preview-anchor button').dispatchEvent(new MouseEvent('mouseout',{bubbles:true}))");
+      }
+      console.log('PASS turn preview without roll, hidden next, owner and GM');
+    }
     await click('[aria-keyshortcuts=Space]');
     await wait(850);
     for(const c of [gm,player]){
