@@ -29,3 +29,28 @@ test('invalid recaps cannot reserve the table or interrupt a presentation',()=>{
   assert.equal(room.view('another'),null);
   assert.equal(memory.text,'Antiga');
 });
+
+test('scene and recap only retain the identity shown to the table',()=>{
+  const room=new Interlude();
+  const draft={...memory,place:' Arco ',speaker:' O Corvo ',portrait:'/uploads/bardo.png',secretNotes:'segredo',npcId:'privado'};
+  assert.ok(room.apply({kind:'open',draft},true,'gm'));
+  const check=()=>{
+    const view=room.view('player')!;
+    assert.equal(view.speaker,'O Corvo');
+    assert.equal(view.place,'Arco');
+    assert.equal(view.portrait,draft.portrait);
+    assert.doesNotMatch(JSON.stringify(view),/segredo|privado/);
+  };
+  check();
+  room.reset();
+  assert.ok(room.apply(recap,true,'gm',[draft,archive[1]]));
+  check();
+});
+test('reject unsafe or anonymous portraits and oversized location names',()=>{
+  const room=new Interlude();
+  for(const patch of [{speaker:'x',portrait:'https://invalid.test/p.jpg'},{portrait:'/uploads/x.jpg',speaker:' '},
+    {place:'x'.repeat(61)},{speaker:'x'.repeat(61)}]){
+    assert.equal(room.apply({kind:'open',draft:{...memory,...patch}},true,'gm'),false);
+    assert.equal(room.view('a'),null);
+  }
+});

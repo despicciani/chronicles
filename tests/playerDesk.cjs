@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.73').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.74').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -50,7 +50,7 @@ app.whenReady().then(async () => {
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
     if(process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
-    if(process.argv.includes('--bookmarks'))await run('window.watchMap=true');
+    if(process.argv.includes('--bookmarks')||process.argv.includes('--scene-cast'))await run('window.watchMap=true');
     if(process.argv.includes('--save-roster')||process.argv.includes('--cues'))await run('window.watchMap=true;window.csTest=true');
     if(process.argv.includes('--seats'))await run(role==='gm'?'window.watchMap=true':'window.seatTest=true');
     if(process.argv.includes('--opening'))await run('window.openingTest=true;window.watchMap=true');
@@ -800,6 +800,51 @@ app.whenReady().then(async () => {
     await until(()=>guest.run("table.myCharacter?.ownerPlayerId==='guest'"),'new owner');
     assert.equal(await guest.run("table.myCharacter.hp"),hp);
     console.log('PASS reserved hero, duplicate import, reconnect and approved transfer');return;
+  }
+  if(process.argv.includes('--scene-cast')){
+    const data=fs.readFileSync('public/paperdoll/arcane.jpg').toString('base64');
+    const url=await gm.run("(async()=>{const bytes=Uint8Array.from(atob('"+data+"'),c=>c.charCodeAt(0));const r=await fetch(table.serverUrl+'/api/upload-raw',{method:'POST',headers:{'X-Filename':'eco.jpg','Content-Type':'application/octet-stream'},body:bytes});return (await r.json()).url})()");
+    assert.ok(url);
+    await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,active:false},npcs:[...c.npcs,{...c.npcs[0],id:'secret',name:'Amélia',secretNotes:'Secreto',revealedToPlayers:false,hideNameFromPlayers:true,imageUrl:"+JSON.stringify(url)+"}]}))");
+    const fill=async(c,selector,v)=>c.run("(()=>{const el=document.querySelector("+JSON.stringify(selector)+");Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,"+JSON.stringify(v)+");el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));})()");
+    async function find(client,query,title){
+      await client.run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true}));void 0");
+      await until(()=>client.run("!!document.querySelector('.v-index input')"),'search');
+      await fill(client,'.v-index input',query);
+      const match="Array.from(document.querySelectorAll('.v-results button')).find(b=>b.innerText.includes("+JSON.stringify(title)+"))";
+      await until(()=>client.run("!!"+match),query);
+      await client.run(match+".click()");
+    }
+    await find(gm,'direcao de cena','Direção de cena');
+    await until(()=>gm.run("!!document.querySelector('.scene-cast summary')"),'director');
+    await fill(gm,'[aria-label="Título da cena"]','O juramento');
+    await fill(gm,'[aria-label="Narração"]','Vocês ainda ouvem o sino? A última badalada foi há cem anos.');
+    await gm.run("document.querySelector('.scene-cast summary').click()");
+    await fill(gm,'[aria-label="Lugar da cena"]','Abadia de Âmbar');
+    const secret=await gm.run("Array.from(document.querySelector('.scene-cast select').options).find(o=>o.textContent.includes('Amélia')).value");
+    await fill(gm,'.scene-cast select',secret);
+    await until(()=>gm.run("!!document.querySelector('.v-proof .v-gold:disabled')"),'alias required');
+    assert.equal(await gm.run("document.querySelector('.scene-cast .v-media:nth-of-type(2) input').value"),'');
+    await fill(gm,'[aria-label="Nome público"]','A Guardiã');
+    for(let i=0;i<2;i++)await gm.run('document.querySelector(\'[aria-label="Retirar escolha"]\')?.click()');
+    await until(()=>gm.run("!!document.querySelector('.v-proof .v-gold:enabled')"),'ready');
+    await gm.run("document.querySelector('.v-proof .v-gold').click()");
+    const visible="document.querySelector('.v-live .scene-speaker img')?.naturalWidth>0 && document.querySelector('.v-live .scene-speaker').innerText.includes('Guardiã')";
+    await until(()=>run(visible),'public identity');
+    await shot('palco74',750);
+    const other=await open('player','witness');
+    await until(()=>other.run(visible),'late arrival');
+    for(const c of [player,other]){
+      assert.doesNotMatch(await c.run("JSON.stringify([table.sceneView,table.campaign.sceneMemories])"),/Amélia|Secreto/);
+      assert.equal(await c.run('table.sceneView.place'),'Abadia de Âmbar');
+    }
+    await gm.run("table.sceneCommand({kind:'close',id:table.sceneView.id})");
+    await until(()=>run("!table.sceneView"),'closed');
+    await find(player,'guardia','O juramento');
+    await until(()=>run("!!document.querySelector('.v-journey .scene-speaker')"),'diary');
+    await gm.run("table.sceneCommand({kind:'recap',pages:[{id:table.campaign.sceneMemories.at(-1).id,text:'O sino.'}]})");
+    await until(()=>other.run(visible),'recap');
+    console.log('PASS concealed NPC, public alias, portrait, late join, search, diary and recap');return;
   }
   if(process.argv.includes('--ticks')){
     await gm.run(`table.updateCampaign(c=>{

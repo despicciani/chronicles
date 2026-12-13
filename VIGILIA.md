@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 74 · Lugar e personagem
+
+Em **Ctrl+K → Direção de cena**, abra **Lugar e personagem**. Escreva o lugar ou copie o nome do mapa com o alfinete. Escolha alguém da campanha, reutilize uma aparição do diário ou envie um retrato. Para um NPC oculto, digite um apelido. Confira a prévia antes de apresentar. A imagem também fica pública.
+
+O diário e os resumos conservam a identidade usada na cena. Busque pelo lugar ou pelo apelido com **Ctrl+K**, mesmo sem acentos.
+
 ## Vigília 73 · Efeitos por turno
 
 O número que flutua no mapa identifica a condição que causou o dano ou a cura. Na Crônica, procure pelo nome da condição e abra o cálculo para conferir resistência, absorção e cura excedente. Há um registro corrigível por aplicação, identificado pela rodada e pelo início ou fim do turno.

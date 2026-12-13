@@ -14,6 +14,9 @@ export function validSceneAsset(url: unknown, kind: 'image'|'music'): url is str
     (kind==='image' ? /\.(png|jpe?g|webp|gif)$/ : /\.(mp3|ogg|wav|m4a)$/).test(url);
 }
 export type SceneDraft = {
+  place?:string;
+  speaker?:string;
+  portrait?:string;
   image?: string;
   music?: string;
   title: string;
@@ -46,9 +49,16 @@ export type Memory = SceneDraft & {
   nextTitle?:string;
 };
 
+export function sceneIdentity(d:SceneDraft) {
+  const place=typeof d.place==='string'?d.place.trim().slice(0,60):'';
+  const speaker=typeof d.speaker==='string'?d.speaker.trim().slice(0,60):'';
+  return {...(place?{place}:{}),...(speaker?{speaker}:{}),
+    ...(speaker&&validSceneAsset(d.portrait,'image')?{portrait:d.portrait}:{})};
+}
+
 // Select public fields explicitly. Never copy local direction notes or future paths.
 export function publicDraft(d: SceneDraft): SceneDraft {
-  return {title:d.title.trim(),text:d.text.trim(),art:d.art,image:d.image,music:d.music,options:d.options.map(s=>s.trim())};
+  return {...sceneIdentity(d),title:d.title.trim(),text:d.text.trim(),art:d.art,image:d.image,music:d.music,options:d.options.map(s=>s.trim())};
 }
 
 export class Interlude {
@@ -76,7 +86,7 @@ export class Interlude {
         if(!memory || !part || used.has(part.id) || typeof part.text!=='string' || part.text.length>600 ||
           !Object.hasOwn(backdrops,memory.art) || typeof memory.title!=='string' || !memory.title.trim()) return false;
         used.add(part.id);
-        pages.push({title:memory.title,text:part.text.trim(),art:memory.art,
+        pages.push({...sceneIdentity(memory),title:memory.title,text:part.text.trim(),art:memory.art,
           image:validSceneAsset(memory.image,'image')?memory.image:undefined,music:command.music,options:[]});
       }
       this.recap={pages,index:0};
@@ -103,6 +113,8 @@ export class Interlude {
       } else if (this.current) return false;
       const d = command.draft;
       if (!d || typeof d.art !== 'string' || !Object.hasOwn(backdrops, d.art) ||
+        [d.place,d.speaker].some(v=>v!==undefined&&(typeof v!=='string'||v.length>60)) ||
+        (d.portrait!==undefined&&(!d.speaker?.trim()||!validSceneAsset(d.portrait,'image'))) ||
         (d.image !== undefined && !validSceneAsset(d.image,'image')) ||
         (d.music !== undefined && !validSceneAsset(d.music,'music')) ||
         typeof d.title !== 'string' || !d.title.trim() || d.title.length > 70 ||

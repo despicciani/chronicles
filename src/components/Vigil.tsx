@@ -196,7 +196,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
     if (term||pins.some(id=>id.includes('/'))) {
       const add=(entry:Action)=>{if(term||pins.includes(entry.bookmark||''))list.push(entry);};
       for (const m of (campaign.sceneMemories||[]).slice().reverse()) {
-        add({bookmark:"memory/"+m.id,title:m.title,hint:'Diário · '+new Date(m.timestamp).toLocaleDateString('pt-BR'),Icon:BookOpen,run:()=>journal(m.id)});
+        add({bookmark:"memory/"+m.id,title:m.title,hint:['Diário',m.place,m.speaker,new Date(m.timestamp).toLocaleDateString('pt-BR')].filter(Boolean).join(' · '),Icon:BookOpen,run:()=>journal(m.id)});
       }
       const book=campaign.compendium;
       if(gm&&map){

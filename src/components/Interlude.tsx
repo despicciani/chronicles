@@ -1,3 +1,4 @@
+import { SceneCast, Speaker } from './SceneCast';
 import { useEffect, useState } from 'react';
 import { MapPin, ArrowLeft, ArrowRight, LockKeyhole, ImagePlus, Music, Play, Square, Check, Eye, Feather, Minus, Plus, ScrollText, Trash2, X } from 'lucide-react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
@@ -26,7 +27,8 @@ export function SceneArt({ draft }: { draft: SceneDraft }) {
   return <div className="v-art" style={{backgroundImage: 'url(/title-bg/' + draft.art + '.jpg)'}}>
     {url && failed!==url && <img className="v-art-custom" alt="" src={url} onError={()=>setFailed(url)}/>}
     {url && failed===url && <small className="v-missing">Imagem indisponível · exibindo arte da mesa</small>}
-    <div><span className="v-rune">◆</span><h2>{draft.title || 'Nova cena'}</h2>
+    <div><span className="v-rune">{draft.place?.trim()||'◆'}</span><h2>{draft.title || 'Nova cena'}</h2>
+      {draft.speaker?.trim() && <Speaker draft={draft}/>}
       {draft.text && <p>{draft.text}</p>}</div>
   </div>;
 }
@@ -62,7 +64,7 @@ export function Director({ close }: { close: () => void }) {
   },[key,draft]);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
-  const [upload,setUpload] = useState<'image'|'music'>();
+  const [upload,setUpload] = useState<'image'|'music'|'portrait'>();
   const [preview,setPreview] = useState(false);
   const {failed,retry} = useSceneMusic(preview ? draft.music : undefined);
   const tracks = new Map<string,string>(Object.entries(sceneTracks));
@@ -70,10 +72,11 @@ export function Director({ close }: { close: () => void }) {
   for (const scene of [...saved,draft]) {
     if (scene.music && !tracks.has(scene.music)) tracks.set(scene.music,assetName(scene.music)||'Faixa da cena');
   }
-  async function importAsset(kind:'image'|'music',file?:File) {
+  async function importAsset(kind:'image'|'music'|'portrait',file?:File) {
     if (!file || upload) return;
+    const media=kind==='portrait'?'image':kind;
     const ext = file.name.split('.').pop()?.toLowerCase();
-    if (!validSceneAsset('/uploads/file.'+ext,kind) || !file.size || file.size>120*1024*1024) {
+    if (!validSceneAsset('/uploads/file.'+ext,media) || !file.size || file.size>120*1024*1024) {
       setError('Confira o formato e o tamanho do arquivo (até 120 MB).');
       return;
     }
@@ -85,7 +88,7 @@ export function Director({ close }: { close: () => void }) {
       });
       if (!res.ok) throw Error();
       const {url} = await res.json();
-      if (!validSceneAsset(url,kind)) throw Error();
+      if (!validSceneAsset(url,media)) throw Error();
       if (kind==='music') setPreview(false);
       setDraft(prev=>({...prev,[kind]:url}));
     } catch {
@@ -93,7 +96,7 @@ export function Director({ close }: { close: () => void }) {
     } finally {setUpload(undefined);}
   }
   const options = draft.options.map(s => s.trim());
-  const valid = !upload && draft.title.trim() && options.every(Boolean) && options.length !== 1 &&
+  const valid = !upload && (!draft.portrait||draft.speaker?.trim()) && draft.title.trim() && options.every(Boolean) && options.length !== 1 &&
     new Set(options.map(s => s.toLowerCase())).size === options.length;
   function store(next: Script[]) {
     try { localStorage.setItem(key, JSON.stringify(next)); setSaved(next); setError('');setNotice('Salvo neste computador'); }
@@ -101,8 +104,9 @@ export function Director({ close }: { close: () => void }) {
   }
   const title=draft.title.trim();
   const exists=saved.some(s=>s.title===title);
+  const [editorId,setEditorId]=useState(0);
   const [previous,setPrevious]=useState<Script>();
-  const select=(script:Script)=>{setPrevious(draft);setPreview(false);setDraft(script);setError('');setNotice('');};
+  const select=(script:Script)=>{setEditorId(id=>id+1);setPrevious(draft);setPreview(false);setDraft(script);setError('');setNotice('');};
   const destinations=saved.filter(s=>s.title!==title);
   return <section className="v-director">
     <header><Feather/>Direção de cena<button onClick={close} aria-label="Fechar"><X/></button></header>
@@ -118,6 +122,9 @@ export function Director({ close }: { close: () => void }) {
         {previous && <button onClick={()=>select(previous)}>Voltar ao rascunho · {previous.title||'Sem título'}</button>}
         <input aria-label="Título da cena" placeholder="Título da cena" maxLength={70} value={draft.title} onChange={e => setDraft({...draft,title:e.target.value})}/>
         <textarea aria-label="Narração" rows={4} maxLength={600} placeholder="Narração ou fala de personagem" value={draft.text} onChange={e => setDraft({...draft,text:e.target.value})}/>
+        <SceneCast draft={draft} key={editorId}
+          change={patch=>{setDraft({...draft,...patch});setNotice('')}}
+          uploading={upload==='portrait'} upload={file=>void importAsset('portrait',file)}/>
         <div className="v-art-list">{Object.entries(backdrops).map(([art,label]) =>
           <button key={art} aria-pressed={!draft.image && art===draft.art} title={label} aria-label={label} style={{backgroundImage:'url(/title-bg/'+art+'.jpg)'}}
             onClick={() => setDraft({...draft,image:undefined,art:art as SceneDraft['art']})}/>)}</div>
@@ -181,8 +188,8 @@ export function Director({ close }: { close: () => void }) {
           </label>)}
         </details>
         {saved.length>1 && <details className="v-paths"><summary>Acervo de cenas · {saved.length}</summary>
-          <input placeholder="Buscar por título ou narração" value={filter} onChange={e=>setFilter(e.target.value)}/>
-          <div className="v-script-list">{saved.filter(s=>searchText(s.title+' '+s.text).includes(searchText(filter))).map(s=>
+          <input placeholder="Título, lugar, personagem ou narração" value={filter} onChange={e=>setFilter(e.target.value)}/>
+          <div className="v-script-list">{saved.filter(s=>searchText([s.title,s.place,s.speaker,s.text].join(' ')).includes(searchText(filter))).map(s=>
             <button disabled={!!upload||sending} key={s.title} onClick={()=>select(s)}>{s.title}<small>{s.options.length?s.options.length+' escolhas':'Narração'}</small></button>)}</div>
         </details>}
       </div>

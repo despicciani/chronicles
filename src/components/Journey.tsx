@@ -31,7 +31,7 @@ export function Journey({close,initial,objective,recap}:{recap?:boolean;close:()
   const term=searchText(query);
   const quests=(campaign.questLog||[]).filter(q=>q.status==='active');
   const all=(campaign.sceneMemories||[]).slice().reverse();
-  const matches=all.filter(m=>(!pinned||marks.includes(m.id)) && searchText([m.title,m.text,...m.options].join(' ')).includes(term));
+  const matches=all.filter(m=>(!pinned||marks.includes(m.id)) && searchText([m.title,m.place,m.speaker,m.text,...m.options].join(' ')).includes(term));
   const entry=matches.find(m=>m.id===selection)||matches[0];
   function toggle(id:string) {
     const next=marks.includes(id)?marks.filter(item=>item!==id):[...marks,id];
@@ -45,7 +45,7 @@ export function Journey({close,initial,objective,recap}:{recap?:boolean;close:()
       <aside>
         {role==='gm'&&all.length>0&&<button className="v-recap-start" onClick={()=>compose(true)}><BookOpen/>Preparar resumo</button>}
         <div className="v-line">
-          <input placeholder="Cena, fala ou escolha" value={query} aria-label="Pesquisar cenas" onChange={e=>setQuery(e.target.value)}/>
+          <input placeholder="Cena, lugar ou personagem" value={query} aria-label="Pesquisar cenas" onChange={e=>setQuery(e.target.value)}/>
           <button aria-label="Só marcadas" title="Só marcadas neste computador" aria-pressed={pinned} onClick={()=>setPinned(!pinned)}><Bookmark/></button>
         </div>
         <small>{matches.length} de {all.length} {all.length===1?'cena':'cenas'} · últimas 100</small>

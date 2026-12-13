@@ -62,7 +62,7 @@ export function Recap({back,close}:{back:()=>void;close:()=>void}){
   function edit(text:string){
     save({...cut,pages:pages.map(p=>p===item?{...p,text}:p)});
   }
-  const available=all.slice().reverse().filter(m=>searchText([m.title,m.text,...m.options].join(' ')).includes(searchText(query)));
+  const available=all.slice().reverse().filter(m=>searchText([m.title,m.place,m.speaker,m.text,...m.options].join(' ')).includes(searchText(query)));
   return <section className="v-journey v-recap">
     <header><button aria-label="Voltar ao diário" onClick={back}><ChevronLeft/><BookOpen/></button>
       Na última sessão<button aria-label="Fechar" onClick={close}><X/></button></header>
