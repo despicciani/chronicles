@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 133 · Resultado do ataque
+
+O resultado compara ataque e CA e explica empates, margem, críticos e intervenções do Escudo Arcano. Os filetes se abrem e o símbolo muda quando a reação decide o golpe. A faixa respeita a preferência por movimento reduzido. Em telas baixas, o dado ocupa menos espaço desde a preparação.
+
+Com a CA oculta, o jogador vê o resultado sem a margem. A Crônica prioriza o token atingido mesmo que ele tenha o nome de um herói. Se o token de um registro identificado saiu do mapa, a Crônica reserva a CA para o mestre.
+
 ## Vigília 132 · Antes da rolagem
 
 Na preparação do ataque, o mestre e quem controla o atacante veem a ação usada e a previsão de saldo. A faixa acompanha alterações da mesa, identifica o objeto escolhido e sinaliza quando a última carga consome uma unidade. Ela desaparece em ataques já pagos ou bloqueados. Os espectadores não veem a faixa.

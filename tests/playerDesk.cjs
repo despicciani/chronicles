@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.132').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.133').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -111,6 +111,35 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  const verdictShot=async name=>{
+    await until(()=>run("!!document.querySelector('.attack-verdict')"),'verdict');
+    for(let i=0;i<6;i++){await w.webContents.capturePage();await wait(160)}
+    assert.ok(await run("(()=>{const v=document.querySelector('.attack-verdict');return v.scrollWidth<=v.clientWidth+1 && Array.from(document.querySelectorAll('.duel-outcome button')).every(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})})()"),'verdict fits and actions reachable');
+    const rect=await run("(()=>{const b=document.querySelector('.duel-tray').getBoundingClientRect();return {x:Math.floor(b.left)-3,y:Math.floor(b.top)-3,width:Math.ceil(b.width)+6,height:Math.ceil(b.height)+6}})()");
+    fs.writeFileSync('release/previews/'+name+'.png',(await w.webContents.capturePage(rect)).toPNG());
+  };
+  if(process.argv.includes('--verdict')){
+    await gm.run("window.watchMap=true;table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t1'?{...t,name:c.characters[1].name,hideAcFromPlayers:false}:t)}))}))");
+    await until(()=>run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[1].hideAcFromPlayers===false"),'visible');
+    await run("Math.random=()=>0.71;{const c=table.campaign,m=c.maps.find(m=>m.id===c.activeMapId),a=c.characters[0];table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Lâmina de Inverno',attackFormula:'1d20',damageFormula:'2d6+4',damageType:'Gelo',range:'1m',actionCost:'Padrão',costMp:0,diceSkin:'gold'},m.tokens[1]);}void 0");
+    await click('.roll-launch');
+    const info="document.querySelector('.attack-verdict')?.textContent";
+    await verdictShot('empate133');
+    console.log(await run(info));
+    assert.match(await run(info),/Empate/);
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t1'?{...t,hideAcFromPlayers:true}:t)}))}))");
+    await until(()=>run("/Defesa oculta/.test("+info+")"),'private armor');
+    assert.doesNotMatch(await run(info),/Empate|acima|Falt|CA15/);
+    assert.match(await gm.run(info),/Empate/);
+    await verdictShot('oculta133');
+    await run("window.chatTest=true;table.setSecretRoll(true)");
+    await click('.ledger-masthead button:nth-child(2)');
+    const log="document.querySelector('.session-chronicle').textContent";
+    console.log(await run(log));
+    assert.match(await run(log),/CA \?\?/);
+    assert.doesNotMatch(await run(log),/CA 15/);
+    console.log('PASS visible tie, hidden AC, namesake in log and GM margin');return;
+  }
   if(process.argv.includes('--relic')){
     await gm.run(`table.updateCampaign(c=>{
       const ability={id:'luz',name:'Lança Lunar',description:'Uma lança de luar atravessa a névoa e atinge um inimigo.',actionType:'Padrão',attackFormula:'1d20 + INT',damageFormula:'2d6',damageType:'Radiante',range:'12 m',costMp:9,category:'Magia'};
@@ -1958,6 +1987,8 @@ app.whenReady().then(async () => {
       await until(()=>user.run("table.activeDuel?.phase==='attack-result'"),'natural 19');
       assert.ok(await user.run("table.activeDuel.d20Natural===19 && table.activeDuel.isCrit && !table.activeDuel.autoCritOnHit && table.activeDuel.critMultiplier===3"));
     }
+    assert.match(await run("document.querySelector('.attack-verdict').textContent"),/Acerto crítico.*19 natural.*×3/);
+    await verdictShot('critico133');
     console.log('PASS in-flight 20/2 unchanged, following 19/3 reaches both clients');
     console.log('PASS hero resource, granted ability uses, axe vs paralysis, 2d12 plus one flat modifier on GM and player');return;
   }
@@ -3113,6 +3144,8 @@ app.whenReady().then(async () => {
     }
     await Promise.all([gm.run("table.triggerDuelShieldReaction()"),other.run("document.querySelector('[data-guard=shield]').click()")]);
     for(const client of [gm,player,other])await until(()=>client.run("table.activeDuel.reactionShieldApplied && !table.activeDuel.hitSuccess && table.campaign.characters[1].mp===3 && !table.campaign.combat.combatants[1].reactionAvailable && table.campaign.combatLog.filter(e=>e.id==='defense-'+table.activeDuel.id).length===1"),'shared shield');
+    await verdictShot('escudo133');
+    assert.match(await run("document.querySelector('.attack-verdict').textContent"),/Escudo Arcano.*Falt(aram|ou)/);
     console.log('PASS edited shield, dodge preview, attacker blocked and simultaneous defense');
     return;
   }

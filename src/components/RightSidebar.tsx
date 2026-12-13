@@ -840,16 +840,14 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                                 c.name.split(' ')[0].toLowerCase() === entry.targetName!.toLowerCase()
                             )
                         );
-                      const effectiveHideAc =
-                        matchedTargetToken?.hideAcFromPlayers !== undefined
-                          ? matchedTargetToken.hideAcFromPlayers
-                          : matchedNpc?.hideAcFromPlayers !== undefined
-                            ? matchedNpc.hideAcFromPlayers
-                            : matchedMon?.hideAcFromPlayers !== undefined
-                              ? matchedMon.hideAcFromPlayers
-                              : !campaign.settings.showEnemyAcToPlayers;
+                      const legacyHideAc = matchedNpc?.hideAcFromPlayers ?? matchedMon?.hideAcFromPlayers ??
+                        !campaign.settings.showEnemyAcToPlayers;
                       const hideTargetAc =
-                        role !== 'gm' && !isTargetPlayerChar && Boolean(effectiveHideAc);
+                        role !== 'gm' && (matchedTargetToken
+                          ? matchedTargetToken.type !== 'character' && (matchedTargetToken.hideAcFromPlayers ??
+                            (matchedTargetToken.type === 'npc' ? matchedNpc : matchedMon)?.hideAcFromPlayers ??
+                            !campaign.settings.showEnemyAcToPlayers)
+                          : Boolean(entry.targetTokenId) || (!isTargetPlayerChar && legacyHideAc));
                       const rawSafeDetails = hideTargetAc
                         ? (entry.details || '')
                             .replace(/\bvs\s+CA\s+\d+/gi, 'vs CA ??')

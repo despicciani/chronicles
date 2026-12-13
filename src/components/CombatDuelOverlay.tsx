@@ -5,7 +5,8 @@ import {duelImpact} from '../shared/duelImpact';
 import {concealHealth} from '../shared/combatOutcome';
 import {DuelDefense} from './DuelDefense';
 import { RollMounts } from './RollMounts';
-import { Dices, Flame, Heart, Shield, Sparkles, Star, Swords, X, Zap } from 'lucide-react';
+import {AttackVerdict} from "./AttackVerdict";
+import { Dices, Heart, Shield, Sparkles, Star, Swords, X, Zap } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import {DuelPrice} from './DuelPrice';
 import { useCampaignFields } from '../context/campaign/useCampaign';
@@ -165,7 +166,9 @@ export const CombatDuelOverlay: React.FC = () => {
           : isDefenderMonster || (isDefenderNpc && defenderNpcDef?.disposition === 'Hostil')
             ? !campaign.settings.showEnemyAcToPlayers
             : false;
-  const hideEnemyAc = role !== 'gm' && (isDefenderMonster || isDefenderNpc) && effectiveHideAc;
+  const hideEnemyAc = role !== 'gm' && (liveDefenderToken
+    ? (isDefenderMonster || isDefenderNpc) && effectiveHideAc
+    : activeDuel.defenderType !== 'character');
   const displayedAc = hideEnemyAc ? '??' : activeDuel.defenderDefense;
   const explicitHideHp =
     liveDefenderToken?.hideHpFromPlayers !== undefined
@@ -187,6 +190,7 @@ export const CombatDuelOverlay: React.FC = () => {
       <OrnateFrame
         accentColor={activeDuel.isCrit ? '#d8b56c' : activeDuel.attackerColor}
         cornerSize={16}
+        data-attack-stage={isReadyAttack||isAttackRolling||isAttackResult}
         className={`duel-folio rpg-panel rpg-grain rounded-lg max-w-3xl w-full p-5 sm:p-6 space-y-4 ${
           isAttackResult && activeDuel.isCrit
             ? 'animate-crit-shake animate-critical-nova'
@@ -489,28 +493,10 @@ export const CombatDuelOverlay: React.FC = () => {
               {isAttackResult && (
                 <div className="duel-outcome space-y-2.5">
                   {activeDuel.attackTotal !== undefined && (
-                    <div className="flex items-center justify-center gap-3">
-                      <span className="text-sm font-lore">Total do Ataque:</span>
-                      <span
-                        className="font-chronicle font-black text-3xl drop-shadow"
-                        style={{ color: activeDuel.hitSuccess ? '#facc15' : '#f87171' }}
-                      >
-                        {activeDuel.attackTotal}
-                      </span>
-                      <span className="text-sm opacity-75">vs CA {displayedAc}</span>
-                    </div>
+                    <AttackVerdict duel={activeDuel} defense={displayedAc}/>
                   )}
-
                   {activeDuel.hitSuccess ? (
                     <div className="space-y-2.5">
-                      {activeDuel.attackTotal !== undefined && (
-                        <div className="inline-flex items-center gap-2 px-4 py-1 rounded-md bg-amber-950/70 border border-amber-400/70 text-amber-200 font-display font-bold text-xs tracking-wider shadow">
-                          <Flame className="w-4 h-4 text-amber-400" />
-                          {activeDuel.isCrit
-                            ? `ACERTO CRÍTICO! (Dados de dano ×${criticalMultiplier(activeDuel.critMultiplier)})`
-                            : `ACERTOU! Superou a CA ${displayedAc}!`}
-                        </div>
-                      )}
                       {activeDuel.damageFormula ? (
                         <div className="space-y-2.5">
                           {hasPendingDefenderReaction && canActAsDefender && (
@@ -560,10 +546,6 @@ export const CombatDuelOverlay: React.FC = () => {
                     </div>
                   ) : (
                     <div className="space-y-2.5">
-                      <div className="inline-flex items-center gap-2 px-4 py-1 rounded bg-[#121e2e] border border-[#4a90d9]/55 text-[#c8e1f7] font-display font-bold text-xs tracking-wider">
-                        <Shield className="w-4 h-4 text-[#7cb4e8]" />
-                        {activeDuel.isFumble ? 'ERRO CRÍTICO' : 'BLOQUEADO PELA DEFESA'} (CA {displayedAc})
-                      </div>
                       {canRollDuel ? (
                         <div className="flex flex-wrap items-center justify-center gap-2">
                           {(() => {
