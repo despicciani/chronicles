@@ -1,0 +1,192 @@
+/* Illustrated leaves for Vigília. Keep the stage and its camera out of the modal transforms. */
+:root{
+  --woodcut-moon:url('/vignettes/moon.svg');
+  --woodcut-keep:url('/vignettes/keep.svg');
+  --woodcut-fire:url('/vignettes/camp.svg');
+  --woodcut-forge:url('/vignettes/forge.svg');
+  --etched-rule:linear-gradient(90deg,transparent,#957448 10%,#efda9c 47%,#fff3cd 50%,#b89559 55%,#937040 90%,transparent);
+}
+dialog:is(.camp-rest,.loot-division,.gear-offer,.v-parcel,.battle-archive,.battle-payout,.close-encounter,.correction-review,.focus-review,.effect-clock,.map-atlas,.v-voyage,.v-signals,.v-dialog,.v-rejoin)[open]{
+  border-radius:5px;border:1px solid #9f8051;outline:1px solid #302619;outline-offset:2px;
+  box-shadow:0 22px 70px #000d,inset 0 0 0 2px #0b0b0c,inset 0 0 0 3px #a985524d;
+  scrollbar-color:#957348 #111114;scrollbar-width:thin;
+  --woodcut:var(--woodcut-keep);
+}
+dialog:is(.camp-rest,.gear-offer,.loot-division,.v-parcel,.v-voyage,.battle-archive,.battle-payout,.effect-clock,.map-atlas,.focus-review,.close-encounter,.correction-review,.v-dialog,.v-rejoin,.v-signals)[open]::backdrop{
+  background:radial-gradient(ellipse,#0c0e1682,#040508ca);backdrop-filter:blur(4px);
+}
+dialog:is(.v-parcel,.loot-division,.gear-offer)[open],.loot-window{--woodcut:var(--woodcut-forge)}
+dialog:is(.focus-review,.effect-clock,.camp-rest[data-mode=long])[open],.clock-desk,.v-journey,.v-director{--woodcut:var(--woodcut-moon)}
+dialog.camp-rest[data-mode=short][open],.v-recap{--woodcut:var(--woodcut-fire)}
+dialog:is(.camp-rest,.gear-offer,.loot-division,.v-parcel)[open]{width:min(94vw,var(--page-width,600px));background:radial-gradient(ellipse at 20% 0%,#252326,transparent 70%),linear-gradient(125deg,#17171b,#101114)}
+dialog.v-parcel{--page-width:840px}
+dialog.loot-division{--page-width:625px}
+dialog[open] :is(.atlas-pages,.v-journey,.v-director,.v-gallery,.clock-desk)>header,
+dialog:is(.v-voyage,.v-parcel,.loot-division,.camp-rest)[open]>header,
+dialog.gear-offer[open]>.gear-offer-title,.loot-window .entity-masthead,
+dialog.battle-archive[open]>article>header{
+  background:linear-gradient(90deg,#15151a 0%,#19171bfa 32%,#17151bd9 49%,#1814191a 81%,#0b0c11a3 100%) center/100% 100% no-repeat,
+    var(--woodcut) right center/auto 100% no-repeat,#17171b;
+  position:relative;isolation:isolate;min-height:76px;padding:15px 25px 16px;
+  border-bottom:1px solid #9e7849;color:#f3d6a3;text-shadow:0 2px 3px #020306,0 0 6px #08090a;
+}
+dialog:is(.camp-rest,.loot-division)[open]>header,dialog.gear-offer[open]>.gear-offer-title{min-height:100px}
+dialog:is(.camp-rest,.loot-division)[open]>header h2,dialog.gear-offer[open]>.gear-offer-title h2{font-family:'Alegreya',Georgia,serif;font-size:clamp(22px,2.1vw,29px);line-height:1.12;color:#fff0ce;letter-spacing:-.015em}
+dialog:is(.camp-rest,.loot-division)[open]>header small,dialog.gear-offer[open]>.gear-offer-title small{display:block;font:700 11px 'Cinzel',Georgia,serif;letter-spacing:.12em;color:var(--fire,#e4c38a);margin-bottom:6px}
+dialog:is(.camp-rest,.loot-division,.v-parcel,.v-voyage)[open]>header::before,
+dialog[open] :is(.atlas-pages,.v-journey,.v-director,.v-gallery,.clock-desk)>header::before,
+dialog.gear-offer[open]>.gear-offer-title::before,.loot-window .entity-masthead::before{
+  content:"";position:absolute;inset:0;pointer-events:none;border:25px solid transparent;
+  border-image:url('/vignettes/filigree.svg') 46 / 32px / 0 stretch;opacity:.9;z-index:-1;
+}
+dialog:is(.camp-rest,.loot-division,.v-parcel,.v-voyage)[open]>header::after,
+dialog.gear-offer[open]>.gear-offer-title::after{
+  content:"";position:absolute;bottom:-5px;left:calc(50% - 5px);width:9px;height:9px;transform:rotate(45deg);
+  border:1px solid #f0d396;background:linear-gradient(135deg,#edce90,#8d6033);box-shadow:0 0 0 2px #201b19,0 0 0 3px #987950;pointer-events:none;
+}
+dialog:is(.correction-review,.effect-clock,.battle-payout,.close-encounter,.focus-review)[open] header{
+  background:linear-gradient(90deg,#17171bf7 15%,#131620dc 55%,#181b2288),var(--woodcut) right center/auto 100% no-repeat;
+  padding:12px 16px;min-height:56px;border-bottom:1px solid #9c784c6b;text-shadow:0 2px 3px black;
+}
+dialog:is(.v-voyage,.battle-archive,.map-atlas,.v-dialog,.v-parcel)[open] header button[aria-label^=Fechar]{background:#101217c9;color:#efd8ac;border:1px solid #a98854a1;border-radius:50%;padding:6px}
+dialog:is(.camp-rest,.loot-division,.gear-offer,.v-parcel) :is(input,select){accent-color:#cfad72}
+dialog:is(.camp-rest,.loot-division,.gear-offer,.v-parcel,.v-dialog,.v-voyage,.map-atlas,.battle-archive,.effect-clock,.battle-payout,.close-encounter,.correction-review,.focus-review,.v-signals)[open] :is(button,summary):focus-visible{outline:2px solid #f1cd85;outline-offset:1px}
+dialog.camp-rest .camp-roster article[data-selected=true],dialog.loot-division .loot-people>div[data-picked=true]{
+  background:linear-gradient(90deg,#846a4238,transparent 60%),linear-gradient(120deg,#191e23,#151619);
+  box-shadow:inset 2px 0 var(--fire,#bc9c5e);
+}
+.camp-member,.loot-member{display:flex;align-items:center;gap:11px;min-width:0}
+.camp-member strong,.loot-member strong{min-width:0}
+.camp-roster article .camp-totals{padding:7px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.camp-meter{display:block;position:relative;padding-bottom:8px}
+.camp-meter>i{display:block;height:5px;position:absolute;inset:auto 0 0;border-radius:1px;background:#080a0d;outline:1px solid #9a804c55;overflow:hidden}
+.camp-meter>i>b{display:block;position:absolute;height:100%;top:0;left:0;background:linear-gradient(#92cca3,#488663);transform-origin:left}
+.camp-meter>i>b:first-child{opacity:.3}
+.camp-meter>i>b:nth-child(2){opacity:.67}
+.camp-meter+span>i>b{background:linear-gradient(#a9d5ea,#367ba2)}
+.camp-rest .camp-roster article:not([data-selected=true]) strong{color:#b7aea2}
+.loot-people .loot-member>div:last-child{min-width:0}
+.loot-division .loot-people .loot-member{gap:10px}
+.gear-comparison .gear-delta b{font-size:1.05em}
+.gear-comparison>header>div{min-width:0}
+.gear-comparison>header>div:last-child{padding-left:6px}
+.gear-comparison>header>div>strong{font-family:'Alegreya',Georgia,serif;font-size:18px;color:#f4d39c}
+.gear-comparison>header>div>small{color:#d4b37f;font-size:10px;font-weight:700}
+.gear-comparison>header>div>.gear-damage{font-size:16px;margin:4px 0;color:#fff1d4}
+.gear-comparison>header{background:linear-gradient(90deg,transparent 49.8%,#967d5440 50%,transparent 50.2%)}
+.gear-comparison>header>svg{background:#19191b;align-self:center;margin:0}
+.gear-offer .gear-comparison{background:linear-gradient(90deg,#211f2050,#11131973);padding:18px 23px}
+.gear-comparison footer,.camp-rest>footer,.loot-division>footer{background:var(--etched-rule) top/100% 1px no-repeat,linear-gradient(#0b0d1000,#0608094d);padding-top:14px}
+.gear-offer .gear-comparison footer{margin-top:15px}
+.loot-division .loot-people>div{padding:12px 20px}
+dialog.camp-rest>nav,.loot-division>nav{padding-top:16px}
+dialog.camp-rest>p{line-height:1.45}
+dialog.camp-rest .camp-roster article{padding-block:10px}
+dialog.camp-rest .camp-roster p{font-size:13px}
+@media(max-width:520px){
+ dialog.camp-rest[open]>header,dialog.loot-division[open]>header,dialog.gear-offer[open]>.gear-offer-title{background-size:100% 100%,auto 78%;background-position:center,right bottom;min-height:82px}
+ .camp-roster article .camp-totals{grid-template-columns:1fr}
+ .gear-offer .gear-comparison{padding:12px}
+}
+
+/* Lighter treatment for narrow tools and panels that sit on the board. */
+:is(.opp-panel,.fall-panel,.cs-dialog,.v-ranks,.cue-book,.v-clock,.private-book,.voice-recall,.cs-notice,.v-voices,.v-tray,.roll-plan,.encounter-brief,.creature-conditions){
+  scrollbar-color:#90764f #161517;scrollbar-width:thin;
+}
+:is(.opp-panel,.fall-panel,.cs-dialog,.v-ranks,.cue-book,.v-clock,.private-book,.voice-recall,.cs-notice,.v-voices){
+  border-color:#947748;box-shadow:0 11px 32px #0008,inset 0 0 0 2px #101013,inset 0 0 0 3px #80613c70;
+}
+:is(.v-clock,.v-ranks,.cs-dialog,.fall-panel,.opp-panel,.voice-recall,.cue-book)>header,
+.private-book .book-title,.cue-book .cue-heading,.v-voices>.v-line,.encounter-brief>header,.creature-model-heading{
+  background-image:var(--etched-rule),linear-gradient(90deg,#8170501c,transparent);
+  background-size:100% 1px,100% 100%;background-position:bottom,center;background-repeat:no-repeat;padding-bottom:7px;
+}
+.cs-dialog,.v-clock,.cue-book,.fall-panel,.opp-panel,.v-ranks{--etched-rule:linear-gradient(90deg,transparent,#896e4c 15%,#e4bf82 52%,#876444 86%,transparent)}
+.v-dialog .v-index:not(.clock-desk)>header{
+  background:linear-gradient(90deg,#141519 25%,#191714cc 72%,#17191b8f),var(--woodcut-moon) right center/auto 100% no-repeat;
+  border-bottom:1px solid #a68e6399;min-height:61px
+}
+.v-dialog .v-index>header input::placeholder{color:#d2c7b7}
+.v-dialog .v-results .v-command:has(button:focus-visible){background:#a58b5724;box-shadow:inset 2px 0 #d0ab6e}
+.roll-plan .practice-area>svg,.roll-plan .practice-sight>svg{
+  border:1px solid #95845c;outline:1px solid #79613d75;outline-offset:3px;
+  background:radial-gradient(ellipse at 50% 45%,#243337,#131a20 68%,#0a0d10);border-radius:3px;
+  box-shadow:inset 0 0 20px #070b0f9c;
+}
+.roll-plan .practice-area>svg:focus-visible{outline-color:#f8d58e}
+.roll-plan .practice-area,.roll-plan .practice-sight{margin:16px 5px;gap:19px}
+.roll-plan .practice-adjust button,.roll-plan button.practice-toggle{
+  border:1px solid #a689594d;border-radius:7px 2px;padding:5px 8px;color:#e1c591;
+  background:linear-gradient(#302b25,#1c1c1e);box-shadow:inset 0 1px #ebc69614;
+}
+.roll-plan button.practice-toggle[aria-pressed=true]{background:linear-gradient(#37312a,#211d19);border-color:#bd9357}
+.roll-plan .practice-surfaces{background:linear-gradient(100deg,#17384295,#10151a45);padding:10px 13px;border-bottom:1px solid #68a1b347}
+.roll-plan .practice-surfaces [role=group] button{font-size:13px;min-height:26px}
+.roll-plan .practice-face{filter:drop-shadow(0 3px 3px #0008)}
+.v-parcel .v-goods article[data-picked=true],.save-entry[data-mine=true]{border-left:2px solid #baa16c}
+:is(.v-parcel,.loot-division,.camp-rest,.v-dialog,.battle-archive,.map-atlas,.v-voyage,.gear-offer,.effect-clock,.focus-review,.battle-payout,.correction-review,.close-encounter) :is(input,select,textarea):focus-visible{
+  outline:1px solid #d5b573;outline-offset:2px
+}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes leaf-arrive{from{opacity:.12;translate:0 9px;scale:.987}to{opacity:1;translate:0 0;scale:1}}
+  @keyframes leaf-shade{from{opacity:0}to{opacity:1}}
+  @keyframes leaf-row{from{opacity:0;translate:-7px 0}to{opacity:1;translate:0 0}}
+  @keyframes leaf-unfold{from{clip-path:inset(0 50%)}to{clip-path:inset(0 0)}}
+  @keyframes leaf-beat{0%,100%{opacity:.65}50%{opacity:1}}
+  @keyframes leaf-recover{0%,15%{transform:scaleX(.02)}100%{transform:scaleX(1)}}
+  @keyframes leaf-emblem{0%{rotate:-13deg;scale:.84;opacity:.4}65%{rotate:3deg;scale:1.06}100%{rotate:0deg;scale:1;opacity:1}}
+  @keyframes leaf-edge{0%{stroke-dashoffset:4}100%{stroke-dashoffset:0}}
+  @keyframes leaf-spark{0%{filter:brightness(1)}45%{filter:brightness(1.55)}100%{filter:brightness(1)}}
+  dialog:is(.camp-rest,.gear-offer,.loot-division,.v-parcel,.battle-archive,.battle-payout,.close-encounter,.effect-clock,.focus-review,.correction-review,.v-dialog,.v-voyage,.map-atlas,.v-rejoin,.v-signals)[open]{animation:leaf-arrive .29s cubic-bezier(.16,.83,.25,1) backwards}
+  dialog[open]::backdrop{animation:leaf-shade .24s ease-out backwards}
+  :is(.camp-rest,.gear-offer,.loot-division,.v-parcel,.battle-archive,.battle-payout,.close-encounter,.effect-clock,.focus-review,.correction-review,.v-dialog,.v-voyage,.map-atlas,.v-rejoin,.v-signals,.v-ranks,.cue-book,.v-voices,.v-clock,.roll-plan,.gear-comparison,.cs-dialog,.private-book,.opp-panel,.fall-panel,.v-tray,.loot-window,.save-roster,.creature-conditions,.v-chat-tools,.rule-reference) button{
+    transition:background-color .18s,color .18s,border-color .2s,box-shadow .2s,filter .17s,scale .14s
+  }
+  :is(dialog[open],.gear-comparison,.v-clock,.v-ranks,.roll-plan,.loot-window,.cue-book,.private-book,.fall-panel,.cs-dialog,.opp-panel) button:enabled:hover{filter:brightness(1.15)}
+  :is(dialog[open],.gear-comparison,.v-clock,.v-ranks,.roll-plan,.loot-window,.cue-book,.private-book,.fall-panel,.cs-dialog,.opp-panel) button:enabled:active{scale:.975}
+  :is(dialog[open],.gear-comparison,.loot-window,.roll-plan,.v-ranks,.cue-book) button:enabled:hover>svg:first-child{animation:leaf-emblem .37s ease-out}
+  :is(.camp-rest,.loot-division,.v-parcel,.v-voyage)[open]>header::before,.gear-offer[open]>.gear-offer-title::before,
+  dialog[open] :is(.atlas-pages,.v-journey,.v-director,.v-gallery,.clock-desk)>header::before{animation:leaf-unfold .57s .06s ease-out backwards}
+  .camp-meter>i>b{animation:leaf-recover .65s cubic-bezier(.23,.8,.32,1) backwards}
+  .camp-meter>i>b:first-child{animation-delay:.25s}
+  .camp-meter>i>b:nth-child(2){animation-delay:.15s}
+  .camp-rest>header>svg,.gear-offer-title>svg,.v-dialog header>svg:first-child,.loot-crest,.clue-seal,.v-voyage>header>svg:first-child{animation:leaf-emblem .46s .07s ease-out backwards}
+  :is(.camp-roster article,.loot-people>div,.gear-delta,.gear-comparison>header>div,.v-goods article,.clock-entry,.v-passenger,.save-entry,.practice-impact,.practice-face,.roll-plan ol>li,.v-command,.cs-choice,.loot-personal p,.v-parcel-line,.cue-text,.v-cue-row,.archive-heading,.duel-impact,.v-ranks>header,.practice-affected>div,.practice-surfaces,.loot-receipt){
+    animation:leaf-row .26s var(--leaf-delay,50ms) ease-out backwards
+  }
+  :is(.camp-roster,.loot-people,.gear-comparison,.v-goods,.save-entries,.practice-comparison,.practice-faces,.practice-affected,.roll-plan ol,.loot-personal,.v-results)>:nth-child(2){--leaf-delay:90ms}
+  :is(.camp-roster,.loot-people,.gear-comparison,.v-goods,.save-entries,.practice-comparison,.practice-faces,.practice-affected,.roll-plan ol,.loot-personal,.v-results)>:nth-child(3){--leaf-delay:130ms}
+  :is(.camp-roster,.loot-people,.gear-comparison,.v-goods,.save-entries,.practice-comparison,.practice-faces,.practice-affected,.roll-plan ol,.loot-personal,.v-results)>:nth-child(n+4){--leaf-delay:165ms}
+  .practice-area>svg>line{animation:leaf-edge 3s linear infinite}
+  .practice-stencil>circle:last-of-type,.practice-stencil>path:last-child{animation:leaf-beat 2s ease-in-out infinite}
+  .loot-people>div[data-picked=true] .loot-member>div:first-child,.camp-roster article[data-selected=true] .camp-member>div:first-child,.gear-delta b,.v-parcel .v-goods [data-picked=true] .v-choose-good>svg{animation:leaf-spark .6s ease-out}
+  .camp-roster details[open]>div,.gear-comparison details[open]>div,.loot-shares[open] ul,.cc-picker,.v-dice-config,.v-tray-modes,.practice-area,.practice-sight{animation:leaf-shade .23s ease-out}
+}
+
+dialog[open] .v-journey,dialog[open] .v-director{--woodcut:url('/vignettes/ink.svg')}
+dialog[open] .v-recap{--woodcut:var(--woodcut-fire)}
+dialog[open] .clock-desk,dialog.effect-clock[open],dialog.focus-review[open]{--woodcut:url('/vignettes/astrolabe.svg')}
+dialog.v-dialog .rule-reference>header,.grimoire-volume:has(.volume-heading)>header{
+  background-image:linear-gradient(90deg,#151419 34%,#121419cd 69%,#12141999),url('/vignettes/ink.svg');
+  background-repeat:no-repeat;background-position:right center;background-size:100% 100%,auto 100%;
+}
+dialog.v-dialog .rule-reference>header{min-height:70px}
+dialog.v-dialog .v-journey>header,.v-dialog .v-gallery>header,.v-dialog .v-director>header{padding-inline:24px}
+.practice-impact .trial-health{position:relative;display:block;height:4px;margin:3px 0 5px;background:#070a0d;box-shadow:0 0 0 1px #92795750;overflow:hidden}
+.practice-impact .trial-health i{display:block;position:absolute;inset:0 auto 0 0;background:#81ba92;transform-origin:left}
+.practice-impact [data-change=loss] .trial-health i:last-child{background:#da8c73}
+.practice-impact .trial-health .hp-ghost-bar{background:#ffdb93;opacity:.25}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes trial-ghost{0%,45%{opacity:.94}100%{opacity:.25}}
+ @keyframes trial-stamp{from{opacity:.45;stroke-width:.17}to{opacity:1;stroke-width:.075}}
+ @keyframes trial-surface{from{fill-opacity:.2;stroke-opacity:.25}to{fill-opacity:1;stroke-opacity:1}}
+ .practice-impact .trial-health .hp-ghost-bar{animation:trial-ghost .95s ease-out}
+ .practice-impact .trial-health i:last-child{animation:leaf-recover .55s ease-out}
+ .practice-stencil{animation:trial-stamp .3s ease-out}
+ .practice-element{animation:trial-surface .44s ease-out backwards}
+ .practice-element:nth-of-type(3n){animation-delay:.05s}
+ .practice-element:nth-of-type(3n+1){animation-delay:.1s}
+ .ability-rehearsal output{animation:leaf-row .26s ease-out}
+ .gear-comparison .gear-delta,.v-journey .journey-related li,.v-chat-reply,.v-line-card,.v-paths button,.cc-active,.rule-link{transition:background-color .2s,color .2s}
+ .gear-comparison .gear-delta:hover,.v-journey .journey-related li:hover,.v-line-card:hover,.rule-link:hover{background-color:#caae7010}
+}

@@ -4,6 +4,7 @@ import type {ActiveLootChest,CampaignState,ItemDef} from '../shared/types';
 import {evenShares,type LootClaim,type LootShare} from '../shared/lootClaims';
 import {weaponAccess,inventoryCategory} from '../shared/weaponRules';
 import {GearOffer} from './GearOffer';
+import {TokenPortrait} from './TokenPortrait';
 import './lootDivision.css';
 
 type Props={chest:ActiveLootChest;entry:ActiveLootChest['items'][number];item:ItemDef;campaign:CampaignState;claim:(request:LootClaim)=>void};
@@ -47,9 +48,11 @@ export function LootDivision({chest,entry,item,campaign,claim}:Props){
           const count=h.inventory.reduce((sum,i)=>sum+(i.itemId===item.id?i.quantity:0),0);
           const untrained=inventoryCategory(item)==='Arma'&&weaponAccess(h,item.id,campaign.compendium).untrained;
           return <div key={h.id} data-picked={!!n}>
-            <div><strong>{h.name}</strong><small>{h.playerName&&h.playerName+' · '}{count} na mochila{n?' → '+(count+n):''}</small>
+            <div className="loot-member"><TokenPortrait name={h.name} imageUrl={h.portraitUrl} playerColor={h.playerColor||h.tokenColor}
+              frameStyle={h.tokenFrameStyle} iconHint={campaign.compendium.classes.find(k=>k.id===h.classId)?.name} sizePx={36}/>
+              <div><strong>{h.name}</strong><small>{h.playerName&&h.playerName+' · '}{count} na mochila{n?' → '+(count+n):''}</small>
               {untrained&&<small className="loot-risk">Sem proficiência</small>}
-            </div>
+            </div></div>
             <GearOffer campaign={campaign} hero={h} item={item} compact/>
             <div className="loot-quantity">
               <button type="button" aria-label={'Diminuir para '+h.name} disabled={!n} onClick={()=>edit(h.id,n-1)}><Minus size={14}/></button>

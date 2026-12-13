@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 116 · Janelas ilustradas
+
+As janelas da Vigília ganharam gravuras, cantos de latão e iluminação própria. A fogueira e o acampamento mudam entre descanso curto e longo. A forja acompanha as trocas de equipamento, o astrolábio marca o tempo e o diário abre sobre uma escrivaninha à luz de vela.
+
+Os retratos identificam quem descansa ou recebe o saque. As barras de recuperação separam os valores atuais, mínimos e máximos. O ensaio anima cada nova rolagem e mostra a variação de PV. As novas animações respeitam a preferência de redução de movimento do sistema.
+
 ## Vigília 115 · Descanso do grupo
 
 Abra **Descanso** na barra do mestre e escolha quem participa. Alterne entre curto e longo para conferir a faixa de PV, a energia, as cargas recuperadas e os efeitos que terminam. A ficha e o pedido do jogador também mostram a prévia. O dado só gira quando o descanso é concedido.

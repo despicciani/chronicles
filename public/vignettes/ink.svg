@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="112" viewBox="0 0 210 56" shape-rendering="crispEdges">
+<defs><radialGradient id="lit"><stop stop-color="#d8873e"/><stop offset=".52" stop-color="#713621"/><stop offset="1" stop-color="#1b1419"/></radialGradient>
+<path id="page" d="M0 0h4v1h8v2h5v1h9v-1h4v14h-6v1h-9v-1H9v-2H3V9H1z"/>
+<g id="book"><rect x="0" y="0" width="9" height="37" fill="#4e3028"/><path fill="#bd8951" d="M0 3h9v1H0zM0 30h9v2H0zM3 10h3v7H3z"/><path fill="#211a1e" d="M7 0h2v37H7z"/></g></defs>
+<style>@media(prefers-reduced-motion:no-preference){#wick{transform-origin:166px 18px;animation:f 1.6s steps(9) infinite alternate}#halo{animation:glow 2s ease-in-out infinite alternate}#quill{transform-origin:129px 42px;animation:q 10s ease-in-out infinite}}@keyframes f{0%{transform:scaleY(.78)}56%{transform:skewX(1deg)}100%{transform:scaleY(1.18)}}@keyframes glow{from{opacity:.55}to{opacity:.86}}@keyframes q{0%,65%,100%{transform:rotate(0deg)}70%,84%{transform:rotate(4deg)}77%,92%{transform:rotate(-3deg)}}</style>
+<path fill="#171319" d="M0 0h210v56H0z"/>
+<g opacity=".74"><use href="#book" x="66"/><use href="#book" x="78" y="-3"/><use href="#book" x="89"/><use href="#book" x="99"/><use href="#book" x="195" y="-5"/><use href="#book" transform="rotate(12 185 32) translate(184 -4)"/></g>
+<ellipse id="halo" cx="164" cy="17" rx="60" ry="52" fill="url(#lit)"/>
+<path fill="#4d2e21" d="M0 36h210v20H0z"/><path fill="#946137" d="M95 38h93v1H95zM148 46h60v1h-60zM94 52h71v1H94z"/>
+<path fill="#e5ad60" d="M162 17h8v21h-8zM158 38h16v2h-16z"/><path fill="#fff3c4" d="M163 17h6v2h-3v5h-2v-4h-1z"/>
+<path fill="#ffe593" id="wick" d="M166 6l3 8-3 3-3-3z"/>
+<path fill="#120e15" d="M93 33h58l7 15-24 5-12-1-25-2z"/>
+<use href="#page" transform="translate(94 30) skewX(14)" fill="#ba844a"/>
+<use href="#page" transform="translate(154 30) scale(-1 1) skewX(-14)" fill="#eac17e"/>
+<path fill="#825331" d="M104 35h8v1h-8zM106 38h13v1h-13zM108 41h10v1h-10zM135 38h15v1h-15zM134 41h13v1h-13zM139 44h12v1h-12z"/>
+<path fill="#8d2622" d="M124 37h3l6 19-3-2-2 2z"/>
+<g id="quill"><path fill="#dbc7a5" d="M131 40l1-13 3-7 6-6-1 6 5-9 9-4-1 6-4 8-5 1 3 2-6 5-4-1 2 2z"/>
+<path fill="#725044" d="M128 44l8-19 14-15-12 16z"/><path fill="#fff3d1" d="M134 29l3-9 7-7zM142 18l4-7 7-3z"/></g>
+<path fill="#191620" d="M172 49V39h2v-4h-1v-2h10v2h-1v4h3v10z"/><path fill="#a38761" d="M173 34h9v1h-9zM173 41h2v5h-2z"/>
+</svg>

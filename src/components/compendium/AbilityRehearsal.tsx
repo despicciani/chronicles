@@ -37,6 +37,7 @@ function Practice({ability}:{ability:AbilityDef}){
   const [source,pick]=useState('hero:'+activeCharacterId);
   const [armor,setArmor]=useState('15');
   const [bonus,setBonus]=useState('2');
+  const [take,nextTake]=useState(0);
   const [mode,choose]=useState<RollAdvantageMode>('normal');
   const [result,show]=useState<{key:string;roll:ReturnType<typeof rehearse>}>();
   const [aim,setAim]=useState<{scope:string;point:PracticePoint;free:boolean}>();
@@ -119,15 +120,15 @@ function Practice({ability}:{ability:AbilityDef}){
           {sheet.save&&<div>Salvaguarda · CD <strong>{sheet.save}</strong> · {sheet.half?'metade ao passar':'zero ao passar'}</div>}
           {sheet.damage&&<div>{sheet.heal?'Cura':'Dano'} <strong>{sheet.damage}</strong> · {practiceRange(sheet.damage)} {sheet.heal?'PV':sheet.type}</div>}
         </div>
-        <button type="button" className="practice-roll" disabled={!valid} onClick={()=>manual?show({key,roll:rehearse(sheet,Number(armor),Number(bonus),mode)}):compare({key,rows:compareTargets(sheet,targets,mode)})}>
+        <button type="button" className="practice-roll" disabled={!valid} onClick={()=>{nextTake(n=>n+1);manual?show({key,roll:rehearse(sheet,Number(armor),Number(bonus),mode)}):compare({key,rows:compareTargets(sheet,targets,mode)})}}>
           <Dices size={17}/>{out?'Nenhum alvo válido':roll||rows?'Rolar de novo':'Rolar em privado'}</button>
       </div>}
-      {roll&&<output aria-live="polite" data-good={roll.passed||!roll.check}>
+      {roll&&<output key={take} aria-live="polite" data-good={roll.passed||!roll.check}>
         <strong>{roll.verdict}</strong>
         {roll.check&&<span className="practice-line"><Faces dice={roll.check.rolledDice}/>{roll.check.details} = {roll.check.total} {roll.dc?'vs CD '+roll.dc:sheet.personal?'':'vs CA '+armor}</span>}
         {roll.damage&&<span className="practice-line">{!roll.miss&&<Faces dice={roll.damage.rolledDice} damage/>}{roll.miss?'Sem dano':roll.damage.details+' → '+roll.total+' '+(sheet.heal?'PV':sheet.type)}</span>}
       </output>}
-      {rows&&<section className="practice-comparison" aria-live="polite">
+      {rows&&<section key={take} className="practice-comparison" aria-live="polite">
         <header>
           {rows[0].roll.dc!==undefined?<strong>CD {rows[0].roll.dc} · Testes individuais</strong>:rows[0].roll.check&&<>
             <Faces dice={rows[0].roll.check.rolledDice}/><strong>Acerto {rows[0].roll.check.total}</strong></>}
@@ -147,6 +148,10 @@ function Practice({ability}:{ability:AbilityDef}){
             </div>
             <div data-change={after<t.hp?'loss':after>t.hp?'gain':'same'}>
               <strong>{t.hp} → {after} PV</strong>
+              <span className="trial-health" aria-hidden="true">
+                <i className="hp-ghost-bar" style={{width:Math.min(100,100*t.hp/Math.max(1,t.maxHp))+'%'}}/>
+                <i style={{width:Math.min(100,100*after/Math.max(1,t.maxHp))+'%'}}/>
+              </span>
               <small>{after===t.hp?(absorbed?'PV preservados':'Sem alteração'):after===0?'A zero':after===t.maxHp?'Vida cheia':(after>t.hp?'+':'')+(after-t.hp)+' PV'}</small>
             </div>
           </div>)}

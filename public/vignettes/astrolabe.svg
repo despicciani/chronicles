@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="112" viewBox="0 0 210 56">
+<defs>
+<radialGradient id="night"><stop stop-color="#32616a"/><stop offset=".56" stop-color="#19313d"/><stop offset="1" stop-color="#10121c"/></radialGradient>
+<path id="star" fill="#fcecc3" d="M0-3L.7-.7 3 0 .7.7 0 3-.7.7-3 0-.7-.7Z"/>
+<pattern id="dust" width="21" height="17" patternUnits="userSpaceOnUse"><circle cx="8" cy="2" r=".38" fill="#d4e6e2"/><circle cx="15" cy="10" r=".25" fill="#ffd695"/></pattern>
+</defs>
+<style>@media(prefers-reduced-motion:no-preference){.ring{animation:turn 90s linear infinite}.hand{animation:turn 60s steps(60) infinite}.stars{animation:shine 3s infinite alternate}}@keyframes shine{to{opacity:.35}}@keyframes turn{to{transform:rotate(360deg)}}</style>
+<rect width="210" height="56" fill="url(#night)"/><rect width="210" height="56" fill="url(#dust)"/>
+<path d="M55 43L89 27 99 30 106 11 128 19 177 24 188 40 194 32 206 32" stroke="#ceb787" stroke-width=".33" fill="none"/>
+<g class="stars"><use href="#star" x="89" y="27"/><use href="#star" x="106" y="11"/><use href="#star" x="188" y="40"/><use href="#star" x="194" y="32"/></g>
+<g transform="translate(149 28)" fill="none" stroke="#efcc90" stroke-width=".5">
+<circle r="32" stroke-width="1"/><circle r="27" stroke-width="3" stroke-dasharray=".45 1.12"/><circle r="24"/>
+<g class="ring"><ellipse rx="39" ry="11" transform="rotate(-25)"/><ellipse rx="39" ry="11" transform="rotate(25)"/><circle r="18" stroke-dasharray="1 2"/><circle cx="-15" cy="10" r="2" fill="#ffe6ad"/></g>
+<g class="hand"><path d="M0-23L2 0 0 7-2 0Z" fill="#deb075"/><circle r="4" fill="#16202e"/></g>
+<path fill="#e1e1bd" d="M-1-10A10 10 0 1 0 9 5A11 11 0 0 1-1-10Z"/><use href="#star" x="5" y="-5"/></g></svg>

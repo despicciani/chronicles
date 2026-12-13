@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'chronicles-multiplayer-'));
 app.setPath('userData', path.join(temp, 'profile'));
 app.disableHardwareAcceleration();
+if(process.argv.includes('--still'))app.commandLine.appendSwitch('force-prefers-reduced-motion');
 app.on('window-all-closed', () => {});
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function until(fn, label, timeout=7200) {
@@ -34,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.115').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.116').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -59,7 +60,7 @@ app.whenReady().then(async () => {
     w.webContents.on('console-message',(_,level,message)=>{if(level>=3)console.log(message)});
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
-    if(!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
+    if(!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
     if(process.argv.includes('--entrance')||process.argv.includes('--scene-clocks')||process.argv.includes('--radar')||process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
@@ -2744,6 +2745,39 @@ app.whenReady().then(async () => {
     await gm.run("document.querySelector('[aria-label^=\"Rolar Luar\"]').click()");
     await until(()=>gm.run("table.pendingManualRoll?.formula==='1d8 + 4'"),'healing dice without attack');
     console.log('PASS exact NPC copy, individual condition, aiming without debit, INT bonus and healing without d20');return;
+  }
+  if(process.argv.includes('--art')){
+    await gm.run("window.gmRoster=true;table.updateCampaign(c=>({...c,combat:{...c.combat,active:false,combatants:[]},characters:c.characters.slice(0,3).map((h,i)=>({...h,hp:[14,5,0][i],mp:i?2:0,tempHp:i?0:4,actionSurgeUsed:true}))}))");
+    const press=async sel=>{await until(()=>gm.run("!!document.querySelector("+JSON.stringify(sel)+")"),sel);await gm.run("document.querySelector("+JSON.stringify(sel)+").click()");await wait(110)};
+    await press('[title^="Conceder Descanso Curto"]');
+    await gm.run("[...document.querySelectorAll('button')].find(b=>b.innerText.includes('Descanso Curto')&&b.innerText.includes('1/3')).click()");
+    await until(()=>gm.run("!!document.querySelector('.camp-rest[open]')"),'art window');
+    const capture=async name=>{
+      for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(230)}
+      assert.ok(await gm.run("document.querySelector('.camp-rest').scrollWidth<=document.querySelector('.camp-rest').clientWidth+1"));
+      const image=await gm.w.webContents.capturePage();
+      if(!reduced)fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
+      return image;
+    };
+    assert.equal(await gm.run("Promise.all(['camp','moon','forge','keep','ink','astrolabe','filigree'].map(async name=>{const pic=new Image();pic.src='/vignettes/'+name+'.svg';await pic.decode();return pic.naturalWidth>0})).then(all=>all.every(Boolean))"),true);
+    const reduced=await gm.run("matchMedia('(prefers-reduced-motion: reduce)').matches");
+    if(process.argv.includes('--still'))assert.ok(reduced);
+    const bg=await gm.run("getComputedStyle(document.querySelector('.camp-rest header')).backgroundImage");
+    assert.ok(bg.includes('camp.svg'),bg);
+    const active=await gm.run("document.getAnimations().filter(a=>a.animationName?.startsWith('leaf-')).length");
+    assert.equal(active>0,!reduced);
+    await capture('fire116');
+    const clip=await gm.run("(()=>{const r=document.querySelector('.camp-rest header').getBoundingClientRect();return {x:Math.floor(r.right-175),y:Math.floor(r.top+10),width:140,height:78}})()");
+    const a=(await gm.w.webContents.capturePage(clip)).toPNG();
+    await wait(580);
+    const b=(await gm.w.webContents.capturePage(clip)).toPNG();
+    if(!reduced)assert.ok(!a.equals(b),'animated flame');
+    await press('.camp-rest nav button:nth-child(2)');
+    await capture('moon116');
+    gm.w.setContentSize(470,645);
+    await capture('compact116');
+    console.log('PASS illustrated headers and compact rest', {reduced,active});
+    return;
   }
   if(process.argv.includes('--camp')){
     await gm.run(`window.gmRoster=true;table.updateCampaign(c=>({...c,combat:{...c.combat,active:false,combatants:[]},characters:c.characters.slice(0,3).map((h,i)=>({...h,

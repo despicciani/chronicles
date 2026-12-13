@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none">
+<defs><linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#7a592f"/><stop offset=".32" stop-color="#e7cb90"/><stop offset=".55" stop-color="#a58b5b"/><stop offset="1" stop-color="#8c6334"/></linearGradient>
+<g id="leaf"><path d="M4 47V5H47M8 39C10 22 20 11 43 8H25C16 8 8 16 8 26V39Z" stroke="url(#brass)" stroke-width="1"/>
+<path d="M5 5L18 8 12 10 10 12 8 18ZM9 31Q17 12 33 10Q22 15 19 20L19 16Q12 22 9 31Z" fill="url(#brass)"/>
+<path d="M13 13L18 14 22 11 25 11M11 25L11 22 14 18 13 13" stroke="#ab8e5a" stroke-width=".7"/></g></defs>
+<use href="#leaf"/><use href="#leaf" transform="translate(96 0) scale(-1 1)"/><use href="#leaf" transform="translate(96 96) scale(-1)"/><use href="#leaf" transform="translate(0 96) scale(1 -1)"/>
+<path d="M46 5H50M46 91H50M4 46V50M92 46V50" stroke="#9f804b"/></svg>

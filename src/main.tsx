@@ -15,6 +15,7 @@ import './index.css';
 import './table.css';
 import './interior.css';
 import App from './App.tsx';
+import './vigiliaArt.css';
 
 try {
   const savedFont = localStorage.getItem('chronicles_ui_font') || 'philosopher';

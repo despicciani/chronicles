@@ -3,7 +3,15 @@ import {Moon,Sun,Flame} from 'lucide-react';
 import {createPortal} from 'react-dom';
 import {canRest,campPreview,type RestKind} from '../shared/campRest';
 import {useCampaignFields} from '../context/campaign/useCampaign';
+import {TokenPortrait} from './TokenPortrait';
 import './campRest.css';
+
+function CampMeter({label,value,low,high,max}:{label:string;value:number;low:number;high:number;max:number}){
+  return <span className="camp-meter">{label} {value} → <b>{low}{low!==high?'–'+high:''}</b> / {max}
+    <i aria-hidden="true" key={[value,low,high,max].join('-')}>{[high,low,value].map((v,i)=>
+      <b key={i} style={{width:Math.max(0,Math.min(100,v*100/(max||1)))+'%'}}/>)}</i>
+  </span>;
+}
 
 type Props={initial:RestKind;heroId?:string;close:()=>void;individual?:(mode:RestKind)=>void};
 export function CampRest({initial,heroId,close,individual}:Props){
@@ -47,13 +55,14 @@ export function CampRest({initial,heroId,close,individual}:Props){
         return <article key={h.id} data-selected={!!row}>
           <label>{!heroId&&<input type="checkbox" disabled={busy||!canRest(h)} checked={!!row}
             onChange={()=>set(row?chosen.filter(id=>id!==h.id):[...chosen.filter(id=>id!==h.id),h.id])}/>}
-            <strong>{h.name}</strong>
+            <div className="camp-member"><TokenPortrait name={h.name} imageUrl={h.portraitUrl} playerColor={h.playerColor||h.tokenColor} frameStyle={h.tokenFrameStyle}
+              iconHint={c.compendium.classes.find(k=>k.id===h.classId)?.name} sizePx={34}/><strong>{h.name}</strong></div>
             {!canRest(h)?<span>{h.deathSaves?.dead||(h.deathSaves?.failures||0)>=3?'Morto':'Caído · 0 PV'}</span>:row?.formula&&<span>{row.formula}</span>}
           </label>
           {row&&<>
             <div className="camp-totals">
-              <span>PV {row.hp} → <b>{row.low}{row.low!==row.high?'–'+row.high:''}</b> / {row.maxHp}</span>
-              <span>{c.settings.resourceShort||'PM'} {row.mp} → <b>{row.nextMp}</b> / {row.maxMp}</span>
+              <CampMeter label="PV" value={row.hp} low={row.low} high={row.high} max={row.maxHp}/>
+              <CampMeter label={c.settings.resourceShort||'PM'} value={row.mp} low={row.nextMp} high={row.nextMp} max={row.maxMp}/>
             </div>
             {row.restored.length>0&&<details open={!!heroId}><summary>Recuperações ({row.restored.length})</summary>
               {row.restored.map((s,i)=><div key={i}>{s}</div>)}</details>}

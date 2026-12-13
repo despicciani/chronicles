@@ -69,7 +69,7 @@ export function PracticeArea({map,source,view:v,aim}:Props){
         const [cx,cy]=key.split(',').map(Number);
         if(cx<left||cy<top||cx>=left+width||cy>=top+height||!floors[kind])return null;
         const [name,color,path]=floors[kind],active=!original&&!!v.overlay[key];
-        return <g key={key} transform={'translate('+(cx+.5)+' '+(cy+.5)+')'} stroke={color} opacity={active?1:.63}>
+        return <g key={key+kind} className={active?"practice-element":undefined} transform={'translate('+(cx+.5)+' '+(cy+.5)+')'} stroke={color} opacity={active?1:.63}>
           <title>{name}</title>
           <rect x="-.48" y="-.48" width=".96" height=".96" rx=".08" fill={color} fillOpacity={active?.36:.18} strokeWidth={active?.05:0}/>
           <path d={path} fill="none" strokeWidth=".065" strokeLinecap="round"/>
@@ -82,7 +82,7 @@ export function PracticeArea({map,source,view:v,aim}:Props){
         <rect className="practice-footprint" x={landing.point.x} y={landing.point.y} width={landing.size} height={landing.size} rx=".14"
           stroke={blocked?'#fc9077':'#89dae8'} strokeWidth=".09" fill={blocked?'#ea6e522f':'#78cfe535'}/>
       </>}
-      {shape&&(!landing||landing.valid)&&<g transform={'translate('+x+' '+y+') rotate('+angle+')'} stroke={tint} fill={tint} fillOpacity=".16" strokeWidth=".075">
+      {shape&&(!landing||landing.valid)&&<g className="practice-stencil" key={[x,y,angle,r].join()} transform={'translate('+x+' '+y+') rotate('+angle+')'} stroke={tint} fill={tint} fillOpacity=".16" strokeWidth=".075">
         {shape==='sphere'?<circle r={r}/>:shape==='cube'?<rect x={-r/2} y={-r/2} width={r} height={r}/>:
           shape==='line'?<rect x="0" y="-.5" width={r} height="1"/>:<path d={'M0 0L'+end+' '+(-spread)+'A'+r+' '+r+' 0 0 1 '+end+' '+spread+'Z'}/>}
         <circle r=".18" fillOpacity="1"/>
@@ -96,7 +96,11 @@ export function PracticeArea({map,source,view:v,aim}:Props){
           {source.id===t.id&&<rect x={-scale*1.1} y={-scale*1.1} width={scale*2.2} height={scale*2.2} transform="rotate(45)" fill="#edc677"/>}
           {!original&&v.reaction?.tokens.includes(t)&&<circle r={scale*1.55} stroke="#bcecff" strokeWidth=".073" fill="none" strokeDasharray=".22 .07"/>}
           <circle r={scale} stroke={color} strokeWidth=".08" fill="#15171a"/>
-          <text textAnchor="middle" dy=".34em" fontSize={scale*1.28} fill={color}>{number||t.name.slice(0,1)}</text>
+          {number?<text textAnchor="middle" dy=".34em" fontSize={scale*1.28} fill={color}>{number}</text>:
+            <g transform={'scale('+scale+')'} fill="none" stroke={color} strokeWidth=".115" strokeLinejoin="round">
+              <path d="M0-.72L.58-.44.48.24 0 .72-.48.24-.58-.44Z"/>
+              <path d={source.id===t.id?'M0-.49V.42M-.35-.18H.35':'M-.3.14 0-.26.3.14'}/>
+            </g>}
         </g>;
       })}
     </svg>
