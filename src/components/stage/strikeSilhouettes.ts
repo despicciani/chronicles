@@ -30,29 +30,34 @@ export function meleeFigure(c:Pen,style:MapProjectileVfx['melee']){
 }
 
 export function shotFigure(c:Pen,shot:MapProjectileVfx['shot'],crit:boolean){
-  const wake=c.createLinearGradient(-1.4,0,-.1,0);
-  wake.addColorStop(0,'transparent');
-  wake.addColorStop(1,crit?'#ffde89':shot==='shot'?'#ffd493':'#ceb48e');
-  c.fillStyle=wake;
-  c.beginPath();c.moveTo(-1.4,0);c.lineTo(-.1,-.033);c.lineTo(-.1,.033);c.fill();
   if(shot==='shot'){
-    light(c,0,0,.18,'#ffb144',.85);
+    light(c,0,0,.18,crit?'#fff1c1':'#ffb144',.85);
     c.fillStyle='#fffbd8';c.fillRect(-.24,-.019,.24,.038);
   }else if(shot==='spear'||shot==='throw'){
     meleeFigure(c,shot==='spear'?'thrust':'dagger');
   }else{
-    const bolt=shot==='bolt';
     c.globalCompositeOperation='source-over';
-    c.scale(bolt?.48:.72,bolt?.68:.57);
-    c.fillStyle=bolt?steel:'#deb37a';
-    c.fillRect(-1,-.033,.87,.066);
-    c.fillStyle=bolt?'#d57347':'#eadcc3';
-    for(const sign of [-1,1]){
-      c.beginPath();c.moveTo(-.7,0);c.lineTo(-.91,sign*.12);
-      c.lineTo(-1.05,sign*.12);c.lineTo(-.95,0);c.fill();
-    }
-    c.fillStyle=edge;
-    c.beginPath();c.moveTo(0,0);c.lineTo(-.24,-.1);c.lineTo(-.18,0);c.lineTo(-.24,.1);c.fill();
+    c.scale(.01,.01);
+    if(shot==='bolt')draw(c,[
+      [outline,'M-63 -10L-44 -5 -42 -3 -22 -3 -24 -9 -10 -7 1 0 -10 7 -24 9 -22 3 -42 3 -44 5 -63 10 -60 0Z'],
+      [steel,'M-59 -2H-14V2H-59Z'],
+      ['#a74125','M-61 -8L-46 -5 -42 0 -58 0Z M-61 8L-46 5 -42 0 -58 0Z'],
+      ['#ff9152','M-61 -8L-46 -5 -44 -3 -58 -5Z M-60 7L-55 2 -47 2Z'],
+      ['#435777','M-21 -7L-10 -5 0 0 -10 5 -21 7 -17 0Z'],
+      [edge,'M-21 -7L-10 -5 0 0 -17 0Z'],
+      [gold,'M-28 -3H-25V3H-28Z M-40 -3H-38V3H-40Z']
+    ]);
+    else draw(c,[
+      [outline,'M-91 -9L-70 -7 -65 -3 -21 -3 -25 -10 1 0 -25 10 -21 3 -65 3 -70 7 -91 9 -88 3 -94 3 -94 -3 -88 -3Z'],
+      ['#bd7847','M-93 -2H-15V2H-93Z'],
+      [gold,'M-92 -2H-17V0H-92Z'],
+      ['#6f9187','M-88 7L-84 1H-66L-72 6Z'],
+      ['#fff0c8','M-88 -7L-79 -6 -77 -3 -77 -6 -72 -5 -66 -1H-84Z'],
+      ['#7ad5af','M-86 -7L-82 -6 -79 -1H-83Z M-86 7L-82 6 -79 1H-83Z'],
+      ['#85a0ae','M-22 -7L0 0 -22 7 -17 0Z'],
+      [edge,'M-22 -7L0 0H-17Z'],
+      [gold,'M-26 -3H-23V3H-26Z M-64 -3H-62V3H-64Z']
+    ]);
   }
 }
 

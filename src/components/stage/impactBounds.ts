@@ -21,7 +21,7 @@ export function impactRegions(events:ActiveAnim[],cell:number,cols:number,rows:n
     const box={
       left:Math.max(0,Math.floor((Math.min(p.fromX,p.toX)-pad)*cell)),
       right:Math.min(Math.ceil(cols*cell),Math.ceil((Math.max(p.fromX,p.toX)+pad)*cell)),
-      top:Math.max(0,Math.floor((Math.min(p.fromY,p.toY)-(p.kind==='radiant'?Math.max(pad,5):pad))*cell)),
+      top:Math.max(0,Math.floor((Math.min(p.fromY,p.toY)-(p.kind==='radiant'||p.impactKind==='radiant'?Math.max(pad,5):pad))*cell)),
       bottom:Math.min(Math.ceil(rows*cell),Math.ceil((Math.max(p.fromY,p.toY)+pad)*cell))
     };
     if(box.right<=box.left||box.bottom<=box.top)continue;

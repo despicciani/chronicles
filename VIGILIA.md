@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 167 · Disparos no mapa
+
+A ponta da flecha para no aro do retrato e a haste vibra por um instante. Virotes, lanças, adagas arremessadas e tiros têm silhuetas, rastros e impactos próprios. O rastro se desfaz ao tocar o alvo. Em ataques imbuídos de fogo, gelo e raio, a explosão elemental continua centrada no alvo.
+
+No bloqueio, o disparo desvia no escudo e as faíscas voltam na direção de onde veio. Na esquiva, a trajetória reta passa ao largo mesmo contra criaturas grandes em casas vizinhas. São efeitos visuais. Alcance, acerto e dano continuam iguais.
+
 ## Vigília 166 · Sete formas de atacar
 
 Na mesa, o martelo comprime o impacto em anéis e a adaga faz uma estocada curta em verde-jade. Uma fita vermelha acompanha a lança, o cajado solta fragmentos violetas e a espada deixa faíscas de bronze. Junto com o machado e o punho, cada golpe tem seu próprio tempo de preparação, contato e recuo. O traçado continua reto.

@@ -1,7 +1,7 @@
 import type { MapProjectileVfx, ProjectileVfxKind } from '../../shared/types';
 import { elementalBurst, metalImpact, spellFlight, light } from './combatLight';
 import {meleeBurst,meleeMotion,recoveryTime} from './meleeMotion';
-import { shotFigure } from './strikeSilhouettes';
+import {shotBurst,shotMotion} from './shotMotion';
 import { drawSupportImpact } from './drawSupportImpact';
 export interface ActiveAnim {
   proj: MapProjectileVfx;
@@ -129,10 +129,16 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
   const incoming = Math.atan2(proj.toY - proj.fromY, proj.toX - proj.fromX);
   const side = seed % 2 ? 1 : -1;
   const targetPx = (proj.targetSize || 1) * cellPx;
-  const miss = proj.outcome === 'miss' ? side * targetPx * 0.72 : 0;
+  // For a near miss, leave clearance along the entire line even beside a large target.
+  const distance=Math.hypot(proj.toX-proj.fromX,proj.toY-proj.fromY)*cellPx;
+  const clearance=Math.min(.62*targetPx,distance*.82);
+  const lateral=strike.kind==='arrow'&&distance>0
+    ?Math.max(.72*targetPx,clearance/Math.sqrt(1-(clearance/distance)**2)):.72*targetPx;
+  const miss = proj.outcome === 'miss' ? side * lateral : 0;
   const melee=strike.kind==='slash'?(strike.melee??'blade'):undefined;
-  const stop = proj.outcome === 'block' ? targetPx * 0.45 :
-    melee&&!proj.outcome?targetPx*.36:0;
+  const stop = proj.outcome === 'block' ? targetPx * 0.45 + (strike.kind==='arrow'?.14*cellPx:0) :
+    melee&&!proj.outcome?targetPx*.36:
+    strike.kind==='arrow'&&!proj.outcome?targetPx*.40:0;
   const x2 = proj.toX * cellPx - Math.sin(incoming) * miss - Math.cos(incoming) * stop;
   const y2 = proj.toY * cellPx + Math.cos(incoming) * miss - Math.sin(incoming) * stop;
   const dx = x2 - x1;
@@ -145,7 +151,7 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
   if (proj.outcome === 'block') {
     const contact = Math.max(0, (elapsed - flightMs) / impactMs);
     const raise = Math.min(1, elapsed / (flightMs * 0.55));
-    const kick = 0.09 * Math.sin(Math.PI * Math.min(1, contact * 3));
+    const kick = (strike.kind==='arrow'?.14:0) + 0.09 * Math.sin(Math.PI * Math.min(1, contact * 3));
     ctx.save();
     ctx.translate(x2 + Math.cos(incoming) * cellPx * kick, y2 + Math.sin(incoming) * cellPx * kick);
     ctx.scale(cellPx, cellPx);
@@ -154,7 +160,7 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
   }
 
   // Keep the same silhouette through contact, a glancing miss and a rebound.
-  const recovery=melee?Math.min(impactMs,recoveryTime(melee,strike.outcome==='block')):strike.outcome?impactMs:180;
+  const recovery=melee?Math.min(impactMs,recoveryTime(melee,strike.outcome==='block')):strike.outcome?impactMs:310;
   const after=Math.max(0,(elapsed-flightMs)/recovery);
   if(melee&&after<1){
     ctx.save();
@@ -169,15 +175,11 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
   if(strike.kind==='arrow' && after<1){
     const t=Math.min(1,Math.max(0,elapsed/flightMs));
     const advance=t*(.85+.15*t);
-    const offset=strike.outcome==='miss'?after*1.3:strike.outcome==='block'?-after*.38:0;
     ctx.save();
     ctx.translate(x1+dx*advance,y1+dy*advance);
     ctx.rotate(angle);
     ctx.scale(cellPx,cellPx);
-    ctx.translate(offset,0);
-    if(strike.outcome==='block')ctx.rotate(side*.94*after);
-    ctx.globalAlpha=1-after**1.5;
-    shotFigure(ctx,strike.shot,!!strike.isCrit);
+    shotMotion(ctx,strike,after,side,advance*Math.hypot(dx,dy)/cellPx);
     ctx.restore();
     if(elapsed<flightMs){ctx.restore();return;}
   }
@@ -324,33 +326,38 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
     const size=cellPx*(proj.isCrit?1.32:1);
     ctx.scale(size,size);
     meleeBurst(ctx,melee,(elapsed-flightMs)/impactMs,seed,proj.outcome==='block');
+  } else if(proj.kind==='arrow'&&proj.outcome!=='miss'){
+    ctx.translate(x2,y2);ctx.rotate(angle);
+    const scale=cellPx*(proj.isCrit?1.28:1);
+    ctx.scale(scale,scale);
+    shotBurst(ctx,proj.shot,(elapsed-flightMs)/impactMs,seed,proj.outcome==='block');
   } else if (proj.outcome) {
     if (proj.outcome === 'block') {
       const progress = (elapsed - flightMs) / impactMs;
       ctx.translate(x2, y2);
       ctx.rotate(incoming);
       ctx.scale(cellPx,cellPx);
-      metalImpact(ctx,progress,seed,true,false);
+      metalImpact(ctx,progress,seed,true);
     }
   } else if (proj.kind === 'heal' || proj.kind === 'blessing' || proj.kind === 'poison') {
-    drawSupportImpact(ctx, proj.kind, x2, y2, targetPx, incoming, (elapsed - flightMs) / impactMs, !!proj.isCrit);
+    drawSupportImpact(ctx, proj.kind, proj.toX*cellPx, proj.toY*cellPx, targetPx, incoming, (elapsed - flightMs) / impactMs, !!proj.isCrit);
   } else if (proj.kind === 'fireball' || proj.kind === 'frost' || proj.kind === 'lightning') {
-    ctx.translate(x2,y2);
+    ctx.translate(proj.toX*cellPx,proj.toY*cellPx);
     const size=cellPx*(proj.isCrit?1.35:1);
     ctx.scale(size,size);
     elementalBurst(ctx,proj.kind,(elapsed-flightMs)/impactMs,seed);
-  } else if (proj.kind==='arrow'||proj.kind==='slash'||proj.kind==='blood') {
+  } else if (proj.kind==='slash'||proj.kind==='blood') {
     ctx.translate(x2,y2);
     ctx.rotate(angle);
     const size=cellPx*(proj.isCrit?1.45:1);
     ctx.scale(size,size);
-    metalImpact(ctx,(elapsed-flightMs)/impactMs,seed,false,proj.kind==='arrow');
+    metalImpact(ctx,(elapsed-flightMs)/impactMs,seed,false);
   } else {
     const t=(elapsed-flightMs)/impactMs;
     const fade=1-t;
     const scale=cellPx*(proj.isCrit?1.36:1);
     const dark=proj.kind==='curse'||proj.kind==='necrotic';
-    ctx.translate(x2,y2);
+    ctx.translate(proj.toX*cellPx,proj.toY*cellPx);
     ctx.scale(scale,scale);
     light(ctx,0,0,.86,pal.glow,fade**2);
     light(ctx,0,0,.39,pal.core,fade**4);

@@ -39,7 +39,11 @@ test('A cena alonga antecipação e recuperação, mantendo a velocidade da inve
 import {paintProjectile,projectileAnimation} from '../src/components/stage/projectileFrames';
 import {drawShot} from '../src/components/stage/shotStage';
 
-test('Flecha, fogo e gelo seguem a reta do atacante ao alvo em qualquer direção',()=>{
+test('Flecha, fogo e gelo seguem a reta do atacante ao alvo em qualquer direção',t=>{
+  if(!('Path2D' in globalThis)){
+    Object.defineProperty(globalThis,'Path2D',{value:class{},configurable:true});
+    t.after(()=>{Reflect.deleteProperty(globalThis,'Path2D');});
+  }
   for(const kind of ['arrow','fireball','frost'] as const){
     for(const [dx,dy] of [[4,0],[0,-4],[-3,2],[1,5]]){
       const anim=projectileAnimation({id:'teste',mapId:'map',kind,fromX:5,fromY:5,toX:5+dx,toY:5+dy},0);
@@ -176,4 +180,35 @@ test('O desenho agrupa impactos próximos, cobre magias altas e limita a memóri
     assert.ok(r.left<=p.fromX*150&&r.left+r.width>=p.toX*150);
     assert.ok(r.top<=(p.toY-4.5)*150&&r.top+r.height>=p.toY*150);
   }
+});
+
+test('Os cinco disparos param no aro ou no escudo e passam por fora ao errar um alvo grande',()=>{
+  const old=Object.getOwnPropertyDescriptor(globalThis,'Path2D');
+  if(!old)Object.defineProperty(globalThis,'Path2D',{value:class{},configurable:true});
+  try{
+    for(const shot of ['bow','bolt','shot','throw','spear'] as const){
+      for(const outcome of [undefined,'miss','block'] as const){
+        const a=projectileAnimation({id:shot,mapId:'a',kind:'arrow',shot,outcome,
+          fromX:3,fromY:3,toX:5,toY:3,targetSize:3,flightMs:360},0);
+        for(const t of [5,155,340,360,410,550,360+a.impactMs-1]){
+          const positions:number[][]=[];
+          let depth=0;
+          const pen=new Proxy({save:()=>depth++,restore:()=>depth--,translate:(x:number,y:number)=>positions.push([x,y])},{
+            get(target,key){return Reflect.get(target,key)??(()=>({addColorStop(){}}));}
+          });
+          paintProjectile(pen as unknown as CanvasRenderingContext2D,a,t,48);
+          assert.equal(depth,0);
+          if(t!==360)continue;
+          const [x,y]=positions[outcome==='block'?1:0].map(p=>p/48);
+          if(outcome==='miss'){
+            const nearest=2*Math.abs(y-3)/Math.hypot(x-3,y-3);
+            assert.ok(nearest>1.5);
+          }else{
+            assert.ok(Math.abs(5-x-(outcome==='block'?1.49:1.2))<.001);
+            assert.equal(y,3);
+          }
+        }
+      }
+    }
+  }finally{if(!old)Reflect.deleteProperty(globalThis,'Path2D');}
 });

@@ -80,7 +80,7 @@ export function meleeBurst(c:Pen,style:Style,t:number,seed:number,block:boolean)
   const fade=1-clamp(t),spread=1-fade**3;
   if(block||style==='blade'){
     c.scale(.84,.84);
-    return metalImpact(c,t,seed,block,false);
+    return metalImpact(c,t,seed,block);
   }
   const tint=motions[style].tint;
   light(c,0,0,.31+spread*.23,tint,.8*fade**5);

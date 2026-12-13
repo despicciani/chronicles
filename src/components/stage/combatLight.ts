@@ -130,7 +130,7 @@ export function elementalBurst(c: Pen, kind: 'fireball'|'frost'|'lightning', t: 
   }
 }
 
-export function metalImpact(c: Pen, t: number, seed: number, block: boolean, arrow: boolean) {
+export function metalImpact(c: Pen, t: number, seed: number, block: boolean) {
   const fade=1-t, travel=1-fade**3;
   light(c,0,0,.52,block?'#91dcff':'#ff9341',fade**4);
   light(c,0,0,.21,'#fff8ca',fade**5);
@@ -139,8 +139,8 @@ export function metalImpact(c: Pen, t: number, seed: number, block: boolean, arr
     c.globalCompositeOperation='source-over';
   }
   c.globalAlpha=Math.min(1,fade*1.55);
-  for(let i=0;i<(arrow?10:16);i++){
-    const a=Math.sin(seed+2.4*i)*(block?1.43:arrow?.54:1.07);
+  for(let i=0;i<16;i++){
+    const a=Math.sin(seed+2.4*i)*(block?1.43:1.07);
     const speed=.34+.63*(.5+.5*Math.cos(i*17+seed));
     const d=travel*speed;
     c.save();
