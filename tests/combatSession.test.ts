@@ -1,3 +1,4 @@
+import {turnTicks,tickReceipt} from '../src/shared/turnTicks';
 import {endTurnTests} from '../src/shared/endTurnTests';
 import {advanceTimers,clockRows,setTimer} from '../src/shared/effectClock';
 import { changeFocus } from '../src/shared/focusChanges';
@@ -275,4 +276,23 @@ test('end saves are unique, ordered and a legendary choice holds the next condit
   assert.equal(queue.update({...first,...checks[1],id:'b'})?.id,'a');
   assert.equal(queue.update({...first,targets:[{...first.targets[0],status:'passed'}]})?.id,'b');
   assert.equal(queue.update(null,{previousId:'a'})?.id,'b');
+});
+
+test('condition ticks run once per phase and display settled changes without leaking another condition',()=>{
+  const state=campaignFixture();
+  const poison=state.compendium.conditions[0];
+  poison.tickEffect={mode:'damage',trigger:'end',damageType:'Veneno',formula:'6'};
+  const ids=[poison.id,poison.id,'deleted'];
+  assert.deepEqual(turnTicks(state,ids,'start',2),[]);
+  const hits=turnTicks(state,ids,'end',2);
+  assert.equal(hits.length,1);
+  assert.equal(hits[0].amount,6);
+  const args=state.compendium.conditions;
+  const result=tickReceipt(args,hits[0].source,false,6,0,0,'Imune');
+  assert.equal(result?.summary,'não perdeu PV');
+  assert.equal(result?.detail,'Imune');
+  assert.equal(tickReceipt(args,hits[0].source,true,6,4,0),undefined);
+  poison.tickEffect.mode='heal';
+  const heal=tickReceipt(args,hits[0].source,true,6,0,0);
+  assert.match(heal!.detail,/6 de cura excedente/);
 });

@@ -1,5 +1,6 @@
 import { surfaceWave } from '../shared/surfaceWave';
 import { terrainReaction, tokenCells } from '../shared/terrainReaction';
+import { tickReceipt, type TickSource } from '../shared/turnTicks';
 import { surfaceSummary, type SurfaceTrigger } from '../shared/groundSurface';
 import {areaStrike,saveStrike} from '../shared/weaponRules';
 import {useStrikeReels} from './campaign/useStrikeReels';
@@ -3261,6 +3262,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         suppressExecution?: boolean;
         skipRevivePenalty?: boolean;
         surfaceTrigger?: SurfaceTrigger;
+        tick?: TickSource;
         eventId?: string;
         healerCharacterId?: string;
         killerName?: string;
@@ -3309,6 +3311,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           suppressExecution: options?.suppressExecution,
           skipRevivePenalty: options?.skipRevivePenalty,
           surfaceTrigger: options?.surfaceTrigger,
+          tick:options?.tick,
           eventId: options?.eventId,
           healerCharacterId: options?.healerCharacterId,
           killerName: resolvedKillerName,
@@ -3372,7 +3375,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const next = Math.max(0,Math.min(max,previous+delta));
           // Saves and falls also carry deduplication IDs, but have no duel to close.
           const duelId = duelSnap?.id === options?.duelImpactId ? duelSnap?.id : undefined;
-          stageImpact(impactOf(targetTokenIdParam,previous,next,isHeal,tempAbsorbed,affinity,modifier),duelId);
+          const impact=impactOf(targetTokenIdParam,previous,next,isHeal,tempAbsorbed,affinity,modifier);
+          if(options?.tick)impact.conditionName=curr.compendium.conditions.find(c=>c.id===options.tick!.conditionId)?.name;
+          stageImpact(impact,duelId);
         }
         const condDef = applyConditionId
           ? curr.compendium.conditions.find((c) => c.id === applyConditionId)
@@ -3590,13 +3595,16 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const appliedHp = (char ? nextChars.find(c=>c.id===char.id)?.hp
             : nextMaps.flatMap(m=>m.tokens).find(t=>t.id===tok?.id)?.hp) ?? previousHp;
           const hpChange = appliedHp - previousHp;
+          const damageCalculation=isHeal?undefined:describeDamage(amount,damageType,finalAmt,modifier,tempAbsorbed,-hpChange);
+          const tick=tickReceipt(working.compendium.conditions,options?.tick,isHeal,Math.abs(amount),
+            hpChange,tempAbsorbed,damageCalculation);
           return {
             ...working,
             characters: nextChars,
             maps: nextMaps,
             combatLog: !tok?.isHidden && (char || tok) && amount !== 0
               ? [...(working.combatLog || []).slice(-119), {
-                  id: `damage-${Date.now()}-${Math.random().toString(36).slice(2,7)}`, timestamp: new Date().toISOString(),
+                  id: newEventId('damage'), timestamp: new Date().toISOString(),
                   category: isHeal ? 'heal' as const : 'damage' as const, actorName: char?.name || tok!.name, actorKind: char ? 'hero' as const : tok!.type === 'npc' ? 'npc' as const : 'monster' as const,
                   recovery: isHeal && char && char.hp <= 0 && nextChars.some(c=>c.id===char.id && c.hp>0) ? {characterId:char.id, healerName:working.characters.find(c=>c.id===options?.healerCharacterId)?.name} : undefined,
                   eventId: options?.eventId, eventTargetId: tok?.id || targetTokenIdParam,
@@ -3607,7 +3615,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                     tempBefore: char?.tempHp || 0, tempApplied: -tempAbsorbed,
                     hpApplied: hpChange },
                   summary: isHeal ? `recuperou +${Math.max(0,hpChange)} PV` : surfaceSummary(options?.surfaceTrigger, damageType, -hpChange, tempAbsorbed, `perdeu ${Math.min(char?.hp ?? tok?.hp ?? 0, dmgAfterTemp)} PV`),
-                  detail: isHeal ? undefined : describeDamage(amount, damageType, finalAmt, modifier, tempAbsorbed, Math.min(char?.hp ?? tok?.hp ?? 0, dmgAfterTemp)),
+                  detail: damageCalculation,
+                  ...tick,
                 }]
               : working.combatLog,
             activeBoss:

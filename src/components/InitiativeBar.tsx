@@ -1,3 +1,5 @@
+import { turnTicks } from '../shared/turnTicks';
+import { eventId } from '../utils/eventId';
 import { endTurnTests } from '../shared/endTurnTests';
 import { advanceTimers } from '../shared/effectClock';
 import { EffectClock } from './EffectClock';
@@ -408,6 +410,17 @@ export const InitiativeBar: React.FC = () => {
         return null;
       };
 
+      const scheduleTicks=(token:MapToken,ticks:ReturnType<typeof turnTicks>)=>{
+        for(const {source,amount,heal,type} of ticks){
+          const id=eventId('tick');
+          window.setTimeout(()=>{
+            applyDamage(token.id,amount,heal,undefined,type,undefined,undefined,false,{
+              tick:source,eventId:id,duelImpactId:id,suppressExecution:true,
+            });
+          },source.phase==='end'?140:180);
+        }
+      };
+
       // 1. Outgoing combatant: END-OF-TURN Condition Tick (DoT/HoT) + End-of-Turn Save to shake off condition
       if (prevCombatant && prevCombatant.hp > 0) {
         const prevFound = findTokenWithMap(prevCombatant);
@@ -422,32 +435,7 @@ export const InitiativeBar: React.FC = () => {
             prevCombatant.type === 'character' && prevCombatant.referenceId
               ? characters.find((c) => c.id === prevCombatant.referenceId)
               : undefined;
-          const prevStats = prevHero ? computeCharacterStats(prevHero, campaign) : undefined;
-          for (const cid of new Set(prevCondIds)) {
-            const cond = compendium.conditions.find((c) => c.id === cid);
-            if (!cond) continue;
-            if (cond.tickEffect && cond.tickEffect.trigger === 'end' && cond.tickEffect.formula.trim()) {
-              const res = evaluateFormula(cond.tickEffect.formula, prevStats, prevHero);
-              const val = Math.max(1, res.total);
-              const isHeal = cond.tickEffect.mode === 'heal';
-              const dmgType = isHeal ? 'Cura' : cond.tickEffect.damageType || 'Dano';
-              window.setTimeout(() => {
-                applyDamage(prevTok.id, val, isHeal, undefined, dmgType);
-                triggerSlashVfx(prevTok.id, isHeal ? 'heal' : 'hit');
-              }, 140);
-              window.setTimeout(() => {
-                pushCombatLog({
-                  category: isHeal ? 'heal' : 'damage',
-                  actorName: prevCombatant.name,
-                  actorKind: prevCombatant.type === 'character' ? 'hero' : 'monster',
-                  actorColor: prevCombatant.color,
-                  summary: isHeal
-                    ? `recuperou +${val} PV por ${cond.icon} ${cond.name} (Fim do Turno)`
-                    : `sofreu -${val} de ${dmgType} por ${cond.icon} ${cond.name} (Fim do Turno)`,
-                });
-              }, 420);
-            }
-          }
+          scheduleTicks(prevTok,turnTicks(campaign,prevCondIds,'end',combat.round,prevHero));
           // Publish before the next keypress can advance the initiative again.
           for(const check of endTurnTests(prevCondIds,compendium)){
             const concealed=prevCombatant.isHidden || prevTok.isHidden || isTokenNameHiddenFromPlayers(prevTok,campaign);
@@ -488,32 +476,7 @@ export const InitiativeBar: React.FC = () => {
             activeCombatant.type === 'character' && activeCombatant.referenceId
               ? characters.find((c) => c.id === activeCombatant.referenceId)
               : undefined;
-          const nextStats = nextHero ? computeCharacterStats(nextHero, campaign) : undefined;
-          for (const cid of nextCondIds) {
-            const cond = compendium.conditions.find((c) => c.id === cid);
-            if (!cond?.tickEffect || cond.tickEffect.trigger !== 'start' || !cond.tickEffect.formula.trim()) {
-              continue;
-            }
-            const res = evaluateFormula(cond.tickEffect.formula, nextStats, nextHero);
-            const val = Math.max(1, res.total);
-            const isHeal = cond.tickEffect.mode === 'heal';
-            const dmgType = isHeal ? 'Cura' : cond.tickEffect.damageType || 'Dano';
-            window.setTimeout(() => {
-              applyDamage(nextTok.id, val, isHeal, undefined, dmgType);
-              triggerSlashVfx(nextTok.id, isHeal ? 'heal' : 'hit');
-            }, 180);
-            window.setTimeout(() => {
-              pushCombatLog({
-                category: isHeal ? 'heal' : 'damage',
-                actorName: activeCombatant.name,
-                actorKind: activeCombatant.type === 'character' ? 'hero' : 'monster',
-                actorColor: activeCombatant.color,
-                summary: isHeal
-                  ? `recuperou +${val} PV por ${cond.icon} ${cond.name} (Início do Turno)`
-                  : `sofreu -${val} de ${dmgType} por ${cond.icon} ${cond.name} (Início do Turno)`,
-              });
-            }, 460);
-          }
+          scheduleTicks(nextTok,turnTicks(campaign,nextCondIds,'start',resolvedNextRound,nextHero));
 
           // Elemental Surface start-of-turn damage (Fire / Acid — flying tokens above ground are immune!)
           const standingSurf = groundSurface(nextTokMap, nextTok, [nextTok]);

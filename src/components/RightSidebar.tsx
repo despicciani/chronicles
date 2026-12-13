@@ -1,3 +1,5 @@
+import {tickLabel} from '../shared/turnTicks';
+import {Hourglass} from 'lucide-react';
 import {reviewOutcome} from './stage/OutcomeReview';
 import {concealHealth,outcomeText,targetOutcome} from '../shared/combatOutcome';
 import {chronicleReplays} from '../shared/strikeReels';
@@ -199,7 +201,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
         if (historyQuery) {
           const group = [e,...(groupedEvents.get(e.eventId || '') || [])];
           const matches = group.some(row => searchText(maskHiddenNamesInText(
-            [row.actorName,row.targetName,row.summary,row.detail,film&&sceneName(film),
+            [row.actorName,row.targetName,row.summary,row.detail,row.turnEffect&&tickLabel(row.turnEffect),film&&sceneName(film),
               ...(row.saveResults||row.eventTargets||[]).map(target=>maskHiddenNameForRole(target.name,role,campaign,target.tokenId))
             ].join(' '),role,campaign)).includes(searchText(historyQuery)));
           if (!matches) return false;
@@ -214,6 +216,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
           );
         }
         if (combatFilter === 'effects') {
+          if(e.turnEffect)return true;
           return (
             !!groupedEvents.get(e.eventId || '')?.some(row => row.category === 'condition' || row.category === 'heal') ||
             e.category === 'condition' ||
@@ -635,6 +638,9 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                   >
                     {getCategoryIcon(entry.category)}
                     <div className="min-w-0 flex-1">
+                      {entry.turnEffect&&<div className="chronicle-tick" data-phase={entry.turnEffect.phase}>
+                        <Hourglass size={12}/><span>{tickLabel(entry.turnEffect)}</span>
+                      </div>}
                       <span
                         className={getEntityColorClass(entry.actorKind)}
                         style={
@@ -727,10 +733,10 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                       {correctionButton(entry)}
                       {clips.has(entry.id)&&<ChronicleReplay cue={clips.get(entry.id)!} expanded={watching===entry.id}
                         toggle={()=>watch(watching===entry.id?undefined:entry.id)}/>}
-                      {entry.detail && entry.category === 'damage' && <details className="damage-account">
+                      {entry.detail && (entry.category === 'damage'||entry.turnEffect) && <details className="damage-account">
                         <summary>{entry.vitality?.revision ? 'Ver cálculo original' : 'Ver cálculo'}</summary>{maskHiddenNamesInText(entry.detail, role, campaign)}
                       </details>}
-                      {entry.detail && entry.category !== 'damage' && (
+                      {entry.detail && !entry.turnEffect && entry.category !== 'damage' && (
                         <div className="text-[10px] text-[#8c8374] font-mono-dice truncate mt-0.5">
                           {maskHiddenNamesInText(entry.detail, role, campaign)}
                         </div>

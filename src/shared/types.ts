@@ -1654,6 +1654,7 @@ export type GmTableCommand =
   | { kind: 'kick'; socketId: string };
 
 export interface CombatLogEntry {
+  turnEffect?: {name:string;phase:'start'|'end';round:number};
   conditionVerdict?: 'ended'|'kept'|'skipped'|'choice';
   parcel?: {from:string; to:string; gold:number; items:Array<{name:string;quantity:number;charges?:number}>};
   eventId?: string;

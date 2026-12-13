@@ -16,6 +16,7 @@ function FloatingValue({hit}:{hit:FloatingCombatVfx}){
   const tint=amount&&!ward&&!hit.isHeal?'hit':tone(hit);
   return <div className="v-impact-lane">
     <div className="v-impact-value" data-tone={tint}>
+      {hit.conditionName&&<small className="v-impact-source">{hit.conditionName}</small>}
       <strong data-number={amount>0}>
         {(!amount||ward||hit.state==='down')&&<Icon aria-hidden/>}
         {amount>0?<>{ward&&<span className="sr-only">Absorvido </span>}<span className="v-impact-figure"><span className="v-impact-sign">{hit.isHeal?'+':'−'}</span>{amount}</span><span className="sr-only">{ward?' PV temporários':' PV'}</span></>:impactLabel(hit)}

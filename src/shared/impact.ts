@@ -6,6 +6,7 @@ export interface Impact {
   isHeal:boolean;
   absorbed?:number;
   note?:string;
+  conditionName?:string;
   state?:'immune'|'full'|'dead'|'absorbed'|'recovered'|'down'|'hidden'|'resisted'|'empty';
   afterDuel?:boolean;
 }

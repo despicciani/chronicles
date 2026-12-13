@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 73 · Efeitos por turno
+
+O número que flutua no mapa identifica a condição que causou o dano ou a cura. Na Crônica, procure pelo nome da condição e abra o cálculo para conferir resistência, absorção e cura excedente. Há um registro corrigível por aplicação, identificado pela rodada e pelo início ou fim do turno.
+
 ## Vigília 72 · Resistir no fim do turno
 
 Cada condição com salvaguarda pede seu próprio teste. A faixa no painel mostra a sequência, as dificuldades e os resultados. A fila aguarda a decisão de Inspiração ou de Resistência Lendária antes de continuar. Se o mestre dispensar uma rolagem, a condição permanece e a Crônica registra a dispensa.

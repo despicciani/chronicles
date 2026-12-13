@@ -473,6 +473,7 @@ export interface CampaignContextValue {
       suppressExecution?: boolean;
       skipRevivePenalty?: boolean;
       surfaceTrigger?: SurfaceTrigger;
+      tick?: import('../../shared/turnTicks').TickSource;
       eventId?: string;
       healerCharacterId?: string;
       killerName?: string;

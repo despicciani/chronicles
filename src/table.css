@@ -296,3 +296,12 @@ dialog.effect-clock {
 .effect-clock button[type=submit]:enabled {background:#173e34;color:#a6f6cf;border-color:#539375}
 .effect-clock footer {border-top:1px solid #e0c59228;padding-top:12px;justify-content:center;flex-wrap:wrap}
 .effect-clock footer svg:last-of-type {margin-left:8px}
+
+.chronicle-tick {
+  display:flex;align-items:center;gap:6px;margin:0 0 4px;color:#ddb77b;
+  font:600 11px/1.4 var(--font-ui);overflow-wrap:anywhere;
+}
+.chronicle-tick svg {flex:none}
+.chronicle-tick[data-phase=start] {color:#9acedb}
+.chronicle-tick[data-phase=end] svg {transform:rotate(180deg)}
+.chronicle-tick~.damage-account {margin-top:5px;white-space:normal;overflow-wrap:anywhere;line-height:1.5}

@@ -70,3 +70,8 @@
   background:linear-gradient(#eed3a044,#fff0ccad 65%,#efd995);transform-origin:top center;
   transform:rotate(var(--lead-turn));filter:drop-shadow(0 1px 1px #08060b);z-index:-1
 }
+
+.v-impact-value small.v-impact-source {
+  color:var(--light);margin-bottom:2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  padding:1px 6px;max-width:124px;background:linear-gradient(90deg,transparent,#0b090da8 15% 85%,transparent);
+}

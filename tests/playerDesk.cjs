@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.72').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.73').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -59,6 +59,7 @@ app.whenReady().then(async () => {
     if(process.argv.includes('--ground')||process.argv.includes('--visit')||process.argv.includes('--cluster')||process.argv.includes('--turn-guard')||process.argv.includes('--outcomes'))await run('window.turnTest=true');
     if(reconnect && role==='gm')await run('window.gmRoster=true');
     if(process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--ranged')||process.argv.includes('--melee')||process.argv.includes('--area-scene')||process.argv.includes('--outcomes'))await run("window.testCombat=true;window.drawer=false");
+    if(process.argv.includes('--ticks'))await run('window.turnTest=true;window.testCombat=true;window.drawer=false;window.watchMap=true');
     if(process.argv.includes('--end-saves')||process.argv.includes('--effect-clock'))await run('window.turnTest=true;window.watchMap=true');
     if(process.argv.includes('--focus-review')&&role==='gm')await run('window.focusGM=true');
     await run(result.outputFiles[0].text);
@@ -799,6 +800,44 @@ app.whenReady().then(async () => {
     await until(()=>guest.run("table.myCharacter?.ownerPlayerId==='guest'"),'new owner');
     assert.equal(await guest.run("table.myCharacter.hp"),hp);
     console.log('PASS reserved hero, duplicate import, reconnect and approved transfer');return;
+  }
+  if(process.argv.includes('--ticks')){
+    await gm.run(`table.updateCampaign(c=>{
+      const hurt='cond-envenenado',heal='cond-inspirado';
+      return {...c,characters:c.characters.map((h,i)=>i===0?{...h,activeConditionIds:[hurt],tempHp:2,damageResistances:['Gelo']}:
+        i===1?{...h,hp:h.hp-2,activeConditionIds:[heal]}:h),compendium:{...c.compendium,conditions:c.compendium.conditions.map(d=>
+          d.id===hurt?{...d,tickEffect:{mode:'damage',trigger:'end',formula:'10',damageType:'Gelo'}}:
+          d.id===heal?{...d,tickEffect:{mode:'heal',trigger:'start',formula:'8'}}:d)}};
+    })`);
+    await until(()=>run("table.myCharacter.tempHp===2"),'prepared');
+    const hp='table.campaign.characters.slice(0,2).map(h=>h.hp)';
+    const before=await run(hp);
+    const ticks="table.campaign.combatLog.filter(e=>['damage','heal'].includes(e.category))";
+    await click('[aria-keyshortcuts=Space]');
+    await wait(850);
+    for(const c of [gm,player]){
+      const rows=await c.run(ticks);
+      assert.deepEqual(await c.run("Array.from(document.querySelectorAll('.v-impact-source'),n=>n.textContent).sort()"),['Envenenado','Inspirado']);
+      assert.equal(rows.length,2);
+      assert.deepEqual(rows.map(e=>e.turnEffect?.phase),['end','start']);
+      assert.deepEqual(await c.run(hp),[before[0]-3,before[1]+2]);
+      assert.equal(await c.run('table.campaign.characters[0].tempHp'),0);
+      assert.match(rows[0].summary,/3 PV.*2 absorvidos/);
+      assert.match(rows[1].summary,/\+2 PV/);
+      assert.match(rows[1].detail,/6 de cura excedente/);
+      await c.run("document.querySelector('div.v-chronicle-toggle button').click()");
+      await until(()=>c.run("document.querySelectorAll('.chronicle-tick').length===2"),'two clock rows');
+      await c.run("document.querySelectorAll('.chronicle-tick~details').forEach(el=>el.open=true);void 0");
+    }
+    await gm.w.webContents.capturePage();await wait(350);
+    fs.writeFileSync('release/previews/efeitos73.png',(await gm.w.webContents.capturePage()).toPNG());
+    await gm.run("table.runGmCommand({kind:'correct',entryId:"+ticks+"[0].id,revision:0,amount:6})");
+    for(const c of [gm,player]){
+      await until(()=>c.run("table.campaign.characters[0].hp==="+(before[0]-1)),'corrected with resistance');
+      assert.equal(await c.run(ticks+".filter(e=>e.correctionOf&&e.turnEffect?.phase==='end').length"),1);
+      assert.equal(await c.run("table.campaign.characters[0].tempHp"),0);
+    }
+    console.log('PASS one receipt per condition, resistance, ward, capped heal and correction on both clients');return;
   }
   if(process.argv.includes('--end-saves')){
     await gm.run(`table.updateCampaign(c=>{

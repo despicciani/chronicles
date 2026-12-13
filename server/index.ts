@@ -1,5 +1,6 @@
 import { advanceTimers } from '../src/shared/effectClock';
 import { validWave } from '../src/shared/surfaceWave';
+import { tickReceipt, type TickSource } from '../src/shared/turnTicks';
 import { surfaceSummary, type SurfaceTrigger } from '../src/shared/groundSurface';
 import {heroSeat,matchingHero} from '../src/shared/heroSeat';
 import {playerInitiative,privateTurnId} from '../src/shared/initiativeVisibility';
@@ -2442,6 +2443,7 @@ io.on('connection', (socket) => {
       suppressExecution?: boolean;
       skipRevivePenalty?: boolean;
       surfaceTrigger?: SurfaceTrigger;
+      tick?: TickSource;
     }) => {
       try {
       if (!payload || !payload.targetTokenId || typeof payload.amount !== 'number' || !Number.isFinite(payload.amount)) {
@@ -2839,12 +2841,16 @@ io.on('connection', (socket) => {
             ? 'npc'
             : 'monster';
       const nowIsoLog = new Date().toISOString();
+      const damageCalculation = isHeal ? undefined : describeDamage(amount,damageType,effectiveAmount,
+        affinityModifier,tempHpAbsorbed,prevHpForLog-nextHpForLog);
+      const tick=tickReceipt(campaignState.compendium.conditions,payload.tick,!!isHeal,Math.abs(amount),
+        nextHpForLog-prevHpForLog,tempHpAbsorbed,damageCalculation);
       const newBg3Logs: CombatLogEntry[] =
         isConditionOnlyZeroAmount || isTargetHidden
           ? []
           : [
               {
-                id: `clog-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                id: 'clog-'+crypto.randomUUID(),
                 timestamp: nowIsoLog,
                 category: (isHeal ? 'heal' : 'damage') as 'heal' | 'damage' | 'death' | 'revive',
                 actorName: targetName,
@@ -2855,11 +2861,12 @@ io.on('connection', (socket) => {
                 vitality: { tokenId: foundToken?.id, characterId: targetChar?.id, amount: Math.abs(amount), revision: 0,
                   affinity, hpBefore: prevHpForLog, maxHpBefore: maxHpForLog, tempBefore: targetChar?.tempHp || 0,
                   hpApplied: nextHpForLog - prevHpForLog, tempApplied: -tempHpAbsorbed },
-                detail: !isHeal ? describeDamage(amount, damageType, effectiveAmount, affinityModifier, tempHpAbsorbed, prevHpForLog - nextHpForLog) : undefined,
+                detail: damageCalculation,
                 summary: isHeal
                   ? `recuperou +${healed} PV`
                   : surfaceSummary(payload.surfaceTrigger, damageType, prevHpForLog-nextHpForLog, tempHpAbsorbed,
                       `sofreu -${effectiveAmount} de dano${damageType ? ` (${damageType})` : ''}${affinityNote ? ` (${affinityNote})` : ''}`),
+                ...tick,
               },
             ];
       if (!isTargetHidden && !isConditionOnlyZeroAmount && !isHeal && prevHpForLog > 0 && nextHpForLog <= 0) {
@@ -2970,6 +2977,7 @@ io.on('connection', (socket) => {
       // Broadcast immediately before async debounced disk persist to prevent combat race conditions!
       if (!isConditionOnlyZeroAmount) {
         const impact=impactOf(targetTokenId,prevHpForLog,nextHpForLog,Boolean(isHeal),tempHpAbsorbed,affinity,affinityModifier);
+        if(tick)impact.conditionName=tick.turnEffect.name;
         if(payload.duelImpactId && payload.duelImpactId===liveDuel?.id){
           pendingImpact={duelId:payload.duelImpactId,impact:{...impact,afterDuel:true}};
         }else sendImpact(impact);
