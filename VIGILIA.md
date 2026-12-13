@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 70 · Troca de magia
+
+Ao conjurar outra magia de concentração, confira as condições que vão terminar, o tipo de ação, o custo e o saldo previsto. Cancelar mantém a magia anterior. Se o turno mudar, a mira ficar desatualizada ou o conjurador perder recursos, a janela explica o motivo e pede uma nova escolha. Movimentos fora da área de efeito não interrompem a troca.
+
 ## Vigília 69 · Concentração
 
 Na barra ou na ficha, clique na magia para ver quais condições terminam e quais continuam por outra fonte. Manter fecha sem alterar a mesa. A troca manual do mestre também revisa os efeitos anteriores, inclusive em combates pausados. Se houver um teste de concentração pendente, resolva-o primeiro. As habilidades do compêndio avisam na dica quando substituem uma magia.

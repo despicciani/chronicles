@@ -98,6 +98,8 @@ import {
   syncCampaignDerivedCharacterStats,
   validateTeleportDestination,
 } from '../shared/rulesEngine';
+import { useSpellSwitch } from './campaign/useSpellSwitch';
+import type { SpellSwitch } from '../shared/castReview';
 import { changeFocus, focusChanges } from '../shared/focusChanges';
 import { createStarterCampaign } from '../shared/starterSeed';
 import {
@@ -184,9 +186,15 @@ export type {
 export { useCampaign, useCampaignFields } from './campaign/useCampaign';
 
 async function confirmAbilityConflictIfNeeded(
+  ask:(cast:SpellSwitch)=>Promise<boolean>,
   char: Character | undefined,
   params: {
     abilityName: string;
+    action: ActionEconomyCost;
+    cost?: number;
+    resource?: string;
+    area?: SpellSwitch['area'];
+    item?: string;
     requiresConcentration?: boolean;
     singleTargetOnly?: boolean;
     newTargetTokenId?: string;
@@ -222,11 +230,11 @@ async function confirmAbilityConflictIfNeeded(
   if (params.requiresConcentration && char.concentratingSpell) {
     const currentConcKey = normalizeAbilityKey(char.concentratingSpell);
     if (currentConcKey !== key) {
-      const ok = await openConfirmDialog(
-        `Você já está mantendo concentração em "${char.concentratingSpell}". Conjurar "${params.abilityName}" encerrará a concentração anterior e removerá seus efeitos ativos. Continuar?`,
-        'Substituir Concentração',
-        { confirmLabel: 'Substituir', cancelLabel: 'Cancelar' }
-      );
+      const ok = await ask({
+        id:char.id,from:char.concentratingSpell,to:params.abilityName,
+        action:params.action,cost:params.cost,resource:params.resource,
+        target:params.newTargetTokenId,area:params.area,item:params.item,
+      });
       if (!ok) return { proceed: false, effectsToClear: [] };
       tracked
         .filter((e) => e.isConcentration && e.abilityKey !== key)
@@ -579,6 +587,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const activeDuelRef = useRef<CombatDuelState | null>(null);
   const offlineSaveQueue = useRef(new SavePromptQueue());
   const activeSavePromptRef = useRef<TacticalSavePrompt | null>(null);
+  const {ask:askSpellSwitch,review:spellReview}=useSpellSwitch(campaignRef,roleRef,activeSavePromptRef);
   const startConcentrationPromptRef = useRef<
     | ((payload: {
         tokenId: string;
@@ -2847,7 +2856,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       );
 
       void (async () => {
-        const conflict = await confirmAbilityConflictIfNeeded(char, {
+        const conflict = await confirmAbilityConflictIfNeeded(askSpellSwitch,char, {
+          action:isReadyTrigger?'Reação':actionCost,cost:costMp,resource:resolvedCostResId,item:chargedInventoryEntryId,
           abilityName: title,
           requiresConcentration: shouldSetConcentration,
           singleTargetOnly: isSingleTargetOnly,
@@ -6115,7 +6125,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const resolvedSfxPreset = choice.sfxPreset || matchingAbilityDef?.sfxPreset;
 
       void (async () => {
-        const conflict = paid ? {proceed:true,effectsToClear:[]} : await confirmAbilityConflictIfNeeded(char, {
+        const conflict = paid ? {proceed:true,effectsToClear:[]} : await confirmAbilityConflictIfNeeded(askSpellSwitch,char, {
+          action:isReadyTriggerDuel?'Reação':actionCost,cost:choice.costMp,resource:choice.costResourceId,item:choice.chargedInventoryEntryId,
           abilityName: choice.actionTitle,
           requiresConcentration: shouldSetConcentration,
           singleTargetOnly: isSingleTargetOnly,
@@ -9283,7 +9294,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       void (async () => {
         const conflict = skipCost
           ? { proceed: true, effectsToClear: [] as ActiveTrackedAbilityEffect[] }
-          : await confirmAbilityConflictIfNeeded(char, {
+          : await confirmAbilityConflictIfNeeded(askSpellSwitch,char, {
+              action:isReadyTriggerAoe?'Reação':actionCost,cost:choice.costMp,resource:choice.costResourceId,
+              item:choice.chargedInventoryEntryId,area:{choice,x:originX,y:originY,radius:radiusSquares,angle:angleDeg},
               abilityName: choice.actionTitle,
               requiresConcentration: shouldSetConcentration,
               singleTargetOnly: false,
@@ -11219,6 +11232,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         initiativeCeremony,
         showInitiativeCeremony,
         startCombatFromMap,
+        spellReview,
         activeSavePrompt,
         rollSavePromptTarget,
         rollAllPendingSaveTargets,

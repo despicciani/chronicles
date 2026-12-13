@@ -315,6 +315,7 @@ export interface CampaignContextValue {
   startCombatFromMap: (options?: StartCombatOptions) => void;
 
   // Phase 2: Unified Hybrid Save Prompts (Traps, AoE, Concentration) & RP Chat / Whispers
+  spellReview?: import('./useSpellSwitch').SpellSwitchRequest;
   activeSavePrompt: TacticalSavePrompt | null;
   rollSavePromptTarget: (tokenId: string) => void;
   rollAllPendingSaveTargets: (scope?:{promptId:string;absentOnly?:boolean}) => void;

@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.69').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.70').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -36,7 +36,7 @@ app.whenReady().then(async () => {
     front.pipe(back).pipe(front);
   });
   if (reconnect) await new Promise(resolve=>bridge.listen(0,'127.0.0.1',resolve));
-  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {Socket} from 'socket.io-client'; const emit=Socket.prototype.emit;Socket.prototype.emit=function(event,...args){if(window.csTest)window.reactionSocket=this;if(window.dropSpellReply && event==='spell:take')args[1]=()=>{window.lostSpell=true};return emit.call(this,event,...args)};import {PlayerCharacterSetupModal} from './src/components/PlayerCharacterSetupModal'; import {LocalNotesArchive} from './src/components/LocalNotesArchive';import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {TopHeader} from './src/components/TopHeader';import {SessionLink} from './src/components/SessionLink'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {DialogueStage} from './src/components/stage/DialogueStage';import {FocusControl} from './src/components/FocusControl';import {CinematicOverlays} from './src/components/CinematicOverlays';import {FallPanel} from './src/components/FallPanel';import {CounterspellPanel} from './src/components/CounterspellPanel';import {PolyhedralDiceOverlay} from './src/components/PolyhedralDiceOverlay';import {InitiativeCeremonyOverlay} from './src/components/InitiativeCeremonyOverlay'; import {InitiativeBar} from './src/components/InitiativeBar'; import {MapVisitProvider} from './src/components/stage/MapVisit'; import {StageCanvas} from './src/components/StageCanvas';import {makeParcel,vaultStock} from './src/shared/parcel';window.vaultStock=vaultStock;window.makeParcel=makeParcel;window.fixture=campaignFixture; function Probe(){const [archive,showArchive]=React.useState(false);window.closeArchive=()=>showArchive(false);window.table=useCampaign();if(window.delayed){const hits=table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel);if(hits.length)window.delayed.push([hits.length,!!table.activeDuel,hits[0].id])}return !window.table.inLobby?React.createElement(React.Fragment,null,window.focusGM&&table.campaign.characters[0]&&React.createElement(FocusControl,{hero:table.campaign.characters[0],sheet:true}),window.healTest&&React.createElement(CinematicOverlays),window.fallTest&&React.createElement(FallPanel),window.csTest&&React.createElement(CounterspellPanel),window.csTest&&React.createElement(PolyhedralDiceOverlay),window.seatTest&&!window.table.myCharacter&&React.createElement(PlayerCharacterSetupModal),window.turnTest&&React.createElement(InitiativeBar),window.openingTest&&React.createElement(InitiativeCeremonyOverlay),window.gmRoster&&React.createElement(TopHeader,{activeModal:null,setActiveModal:()=>{}}),React.createElement(SessionLink,{onChronicle:()=>window.opened=true}),React.createElement(StrikeAudience),React.createElement(DialogueStage),(window.table.myCharacter||window.watchMap)?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{onOpenNotesArchive:()=>showArchive(true)}),archive&&React.createElement(LocalNotesArchive,{onClose:window.closeArchive}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),(window.chatTest||window.testCombat)&&React.createElement(RightSidebar,{open:window.chatTest||window.drawer,onOpen:()=>{window.drawer=true;table.setSecretRoll(true)}}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(MapVisitProvider,null,React.createElement(Probe))));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
+  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {Socket} from 'socket.io-client'; const emit=Socket.prototype.emit;Socket.prototype.emit=function(event,...args){if(window.csTest)window.reactionSocket=this;if(window.dropSpellReply && event==='spell:take')args[1]=()=>{window.lostSpell=true};return emit.call(this,event,...args)};import {PlayerCharacterSetupModal} from './src/components/PlayerCharacterSetupModal'; import {LocalNotesArchive} from './src/components/LocalNotesArchive';import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {TopHeader} from './src/components/TopHeader';import {SessionLink} from './src/components/SessionLink'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {DialogueStage} from './src/components/stage/DialogueStage';import {FocusControl,SpellReviewHost} from './src/components/FocusControl';import {CinematicOverlays} from './src/components/CinematicOverlays';import {FallPanel} from './src/components/FallPanel';import {CounterspellPanel} from './src/components/CounterspellPanel';import {PolyhedralDiceOverlay} from './src/components/PolyhedralDiceOverlay';import {InitiativeCeremonyOverlay} from './src/components/InitiativeCeremonyOverlay'; import {InitiativeBar} from './src/components/InitiativeBar'; import {MapVisitProvider} from './src/components/stage/MapVisit'; import {StageCanvas} from './src/components/StageCanvas';import {makeParcel,vaultStock} from './src/shared/parcel';window.vaultStock=vaultStock;window.makeParcel=makeParcel;window.fixture=campaignFixture; function Probe(){const [archive,showArchive]=React.useState(false);window.closeArchive=()=>showArchive(false);window.table=useCampaign();if(window.delayed){const hits=table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel);if(hits.length)window.delayed.push([hits.length,!!table.activeDuel,hits[0].id])}return !window.table.inLobby?React.createElement(React.Fragment,null,React.createElement(SpellReviewHost),window.focusGM&&table.campaign.characters[0]&&React.createElement(FocusControl,{hero:table.campaign.characters[0],sheet:true}),window.healTest&&React.createElement(CinematicOverlays),window.fallTest&&React.createElement(FallPanel),window.csTest&&React.createElement(CounterspellPanel),window.csTest&&React.createElement(PolyhedralDiceOverlay),window.seatTest&&!window.table.myCharacter&&React.createElement(PlayerCharacterSetupModal),window.turnTest&&React.createElement(InitiativeBar),window.openingTest&&React.createElement(InitiativeCeremonyOverlay),window.gmRoster&&React.createElement(TopHeader,{activeModal:null,setActiveModal:()=>{}}),React.createElement(SessionLink,{onChronicle:()=>window.opened=true}),React.createElement(StrikeAudience),React.createElement(DialogueStage),(window.table.myCharacter||window.watchMap)?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{onOpenNotesArchive:()=>showArchive(true)}),archive&&React.createElement(LocalNotesArchive,{onClose:window.closeArchive}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),(window.chatTest||window.testCombat)&&React.createElement(RightSidebar,{open:window.chatTest||window.drawer,onOpen:()=>{window.drawer=true;table.setSecretRoll(true)}}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(MapVisitProvider,null,React.createElement(Probe))));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
     await w.loadURL((reconnect && role==='player' ? 'http://127.0.0.1:'+bridge.address().port : url)+'/api/network-info');
@@ -798,6 +798,58 @@ app.whenReady().then(async () => {
     await until(()=>guest.run("table.myCharacter?.ownerPlayerId==='guest'"),'new owner');
     assert.equal(await guest.run("table.myCharacter.hp"),hp);
     console.log('PASS reserved hero, duplicate import, reconnect and approved transfer');return;
+  }
+  if(process.argv.includes('--cast-focus')){
+    await gm.run(`table.updateCampaign(c=>{
+      const [a,b]=c.characters;
+      const effect={abilityKey:'bênção',conditionId:'cond-abencoado',targetCharacterIds:[b.id],
+        targetTokenIds:['t1'],targetNames:[b.name],isConcentration:true,abilityName:'Bênção'};
+      return {...c,characters:c.characters.map((h,i)=>i===0?{...h,concentratingSpell:'Bênção',activeTrackedEffects:[effect]}:i===1?{...h,activeConditionIds:['cond-abencoado']}:h),
+        compendium:{...c.compendium,abilities:[...c.compendium.abilities,{id:'storm',name:'Véu Lunar',actionType:'Padrão',requiresConcentration:true,costMp:2}]}};
+    })`);
+    await until(()=>run("table.myCharacter.concentratingSpell==='Bênção'"),'blessing');
+    const choice="{actionTitle:'Véu Lunar',attackerName:table.myCharacter.name,attackerTokenId:'t0',attackerCharacterId:table.myCharacter.id,attackerColor:'#ffffff',range:'18m',damageFormula:'4',damageType:'Fogo',costMp:2,actionCost:'Padrão',diceSkin:'gold'}";
+    const area="table.castAoEAbility({..."+choice+",aoeShape:'sphere',aoeSizeMeters:1},5.5,2.5,0)";
+    const single="table.startCombatDuel("+choice+",table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[1])";
+    const self="table.rollCharacterAction({characterId:table.myCharacter.id,title:'Véu Lunar',range:'Pessoal',costMp:2,actionCost:'Padrão'})";
+    const review='.focus-review[open]';
+    const check="table.campaign.characters[0].mp===6&&table.campaign.characters[0].concentratingSpell==='Bênção'&&table.campaign.combat.combatants[0].actionAvailable&&table.campaign.characters[1].activeConditionIds.includes('cond-abencoado')";
+    for(const cast of [self,area,single]){
+      await run(cast+';void 0');
+      await until(()=>run("!!document.querySelector('.focus-review[open] li')"),cast);
+      assert.match(await run("document.querySelector('.cast-cost').textContent"),/Ação.*6 → 4/);
+      if(cast===area)await shot('troca70');
+      await click(review+' footer button');
+      for(const c of [player,gm])assert.ok(await c.run(check));
+    }
+    await run(single+';void 0');
+    await until(()=>run("!!document.querySelector('.focus-review[open]')"),'target');
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t1'?{...t,x:t.x+1}:t)}))}))");
+    await until(()=>run("document.querySelector('.focus-review[open] footer button:last-child')?.disabled"),'stale aim');
+    await click(review+' footer button');
+    await run(area+';void 0');
+    await until(()=>run("!!document.querySelector('.focus-review[open]')"),'area review');
+    const move=(x)=>gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t1'?{...t,x:"+x+"}:t)}))}))");
+    await move(9);
+    await until(()=>run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[1].x===9"),'outside');
+    assert.equal(await run("document.querySelector('.focus-review footer button:last-child').disabled"),false);
+    await move(5);
+    await until(()=>run("document.querySelector('.focus-review[open] footer button:last-child')?.disabled"),'entered circle');
+    await click(review+' footer button');
+    await move(9);
+    await until(()=>run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[1].x===9"),'outside again');
+    await run(area+';void 0');
+    await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,round:2}}))");
+    await until(()=>run("document.querySelector('.focus-review[open] footer button:last-child')?.disabled"),'changed turn');
+    await click(review+' footer button');
+    assert.ok(await run(check));
+    await run(area+';void 0');
+    await click(review+' footer button:last-child');
+    for(const c of [player,gm]){
+      await until(()=>c.run("table.campaign.characters[0].mp===4"),'mana');
+      assert.ok(await c.run("table.campaign.characters[0].concentratingSpell==='Véu Lunar'&&!table.campaign.combat.combatants[0].actionAvailable&&!table.campaign.characters[1].activeConditionIds.includes('cond-abencoado')"));
+    }
+    console.log('PASS cancel self, area, single, moved target; confirmed area spends once and clears blessing');return;
   }
   if(process.argv.includes('--focus-review')){
     await gm.run(`table.updateCampaign(c=>{

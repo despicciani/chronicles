@@ -22,6 +22,7 @@ import { LocalNotesArchive } from './components/LocalNotesArchive';
 import { PlayerActionHUD } from './components/PlayerActionHUD';
 import { PlayerCharacterSetupModal } from './components/PlayerCharacterSetupModal';
 import { PolyhedralDiceOverlay } from './components/PolyhedralDiceOverlay';
+import { SpellReviewHost } from './components/FocusControl';
 import { PromptDialogHost } from './components/PromptDialog';
 import { QuestLogModal } from './components/QuestLogModal';
 import { RightSidebar } from './components/RightSidebar';
@@ -275,6 +276,7 @@ export function App() {
       <MapVisitProvider><TabletopWorkspace /></MapVisitProvider>
       <EntitySheetHost />
       <PromptDialogHost />
+      <SpellReviewHost />
     </CampaignProvider>
   );
 }

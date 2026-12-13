@@ -257,3 +257,6 @@ dialog.focus-review {
 .focus-review footer button:last-child {background:#351f22;border-color:#975248;color:#ffc8b7}
 .focus-review footer button:hover {filter:brightness(1.3)}
 .focus-review footer button:disabled {opacity:.45;cursor:default}
+
+.focus-review .cast-cost {display:flex;gap:10px;align-items:center;justify-content:center;color:#e2c58d;font-size:13px;margin-top:14px}
+.focus-review .cast-cost span {font-variant-numeric:tabular-nums;color:#9ed5ec}
