@@ -1,3 +1,4 @@
+import {resolveShove,preserveShove,type ShoveCommand} from '../src/shared/shove';
 import {giveAid,preserveAid,type AidRequest} from '../src/shared/aid';
 import {resolveHide,preserveStealth,type HideCommand} from '../src/shared/stealth';
 import {changeCarriedLight,preserveCarriedLights,type LightChoice} from '../src/shared/carriedLight';
@@ -2120,7 +2121,7 @@ io.on('connection', (socket) => {
       const incomingView = isSocketGm(socket.id)
         ? nextState
         : preserveGmSecretsOnPlayerPatch(nextState, campaignState, connectedPlayers.get(socket.id));
-      const maneuverView=preserveStealth(campaignState,preserveAid(campaignState,incomingView));
+      const maneuverView=preserveStealth(campaignState,preserveAid(campaignState,preserveShove(campaignState,incomingView)));
       const staleManeuver=maneuverView!==incomingView;
       const incomingLights=preserveCarriedLights(campaignState,maneuverView);
       const incomingSafe=preserveDoors(campaignState,incomingLights,isSocketGm(socket.id));
@@ -4504,6 +4505,25 @@ io.on('connection', (socket) => {
     if(!hero)throw Error('Escolha um herói.');
     return hero.id;
   }
+  socket.on('shove:roll',(q:ShoveCommand,reply:(message:string)=>void)=>{
+    if(!q||typeof reply!=='function')return;
+    try{
+      const owner=roomHeroId();
+      if(liveDuel||liveCounterspell&&!liveCounterspell.resolved)throw Error('Termine o confronto atual.');
+      const {state,entry,moved,shoveAngle}=resolveShove(campaignState,q,owner,connectedPlayers.get(socket.id)!.playerId,crypto.randomUUID());
+      campaignState=state;
+      if(moved)recentMoveAuthority.delete(q.targetId);
+      broadcastCampaignUpdated();
+      schedulePersistState(100);
+      for(const [sid,client] of io.sockets.sockets){
+        if(entry.isSecret&&!isSocketGm(sid)&&sid!==socket.id)continue;
+        client.emit('roll:new',entry);
+        client.emit('vfx:slash',{tokenId:q.targetId,kind:moved?'hit':'block',shoveAngle});
+      }
+      reply('');
+    }catch(e){reply((e as Error).message);}
+  });
+
   socket.on('aid:give',(q:AidRequest,reply:(reason:string)=>void)=>{
     if(!q||typeof reply!=='function')return;
     try{

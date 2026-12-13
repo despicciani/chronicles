@@ -52,6 +52,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 164 · Empurrar
+
+- Passe o mouse sobre um alvo adjacente para ver a direção e o destino. Clique para fixar, confira o terreno e use **Rolar Atletismo**. Esc cancela sem custo.
+- O destino precisa comportar o token inteiro. Paredes, portas fechadas, bordas e outros tokens na mesma altura podem bloquear o empurrão antes de gastar a ação bônus.
+- Os dois d20 aparecem juntos na tela de quem rola. O mestre e os jogadores veem a reação no mapa. A Crônica registra o desfecho e o deslocamento de uma casa na escala da mesa.
+- A mesa confere novamente a posição e o turno e aceita uma única resposta. Um empurrão válido gasta uma ação bônus mesmo quando o alvo resiste.
+
 ## Vigília 163 · Ajudar
 
 - No combate, escolha **Ajudar** na barra ou nas manobras do token. Clique no retrato de um aliado próximo ou na miniatura com aro verde. Esc, botão direito ou × cancelam a escolha sem gasto.

@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.163').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.164').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -60,14 +60,14 @@ app.whenReady().then(async () => {
     w.webContents.on('console-message',(_,level,message)=>{if(level>=3)console.log(message)});
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
-    if(process.argv.includes('--aid')||process.argv.includes('--stealth')||process.argv.includes('--carried')||process.argv.includes('--lamp')||process.argv.includes('--findings')||process.argv.includes('--traps')||process.argv.includes('--passage')||process.argv.includes('--cache')||process.argv.includes('--doors'))await run('window.watchMap=true');
+    if(process.argv.includes('--shove')||process.argv.includes('--aid')||process.argv.includes('--stealth')||process.argv.includes('--carried')||process.argv.includes('--lamp')||process.argv.includes('--findings')||process.argv.includes('--traps')||process.argv.includes('--passage')||process.argv.includes('--cache')||process.argv.includes('--doors'))await run('window.watchMap=true');
     if(process.argv.includes('--music-return')||process.argv.includes('--foley')||process.argv.includes('--music-blend'))await run('window.soundTest=true;window.watchMap=true');
-    if(!process.argv.includes('--aid')&&!process.argv.includes('--stealth')&&!process.argv.includes('--carried')&&!process.argv.includes('--lamp')&&!process.argv.includes('--findings')&&!process.argv.includes('--traps')&&!process.argv.includes('--passage')&&!process.argv.includes('--cache')&&!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
+    if(!process.argv.includes('--shove')&&!process.argv.includes('--aid')&&!process.argv.includes('--stealth')&&!process.argv.includes('--carried')&&!process.argv.includes('--lamp')&&!process.argv.includes('--findings')&&!process.argv.includes('--traps')&&!process.argv.includes('--passage')&&!process.argv.includes('--cache')&&!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
     if(process.argv.includes('--entrance')||process.argv.includes('--scene-clocks')||process.argv.includes('--radar')||process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
     if(process.argv.includes('--bookmarks')||process.argv.includes('--scene-cast'))await run('window.watchMap=true');
-    if(process.argv.includes('--gm-attack')||process.argv.includes('--save-roster')||process.argv.includes('--cues'))await run('window.watchMap=true;window.csTest=true');
+    if(process.argv.includes('--shove')||process.argv.includes('--gm-attack')||process.argv.includes('--save-roster')||process.argv.includes('--cues'))await run('window.watchMap=true;window.csTest=true');
     if(process.argv.includes('--seats'))await run(role==='gm'?'window.watchMap=true':'window.seatTest=true');
     if(process.argv.includes('--opening'))await run('window.openingTest=true;window.watchMap=true');
     if(process.argv.includes('--fall-panel'))await run('window.fallTest=true');
@@ -113,6 +113,50 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--shove')){
+    const m="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId)";
+    const actor="table.campaign.combat.combatants.find(b=>b.tokenId==='t0')";
+    await gm.run("table.updateCampaign(c=>({...c,settings:{...c.settings,gridSquareMeters:1},maps:c.maps.map(m=>m.id===c.activeMapId?{...m,darknessEnabled:false,fogEnabled:false,terrainCells:{'4,2':'wall'},elementalSurfaces:{'4,2':'fire'}}:m)}))");
+    await until(()=>run(m+".terrainCells['4,2']==='wall'"),'wall');
+    const choose=async fn=>{
+      await fn("table.performCombatManeuver('shove','t0');void 0");
+      await until(()=>fn("!!document.querySelector('.v-shove')"),'shove guide');
+      await fn("document.querySelector('[data-voice-anchor=t1]').dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true}));void 0");
+    };
+    await choose(run);
+    await until(()=>run("document.querySelector('.v-shove').textContent.includes('parede')"),'wall preview');
+    assert.ok(!await run("document.querySelector('.vs-roll')"));
+    await click('.v-shove header button');
+    assert.equal(await gm.run(actor+".bonusActionAvailable"),true);
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id===c.activeMapId?{...m,terrainCells:{}}:m)}))");
+    await until(()=>run("!"+m+".terrainCells['4,2']"),'wall removed');
+    await Promise.all([choose(run),choose(gm.run)]);
+    for(const fn of [run,gm.run])await until(()=>fn("!!document.querySelector('.vs-roll')"),'chosen destination');
+    assert.ok(await run("document.querySelector('.v-shove').innerText.includes('1 m')&&!!document.querySelector('.v-shove [data-contact=fire]')"));
+    for(let i=0;i<4;i++){w.webContents.invalidate();await w.webContents.capturePage();await wait(170)}
+    const b=await run("(()=>{const b=document.querySelector('.v-shove').getBoundingClientRect();return {x:Math.max(0,Math.floor(b.left)-10),y:Math.max(0,Math.floor(b.top)-10),width:Math.ceil(b.width)+20,height:Math.ceil(b.height)+20}})()");
+    const img=await w.webContents.capturePage();
+    fs.writeFileSync('release/previews/empurrar164.png',img.crop(b).toPNG());
+    fs.writeFileSync('release/previews/impacto164.png',img.toPNG());
+    await Promise.all([run("document.querySelector('.vs-roll').click()"),gm.run("document.querySelector('.vs-roll').click()")]);
+    for(const fn of [gm.run,run]){
+      await until(()=>fn(actor+".bonusActionAvailable===false"),'one bonus');
+      assert.equal(await fn("table.campaign.rollLog.filter(e=>e.title.startsWith('Empurrar ·')).length"),1);
+      assert.ok(await fn("table.campaign.rollLog[0].details.includes('Empurrado')===("+m+".tokens[1].x===4)"));
+    }
+    for(const fn of [gm.run,run])assert.ok(await fn("document.querySelector('.vs-impact')?.dataset.moved===String("+m+".tokens[1].x===4)"));
+    const win=await run("!!document.querySelector('.vs-result')")?w:gm.w;
+    await until(async()=>{win.webContents.invalidate();await win.webContents.capturePage();return win.webContents.executeJavaScript("!!document.querySelector('.vs-result [data-winner=true]')")},'opposed dice settled');
+    for(let i=0;i<3;i++){win.webContents.invalidate();await win.webContents.capturePage();await wait(160)}
+    const box=await win.webContents.executeJavaScript("(()=>{const b=document.querySelector('.vs-result').closest('section').getBoundingClientRect();return {x:Math.max(0,Math.floor(b.left)-10),y:Math.max(0,Math.floor(b.top)-10),width:Math.ceil(b.width)+20,height:Math.ceil(b.height)+20}})()");
+    await win.webContents.capturePage();await wait(220);
+    fs.writeFileSync('release/previews/disputa164.png',(await win.webContents.capturePage()).crop(box).toPNG());
+    const result=await win.webContents.executeJavaScript("document.querySelector('.vs-result').innerText");
+    assert.match(result,await run(m+".tokens[1].x===4")?/Empurrado 1 m/:/Alvo resistiu/);
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===0?{...h,gold:244}:h),maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,tokens:m.tokens.map(t=>t.id!=='t1'?t:{...t,x:3,shoveRevision:undefined})}),combat:{...c.combat,combatants:c.combat.combatants.map(b=>b.tokenId!=='t0'?b:{...b,lastShoveId:undefined,bonusActionAvailable:true,bonusActionsRemaining:1})}}))");
+    for(const fn of [gm.run,run])await until(()=>fn("table.campaign.characters[0].gold===244&&"+actor+".bonusActionAvailable===false&&table.campaign.rollLog[0].details.includes('Empurrado')===("+m+".tokens[1].x===4)"),'late sheet');
+    console.log('PASS shove wall, cancel, preview, fire, scale, concurrent GM, result and displacement');return;
+  }
   if(process.argv.includes('--aid')){
     await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,ownerPlayerId:'ally'}:h),maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,darknessEnabled:false,fogEnabled:false,tokens:[m.tokens[0],{...m.tokens[1],faction:'ally'},...['Guarda de prata','Vigia do norte','Oculto'].map((name,i)=>({...m.tokens[1],referenceId:'mon-esqueleto',type:'monster',name,id:'guard'+i,x:2+2*(i%2),y:i===2?1:3,hp:10,faction:i===1?'enemy':'ally',isHidden:i===2}))]})}))");
     const witness=await open('player','ally');

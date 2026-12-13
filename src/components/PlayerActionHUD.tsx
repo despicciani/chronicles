@@ -3790,7 +3790,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 {
                   id: 'shove' as const,
                   label: 'Empurrar',
-                  sub: 'Bônus • 1,5m',
+                  sub: 'Bônus • 1 casa',
                   icon: <Swords className="w-3.5 h-3.5 text-[#e07a7d]" />,
                   disabled: !canManeuverTurn || heroCombatant?.bonusActionAvailable === false,
                 },

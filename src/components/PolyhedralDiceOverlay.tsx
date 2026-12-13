@@ -363,7 +363,8 @@ export const PolyhedralDiceOverlay: React.FC = () => {
 
   useEffect(() => {
     if (!latestRollForOverlay || activeCutIn) return;
-    const dice = latestRollForOverlay.rolledDice || [];
+    const dice = [...(latestRollForOverlay.rolledDice || [])];
+    if(latestRollForOverlay.shoveResult)dice.push(latestRollForOverlay.shoveResult.defense);
     if (dice.length === 0) return;
 
     setRolling(true);
@@ -397,7 +398,8 @@ export const PolyhedralDiceOverlay: React.FC = () => {
     ? pendingManualRoll.allowAdvantageToggle
       ? buildPreviewDiceForFormula(pendingManualRoll.formula, chosenManualMode)
       : pendingManualRoll.previewDice
-    : log!.rolledDice!;
+    : log!.shoveResult?[log!.rolledDice![0],log!.shoveResult.defense]:log!.rolledDice!;
+  const contest=log?.shoveResult;
   const healing=healingResult(log,campaign,role==='gm');
   const defenseId = pendingManualRoll?.defenseTargetId || (log?.hitStatus ? log.targetTokenId : undefined);
   const defender = defenseId && campaign.maps.flatMap(map => map.tokens).find(token => token.id === defenseId);
@@ -448,14 +450,24 @@ export const PolyhedralDiceOverlay: React.FC = () => {
           </header>
         <div className="roll-chart roll-felt" data-many={dice.length > 2} style={{'--pool-columns': columns || 1} as React.CSSProperties}>
           <div className="roll-pool">
-            {dice.map((die,i) => <PolyhedronShape key={i} die={die} skin={roll.diceSkin || 'gold'}
+            {dice.map((die,i) => <PolyhedronShape key={i} die={contest?{...die,label:i?'Defesa':'Atletismo'}:die}
+              skin={contest&&i?(roll.diceSkin==='ice'?'fire':'ice'):roll.diceSkin || 'gold'}
               rolling={Boolean(log && rolling)} displayValue={ready ? `d${die.sides}` : rolling ? tickValues[i] || die.value : die.value}
               isCritDie={settled && !die.discarded && die.sides===20 && die.value===20}
               isFumbleDie={settled && !die.discarded && die.sides===20 && die.value===1}
               onClick={ready ? launch : undefined}/>)}
           </div>
         </div>
-        <div className="roll-record">
+        {contest&&log?<div className="vs-result" aria-live="polite" data-moved={contest.moved}>
+          <div>{[log.total,contest.total].map((total,i)=>{
+            const bonus=total-dice[i].value;
+            return <div key={i} data-winner={settled&&(i===0)===contest.moved}>
+              <small>{settled?dice[i].value+(bonus<0?' − ':' + ')+Math.abs(bonus):'1d20'}</small>
+              <strong>{settled?total:'…'}</strong>
+            </div>;
+          })}</div>
+          <b>{settled?contest.moved?'Empurrado '+contest.distance:'Alvo resistiu':'Disputando…'}</b>
+        </div>:<div className="roll-record">
           <div className="roll-equation"><span aria-hidden="true"/><code>{showSum ? <>{kept[0].value} <em>{modifier < 0 ? "−" : "+"}</em> {Math.abs(modifier)}</> : formula}</code><span aria-hidden="true"/></div>
           {pendingManualRoll?.allowAdvantageToggle && <fieldset className="roll-modes"><legend>Modo de lançamento</legend>
             {rollModes.map(({value,label,Icon})=><button key={value} type="button" aria-pressed={chosenManualMode===value}
@@ -487,7 +499,7 @@ export const PolyhedralDiceOverlay: React.FC = () => {
                 {log.targetName && log.hitStatus && <p>Alvo · {maskHiddenNameForRole(log.targetName,role,campaign,log.targetTokenId)}</p>}
               </>}
             </div>}
-        </div>
+        </div>}
         <button type="button" className="roll-close" aria-label={ready ? 'Cancelar rolagem' : 'Fechar resultado'}
           hidden={holdResult} onClick={e=>{e.stopPropagation();close?.()}}><X size={17}/></button>
       </section>

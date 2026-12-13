@@ -7,6 +7,8 @@ import './stage/map-labels.css';
 import {DeploymentLayer} from './stage/DeploymentLayer';
 import {useNameplates} from './stage/useNameplates';
 import {revealStealth} from '../shared/stealth';
+import {shovePlan} from '../shared/shove';
+import {ShoveGuide,ShovePath,ShoveImpact} from './stage/ShoveGuide';
 import {AidMark,useAidPicker} from './stage/AidPicker';
 import {StealthWatch,VeilBreak} from './stage/StealthWatch';
 import {CarriedAura,LightSelector,LightShortcut} from './stage/CarriedLight';
@@ -450,6 +452,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   const [wallBrushShape, setWallBrushShape] = useState<WallCellShape>('full');
   const [wallBrushOpacity, setWallBrushOpacity] = useState<number>(1);
   const [wallHoverCell, setWallHoverCell] = useState<{ x: number; y: number } | null>(null);
+  const [shoveLock,setShoveLock]=useState<{id:string;stamp:string}>();
+  useEffect(()=>{setShoveLock(undefined);},[pendingAttackChoice,activeMap?.id]);
   const [aimPoint, setAimPoint] = useState<{ x: number; y: number } | null>(null);
   const [aimAngle, setAimAngle] = useState(0);
   const teleportHoverCell = choosingDestination ? aimPoint : null;
@@ -1438,6 +1442,12 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       const point = aimAt(getCellFromEvent(e));
       if (choosingDestination) return placeDestination(pendingAttackChoice, point.x, point.y);
       return castAoEAbility(pendingAttackChoice, point.x, point.y, aimAngle);
+    }
+    if(pendingAttackChoice.isShoveManeuver){
+      if(!target||!caster||!visibleTarget(target)){setShoveLock(undefined);return;}
+      const plan=shovePlan(campaign,activeMap,caster,target);
+      setShoveLock({id:target.id,stamp:plan.stamp});
+      return;
     }
     if (target) return startCombatDuel(pendingAttackChoice, target);
   }
@@ -2506,6 +2516,11 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     const size=getConditionVisualTransform(linked?.activeConditionIds||t.activeConditionIds||[],campaign).size??t.size;
     return canSeeFootprint(t,size,!!myCharacter&&(linked?.id===myCharacter.id||t.controlledByCharacterId===myCharacter.id));
   }
+  const shoving=pendingAttackChoice?.isShoveManeuver;
+  const shoveTarget=shoving?activeMap.tokens.find(t=>t.id===(shoveLock?.id??hoveredTokenId)&&visibleTarget(t)):undefined;
+  const shove=shoveTarget&&caster?shovePlan(campaign,activeMap,caster,shoveTarget):undefined;
+  const shoveLocked=!!shove&&shoveLock?.stamp===shove.stamp;
+  const shoveSurface=shove&&!shove.reason?groundSurface(activeMap,shove.b,[{x:shove.x,y:shove.y}],surfaceVisible):undefined;
   const visitTargets:Record<string,string>={}
   if(role==='player'&&myCharacter&&myCharacter.hp>0){
     for(const h of campaign.characters){
@@ -4333,7 +4348,12 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       </div>
 
       {aid?.panel}
-      {pendingAttackChoice && <TargetingGuide
+      {pendingAttackChoice&&shoving&&<ShoveGuide plan={shove} locked={shoveLocked} surface={shoveSurface} config={activeMap.surfaceConfig}
+        label={shove?maskHiddenNameForRole(shove.b.name,role,campaign,shove.b.id):''}
+        ally={!!shove&&areTokensAllied(shove.a,shove.b,campaign.npcs)}
+        cancel={()=>setPendingAttackChoice(null)}
+        confirm={()=>{if(shove&&shoveTarget&&shoveLocked&&!shove.reason)startCombatDuel({...pendingAttackChoice,shoveStamp:shove.stamp},shoveTarget);}}/>}
+      {pendingAttackChoice && !shoving && <TargetingGuide
         reaction={reaction && <ReactionHint combo={reaction.combo} count={reactionIds.size}/>}
         terrain={landingSurface && <SurfaceHint kind={landingSurface} config={activeMap.surfaceConfig} teleport={!landing?.jumping}/>}
         landing={landing} placed={!!aimPoint} angle={aimAngle} action={pendingAttackChoice} squareMeters={sqMeters} targets={aimNames} relations={[...areaTargets.values()]} exposed={[...exposed.values()]} blocked={blockedArea}
@@ -5445,7 +5465,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                 })()}
 
                 {/* Live Tactical Targeting Sightline SVG when hovering enemy in pendingAttackChoice */}
-                {pendingAttackChoice && !choosingDestination && !pendingAttackChoice.aoeShape && hoveredTokenId && (() => {
+                {pendingAttackChoice && !shoving && !choosingDestination && !pendingAttackChoice.aoeShape && hoveredTokenId && (() => {
                   const atkTok =
                     (pendingAttackChoice.attackerTokenId &&
                       activeMap.tokens.find((t) => t.id === pendingAttackChoice.attackerTokenId)) ||
@@ -5949,6 +5969,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
               })}
             </div>
 
+            {shove&&<ShovePath plan={shove} cell={cellPx} surface={shoveSurface} locked={shoveLocked}/>}
             {role==='gm'&&<div ref={traceLayer} className="absolute inset-0 pointer-events-none z-10"/>}
             {/* Visual Concentration Arcane Tethers (Caster -> Concentrating Spell Targets) */}
             {(() => {
@@ -6622,11 +6643,12 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       key={s.id}
                       className="absolute inset-[-12px] pointer-events-none flex items-center justify-center z-30"
                     >
-                      {s.kind === 'hit' && <svg viewBox="0 0 100 100" className="token-contact">
+                      {s.shoveAngle!=null&&<ShoveImpact angle={s.shoveAngle} moved={s.kind==='hit'}/>}
+                      {s.shoveAngle==null&&s.kind === 'hit' && <svg viewBox="0 0 100 100" className="token-contact">
                         <circle cx="50" cy="50" r="36" fill="#ffd59122" stroke="#ffd198" strokeWidth="2" strokeDasharray="19 38" />
                       </svg>}
                       {s.kind === 'miss' && <span className="token-miss">Errou</span>}
-                      {s.kind === 'block' && <span className="token-miss token-block-caption">Bloqueou</span>}
+                      {s.kind === 'block' && <span className="token-miss token-block-caption">{s.shoveAngle==null?'Bloqueou':'Resistiu'}</span>}
                       {s.kind === 'heal' && (
                         <div className="w-[76%] h-[76%] rounded-full shadow-[inset_0_-12px_16px_#67ebac88] animate-impact-ripple" />
                       )}

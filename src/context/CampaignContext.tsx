@@ -31,6 +31,7 @@ import {rangedAttack} from '../shared/attackRange';
 import { duelProjectile, completedStrike, weaponAccess, weaponAttackFormula } from '../shared/weaponRules';
 import {crossPassage,type Crossing} from '../shared/passage';
 import { compatibleVersion, TABLE_VERSION, versionMessage } from '../shared/version';
+import {resolveShove} from '../shared/shove';
 import {aidChoice,giveAid,spendAid,type AidChoice} from '../shared/aid';
 import { resolveJump } from '../shared/combatManeuvers';
 import {signalLifetime,type SignalReceipt} from '../shared/mapSignals';
@@ -78,8 +79,6 @@ import {
   computeCharacterStats,
   computeSyntheticEntityStats,
   consumeCombatantEconomy,
-  doesStepCrossWall,
-  doesTokenCollideAt,
   evaluateFormula,
   evaluateLineOfSightAndCover,
   evaluateTacticalAttackModifiers,
@@ -1154,7 +1153,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const isMyRoll = Boolean(entry.rollerPlayerId && entry.rollerPlayerId === myPlayerId);
       if(entry.rescued)window.setTimeout(()=>soundEngine.playSfxPreset('heal'),650);
       if (isMyRoll) {
-        if(entry.deathResult||entry.rescued!==undefined||entry.title?.startsWith('Esconder-se /'))soundEngine.playSfxPreset('dice');
+        if(entry.deathResult||entry.rescued!==undefined||entry.title?.startsWith('Esconder-se /')||entry.title?.startsWith('Empurrar ·'))soundEngine.playSfxPreset('dice');
         if (activeDuelRef.current && !entry.saveDecision) return;
         if (
           entry.rolledDice &&
@@ -1203,7 +1202,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setInitiativeCeremony(ceremony);
     });
 
-    socket.on('vfx:slash', (payload: { tokenId: string; kind: 'hit' | 'miss' | 'block' | 'heal' }) => {
+    socket.on('vfx:slash', (payload: { shoveAngle?:number; tokenId: string; kind: 'hit' | 'miss' | 'block' | 'heal' }) => {
       if (!mounted) return;
       const id = `svfx-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
       setSlashVfx((prev) => [...prev, { ...payload, id }]);
@@ -4834,14 +4833,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             attackerFrame: char?.tokenFrameStyle || myTok.frameStyle || 'gold',
             attackerCharacterId: char?.id,
             diceSkin: char?.diceSkin || 'gold',
-            actionTitle: 'Empurrar (Shove)',
-            range: 'Corpo a Corpo (1,5m)',
+            actionTitle: 'Empurrar',
+            range: (curr.settings.gridSquareMeters||1.5)+'m',
             actionCost: 'Bônus',
             isShoveManeuver: true,
           });
-          showTacticalAlert(
-            `Clique em um alvo adjacente (1,5m) no mapa para Empurrar com ${char?.name || myTok.name}!`
-          );
           return;
         }
 
@@ -5016,12 +5012,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [myPlayerId, sendRoll, showTacticalAlert, updateCampaign]
   );
 
-  const triggerSlashVfx = useCallback((tokenId: string, kind: 'hit' | 'miss' | 'block' | 'heal') => {
+  const triggerSlashVfx = useCallback((tokenId: string, kind: 'hit' | 'miss' | 'block' | 'heal',shoveAngle?:number) => {
     if (socketRef.current?.connected) {
       socketRef.current.emit('vfx:slash', { tokenId, kind });
     } else {
       const id = `svfx-${Date.now()}`;
-      setSlashVfx((prev) => [...prev, { id, tokenId, kind }]);
+      setSlashVfx((prev) => [...prev, { id, tokenId, kind,shoveAngle }]);
       window.setTimeout(() => {
         setSlashVfx((prev) => prev.filter((x) => x.id !== id));
       }, 800);
@@ -5215,6 +5211,31 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const char = choice.attackerCharacterId
         ? currCampaign.characters.find((c) => c.id === choice.attackerCharacterId)
         : undefined;
+
+      if(choice.isShoveManeuver){
+        if(!activeMap||!attackerToken||!choice.shoveStamp||activeDuelRef.current)return;
+        const q={mapId:activeMap.id,actorId:attackerToken.id,targetId:defenderToken.id,stamp:choice.shoveStamp};
+        const socket=socketRef.current;
+        if(socket&&!socket.connected)return showTacticalAlert('Aguarde a reconexão.');
+        setPendingAttackChoice(null);
+        setTargetTokenId(null);
+        if(socket){
+          socket.timeout(6000).emit('shove:roll',q,(error:Error|null,message:string)=>{
+            if(error)showTacticalAlert('Sem confirmação. Confira a Crônica.');
+            else if(message)showTacticalAlert(message);
+          });
+        }else{
+          try{
+            const owner=roleRef.current==='gm'?undefined:currCampaign.characters.find(h=>h.ownerPlayerId===myPlayerId)?.id||'';
+            const {state,entry,moved,shoveAngle}=resolveShove(currCampaign,q,owner,myPlayerId,newEventId('shove'));
+            updateCampaign(()=>state);
+            setLatestRollForOverlay(entry);
+            soundEngine.playSfxPreset('dice');
+            triggerSlashVfx(q.targetId,moved?'hit':'block',shoveAngle);
+          }catch(e){showTacticalAlert((e as Error).message);}
+        }
+        return;
+      }
 
       if ([choice.attackFormula, choice.damageFormula, choice.saveDcFormula].some(f => f?.trim() && !validDiceFormula(f))) {
         showTacticalAlertRef.current?.('Fórmula inválida. Use dados e modificadores inteiros, como 2d6 + FOR.');
@@ -5415,246 +5436,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setPendingAttackChoice(null);
       setTargetTokenId(null);
 
-
-      // 4.0 BG3 / D&D 5e Targeted Shove (Empurrar): Size limit + Opposed Strength/Athletics test + collision-safe 1,5m push!
-      if (choice.isShoveManeuver) {
-        if (!attackerToken || !activeMap) {
-          showTacticalAlert('Token do atacante não encontrado no mapa.');
-          return;
-        }
-        if (defenderToken.hp <= 0) {
-          showTacticalAlert(`${defenderToken.name} já está caído (0 PV).`);
-          return;
-        }
-        if (evaluateLineOfSightAndCover(activeMap, attackerToken, defenderToken, false).blockedByWall) {
-          showTacticalAlert('Uma parede ou porta fechada impede Empurrar este alvo!');
-          return;
-        }
-        const getTokenSizeTier = (tok: MapToken): number => {
-          if (tok.type === 'monster' && tok.referenceId) {
-            const mon = currCampaign.compendium.monsters.find((m) => m.id === tok.referenceId);
-            if (mon?.size === 'Pequeno') return 1;
-            if (mon?.size === 'Médio') return 1;
-            if (mon?.size === 'Grande') return 2;
-            if (mon?.size === 'Enorme') return 3;
-            if (mon?.size === 'Colossal') return 4;
-          }
-          return Math.max(1, tok.size || 1);
-        };
-        const atkSizeTier = getTokenSizeTier(attackerToken);
-        const defSizeTier = getTokenSizeTier(defenderToken);
-        if (defSizeTier >= atkSizeTier + 2) {
-          showTacticalAlert(
-            `Alvo grande demais! ${choice.attackerName} não consegue empurrar ${defenderToken.name} (2+ categorias de tamanho maior).`
-          );
-          return;
-        }
-
-        const getTokenShoveAttackBonus = (tok: MapToken, linkedCh?: Character): number => {
-          if (linkedCh) {
-            const st = computeCharacterStats(linkedCh, currCampaign);
-            return st.skills['atletismo']?.total ?? st.attributes['for']?.mod ?? 0;
-          }
-          if (tok.type === 'monster' && tok.referenceId) {
-            const mon = currCampaign.compendium.monsters.find((m) => m.id === tok.referenceId);
-            const strVal = mon?.attributes?.['for'] ?? 12;
-            return Math.floor((strVal - 10) / 2);
-          }
-          return 1;
-        };
-        const getTokenShoveDefenseBonus = (tok: MapToken): number => {
-          if (tok.type === 'character' && tok.referenceId) {
-            const defCh = currCampaign.characters.find((c) => c.id === tok.referenceId);
-            if (defCh) {
-              const st = computeCharacterStats(defCh, currCampaign);
-              const ath = st.skills['atletismo']?.total ?? st.attributes['for']?.mod ?? 0;
-              const acr = st.skills['acrobacia']?.total ?? st.attributes['des']?.mod ?? 0;
-              return Math.max(ath, acr);
-            }
-          }
-          if (tok.type === 'monster' && tok.referenceId) {
-            const mon = currCampaign.compendium.monsters.find((m) => m.id === tok.referenceId);
-            const strMod = Math.floor(((mon?.attributes?.['for'] ?? 10) - 10) / 2);
-            const dexMod = Math.floor(((mon?.attributes?.['des'] ?? 10) - 10) / 2);
-            return Math.max(strMod, dexMod);
-          }
-          return 0;
-        };
-
-        const atkBonus = getTokenShoveAttackBonus(attackerToken, char);
-        const defBonus = getTokenShoveDefenseBonus(defenderToken);
-        const atkRoll = evaluateFormula(`1d20 + ${atkBonus}`);
-        const defRoll = evaluateFormula(`1d20 + ${defBonus}`);
-        const shoveSucceeded = atkRoll.isCrit
-          ? !defRoll.isCrit || atkRoll.total >= defRoll.total
-          : defRoll.isCrit
-            ? false
-            : atkRoll.isFumble
-              ? false
-              : defRoll.isFumble
-                ? true
-                : atkRoll.total >= defRoll.total;
-
-        // Compute push destination (1 square away from attacker, respecting map bounds & walls/collisions)
-        const atkCx = attackerToken.x + (attackerToken.size || 1) / 2;
-        const atkCy = attackerToken.y + (attackerToken.size || 1) / 2;
-        const defCx = defenderToken.x + (defenderToken.size || 1) / 2;
-        const defCy = defenderToken.y + (defenderToken.size || 1) / 2;
-        const rawDx = defCx - atkCx;
-        const rawDy = defCy - atkCy;
-        const stepX = Math.abs(rawDx) >= 0.35 ? Math.sign(rawDx) : 0;
-        const stepY = Math.abs(rawDy) >= 0.35 ? Math.sign(rawDy) : 0;
-        const pushX = Math.max(0, Math.min(activeMap.gridWidth - defenderToken.size, defenderToken.x + stepX));
-        const pushY = Math.max(0, Math.min(activeMap.gridHeight - defenderToken.size, defenderToken.y + stepY));
-        const effShoveTerrain = getEffectiveTerrainCells(activeMap);
-        const effShoveWallMeta = getEffectiveWallMeta(activeMap);
-        const stepBlockedByWall =
-          stepX !== 0 || stepY !== 0
-            ? (() => {
-                const sz = Math.max(1, defenderToken.size || 1);
-                for (let ox = 0; ox < sz; ox++) {
-                  for (let oy = 0; oy < sz; oy++) {
-                    if (
-                      doesStepCrossWall(
-                        effShoveTerrain,
-                        effShoveWallMeta,
-                        defenderToken.x + ox,
-                        defenderToken.y + oy,
-                        pushX + ox,
-                        pushY + oy
-                      )
-                    ) {
-                      return true;
-                    }
-                  }
-                }
-                return false;
-              })()
-            : true;
-        const blockedByObstacle =
-          (pushX === defenderToken.x && pushY === defenderToken.y) ||
-          stepBlockedByWall ||
-          doesTokenCollideAt(
-            activeMap.tokens,
-            pushX,
-            pushY,
-            defenderToken.size,
-            defenderToken.id,
-            true,
-            effShoveTerrain,
-            effShoveWallMeta
-          );
-        const actuallyMoved = shoveSucceeded && !blockedByObstacle;
-        const shouldAutoStartShoveCombat = !combat.active && !isSelfTarget;
-        let shoveTurnedHostile: string[] = [];
-
-        updateCampaign((prev) => {
-          const flipped = flipAttackedNpcsToHostile(prev, [defenderToken]);
-          shoveTurnedHostile = flipped.turnedHostileNames;
-          const base = flipped.nextState;
-          return {
-            ...base,
-            combat:
-              base.combat.active && attackerCb
-                ? {
-                    ...base.combat,
-                    combatants: base.combat.combatants.map((cb) =>
-                      cb.id === attackerCb.id ? consumeCombatantEconomy(cb, 'Bônus') : cb
-                    ),
-                  }
-                : base.combat,
-            maps: actuallyMoved
-              ? base.maps.map((m) =>
-                  m.id !== activeMap.id
-                    ? m
-                    : {
-                        ...m,
-                        tokens: m.tokens.map((t) =>
-                          t.id === defenderToken.id ? { ...t, x: pushX, y: pushY } : t
-                        ),
-                      }
-                )
-              : base.maps,
-          };
-        });
-
-        shoveTurnedHostile.forEach((npcName) => {
-          pushCombatLog({
-            category: 'system',
-            actorName: npcName,
-            actorKind: 'npc',
-            actorColor: '#ef4444',
-            summary: 'tornou-se Hostil ao ser atacado!',
-          });
-        });
-
-        if (shouldAutoStartShoveCombat) {
-          window.setTimeout(() => {
-            startCombatFromMapRef.current?.({
-              openingAttacker: {
-                tokenId: attackerToken.id,
-                characterId: choice.attackerCharacterId,
-                actionCost: 'Bônus',
-              },
-              reason: `${choice.attackerName} empurrou ${defenderToken.name}`,
-            });
-          }, 520);
-        }
-
-        playSyncedAbilitySfx({
-          explicitSfxPreset: shoveSucceeded ? 'shield' : 'sword',
-          title: 'Empurrar',
-        });
-        fireProjectileVfx({
-          fromToken: attackerToken,
-          toToken: defenderToken,
-          kind: 'slash',
-          title: 'Empurrar',
-        });
-        triggerSlashVfx(defenderToken.id, shoveSucceeded ? 'hit' : 'block');
-
-        const outcomeText = actuallyMoved
-          ? `EMPURRADO 1,5m! (FOR ${atkRoll.total} vs Defesa ${defRoll.total})`
-          : shoveSucceeded && blockedByObstacle
-            ? `VENCEU O TESTE (FOR ${atkRoll.total} vs ${defRoll.total}), mas há um obstáculo atrás de ${defenderToken.name}!`
-            : `RESISTIU AO EMPURRÃO! (FOR ${atkRoll.total} vs Defesa ${defRoll.total})`;
-
-        sendRoll({
-          rollerName: choice.attackerName,
-          rollerRole: roleRef.current,
-          rollerColor: choice.attackerColor,
-          diceSkin: choice.diceSkin || 'gold',
-          title: `Empurrar (Força/Atletismo) → ${defenderToken.name}`,
-          formula: atkRoll.resolvedFormula,
-          individualRolls: atkRoll.individualRolls,
-          rolledDice: atkRoll.rolledDice,
-          d20Natural: atkRoll.d20Natural,
-          total: atkRoll.total,
-          isCrit: atkRoll.isCrit,
-          isFumble: atkRoll.isFumble,
-          isSecret: false,
-          details: outcomeText,
-        });
-        pushCombatLog({
-          category: 'attack',
-          actorName: choice.attackerName,
-          actorKind: char ? 'hero' : attackerToken.type === 'npc' ? 'npc' : 'monster',
-          actorColor: choice.attackerColor,
-          targetName: defenderToken.name,
-          targetKind:
-            defenderToken.type === 'character'
-              ? 'hero'
-              : defenderToken.type === 'npc'
-                ? 'npc'
-                : 'monster',
-          targetColor: defenderToken.color,
-          summary: actuallyMoved
-            ? `empurrou (${atkRoll.total} vs ${defRoll.total}) 1,5m para trás`
-            : `tentou empurrar (${atkRoll.total} vs ${defRoll.total})`,
-          detail: blockedByObstacle && shoveSucceeded ? 'Bloqueado por obstáculo' : undefined,
-        });
-        return;
-      }
 
       // 4.0B D&D 5e Targeted Grapple (Agarrar): Size limit + Opposed Athletics vs Athletics/Acrobatics + tracks grappledByTokenId!
       if (choice.isGrappleManeuver) {

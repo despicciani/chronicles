@@ -2,6 +2,7 @@ import { syncCampaignDerivedCharacterStats } from '../src/shared/rulesEngine';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildCombatInitiative } from '../src/shared/combatInitiative';
+import {shovePlan,resolveShove,shoveWins,preserveShove} from '../src/shared/shove';
 import {aidChoice,giveAid,preserveAid,spendAid} from '../src/shared/aid';
 import { checkJump, findHelpRecipient, leavesThreatenedReach, preventsOpportunity, resolveJump } from '../src/shared/combatManeuvers';
 import { evaluateTacticalAttackModifiers, parseHeroPayloadFromJson } from '../src/shared/rulesEngine';
@@ -150,4 +151,66 @@ test('Ajudar rejeita aliado já apoiado, distante, caído a zero ou fora de vist
   map.fogEnabled=true;map.revealedCells=['2,2'];
   map.tokens=[mover,tokenFixture('second',{x:3})];
   assert.equal(findHelpRecipient(c,map,mover,false),undefined);
+});
+
+test('Empurrar projeta o corpo inteiro, respeita paredes, altura, diagonal e limites',()=>{
+  const {campaign:c,map,mover}=encounter();
+  const target=tokenFixture('rival',{x:3,y:3,size:2});
+  map.tokens.push(target);
+  c.settings.gridSquareMeters=1;
+  const plan=()=>shovePlan(c,map,mover,target);
+  const p=plan();
+  assert.deepEqual([p.x,p.y,p.reason,p.unit],[4,4,'',1]);
+  map.terrainCells={'5,5':'wall'};
+  assert.match(plan().reason,/parede/);
+  map.terrainCells={};
+  const obstacle=tokenFixture('secret',{x:5,y:5,isHidden:true});
+  map.tokens.push(obstacle);
+  assert.equal(plan().reason,'Sem espaço para o deslocamento.');
+  obstacle.elevationMeters=3;
+  assert.equal(plan().reason,'');
+  target.elevationMeters=2;
+  assert.match(plan().reason,/Aproxime/);
+  target.elevationMeters=0;
+  map.gridWidth=5;
+  assert.match(plan().reason,/Fim/);
+});
+test('Empurrar mantém desempate, críticos e falha crítica',()=>{
+  const die=(total:number,isCrit=false,isFumble=false)=>({total,isCrit,isFumble});
+  assert.ok(shoveWins(die(12),die(12)));
+  assert.ok(shoveWins(die(20,true),die(22)));
+  assert.ok(!shoveWins(die(23),die(20,true)));
+  assert.ok(!shoveWins(die(7,false,true),die(6)));
+});
+test('Empurrar revalida posição, sala e ação, sem cobrar duas vezes',()=>{
+  const {campaign:c,map,mover}=encounter();
+  const target=tokenFixture('rival',{x:3});
+  map.tokens.push(target);
+  const q={mapId:map.id,actorId:mover.id,targetId:target.id,stamp:shovePlan(c,map,mover,target).stamp};
+  assert.throws(()=>resolveShove(c,q,'other','p','1'));
+  target.y=3;
+  assert.throws(()=>resolveShove(c,q,undefined,'p','1'),/mudou/);
+  target.y=2;
+  const {state,entry,moved}=resolveShove(c,q,undefined,'p','1');
+  assert.throws(()=>resolveShove(state,q,undefined,'p','2'));
+  const kept=preserveShove(state,c);
+  assert.equal(kept.combat.combatants[0].bonusActionAvailable,false);
+  assert.equal(kept.maps.find(m=>m.id===map.id)!.tokens[1].x,moved?4:3);
+  assert.ok(entry.details?.includes(moved?'Empurrado':'Resistiu'));
+});
+
+test('Empurrão secreto não expõe o alvo na Crônica e clique repetido poupa a segunda ação bônus',t=>{
+  const {campaign:c,map,mover}=encounter();
+  const target=tokenFixture('secreto',{x:3,isHidden:true});
+  map.tokens.push(target);
+  c.combat.combatants[0].bonusActionsRemaining=2;
+  const q={mapId:map.id,actorId:mover.id,targetId:target.id,stamp:shovePlan(c,map,mover,target).stamp};
+  const random=t.mock.method(Math,'random',()=>.01);
+  random.mock.mockImplementationOnce(()=>.99);
+  const {state,entry,moved}=resolveShove(c,q,undefined,'gm','first');
+  assert.ok(entry.isSecret&&moved);
+  assert.equal(state.combatLog,c.combatLog);
+  assert.equal(state.combat.combatants[0].bonusActionsRemaining,1);
+  assert.throws(()=>resolveShove(state,q,undefined,'gm','second'));
+  assert.equal(preserveShove(state,c).maps.find(m=>m.id===map.id)!.tokens[1].x,4);
 });

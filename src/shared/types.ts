@@ -600,6 +600,7 @@ export interface Character {
 
 export interface MapToken {
   helpedNextAttack?: boolean;
+  shoveRevision?: number;
   aidRevision?: number;
   id: string;
   name: string;
@@ -880,6 +881,7 @@ export interface ActiveCombatEffect {
 }
 
 export interface Combatant {
+  lastShoveId?: string;
   lastAidId?: string;
   id: string;
   tokenId?: string;
@@ -990,6 +992,7 @@ export interface PendingAttackChoice {
   vfxKind?: ProjectileVfxKind;
   strikeScene?: import('./strikeScenes').StrikeScene;
   isShoveManeuver?: boolean;
+  shoveStamp?: string;
   isGrappleManeuver?: boolean;
   /** True for weapon attacks, custom attacks, Shove & Grapple (eligible for D&D 5e Extra Attack) */
   isWeaponAttack?: boolean;
@@ -1207,6 +1210,7 @@ export type SkillChallengeCommand =
   | { kind: 'challenge'; action: 'accept' | 'ignore'; id: string; rollId: string };
 
 export interface RollLogEntry {
+  shoveResult?: {defense:RolledDieVisual;total:number;moved:boolean;distance:string};
   rescued?: boolean;
   deathResult?: import('./deathSaveCheck').FateResult;
   strikeScene?: import('./strikeScenes').StrikeScene;

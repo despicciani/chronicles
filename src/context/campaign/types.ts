@@ -81,6 +81,7 @@ export interface ThemeMusicBanner {
 }
 
 export interface SlashVfxEvent {
+  shoveAngle?:number;
   id: string;
   tokenId: string;
   kind: 'hit' | 'miss' | 'block' | 'heal';
