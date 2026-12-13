@@ -1,5 +1,5 @@
-.v-script .cue-toggle{position:relative}
-.cue-toggle i{position:absolute;right:1px;top:2px;width:6px;height:6px;border-radius:50%;background:#fad38c;box-shadow:0 0 5px #e7bb6e99}
+.v-script :is(.cue-toggle,.reply-toggle){position:relative}
+:is(.cue-toggle,.reply-toggle) i{position:absolute;right:1px;top:2px;width:6px;height:6px;border-radius:50%;background:#fad38c;box-shadow:0 0 5px #e7bb6e99}
 .cue-book{margin-top:9px;padding-top:8px;border-top:1px solid #ccaa663d;line-height:1.35}
 .cue-heading,.cue-actions,.cue-text small{display:flex;align-items:center;gap:5px}
 .cue-heading,.cue-heading small,.cue-text small,.v-script .cue-undo,.cue-actions button{font:600 11px/1.35 var(--font-ui);color:#cbbaa1}
@@ -16,3 +16,11 @@
 .cue-book .v-answer footer{flex-wrap:wrap}
 .cue-book [role=alert]{color:#ffb792}
 .v-script .cue-filter{font:600 11px var(--font-ui);color:#e4c795;padding:0 4px;margin-top:3px;text-decoration:underline;text-underline-offset:3px}
+
+.draft-status{display:flex;align-items:center;gap:4px;min-width:0}
+.draft-status small{color:#cec4aa;overflow-wrap:anywhere}
+.draft-status small:not(:empty)::before{content:'◆';font-size:8px;color:#e3be7d;margin-right:6px}
+.v-script .draft-status button{min-height:19px;color:#dbc098;background:none;padding:2px 4px;font-size:11px}
+.v-script .draft-status svg{height:13px;width:13px}
+.draft-status:has(>small:empty:only-child){display:none}
+.v-script .cue-keep{font:600 12px var(--font-ui);color:#edd3a5;gap:6px;padding:2px 5px;margin:5px 0 2px;background:#d7a0510d}

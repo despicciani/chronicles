@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.57').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.58').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -137,7 +137,7 @@ app.whenReady().then(async () => {
       await gm.run("(()=>{const e=document.querySelector('.cue-book textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,"+JSON.stringify(value)+");e.dispatchEvent(new Event('input',{bubbles:true}))})()");
       await wait(100);
     };
-    const openBook='.cue-toggle',save='.cue-book button[title^=Guardar]';
+    const openBook='.cue-toggle',save='.cue-book footer button[title^=Guardar]';
     await press(openBook);
     await fill('x'.repeat(501));
     assert.ok(await gm.run("document.querySelector('.cue-book footer button').disabled"));
@@ -170,6 +170,73 @@ app.whenReady().then(async () => {
     await until(()=>gm.run("document.querySelector('.cue-book [role=status]').textContent.includes('sem confirmação')"),'failed send preserved');
     assert.equal(await gm.run("document.querySelectorAll('.cue-book [data-spoken=false]').length"),1);
     assert.equal(await run("table.rpSpotlight.right.dialogue"),'A carta tem o selo do rei morto.');
+    const reply='.reply-toggle';
+    const compose=async value=>{
+      await gm.run("(()=>{const e=document.querySelector('.v-answer textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,"+JSON.stringify(value)+");e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+      await wait(75);
+    };
+    const backOnStage=async()=>{
+      await gm.run("table.clearRpSpotlight('right')");
+      await until(()=>gm.run("!table.rpSpotlight.right"),'clear');
+      await gm.run(opening);
+      await until(()=>gm.run("!!table.rpSpotlight.right"),'restored');
+    };
+    await press('.cue-book [title="Editar fala"]');
+    await compose('Não atravessem o rio.');
+    await press(reply);
+    await compose('A ponte acordou.');
+    await gm.run("(()=>{const e=document.querySelector('.v-answer select');e.value='intense';e.dispatchEvent(new Event('change',{bubbles:true}))})()");
+    await gm.run("window.oldActor=table.rpSpotlight.right;table.enterRpSpotlight({slot:'right',characterId:table.campaign.characters[0].id,dialogue:'O que houve?',tone:'normal'})");
+    await until(()=>gm.run("table.rpSpotlight.right?.characterId===table.campaign.characters[0].id"),'another portrait');
+    await press(reply);
+    assert.equal(await gm.run("document.querySelector('.v-answer textarea').value"),'');
+    assert.equal(await gm.run("new Promise(resolve=>table.enterRpSpotlight({...oldActor,dialogue:'A ponte acordou.'},resolve))"),false);
+    await backOnStage();
+    await press(openBook);
+    assert.equal(await gm.run("document.querySelector('.cue-book textarea').value"),'Não atravessem o rio.');
+    assert.ok(await gm.run("!!document.querySelector('.cue-book [title=\"Cancelar edição\"]')"));
+    await press(reply);
+    assert.equal(await gm.run("document.querySelector('.v-answer select').value"),'intense');
+    assert.equal(await gm.run("document.querySelector('.v-answer textarea').value"),'A ponte acordou.');
+    assert.equal(await run("JSON.stringify([table.rpSpotlight,table.campaign,localStorage]).includes('ponte acordou')"),false);
+    await gm.w.webContents.capturePage();await wait(160);
+    const rect=await gm.run("(()=>{const r=document.querySelector('.v-speaker').getBoundingClientRect();return {x:Math.floor(r.left)-12,y:Math.floor(r.top)-12,width:Math.ceil(r.width)+24,height:Math.ceil(r.height)+24}})()");
+    fs.writeFileSync('release/previews/rascunho58.png',(await gm.w.webContents.capturePage(rect)).toPNG());
+    await press('.draft-status button');await press('.draft-status button');
+    assert.equal(await gm.run("document.querySelector('.v-answer textarea').value"),'A ponte acordou.');
+    await gm.run("(()=>{const s=window.reactionSocket,original=s.emit;s.emit=function(name,...args){if(name==='spotlight:update'){s.emit=original;args.at(-1)(null,false);return s}return original.call(s,name,...args)}})()");
+    await press('.v-answer footer button');
+    assert.equal(await gm.run("document.querySelector('.v-answer textarea').value"),'A ponte acordou.');
+    assert.match(await gm.run("document.querySelector('.draft-status').textContent"),/Sem confirmação/);
+    await press('.v-answer footer button');
+    await until(()=>run("table.rpSpotlight.right?.dialogue==='A ponte acordou.'&&table.rpSpotlight.right.tone==='intense'"),'receipt');
+    await press(openBook);
+    await press('.cue-keep');
+    assert.ok(await gm.run("document.querySelector('.cue-book li:first-child[data-spoken=true]').innerText.includes('A ponte acordou.')"));
+    assert.equal(await gm.run("!!document.querySelector('.cue-keep')"),false);
+    assert.equal(await gm.run("document.querySelector('.cue-book textarea').value"),'Não atravessem o rio.');
+    await backOnStage();await press(reply);
+    assert.equal(await gm.run("document.querySelector('.v-answer textarea').value"),'');
+    if(reconnect){
+      await run("table.enterRpSpotlight({slot:'left',characterId:table.myCharacter.id,dialogue:'Olá.',tone:'normal'})");
+      await until(()=>run("!!table.rpSpotlight.left"),'player enters');
+      await click('.reply-toggle');
+      await run("(()=>{const e=document.querySelector('.v-answer textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,'Eu vi as ruínas.');e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+      await until(()=>run("JSON.stringify(localStorage).includes('Eu vi as ruínas.')"),'player draft stored');
+      offline=true;
+      for(const front of sockets)front.destroy();
+      await until(()=>run("!table.isConnected"),'disconnected');
+      await gm.run("table.clearRpSpotlight('left')");
+      await until(()=>gm.run("!table.rpSpotlight.left"),'clear player during disconnect');
+      offline=false;
+      await until(()=>run("table.isConnected&&!table.rpSpotlight.left&&!!table.myCharacter"),'player rejoined',15000);
+      await run("table.enterRpSpotlight({slot:'left',characterId:table.myCharacter.id,dialogue:'Voltei.',tone:'normal'})");
+      await click('.reply-toggle');
+      assert.equal(await run("document.querySelector('.v-answer textarea').value"),'Eu vi as ruínas.');
+      assert.equal(await gm.run("JSON.stringify([table.rpSpotlight,table.campaign,localStorage]).includes('Eu vi as ruínas.')"),false);
+      console.log('PASS actual player disconnect, portrait removed while offline, private reply recovered');
+    }
+    console.log('PASS separate drafts, speaker swap, stale sender, tone, undo, failure and confirmed cleanup');
     console.log('PASS private cues, batch, length, edit, undo, reorder, re-entry, confirmed tone and single reveal');return;
   }
   if(process.argv.includes('--signals')){

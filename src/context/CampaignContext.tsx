@@ -10872,7 +10872,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   },[]);
 
   const enterRpSpotlight = useCallback((entry:Omit<RpSpotlightEntry,'id'|'updatedAt'>,confirm?:(ok:boolean)=>void)=>{
-    editStage({kind:'enter',expected:rpSpotlightRef.current[entry.slot]?.id,
+    const expected=rpSpotlightRef.current[entry.slot]?.id;
+    if(confirm&&(!expected||!('id' in entry)||entry.id!==expected)){confirm(false);return;}
+    editStage({kind:'enter',expected,
       entry:{...entry,id:newEventId("spot"),updatedAt:Date.now()}},confirm);
   },[editStage]);
 

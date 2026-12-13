@@ -52,9 +52,15 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 58 · Rascunhos e improviso
+
+A pena e o livro recuperam separadamente o texto e o tom de cada personagem neste computador. O ponto dourado indica texto na pena ou falas pendentes no livro. Se a mesa não confirmar uma resposta, confira o retrato antes de repetir. A lixeira descarta o rascunho e **Desfazer** o recupera antes de começar outro.
+
+No livro, **Guardar a fala em cena** copia a fala atual e o tom para a lista de falas ditas sem repetir o envio. A opção aparece se houver espaço para uma fala diferente ou avisa quando o caderno estiver cheio.
+
 ## Vigília 57 · Falas preparadas
 
-Abra o livro ao lado da pena no retrato em cena. Cole uma fala por linha, escolha o tom e clique em **Guardar** ou use Ctrl + Enter. Cada personagem comporta 32 falas de até 500 caracteres. O caderno é local, separado por campanha, perfil e personagem. Guarde antes de tirar o retrato de cena.
+Abra o livro ao lado da pena no retrato em cena. Cole uma fala por linha, escolha o tom e clique em **Guardar** ou use Ctrl + Enter. Cada personagem comporta 32 falas de até 500 caracteres. O caderno é local, separado por campanha, perfil e personagem. Use Guardar para incluir o texto na lista de falas.
 
 **Falar** e **Repetir** enviam só aquele trecho para a mesa. Sussurro é um tom público. A marca de fala dita depende da confirmação do servidor. Dá para ocultar as já ditas, mudar a ordem na lista completa, editar e desfazer a última remoção.
 
