@@ -53,6 +53,7 @@ import {
   Zap,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import { ConditionSeries } from './ConditionSeries';
 import { FocusControl } from './FocusControl';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { openConfirmDialog, openTextPrompt } from '../services/dialogs';
@@ -905,9 +906,9 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
 
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
               {unfinishedSaves>0 && abandonId===activeSavePrompt.id && <div role="alert" className="w-full border-y border-amber-300/30 py-2 text-center text-amber-100">
-                <p className="text-sm mb-2">Ainda há {unfinishedSaves} {unfinishedSaves===1?'teste pendente':'testes pendentes'}. Fechar descarta as rolagens que faltam para toda a mesa.</p>
+                <p className="text-sm mb-2">{activeSavePrompt.conditionSeries?'Pular este teste mantém a condição. Os outros testes continuam na fila.':<>Ainda há {unfinishedSaves} {unfinishedSaves===1?'teste pendente':'testes pendentes'}. Fechar descarta as rolagens que faltam para toda a mesa.</>}</p>
                 <button className="rpg-card px-3 py-2 mr-2" onClick={()=>confirmAbandon(undefined)}>Continuar testes</button>
-                <button className="rpg-btn-crimson px-3 py-2" onClick={()=>{confirmAbandon(undefined);dismissSavePrompt();}}>Encerrar mesmo assim</button>
+                <button className="rpg-btn-crimson px-3 py-2" onClick={()=>{confirmAbandon(undefined);dismissSavePrompt();}}>{activeSavePrompt.conditionSeries?'Pular este teste':'Encerrar mesmo assim'}</button>
               </div>}
               {pendingFocus && abandonId===activeSavePrompt.id && <div role="alert" className="w-full border-y border-amber-300/30 py-2 text-center text-amber-100">
                 <p className="text-sm mb-2">Abandonar a magia sem rolar encerra a concentração.</p>
@@ -926,6 +927,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
               )}
             </div>
 
+            {activeSavePrompt.conditionSeries && <ConditionSeries prompt={activeSavePrompt} log={campaign.combatLog}/>}
             <SaveRoster key={activeSavePrompt.id} prompt={activeSavePrompt}>
               {(t,owner) => {
                 const canPlayerRoll =
@@ -998,7 +1000,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                               : activeSavePrompt.kind === 'condition-save'
                                 ? t.status === 'passed'
                                   ? 'Passou · livrou-se'
-                                  : 'Falhou · continua'
+                                  : t.applied?'Falhou · continua':'Falhou · aguardando decisão'
                                 : t.status === 'passed'
                                   ? `Passou${t.damageToApply > 0 ? ` (-${t.damageToApply})` : ' (0)'}`
                                   : `Falhou (-${t.damageToApply})`}
@@ -1094,7 +1096,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   onClick={closeSave}
                   className="rpg-card px-3 py-1.5 rounded-md text-[11px] cursor-pointer"
                 >
-                  Fechar
+                  {activeSavePrompt.offerLegendary && activeSavePrompt.targets.some(t=>t.status==='failed'&&t.applied)?'Manter falha e seguir':'Fechar'}
                 </button>
               </div>
             )}

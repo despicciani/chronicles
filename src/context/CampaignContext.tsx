@@ -27,6 +27,7 @@ import { applyXp, eligibleForPartyReward } from '../shared/partyRewards';
 import { applyDuelEffects, decideDefense, defenseOptions, type DefenseChoice } from '../shared/duelDefense';
 import { saveController, findShield, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../shared/tacticalSaves';
 import { combatOnMap, switchCombatMap } from '../shared/mapCombat';
+import { clearSavedCondition } from '../shared/endTurnTests';
 import { SavePromptQueue, upsertSaveHistory } from '../shared/savePromptQueue';
 import { criticalCinematic } from '../shared/criticalCinematic';
 import { applyChallengeCommand, recordChallengeRoll } from '../shared/skillChallenge';
@@ -2413,6 +2414,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const startTacticalSavePromptRef = useRef<
     | ((params: {
         kind: TacticalSavePrompt['kind'];
+        conditionSeries?: TacticalSavePrompt['conditionSeries'];
       strikeScene?: TacticalSavePrompt['strikeScene'];
       focusCheck?: TacticalSavePrompt['focusCheck'];
       parentEventId?: string;
@@ -7830,6 +7832,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const startTacticalSavePrompt = useCallback(
     (params: {
       kind: TacticalSavePrompt['kind'];
+      conditionSeries?: TacticalSavePrompt['conditionSeries'];
       strikeScene?: TacticalSavePrompt['strikeScene'];
       focusCheck?: TacticalSavePrompt['focusCheck'];
       parentEventId?: string;
@@ -7922,7 +7925,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
 
       const prompt: TacticalSavePrompt = {
-        id: `sp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        id: params.conditionSeries?.steps[params.conditionSeries.index]?.id ?? newEventId('sp'),
+        conditionSeries:params.conditionSeries,
+        offerLegendary:params.kind==='condition-save' && params.tokens.some(t=>
+          t.isBoss && (t.legendaryResistancesRemaining ?? t.legendaryResistancesMax ?? 0)>0),
         kind: params.kind,
         parentEventId: params.parentEventId,
         focusCheck: params.focusCheck,
@@ -7945,8 +7951,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         singleTargetOnly: params.singleTargetOnly,
         targets: entries,
       };
+      if (passedRemoveCondTokens.length && params.removeConditionOnPassId) {
+        const targets=passedRemoveCondTokens.map(t=>({tokenId:t.id}));
+        updateCampaign(prev=>clearSavedCondition(prev,params.removeConditionOnPassId!,targets));
+      }
       emitSavePromptState(prompt);
-      soundEngine.playSfxPreset(params.kind === 'trap' ? 'sword' : 'dice');
+      if(!params.conditionSeries?.index) soundEngine.playSfxPreset(params.kind === 'trap' ? 'sword' : 'dice');
 
       if (
         failedAutoTokens.length > 0 &&
@@ -7971,44 +7981,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               singleTargetOnly: params.singleTargetOnly,
             });
           }),
-        }));
-      }
-
-      if (passedRemoveCondTokens.length > 0 && params.removeConditionOnPassId) {
-        const condToRemove = params.removeConditionOnPassId;
-        const tokIds = new Set(passedRemoveCondTokens.map((t) => t.id));
-        updateCampaign((prev) => ({
-          ...prev,
-          maps: prev.maps.map((m) =>
-            !m.tokens.some((t) => tokIds.has(t.id))
-              ? m
-              : {
-                  ...m,
-                  tokens: m.tokens.map((t) =>
-                    tokIds.has(t.id)
-                      ? {
-                          ...t,
-                          activeConditionIds: (t.activeConditionIds || []).filter(
-                            (cid) => cid !== condToRemove
-                          ),
-                        }
-                      : t
-                  ),
-                }
-          ),
-          combat: prev.combat.active
-            ? {
-                ...prev.combat,
-                combatants: prev.combat.combatants.map((cb) =>
-                  cb.tokenId && tokIds.has(cb.tokenId)
-                    ? {
-                        ...cb,
-                        effects: cb.effects.filter((ef) => ef.conditionId !== condToRemove),
-                      }
-                    : cb
-                ),
-              }
-            : prev.combat,
         }));
       }
 
@@ -8215,6 +8187,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 : t
             ),
           };
+          // The server sends a campaign snapshot when recording a save. Send the
+          // cleanup first so this snapshot cannot restore the old condition locally.
+          if (passed && livePrompt.removeConditionOnPassId) {
+            updateCampaign(prev=>clearSavedCondition(prev,livePrompt.removeConditionOnPassId!,[liveEntry]));
+            if(!livePrompt.conditionSeries) showTacticalAlert(liveEntry.name+' passou e se livrou da condição!');
+          }
+          if(!canHoldForInspiration && livePrompt.kind==='concentration' && !passed && liveEntry.characterId){
+            setCharacterConcentration(liveEntry.characterId,null,true,livePrompt);
+          }
           emitSavePromptState(updated);
 
           sendRoll({
@@ -8239,7 +8220,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             isFumble: d20 === 1,
             isSecret: false,
             details:
-              livePrompt.kind === 'concentration'
+              livePrompt.kind === 'condition-save'
+                ? passed ? 'Passou · condição encerrada' : canHoldForInspiration ? 'Falhou · aguardando Inspiração' : 'Falhou · condição mantida'
+                : livePrompt.kind === 'concentration'
                 ? passed
                   ? `CONCENTRAÇÃO MANTIDA! (${total} vs CD ${livePrompt.dc})`
                   : canHoldForInspiration ? 'Falha de concentração · aguardando Inspiração' : `CONCENTRAÇÃO QUEBRADA! (${total} vs CD ${livePrompt.dc})`
@@ -8248,64 +8231,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   : `FALHOU NA SALVAGUARDA! (${total} vs CD ${livePrompt.dc})${dmgToApply > 0 ? ` • Dano: ${dmgToApply}` : ''}${applyCond ? ' • Condição aplicada!' : ''}`,
           });
 
-          if (
-            !canHoldForInspiration &&
-            livePrompt.kind === 'concentration' &&
-            !passed &&
-            liveEntry.characterId
-          ) {
-            setCharacterConcentration(liveEntry.characterId, null, true,livePrompt);
-          }
-          if (passed && livePrompt.removeConditionOnPassId) {
-            const condToRemove = livePrompt.removeConditionOnPassId;
-            updateCampaign((prev) => ({
-              ...prev,
-              characters: liveEntry.characterId
-                ? prev.characters.map((c) =>
-                    c.id === liveEntry.characterId
-                      ? {
-                          ...c,
-                          activeConditionIds: c.activeConditionIds.filter(
-                            (cid) => cid !== condToRemove
-                          ),
-                        }
-                      : c
-                  )
-                : prev.characters,
-              maps: prev.maps.map((m) =>
-                !m.tokens.some((t) => t.id === tokenId)
-                  ? m
-                  : {
-                      ...m,
-                      tokens: m.tokens.map((t) =>
-                        t.id === tokenId
-                          ? {
-                              ...t,
-                              activeConditionIds: (t.activeConditionIds || []).filter(
-                                (cid) => cid !== condToRemove
-                              ),
-                            }
-                          : t
-                      ),
-                    }
-              ),
-              combat: prev.combat.active
-                ? {
-                    ...prev.combat,
-                    combatants: prev.combat.combatants.map((cb) =>
-                      cb.tokenId === tokenId ||
-                      (liveEntry.characterId && cb.referenceId === liveEntry.characterId)
-                        ? {
-                            ...cb,
-                            effects: cb.effects.filter((ef) => ef.conditionId !== condToRemove),
-                          }
-                        : cb
-                    ),
-                  }
-                : prev.combat,
-            }));
-            showTacticalAlert(`✨ ${liveEntry.name} passou na salvaguarda e se livrou da condição!`);
-          }
         },
       });
     },
@@ -8392,48 +8317,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
     });
 
-    if (passedRemoveCondEntries.length > 0 && prompt.removeConditionOnPassId) {
-      const condToRemove = prompt.removeConditionOnPassId;
-      const tokIds = new Set(passedRemoveCondEntries.map((e) => e.tokenId));
-      const charIds = new Set(
-        passedRemoveCondEntries.map((e) => e.characterId).filter((id): id is string => Boolean(id))
-      );
-      updateCampaign((prev) => ({
-        ...prev,
-        characters: prev.characters.map((c) =>
-          charIds.has(c.id)
-            ? { ...c, activeConditionIds: c.activeConditionIds.filter((cid) => cid !== condToRemove) }
-            : c
-        ),
-        maps: prev.maps.map((m) =>
-          !m.tokens.some((t) => tokIds.has(t.id))
-            ? m
-            : {
-                ...m,
-                tokens: m.tokens.map((t) =>
-                  tokIds.has(t.id)
-                    ? {
-                        ...t,
-                        activeConditionIds: (t.activeConditionIds || []).filter(
-                          (cid) => cid !== condToRemove
-                        ),
-                      }
-                    : t
-                ),
-              }
-        ),
-        combat: prev.combat.active
-          ? {
-              ...prev.combat,
-              combatants: prev.combat.combatants.map((cb) =>
-                (cb.tokenId && tokIds.has(cb.tokenId)) ||
-                (cb.type === 'character' && cb.referenceId && charIds.has(cb.referenceId))
-                  ? { ...cb, effects: cb.effects.filter((ef) => ef.conditionId !== condToRemove) }
-                  : cb
-              ),
-            }
-          : prev.combat,
-      }));
+    if (passedRemoveCondEntries.length && prompt.removeConditionOnPassId) {
+      updateCampaign(prev=>clearSavedCondition(prev,prompt.removeConditionOnPassId!,passedRemoveCondEntries));
     }
 
     if (
@@ -8473,9 +8358,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }));
     }
 
+    brokenConcCharIds.forEach((cid) => setCharacterConcentration(cid, null, true,prompt));
     emitSavePromptState({ ...prompt, targets: nextTargets });
     soundEngine.playSfxPreset('dice');
-    brokenConcCharIds.forEach((cid) => setCharacterConcentration(cid, null, true,prompt));
   }, [applyDamage, emitSavePromptState, getTokenSaveBonus, setCharacterConcentration, triggerSlashVfx, updateCampaign]);
 
   const acceptFailedSaveTarget = useCallback(

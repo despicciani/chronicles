@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.71').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.72').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -59,7 +59,7 @@ app.whenReady().then(async () => {
     if(process.argv.includes('--ground')||process.argv.includes('--visit')||process.argv.includes('--cluster')||process.argv.includes('--turn-guard')||process.argv.includes('--outcomes'))await run('window.turnTest=true');
     if(reconnect && role==='gm')await run('window.gmRoster=true');
     if(process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--ranged')||process.argv.includes('--melee')||process.argv.includes('--area-scene')||process.argv.includes('--outcomes'))await run("window.testCombat=true;window.drawer=false");
-    if(process.argv.includes('--effect-clock'))await run('window.turnTest=true;window.watchMap=true');
+    if(process.argv.includes('--end-saves')||process.argv.includes('--effect-clock'))await run('window.turnTest=true;window.watchMap=true');
     if(process.argv.includes('--focus-review')&&role==='gm')await run('window.focusGM=true');
     await run(result.outputFiles[0].text);
     await until(()=>run('Boolean(window.table?.isConnected)'),role+' connected');
@@ -799,6 +799,57 @@ app.whenReady().then(async () => {
     await until(()=>guest.run("table.myCharacter?.ownerPlayerId==='guest'"),'new owner');
     assert.equal(await guest.run("table.myCharacter.hp"),hp);
     console.log('PASS reserved hero, duplicate import, reconnect and approved transfer');return;
+  }
+  if(process.argv.includes('--end-saves')){
+    await gm.run(`table.updateCampaign(c=>{
+      const ids=['cond-envenenado','cond-cego','cond-caido'];
+      return {...c,characters:c.characters.map((h,i)=>i?h:{...h,inspirationPoints:1,activeConditionIds:ids}),
+        compendium:{...c.compendium,conditions:c.compendium.conditions.map(d=>!ids.includes(d.id)?d:
+          {...d,endOfTurnSave:{skillId:['fortitude','reflexos','vontade'][ids.indexOf(d.id)],dc:12+ids.indexOf(d.id)}})}};
+    })`);
+    await until(()=>run("table.myCharacter.activeConditionIds.includes('cond-cego')"),'blind');
+    await click('[aria-keyshortcuts=Space]');
+    const step=async i=>{
+      for(const client of [gm,player]){
+        await until(()=>client.run("table.activeSavePrompt?.conditionSeries?.index==="+i),'check '+i);
+        assert.equal(await client.run("table.activeSavePrompt.dc"),12+i);
+        assert.equal(await client.run("document.querySelectorAll('.condition-series li').length"),3);
+      }
+    };
+    await step(0);
+    await run("table.rollSavePromptTarget('t0')");
+    await until(()=>run('!!table.pendingManualRoll'),'first test');
+    await run("Math.random=()=>.99;table.executeManualRoll('normal');void 0");
+    await step(1);
+    await until(()=>gm.run("!table.campaign.characters[0].activeConditionIds.includes('cond-envenenado')"),'poison removed');
+    await until(()=>run("document.querySelector('.condition-series li')?.dataset.verdict==='ended'"),'last verdict');
+    await until(()=>run("!table.myCharacter.activeConditionIds.includes('cond-envenenado')"),'player sees removal');
+    await wait(420);
+    await shot('resistencias72',500);
+    await gm.run("Math.random=()=>.01;table.rollAllPendingSaveTargets();void 0");
+    await until(()=>run("document.querySelector('.condition-series [aria-current]')?.dataset.verdict==='choice'"),'inspiration');
+    await run("table.acceptFailedSaveTarget('t0');void 0");
+    await step(2);
+    assert.equal(await run("document.querySelectorAll('.condition-series [data-verdict=kept]').length"),1);
+    const current=await gm.run('table.activeSavePrompt.id');
+    w.destroy();
+    const back=await open('player');
+    await until(()=>back.run("table.activeSavePrompt?.id==="+JSON.stringify(current)),'reconnected to third save');
+    assert.equal(await back.run("document.querySelectorAll('.condition-series [data-verdict=kept]').length"),1);
+    await gm.run("Math.random=()=>.99;table.rollAllPendingSaveTargets();void 0");
+    for(const client of [back,gm]){
+      await until(()=>client.run("table.activeSavePrompt?.targets[0].status==='passed'&&!table.campaign.characters[0].activeConditionIds.includes('cond-caido')"),'final verdict');
+      assert.deepEqual(await client.run('table.campaign.characters[0].activeConditionIds'),['cond-cego']);
+      assert.equal(await client.run("table.campaign.combatLog.filter(e=>e.id.startsWith('save-log-end-save-')).length"),3);
+    }
+    await gm.run("table.dismissSavePrompt();void 0");
+    await until(()=>back.run('!table.activeSavePrompt'),'closed');
+    await gm.run("table.startTacticalSavePrompt({kind:'condition-save',title:'Dispensar',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:12,removeConditionOnPassId:'cond-cego',tokens:[table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[0]]});void 0");
+    await until(()=>back.run("table.activeSavePrompt?.title==='Dispensar'"),'optional save');
+    await gm.run("table.dismissSavePrompt();void 0");
+    await until(()=>back.run("table.campaign.combatLog.some(e=>e.conditionVerdict==='skipped')"),'skipped verdict');
+    assert.deepEqual(await back.run('table.myCharacter.activeConditionIds'),['cond-cego']);
+    console.log('PASS skipped save, 3 end saves, individual DCs, inspiration, reconnect, 3 log entries, correct remaining condition');return;
   }
   if(process.argv.includes('--effect-clock')){
     await gm.run(`table.updateCampaign(c=>{

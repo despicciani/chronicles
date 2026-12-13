@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 72 · Resistir no fim do turno
+
+Cada condição com salvaguarda pede seu próprio teste. A faixa no painel mostra a sequência, as dificuldades e os resultados. A fila aguarda a decisão de Inspiração ou de Resistência Lendária antes de continuar. Se o mestre dispensar uma rolagem, a condição permanece e a Crônica registra a dispensa.
+
 ## Vigília 71 · Duração dos efeitos
 
 Clique na ampulheta da iniciativa, inclusive em modo compacto. O número conta os efeitos visíveis com uma rodada restante. Os efeitos mais próximos do fim aparecem primeiro. O jogador pode filtrar por “Só os meus”. O mestre pode digitar a duração ou usar os botões de ajuste e confirmar. O relógio riscado retira a contagem sem encerrar a condição. Duas durações da mesma condição preservam o efeito até a última terminar.

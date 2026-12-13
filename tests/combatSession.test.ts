@@ -1,3 +1,4 @@
+import {endTurnTests} from '../src/shared/endTurnTests';
 import {advanceTimers,clockRows,setTimer} from '../src/shared/effectClock';
 import { changeFocus } from '../src/shared/focusChanges';
 import { prepareMapArrival } from '../src/shared/mapArrival';
@@ -257,4 +258,21 @@ test('clock keeps initiative ties in upcoming order and refuses edits based on a
   assert.equal(setTimer(edited,rows[0],1,'old'),edited);
   assert.equal(setTimer(state,rows[0],0,'bad'),state);
   assert.equal(clockRows(state,[combatants[0]]).length,1);
+});
+
+test('end saves are unique, ordered and a legendary choice holds the next condition',()=>{
+  const state=campaignFixture();
+  const [a,b]=state.compendium.conditions;
+  a.endOfTurnSave={skillId:'fortitude',dc:13};
+  b.endOfTurnSave={skillId:'reflexos',dc:16};
+  const checks=endTurnTests([a.id,a.id,'unknown',b.id],state.compendium);
+  assert.deepEqual(checks.map(c=>c.dc),[13,16]);
+  assert.notEqual(checks[0].conditionSeries?.steps[0].id,checks[0].conditionSeries?.steps[1].id);
+  const queue=new SavePromptQueue();
+  const first:TacticalSavePrompt={...checks[0],kind:'condition-save',id:'a',offerLegendary:true,
+    targets:[{tokenId:'boss',name:'Boss',type:'monster',color:'',status:'failed',damageToApply:0,applied:true}]};
+  queue.update(first);
+  assert.equal(queue.update({...first,...checks[1],id:'b'})?.id,'a');
+  assert.equal(queue.update({...first,targets:[{...first.targets[0],status:'passed'}]})?.id,'b');
+  assert.equal(queue.update(null,{previousId:'a'})?.id,'b');
 });

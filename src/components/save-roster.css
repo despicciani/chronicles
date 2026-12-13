@@ -24,3 +24,12 @@
 .save-return span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .save-return b,.save-return svg{flex:none;color:#ffcf7e}
 .save-return:hover{border-color:#ffe9b5}
+
+.condition-series>span {color:#cdbb9f;font-size:11px}
+.condition-series ol {position:relative;display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#806c4b transparent;padding:4px 0}
+.condition-series li {flex:1 0 135px;min-width:0;border-top:1px solid currentColor;padding:7px 8px;color:#b7ac9b;background:#0c0b0a42}
+.condition-series li[aria-current] {background:linear-gradient(#bd944928,transparent);color:#f7d485}
+.condition-series strong {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:600 13px var(--font-ui)}
+.condition-series small {display:flex;align-items:center;gap:4px;font-size:11px;margin-top:3px}
+.condition-series li[data-verdict=ended] {color:#87dfb9}
+.condition-series li[data-verdict=kept] {color:#ffad97}

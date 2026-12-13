@@ -1,3 +1,4 @@
+import { endTurnTests } from '../shared/endTurnTests';
 import { advanceTimers } from '../shared/effectClock';
 import { EffectClock } from './EffectClock';
 import { groundSurface, surfaceFormula } from '../shared/groundSurface';
@@ -422,8 +423,7 @@ export const InitiativeBar: React.FC = () => {
               ? characters.find((c) => c.id === prevCombatant.referenceId)
               : undefined;
           const prevStats = prevHero ? computeCharacterStats(prevHero, campaign) : undefined;
-          let promptedEndSave = false;
-          for (const cid of prevCondIds) {
+          for (const cid of new Set(prevCondIds)) {
             const cond = compendium.conditions.find((c) => c.id === cid);
             if (!cond) continue;
             if (cond.tickEffect && cond.tickEffect.trigger === 'end' && cond.tickEffect.formula.trim()) {
@@ -447,23 +447,16 @@ export const InitiativeBar: React.FC = () => {
                 });
               }, 420);
             }
-            if (!promptedEndSave && cond.endOfTurnSave?.skillId) {
-              promptedEndSave = true;
-              const sk = compendium.skills.find((s) => s.id === cond.endOfTurnSave!.skillId);
-              const saveDc = cond.endOfTurnSave.dc || 12;
-              window.setTimeout(() => {
-                startTacticalSavePrompt({
-                  kind: 'condition-save',
-                  title: `Resistir: ${cond.icon} ${cond.name}`,
-                  subtitle: `Fim do turno de ${prevCombatant.name} — se passar, encerra a condição!`,
-                  saveSkillId: cond.endOfTurnSave!.skillId,
-                  saveLabel: sk?.name || 'Salvaguarda',
-                  dc: saveDc,
-                  removeConditionOnPassId: cond.id,
-                  tokens: [prevTok],
-                });
-              }, 220);
-            }
+          }
+          // Publish before the next keypress can advance the initiative again.
+          for(const check of endTurnTests(prevCondIds,compendium)){
+            const concealed=prevCombatant.isHidden || prevTok.isHidden || isTokenNameHiddenFromPlayers(prevTok,campaign);
+            const name=concealed?'Combatente':prevCombatant.name;
+            startTacticalSavePrompt({
+              ...check,kind:'condition-save',
+              subtitle:'Fim do turno de '+name+' · Um sucesso encerra esta condição.',
+              tokens:[concealed?{...prevTok,name,imageUrl:undefined}:prevTok],
+            });
           }
         }
       }

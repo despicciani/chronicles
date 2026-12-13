@@ -13,7 +13,12 @@ export class SavePromptQueue {
 
   update(prompt: TacticalSavePrompt | null, change: SavePromptChange = {}, onClosed?: (entry: CombatLogEntry, prompt:TacticalSavePrompt) => void, onSnapshot?: (entry: CombatLogEntry) => void) {
     if (!prompt) {
-      if (this.current && (!change.previousId || this.current.id === change.previousId)) this.advance(onClosed);
+      if (this.current && (!change.previousId || this.current.id === change.previousId)) {
+        if (this.current.kind==='condition-save' && this.current.targets[0]?.status==='pending') {
+          onSnapshot?.({...saveHistoryEntry(this.current),conditionVerdict:'skipped'});
+        }
+        this.advance(onClosed);
+      }
     } else if (!this.closed.has(prompt.id)) {
       const index = this.items.findIndex(item => item.id === prompt.id);
       if (index < 0) this.items.push(prompt);
@@ -37,7 +42,11 @@ export class SavePromptQueue {
       }
       if (onSnapshot) onSnapshot(saveHistoryEntry(saved));
     }
-    while (this.items.length > 1 && this.current!.targets.every(t => t.status !== 'pending' && t.applied)) this.advance(onClosed);
+    while (this.items.length > 1 && this.current!.targets.every(t => t.status !== 'pending' && t.applied)) {
+      // Let the GM decide whether to spend a legendary resistance before advancing.
+      if(this.current!.offerLegendary && this.current!.targets.some(t=>t.status==='failed'))break;
+      this.advance(onClosed);
+    }
     return this.current;
   }
 
@@ -53,6 +62,9 @@ export class SavePromptQueue {
 
 export function saveHistoryEntry(prompt: TacticalSavePrompt): CombatLogEntry {
   return {
+        conditionVerdict: prompt.kind==='condition-save' && prompt.targets[0]?.status!=='pending'
+          ? prompt.targets[0]?.status==='passed'?'ended':prompt.targets[0]?.applied?'kept':'choice'
+          : undefined,
         eventId: prompt.parentEventId || prompt.id,
         eventTargetId: prompt.parentEventId || prompt.kind === 'concentration' ? prompt.targets[0]?.tokenId : undefined,
         concentrationState: prompt.kind === 'concentration' ?

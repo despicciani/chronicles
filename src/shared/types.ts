@@ -1451,6 +1451,8 @@ export interface TacticalSaveTargetEntry {
 }
 
 export interface TacticalSavePrompt {
+  conditionSeries?: {index:number;steps:{id:string;name:string;dc:number}[]};
+  offerLegendary?: boolean;
   strikeScene?: import('./strikeScenes').StrikeScene;
   focusCheck?: { spell: string; damage: number; absorbed: number; element?: string };
   parentEventId?: string;
@@ -1652,6 +1654,7 @@ export type GmTableCommand =
   | { kind: 'kick'; socketId: string };
 
 export interface CombatLogEntry {
+  conditionVerdict?: 'ended'|'kept'|'skipped'|'choice';
   parcel?: {from:string; to:string; gold:number; items:Array<{name:string;quantity:number;charges?:number}>};
   eventId?: string;
   eventTargetId?: string;

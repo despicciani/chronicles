@@ -702,7 +702,10 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                               imageUrl={reveal ? image : undefined} frameStyle={reveal ? hero?.tokenFrameStyle || token?.frameStyle : 'runic'}
                               playerColor={reveal ? hero?.playerColor || token?.color || '#736958' : '#625e57'} sizePx={30}/></span>
                             <div className="chronicle-target-body"><strong>{name}</strong>
-                            {save && <span data-save={save.status}>{save.status === 'pending' ? 'Aguardando teste' : save.status === 'passed' ? <><ShieldCheck size={14}/> Passou</> : <><ShieldX size={14}/> Falhou</>}{save.total !== undefined && ' · ' + save.total}</span>}
+                            {save && <span data-save={save.status}>{entry.conditionVerdict==='skipped'?'Teste dispensado · condição mantida':
+                              save.status === 'pending' ? 'Aguardando teste' : save.status === 'passed'
+                                ? <><ShieldCheck size={14}/> {entry.conditionVerdict==='ended'?'Passou · condição encerrada':'Passou'}</>
+                                : <><ShieldX size={14}/> {entry.conditionVerdict==='kept'?'Falhou · condição mantida':entry.conditionVerdict==='choice'?'Falhou · aguardando decisão':'Falhou'}</>}{save.total !== undefined && ' · ' + save.total}</span>}
                             <div className="chronicle-impact" data-linked={!!concentration && calculated!==undefined}>
                             {!hideHealth&&(hp!==undefined?<div className="chronicle-vitals">
                               <span><Heart size={12}/>{hp?'−'+hp+' PV':'Sem perda de PV'}</span>

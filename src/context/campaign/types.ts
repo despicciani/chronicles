@@ -239,6 +239,7 @@ export interface CampaignContextValue {
   rerollSaveWithInspiration: (tokenId: string) => void;
   acceptFailedSaveTarget: (tokenId: string) => void;
   startTacticalSavePrompt: (params: {
+    conditionSeries?: TacticalSavePrompt['conditionSeries'];
     kind: TacticalSavePrompt['kind'];
     title: string;
     subtitle?: string;
