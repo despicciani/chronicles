@@ -419,3 +419,10 @@
   .initiative-standard .turn-wait{animation:turn-reminder .72s ease-out}
   @keyframes turn-reminder{from{color:#fff6dc;text-shadow:0 0 6px #f9a846}to{text-shadow:0 0 0 transparent}}
 }
+
+[data-table-panel]:not([data-table-panel="tactical-save-prompt"]){max-width:calc(100vw - 16px)}
+[data-table-panel="gm-pending-requests"]{max-height:calc(100dvh - 100px);overflow-y:auto;scrollbar-width:thin}
+[data-table-panel][data-dragging]{user-select:none;cursor:grabbing}
+[data-table-panel] [data-drag-handle]{touch-action:none;cursor:grab}
+[data-table-panel][data-dragging] [data-drag-handle]{cursor:grabbing}
+[data-table-panel] [data-drag-handle]:focus-visible{outline:2px solid #edcb90;outline-offset:2px}

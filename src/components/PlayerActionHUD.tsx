@@ -931,6 +931,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
+                  <DragGripBadge />
                   <Bell className="w-4 h-4 text-amber-400 shrink-0" />
                   <div className="text-xs">
                     <span className="font-bold" style={{ color: req.playerColor }}>
@@ -968,7 +969,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
       {activeSavePrompt && (
         <DraggablePanel
           storageKey="tactical-save-prompt"
-          className="fixed bottom-36 left-1/2 -translate-x-1/2 z-50 max-w-lg w-[94vw] pointer-events-auto animate-modal-unfurl"
+          className="fixed bottom-36 left-1/2 -translate-x-1/2 z-50 max-w-lg w-[94vw] pointer-events-auto"
         >
           {foldedSaveId===activeSavePrompt.id&&myPendingSave?(
             <button type="button" className="save-return" onClick={()=>foldSave(undefined)}>
@@ -983,7 +984,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   ? '#ef4444'
                   : '#f59e0b'
             }
-            className="save-chamber rpg-glass-panel rounded-lg p-4 shadow-[0_22px_60px_rgba(0,0,0,0.95)] space-y-3 text-xs"
+            className="save-chamber animate-modal-unfurl rpg-glass-panel rounded-lg p-4 shadow-[0_22px_60px_rgba(0,0,0,0.95)] space-y-3 text-xs"
           >
             <RollMounts/>
             <div className="flex items-start justify-between gap-2 border-b pb-2" style={{ borderColor: 'var(--border-subtle)' }}>

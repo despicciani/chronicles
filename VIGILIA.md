@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 51 · Janelas da mesa
+
+- Arraste o puxador para reposicionar a ficha rápida, o elenco, as salvaguardas ou a fila de pedidos. Esc durante o arrasto cancela o movimento.
+- Com o puxador em foco, use as setas para ajustes finos ou Shift + seta para passos maiores. Duplo clique ou Home restaura a posição daquele painel.
+- Ao reduzir a janela, os painéis voltam para a área visível. A posição preferida reaparece quando houver espaço. Use Ctrl+K e procure “Restaurar posições dos painéis” para limpar as posições locais, inclusive as dos painéis fechados.
+
 ## Vigília 50 · Salvaguardas em grupo
 
 - O próprio herói vem primeiro. Recolha um teste pendente para consultar o mapa e use Retomar teste para voltar. Para concentração, a confirmação de abandono continua valendo.

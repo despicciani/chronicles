@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.50').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.51').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -46,7 +46,7 @@ app.whenReady().then(async () => {
     w.webContents.on('console-message',(_,level,message)=>{if(level>=3)console.log(message)});
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
-    if(!process.argv.includes('--damage-type'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
+    if(!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
     if(process.argv.includes('--save-roster'))await run('window.watchMap=true;window.csTest=true');
@@ -119,6 +119,65 @@ app.whenReady().then(async () => {
     assert.deepEqual(await run("[table.myCharacter.hp,table.campaign.combat.combatants[0].reactionAvailable]"),[hp,false]);
     console.log('PASS two falls, competing rescues, stale manual roll, one log and payment, 24m self rescue');
     return;
+  }
+  if(process.argv.includes('--panels')){
+    w.setContentSize(1366,820);await wait(150);
+    const key='player-mini-sheet', panel='[data-table-panel='+key+']';
+    const grip=panel+' [data-drag-handle]';
+    const toggle='button[title^="Resumo rápido arrastável"]';
+    await run("sessionStorage.setItem('drag_player-mini-sheet',JSON.stringify({x:3000,y:-1700}))");
+    await click(toggle);
+    const box=()=>run("(()=>{const r=document.querySelector('"+panel+" > :first-child').getBoundingClientRect();return [r.left,r.top,r.right,r.bottom,innerWidth,innerHeight]})()");
+    const inside=async()=>{
+      await w.webContents.capturePage();await wait(250);
+      const [x,y,r,b,width,height]=await box();
+      assert.ok(x>=7&&y>=7&&r<=width-7&&b<=height-7,[x,y,r,b,width,height].join(', '));
+    };
+    await inside();
+    const handleKey=key=>run("document.querySelector('"+grip+"').dispatchEvent(new KeyboardEvent('keydown',{key:"+JSON.stringify(key)+",bubbles:true,cancelable:true}))");
+    await handleKey('Home');
+    const original=await box();
+    await handleKey('ArrowRight');
+    assert.equal((await box())[0],original[0]+10);
+    const drag=async(x,y,cancel=false)=>{
+      const [a,b]=await run("(()=>{const r=document.querySelector('"+grip+"').getBoundingClientRect();return [Math.round(r.x+r.width/2),Math.round(r.y+r.height/2)]})()");
+      const send=(type,x,y,mods=[])=>w.webContents.sendInputEvent({type,x,y,button:'left',clickCount:1,modifiers:mods});
+      send('mouseDown',a,b);await wait(80);
+      send('mouseMove',x,y,['leftButtonDown']);await wait(100);
+      if(cancel)await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',cancelable:true}))");
+      send('mouseUp',x,y);await wait(100);
+    };
+    await drag(1090,330);
+    await inside();const moved=await box();
+    assert.ok(moved[0]>900,'real drag '+moved);
+    await drag(300,210,true);
+    assert.deepEqual(await box(),moved);
+    w.setContentSize(860,610);
+    await inside();
+    w.setContentSize(1366,820);
+    await inside();
+    assert.equal((await box())[0],moved[0]);
+    await click(toggle);await click(toggle);
+    assert.equal((await box())[0],moved[0]);
+    await run("document.querySelector('"+grip+"').dispatchEvent(new MouseEvent('dblclick',{bubbles:true}))");
+    assert.equal((await box())[0],original[0]);
+    await handleKey('ArrowRight');
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true}));void 0");
+    await until(()=>run("!!document.querySelector('.v-results button')"),'command menu');
+    await run("Array.from(document.querySelectorAll('.v-results button')).find(b=>b.textContent.includes('Restaurar posições')).click()");
+    await until(async()=>(await box())[0]===original[0],'reset');
+    assert.equal(await run("sessionStorage.getItem('drag_player-mini-sheet')"),null);
+    await gm.run("table.startTacticalSavePrompt({kind:'aoe',title:'Tempestade de Cinzas',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:19,tokens:table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens});void 0");
+    await until(()=>run("!!document.querySelector('.save-chamber')"),'real animated save');
+    await wait(500);
+    const saveBox=()=>run("(()=>{const r=document.querySelector('.save-chamber').getBoundingClientRect();return [r.left,r.top,r.width]})()");
+    const start=await saveBox();
+    assert.ok(start[2]<=520,'save panel width '+start[2]);
+    await run("document.querySelector('.save-chamber [data-drag-handle]').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',shiftKey:true,bubbles:true}))");
+    await wait(120);
+    assert.equal((await saveBox())[0],start[0]+40);
+    assert.equal((await box())[0],original[0]);
+    console.log('PASS old offsets, mouse drag, Escape, resize, restore, keyboard, double click, Ctrl+K and animated saves');return;
   }
   if(process.argv.includes('--save-roster')){
     await run("table.setMyPlayerName('Gabriel')");

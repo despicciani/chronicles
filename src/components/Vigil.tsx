@@ -1,7 +1,8 @@
 import { useLayoutEffect, useEffect, useRef, useState } from 'react';
+import {restoreTablePanels} from './DraggablePanel';
 import {PackDelivery} from './PackDelivery';
 import {PartyTravel} from './stage/PartyTravel';
-import { Archive, Package, MapPin, Clapperboard, Hourglass, Minus, Plus, BookOpen, CloudRain, Compass, Dices, Eye, Feather, Moon, Search, Sparkles, Sun, User, X, type LucideIcon } from 'lucide-react';
+import { PanelsTopLeft, Archive, Package, MapPin, Clapperboard, Hourglass, Minus, Plus, BookOpen, CloudRain, Compass, Dices, Eye, Feather, Moon, Search, Sparkles, Sun, User, X, type LucideIcon } from 'lucide-react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { searchText } from '../utils/searchText';
 import type { ActiveModalType } from './TopHeader';
@@ -147,6 +148,10 @@ export function Vigil({open, chronicle, blocked}: Props) {
     if(gm&&map)list.push({title:'Reforços e emboscadas',hint:'Posicionar criaturas · guardar formações neste mapa',Icon:MapPin,run:()=>openDeployment()});
     list.push({title:'Ficha do herói',hint:'C',Icon:User,run:()=>open('sheet')},
       {title:'Crônica da mesa',hint:'Tab',Icon:BookOpen,run:chronicle});
+    list.push({title:'Restaurar posições dos painéis',hint:'Reorganizar janelas arrastáveis desta tela',Icon:PanelsTopLeft,run:()=>{
+      restoreTablePanels();
+      showTacticalAlert('Painéis restaurados nesta janela.');
+    }});
     if (!campaign.combat.active) list.push({title:'Contemplar o mapa',hint:'Ocultar painéis · Esc para voltar',Icon:Eye,run:()=>setFocus(true)});
     for (const volume of volumes) if (gm || !volume.gmOnly) list.push({title:volume.label,hint:volume.desc,Icon:volume.Icon,run:()=>open(volume.id)});
     if (gm && map) for (const mood of moods) list.push({title:mood.title,Icon:mood.Icon,hint:'Clima · '+map.name+(map.weatherEffectsEnabled?' · Regras de clima ativas':''),run:()=>{
