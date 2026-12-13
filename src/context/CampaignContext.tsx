@@ -35,6 +35,7 @@ import {payBattle} from '../shared/battleRewards';
 import { applyXp, eligibleForPartyReward } from '../shared/partyRewards';
 import { applyDuelEffects, decideDefense, defenseOptions, type DefenseChoice } from '../shared/duelDefense';
 import { tokenSaveBonus, saveController, findShield, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../shared/tacticalSaves';
+import {itemCharges} from '../shared/rulesEngine';
 import {consumableAccess,consumableEffect,consumptionProblem} from '../shared/consumables';
 import { combatOnMap, switchCombatMap } from '../shared/mapCombat';
 import { clearSavedCondition } from '../shared/endTurnTests';
@@ -2560,6 +2561,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // Guarantee Bonus/Reaction/Free abilities NEVER accidentally spend a Standard Action
       const titleKey = normalizeAbilityKey(title);
       const matchedAbilityForCost =
+        (chargedInventoryEntryId&&sourceAbilityId?campaignRef.current.compendium.abilities.find(a=>a.id===sourceAbilityId):undefined) ||
         char.customAbilities?.find((ab) => !isWeaponAttack && normalizeAbilityKey(ab.name) === titleKey) ||
         campaignRef.current.compendium.abilities.find(
           (ab) => !isWeaponAttack && normalizeAbilityKey(ab.name) === titleKey
@@ -10154,15 +10156,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const ab = curr.compendium.abilities.find((a) => a.id === itemDef.grantedAbilityId);
       if (!ab) return;
 
-      const maxChg = Math.max(0, Math.floor(itemDef.maxCharges ?? 0));
-      const curChg =
-        maxChg > 0
-          ? typeof inv.chargesRemaining === 'number'
-            ? inv.chargesRemaining
-            : maxChg
-          : 0;
-      if (maxChg > 0 && curChg <= 0) {
-        showTacticalAlert(`⚡ ${itemDef.name} está sem cargas! Recarregue no descanso.`);
+      if(ab.actionType==='Passiva')return;
+      const {maxCharges,chargesRemaining,recharge}=itemCharges(itemDef,inv);
+      if(maxCharges>0&&!chargesRemaining){
+        showTacticalAlert(itemDef.name+' · Sem cargas'+(itemDef.rechargeType==='consumable'?'':' · '+recharge));
         return;
       }
 

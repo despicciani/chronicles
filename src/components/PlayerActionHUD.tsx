@@ -9,6 +9,8 @@ import { Flag } from 'lucide-react';
 import { NpcSkillButton } from './NpcSkillButton';
 import { creatureAbility, npcSkillManaCost } from '../shared/npcMana';
 import { WeaponTrainingWarning } from './WeaponTrainingWarning';
+import {RelicCharge} from './RelicAbility';
+import {itemTechnique} from '../shared/itemTechnique';
 import {Flask,tinctures} from './Flask';
 import {consumableAccess,consumablePreview} from '../shared/consumables';
 import { abilityDamagePreview, damagePreview, inventoryCategory, weaponAccess, weaponAttackFormula } from '../shared/weaponRules';
@@ -3598,6 +3600,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 hotkey?: number;
                 title: string;
                 subtitle: string;
+                relic?:typeof chargedItemAbilities[number];
                 cap?:string;
                 facts?:ReturnType<typeof actionFacts>;
                 tooltip: string;
@@ -3872,9 +3875,9 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   };
                 }),
                 ...chargedItemAbilities.map(
-                  ({ inventoryEntryId, itemDef, ability: ab, maxCharges, chargesRemaining }): DirectSlot => {
-                    const cost = toEconomyCost(ab.actionType);
-                    const outOfCharges = maxCharges > 0 && chargesRemaining <= 0;
+                  (entry): DirectSlot => {
+                    const {inventoryEntryId,itemDef,ability:ab}=entry;
+                    const view=itemTechnique(entry,hero,campaign,role);
                     const hitDamage = abilityDamagePreview(ab, stats, hero);
                     return {
                       facts:actionFacts(ab,hero,campaign,'item'),
@@ -3882,14 +3885,13 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       imageUrl: ab.iconId ? undefined : ab.imageUrl || itemDef.imageUrl,
                       category: 'items',
                       title: ab.name,
-                      description: [hitDamage?.formula, ab.description].filter(Boolean).join(' • '),
-                      subtitle: hitDamage?.label || (maxCharges > 0 ? `${chargesRemaining}/${maxCharges}` : itemDef.name),
-                      tooltip: `${itemDef.name}: ${ab.name}${maxCharges > 0 ? ` (${chargesRemaining}/${maxCharges} cargas)` : ''}`,
-                      icon: <AbilityIcon ability={ab} />,
-                      economy:cost, costLabel: costText(cost),
-                      reason: isDead ? 'Herói caído' : outOfCharges ? 'Sem cargas' : isActionSlotSpent(cost) ? economyReason(cost) : undefined,
-                      blocked: isDead || outOfCharges,
-                      disabled: isActionSlotSpent(cost) || outOfCharges || isDead,
+                      relic:entry,
+                      description:[itemDef.name,view.stock,view.recharge,view.limit,hitDamage?.formula,ab.description].filter(Boolean).join(' • '),
+                      subtitle:hitDamage?.label||'',
+                      tooltip:itemDef.name+' · '+ab.name,
+                      icon:<AbilityIcon ability={ab}/>,
+                      economy:view.cost,costLabel:view.label+' · 0 '+(campaign.settings.resourceShort||'PM'),
+                      reason:view.reason,blocked:!!view.blocked,disabled:!!view.reason,
                       selected: false,
                       accentColor: '#9561ce',
                       onClick: () => useChargedItemAbility(hero.id, inventoryEntryId),
@@ -4127,6 +4129,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     </span>
                     <span className="skill-inscription">
                       <strong>{slot.title}</strong>
+                      {slot.relic&&<><span className="relic-origin">{slot.relic.itemDef.name}</span><RelicCharge entry={slot.relic}/></>}
                       {slot.untrained && <WeaponTrainingWarning />}
                       {slot.subtitle && slot.subtitle !== slot.costLabel && <span>{slot.subtitle}</span>}
                       {slot.cap&&<span className="dose-cap">{slot.cap}</span>}

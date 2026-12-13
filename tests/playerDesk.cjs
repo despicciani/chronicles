@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.130').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.131').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -111,6 +111,52 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--relic')){
+    await gm.run(`table.updateCampaign(c=>{
+      const ability={id:'luz',name:'Lança Lunar',description:'Uma lança de luar atravessa a névoa e atinge um inimigo.',actionType:'Padrão',attackFormula:'1d20 + INT',damageFormula:'2d6',damageType:'Radiante',range:'12 m',costMp:9,category:'Magia'};
+      const item={id:'relic',name:'Cetro do Eclipse',type:'Item Mágico',grantedAbilityId:'luz',maxCharges:4,rechargeType:'short-rest',description:'',valueGold:15,weight:1};
+      return {...c,compendium:{...c.compendium,abilities:[...c.compendium.abilities,ability],items:[...c.compendium.items,item]},
+        characters:c.characters.map((h,i)=>i?h:{...h,inventory:[0,3].map((chargesRemaining,j)=>({id:j?'relic-b':'relic-a',itemId:item.id,quantity:1,equipped:false,chargesRemaining}))})};
+    })`);
+    await until(()=>run("table.myCharacter.inventory[0]?.id==='relic-a'"),'relics');
+    const capture=async(sel,name)=>{
+      await run("document.querySelector('"+sel+"').scrollIntoView({block:'center'})");
+      for(let i=0;i<5;i++){await w.webContents.capturePage();await wait(170)}
+      const rect=await run("(()=>{const b=document.querySelector('"+sel+"').parentElement.getBoundingClientRect();return {x:Math.floor(b.x)-4,y:Math.floor(b.y)-4,width:Math.ceil(b.width)+8,height:Math.ceil(b.height)+8}})()");
+      fs.writeFileSync('release/previews/'+name+'.png',(await w.webContents.capturePage(rect)).toPNG());
+    };
+    const resources="JSON.stringify([table.campaign.characters[0].mp,table.campaign.characters[0].inventory,table.campaign.combat.combatants[0]?.actionsRemaining])";
+    const before=await run(resources);
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'a'}));void 0");
+    await until(()=>run("!!document.querySelector('.hud-action-library')"),'library');
+    await run("[...document.querySelectorAll('.hud-action-library button')].find(b=>b.textContent.trim().startsWith('Itens'))?.click()");
+    const buttons="document.querySelectorAll('.skill-tile[data-school=items] .skill-command')";
+    await wait(300);
+    const state=await run("Array.from("+buttons+",b=>[b.disabled,b.textContent])");
+    console.log(state);
+    assert.deepEqual(state.map(s=>s[0]),[true,false]);
+    assert.match(state[1][1],/3[/]4/);
+    await capture('.skill-tile[data-school=items]','relicHUD131');
+    await run(buttons+'[1].click()');
+    await until(()=>run("table.pendingAttackChoice?.chargedInventoryEntryId==='relic-b'"),'aim');
+    assert.equal(await run('table.pendingAttackChoice.costMp'),0);
+    await run('table.setPendingAttackChoice(null)');
+    await wait(250);
+    for(const client of [gm,player])assert.equal(await client.run(resources),before);
+    await run('window.gearTest=true');
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,gold:h.gold+1})}))");
+    const tab="[...document.querySelectorAll('button[aria-pressed]')].find(b=>b.textContent.includes('Ataques'))";
+    await until(()=>run("!!"+tab),'abilities');
+    await run(tab+'.click()');
+    await until(()=>run("!!document.querySelector('.relic-ability')"),'cards');
+    await run("(()=>{const el=document.querySelector('.action-search input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'eclipse');el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await wait(250);
+    assert.deepEqual(await run("Array.from(document.querySelectorAll('.relic-ability button'),b=>b.disabled)"),[true,false]);
+    await capture('.relic-ability','relic131');
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,items:c.compendium.items.map(it=>it.id==='relic'?{...it,maxCharges:0}:it)}}))");
+    await until(()=>run("document.querySelector('.relic-ability')?.textContent.includes('Ilimitado')&&!document.querySelector('.relic-ability button').disabled"),'unlimited');
+    console.log('relics OK');return;
+  }
   if(process.argv.includes('--draught')){
     await gm.run(`table.updateCampaign(c=>{
       const poison={id:'bitter',name:'Elixir de Cicuta',type:'Consumível',damageType:'Veneno',damageFormula:'1d6',description:'Ervas tóxicas',weight:0,valueGold:1};

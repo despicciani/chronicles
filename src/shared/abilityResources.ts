@@ -1,4 +1,4 @@
-import { getCharacterCustomResourceState } from './rulesEngine';
+import { getCharacterCustomResourceState,itemCharges } from './rulesEngine';
 import type { CampaignState, Character } from './types';
 
 export function getAbilityUsesRemaining(
@@ -49,9 +49,9 @@ export function deductChargedInventoryItem(
   const inv = c.inventory.find((x) => x.id === inventoryEntryId);
   if (!inv) return c.inventory;
   const itemDef = compendiumItems.find((i) => i.id === inv.itemId);
-  const maxChg = Math.max(0, Math.floor(itemDef?.maxCharges ?? 0));
-  if (!itemDef || maxChg <= 0) return c.inventory;
-  const curChg = typeof inv.chargesRemaining === 'number' ? inv.chargesRemaining : maxChg;
+  if(!itemDef)return c.inventory;
+  const {maxCharges:maxChg,chargesRemaining:curChg}=itemCharges(itemDef,inv);
+  if(!maxChg||curChg<=0)return c.inventory;
   const nextChg = Math.max(0, curChg - 1);
   const isConsumable = itemDef.rechargeType === 'consumable';
   return c.inventory

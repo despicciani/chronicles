@@ -1,6 +1,6 @@
 import type { CampaignState, CombatDuelState } from './types';
 import { checkCharacterResource, checkAbilityUsesRemaining } from './abilityResources';
-import { getToken3DDistance, evaluateLineOfSightAndCover, parseAttackRangeSquares, getCombatantActionsRemaining, getCombatantBonusActionsRemaining, isTokenIncapacitated } from './rulesEngine';
+import { itemCharges, getToken3DDistance, evaluateLineOfSightAndCover, parseAttackRangeSquares, getCombatantActionsRemaining, getCombatantBonusActionsRemaining, isTokenIncapacitated } from './rulesEngine';
 import {rangedAttack} from './attackRange';
 import { npcManaError } from './npcMana';
 import { combatOnMap } from './mapCombat';
@@ -33,7 +33,11 @@ export function duelUnavailable(c: CampaignState, d: CombatDuelState): string | 
     if (!res.ok) return res.error;
     if (d.chargedInventoryEntryId) {
       const item = hero.inventory.find(i => i.id === d.chargedInventoryEntryId);
-      if (!item || item.quantity <= 0 || item.chargesRemaining === 0) return 'Item sem cargas disponíveis.';
+      const def=item&&c.compendium.items.find(i=>i.id===item.itemId);
+      if (!item || item.quantity<=0 || !def?.grantedAbilityId || (d.cost?.abilityId&&def.grantedAbilityId!==d.cost.abilityId))
+        return 'A técnica do item mudou ou saiu da mochila.';
+      const charge=itemCharges(def,item);
+      if(charge.maxCharges>0&&charge.chargesRemaining<=0)return 'Item sem cargas disponíveis.';
     }
     const ability = hero.customAbilities.find(a => a.id === d.cost?.abilityId) || c.compendium.abilities.find(a => a.id === d.cost?.abilityId);
     const uses = checkAbilityUsesRemaining(hero, ability);

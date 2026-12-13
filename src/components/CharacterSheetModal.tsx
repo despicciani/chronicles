@@ -46,6 +46,7 @@ import {
   X,
 } from 'lucide-react';
 import {markLetterRead} from '../services/letters';
+import {RelicAbility} from './RelicAbility';
 import {tinctures} from './Flask';
 import {consumableAccess,consumablePreview} from '../shared/consumables';
 import {LetterReader,letterBody} from './LetterReader';
@@ -484,7 +485,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
   const matchingCount = tab === 'abilities' && query ? [
     ...(character.customAttacks || []), ...equippedWeapons.map(w => w.item!), ...(character.customAbilities || []),
     ...campaign.compendium.abilities.filter(a => character.knownAbilityIds.includes(a.id)),
-    ...itemAbilities.map(entry => entry.ability), ...conditionAbilities.map(entry => entry.ability),
+    ...itemAbilities.map(entry => ({name:[entry.ability.name,entry.itemDef.name,entry.ability.description].join(' ')})), ...conditionAbilities.map(entry => entry.ability),
   ].filter(entry => matchesAction(entry.name)).length : 0;
 
   return (
@@ -1919,54 +1920,9 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {itemAbilities.filter(entry => matchesAction(entry.ability.name)).map(
-                    ({
-                      inventoryEntryId,
-                      itemDef,
-                      ability: ab,
-                      maxCharges,
-                      chargesRemaining,
-                      rechargeType,
-                    }) => (
-                      <div
-                        key={`sheet-item-chg-${inventoryEntryId}`}
-                        className="rpg-card rounded-xl p-3.5 flex flex-col justify-between gap-2.5 border-2"
-                        style={{
-                          borderColor: '#a855f7',
-                          backgroundColor: 'rgba(168, 85, 247, 0.1)',
-                        }}
-                      >
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-2 font-display font-bold text-sm text-purple-100">
-                              <AbilityIcon ability={ab} resolveAssetUrl={resolveAssetUrl} fallbackImage={itemDef.imageUrl} /> {ab.name}
-                            </span>
-                            <span className="text-[10px] font-mono-dice px-1.5 py-0.5 rounded bg-purple-950/90 border border-purple-400/50 text-purple-200">
-                              {maxCharges > 0 ? `${chargesRemaining}/${maxCharges} cargas` : 'Ilimitado'}
-                            </span>
-                          </div>
-                          <div className="text-[10px] text-purple-200/80">
-                            Item: <strong>{itemDef.name}</strong> • {ab.actionType} •{' '}
-                            {rechargeType === 'consumable'
-                              ? 'Consumível'
-                              : rechargeType === 'short-rest'
-                                ? 'Desc. Curto/Longo'
-                                : 'Desc. Longo'}
-                          </div>
-                          {ab.description && (
-                            <p className="text-[11px] opacity-80 line-clamp-2">{ab.description}</p>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          disabled={maxCharges > 0 && chargesRemaining <= 0}
-                          onClick={() => useChargedItemAbility(character.id, inventoryEntryId)}
-                          className="w-full rpg-btn-primary py-1.5 rounded text-xs font-display font-bold cursor-pointer disabled:opacity-40"
-                        >
-                          ⚡ Usar via {itemDef.name} (0 PM)
-                        </button>
-                      </div>
-                    )
+                  {itemAbilities.filter(entry=>matchesAction([entry.ability.name,entry.itemDef.name,entry.ability.description].join(' '))).map(entry=>
+                    <RelicAbility key={entry.inventoryEntryId} entry={entry} hero={character} stats={stats}
+                      use={()=>{useChargedItemAbility(character.id,entry.inventoryEntryId);if(!dock.pinned)onClose()}}/>
                   )}
                   {conditionAbilities.filter(entry => matchesAction(entry.ability.name)).map(
                     ({ ability: ab, condition: cond }) => (

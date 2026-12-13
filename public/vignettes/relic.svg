@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 72">
+  <defs>
+    <radialGradient id="dust"><stop stop-color="#9872ae"/><stop offset="1" stop-color="#231c30"/></radialGradient>
+    <path id="star" d="M0-6 1-1 4 0 1 1 0 6-1 1-4 0-1-1Z"/>
+  </defs>
+  <rect width="180" height="72" fill="url(#dust)"/>
+  <g fill="none" stroke="#e4c289" stroke-width=".65">
+    <circle cx="132" cy="36" r="44"/><circle cx="132" cy="36" r="41" stroke-dasharray="1 3"/>
+    <circle cx="132" cy="36" r="26"/><circle cx="132" cy="36" r="24"/>
+    <path d="M0 36H180M132 0V72M92 0l80 72M92 72l80-72" opacity=".46"/>
+    <path d="m132 3 9 24 24 9-24 9-9 24-9-24-24-9 24-9Z" fill="#251830"/>
+    <path d="m132 15 10 21-10 21-10-21Z" fill="#74548d"/>
+    <path d="m132 15-4 21 4 21 4-21Z" fill="#f6dcff"/>
+    <path d="M122 36h20M39 30l16-14 17 7 10-19M44 51l20 8 12-16 18 8" opacity=".65"/>
+  </g>
+  <g fill="#ffdfa0">
+    <use href="#star" x="55" y="16"/><use href="#star" x="76" y="43"/><use href="#star" x="100" y="11"/><use href="#star" x="164" y="61"/>
+    <circle cx="72" cy="23" r="1.5"/><circle cx="64" cy="59" r="2"/><circle cx="94" cy="51" r="1.4"/>
+  </g>
+</svg>

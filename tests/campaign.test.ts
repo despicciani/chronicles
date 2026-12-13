@@ -107,6 +107,8 @@ test('limited abilities and stacked consumables retain their recharge semantics'
   assert.equal(checkAbilityUsesRemaining({ ...hero, abilityUsesRemaining: remaining }, ability).ok, false);
   hero.inventory = [{ id: 'stack', itemId: 'potion', quantity: 2, equipped: false, chargesRemaining: 1 }];
   const item = { id: 'potion', maxCharges: 3, rechargeType: 'consumable' } as typeof campaign.compendium.items[number];
+  const overfilled = { ...hero, inventory: [{ ...hero.inventory[0], chargesRemaining: 9 }] };
+  assert.equal(deductChargedInventoryItem(overfilled, 'stack', [item])[0].chargesRemaining, 2);
   const inventory = deductChargedInventoryItem(hero, 'stack', [item]);
   assert.equal(inventory[0].quantity, 1);
   assert.equal(inventory[0].chargesRemaining, 3);

@@ -1,0 +1,37 @@
+.relic-ability{
+  min-width:0;overflow-wrap:anywhere;display:flex;flex-direction:column;
+  color:#e1d7ca;background:linear-gradient(150deg,#231e2b,#16161b 68%);
+  border:1px solid #685978;border-radius:16px 4px;overflow:hidden;box-shadow:inset 0 0 0 3px #111015
+}
+.relic-ability header{display:flex;align-items:center;gap:9px;padding:11px 12px;border-bottom:1px solid #aa92664d;
+  background:linear-gradient(90deg,#1b1923f5 10%,#191821ba 65%,#15141a49),url('/vignettes/relic.svg') right center/auto 100% no-repeat}
+.relic-ability header i{display:grid;place-items:center;border:1px solid #b9a0c3;background:#211c28;flex:none;
+  width:37px;height:41px;border-radius:12px 12px 20px 20px;color:#e0c3f1;box-shadow:inset 0 0 0 2px #0f0d12}
+.relic-ability header i>svg{width:22px;height:22px}
+.relic-ability small{color:#dbc7e9;font-size:12px;text-shadow:0 1px 3px black}
+.relic-ability header strong{display:block;font:600 18px/1.14 Alegreya,serif;color:#f7deb5;text-shadow:0 1px 4px black}
+.relic-body{display:grid;gap:5px;align-content:start;flex:1;padding:10px 13px;color:#d7ccbc;font-size:12px}
+.relic-body>span,.relic-ability button{display:flex;align-items:center;gap:6px}
+.relic-body>b{color:#e8c698}
+.relic-body p{font:400 15px/1.34 Alegreya,Georgia,serif;max-height:7em;overflow:auto}
+.relic-ability button{justify-content:center;cursor:pointer;margin:0 9px 9px;padding:6px 8px;font:600 14px Alegreya,serif;
+  border:1px solid #947998;border-radius:9px 3px;background:linear-gradient(#46354c,#302735);color:#fae5ff}
+.relic-ability button:hover:enabled{border-color:#e3c495;color:#ffe2ae}
+.relic-ability button:disabled{background:#1e1b21;color:#c3b8bb;cursor:default;border-color:#564b51}
+.relic-charge,.skill-inscription>span.relic-charge{display:flex;flex-wrap:wrap;align-items:center;gap:4px 9px;color:#ddc5f2;font:600 12px var(--font-ui)}
+.relic-charge>span{display:inline-flex;gap:5px;margin:0 2px}
+.relic-charge i{width:7px;height:7px;rotate:45deg;border:1px solid #86708f}
+.relic-charge i[data-lit=true]{background:#c395e4;border-color:#f5dcff;box-shadow:0 0 6px #c17ded85}
+.relic-charge[data-empty=true] b{color:#efaf9f}
+.skill-inscription .relic-origin{color:#dac3e4;font-size:12px}
+.hud-action-library .skill-tile .skill-command .skill-inscription:has(.relic-charge)>small{color:#ebceff}
+.hud-action-library .skill-tile .skill-command:disabled .skill-inscription:has(.relic-charge)>small{color:#ffc5aa}
+.hud-action-library .skill-tile .skill-command .skill-inscription>span.relic-origin{color:#d3bfd8}
+@media(prefers-reduced-motion:no-preference){
+  .relic-charge i[data-lit=true]{animation:relic-ignite .42s ease-out backwards}
+  .relic-charge i:nth-child(2n){animation-delay:.07s}
+  .relic-charge i:nth-child(3n){animation-delay:.13s}
+  .relic-ability header i{animation:relic-ignite .38s ease-out}
+  .relic-ability button{transition:color .18s,border-color .18s}
+}
+@keyframes relic-ignite{from{opacity:.15;scale:.65}65%{filter:brightness(1.65)}}
