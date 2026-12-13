@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 124 · Na forja
+
+Na ficha, abra **Inventário → Comparar**. Use as setas ou a lista para testar outras peças do mesmo espaço. Os filtros da mochila se aplicam às alternativas. A peça equipada permanece como referência, mesmo quando o filtro a oculta.
+
+Selecione **Guardar** na lista para ver o efeito de deixar o espaço vazio. Só o botão de confirmação altera a ficha. Em baús e ofertas, a comparação continua privada e sem opção de equipar.
+
 ## Vigília 123 · Avanço de nível
 
 O aviso individual mostra a evolução da ficha, técnicas com custos, pontos disponíveis e a experiência para o próximo nível. Em combate começa recolhido. Ao receber avanços seguidos, use **Ver nível** para consultar o próximo. O aviso aguarda o encerramento de uma cena, pista ou rolagem aberta.

@@ -74,9 +74,11 @@ export function compareEquipment(hero:Character,c:CampaignState,id:string){
     const charges=max?Math.max(0,Math.min(max,entry?.chargesRemaining??max))+'/'+max+' cargas':undefined;
     const recharge=max?(item.rechargeType==='consumable'?'Consome ao esgotar':item.rechargeType==='short-rest'?'Descanso curto':'Descanso longo'):undefined;
     const power=c.compendium.abilities.find(a=>a.id===item.grantedAbilityId&&a.actionType!=='Passiva')?.name;
-    return {name:item.name,charges,recharge,power,attack,untrained,damage:attack&&damagePreview(item,stats,h).label,
+    return {item,name:item.name,charges,recharge,power,attack,untrained,damage:attack&&damagePreview(item,stats,h).label,
       range:attack&&(item.range||'Corpo a corpo (1,5 m)'),
       critical:attack&&item.damageFormula&&/d\d+/i.test(item.damageFormula)?criticalFaces(item.critRange)+' · ×'+criticalMultiplier(item.critMultiplier):undefined};
   }
-  return {current:describe(hero,next,before),future:describe(next,hero,after),changes,tests,dice,linked};
+  const target=hero.inventory.find(e=>e.id===id)!;
+  const slot=slotOf(target,items.find(i=>i.id===target.itemId))!;
+  return {slot,current:describe(hero,next,before),future:describe(next,hero,after),changes,tests,dice,linked};
 }

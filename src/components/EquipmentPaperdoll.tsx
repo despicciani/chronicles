@@ -93,7 +93,7 @@ function inferItemRarity(item: ItemDef): CardRarity {
   return 'comum';
 }
 
-function renderSubtypeIcon(slot: EquipSlot, item?: ItemDef, active = false): React.ReactNode {
+export function renderSubtypeIcon(slot: EquipSlot, item?: ItemDef, active = false): React.ReactNode {
   const rarity = item ? inferItemRarity(item) : 'comum';
   const strokeCol = active ? RARITY_STYLES[rarity].stroke : '#c4bdad';
   const fillCol = active ? `${RARITY_STYLES[rarity].runeColor}38` : 'rgba(30, 41, 59, 0.45)';

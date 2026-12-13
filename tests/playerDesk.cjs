@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.123').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.124').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -3087,7 +3087,7 @@ app.whenReady().then(async () => {
     await until(()=>gm.run("table.pendingManualRoll?.formula==='1d8 + 4'"),'healing dice without attack');
     console.log('PASS exact NPC copy, individual condition, aiming without debit, INT bonus and healing without d20');return;
   }
-  if(process.argv.includes('--art')){
+  if(process.argv.includes('--art')&&!process.argv.includes('--gear')){
     await gm.run("window.gmRoster=true;table.updateCampaign(c=>({...c,combat:{...c.combat,active:false,combatants:[]},characters:c.characters.slice(0,3).map((h,i)=>({...h,hp:[14,5,0][i],mp:i?2:0,tempHp:i?0:4,actionSurgeUsed:true}))}))");
     const press=async sel=>{await until(()=>gm.run("!!document.querySelector("+JSON.stringify(sel)+")"),sel);await gm.run("document.querySelector("+JSON.stringify(sel)+").click()");await wait(110)};
     await press('[title^="Conceder Descanso Curto"]');
@@ -3254,7 +3254,7 @@ app.whenReady().then(async () => {
     await run("window.gearTest=true");
     await gm.run(`table.updateCampaign(c=>{
       const h=c.characters[0];
-      const items=['Cimitarra do Vigia','Martelo das Cinzas'].map((name,i)=>({
+      const items=['Cimitarra do Vigia','Martelo das Cinzas','Arco da Vigília'].map((name,i)=>({
         id:'gear-'+i,name,type:'Arma',description:'',weight:1,valueGold:1,attackFormula:'1d20 + FOR + PROF',
         damageType:i?'Impacto':'Cortante',damageFormula:i?'1d12 + FOR':'1d6 + FOR',range:'1,5 m',
         modifiers:i?[{target:'attribute',targetId:'for',value:2},{target:'maxHp',value:4}]:[{target:'defense',value:2}],
@@ -3268,15 +3268,33 @@ app.whenReady().then(async () => {
     const tab="[...document.querySelectorAll('button[aria-pressed]')].find(b=>b.textContent.includes('Inventário'))";
     await until(()=>run("!!"+tab+" && "+inventory+"[0].id==='bag-0'"),'player inventory');
     await run(tab+".click()");
-    await until(()=>run("document.querySelectorAll('.gear-toggle').length===2"),'two weapons');
+    await until(()=>run("document.querySelectorAll('.gear-toggle').length===3"),'three weapons');
     const before=await gm.run(inventory);
     await run("document.querySelectorAll('.gear-toggle')[1].click()");
     await until(()=>run("!!document.querySelector('.gear-comparison')"),'gear comparison');
     const read=()=>run("document.querySelector('.gear-comparison').innerText");
+    await click('.anvil button:last-child');
+    assert.match(await run("document.querySelector('.gear-comparison .rpg-btn-primary').innerText"),/Arco/);
+    await click('.anvil button:last-child');
+    assert.match(await run("document.querySelector('.gear-comparison .rpg-btn-primary').innerText"),/Guardar Cimitarra/i);
+    await click('.anvil button:first-of-type');
+    assert.match(await run("document.querySelector('.gear-comparison .rpg-btn-primary').innerText"),/Arco/);
+    await run("const pick=document.querySelector('.anvil select');pick.value='bag-1';pick.dispatchEvent(new Event('change',{bubbles:true}))");
+    await until(()=>run("document.querySelector('.gear-comparison .rpg-btn-primary').textContent.includes('Martelo')"),'switch via select');
     for(const value of ['Cimitarra','Martelo','Corte veloz','Ataque indisponível','Desvantagem','PV máximos','Defesa'])assert.ok((await read()).includes(value),await read());
     await run("document.querySelector('.gear-comparison').scrollIntoView({block:'center'})");
     for(let i=0;i<4;i++){await player.w.webContents.capturePage();await wait(280)}
-    fs.writeFileSync('release/previews/gear112.png',(await player.w.webContents.capturePage()).toPNG());
+    fs.writeFileSync('release/previews/gear124.png',(await player.w.webContents.capturePage()).toPNG());
+    await run("document.querySelector('.gear-comparison').style.width='310px'");
+    await wait(330);
+    assert.ok(await run("['.anvil','.gear-comparison','.gear-comparison header','.gear-comparison footer'].every(sel=>{const el=document.querySelector(sel);return el.scrollWidth<=el.clientWidth+1})"),'comparison fits a narrow column');
+    await run("document.querySelector('.gear-comparison').style.removeProperty('width')");
+    const search=async text=>run("(()=>{const input=document.querySelector('.armory-pack-filters input[type=search]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,"+JSON.stringify(text)+");input.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await search('martelo');
+    await until(()=>run("!!document.querySelector('.anvil')&&!document.querySelector('.anvil select')"),'only matching gear');
+    assert.match(await read(),/Cimitarra/);
+    await search('');
+    await until(()=>run("document.querySelectorAll('.anvil option').length===3"),'all alternatives after clearing search');
     assert.deepEqual(await gm.run(inventory),before);
     await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,classes:c.compendium.classes.map(k=>({...k,weaponTraining:['grupo:Marcial']}))}}))");
     await until(()=>run("document.querySelector('.gear-comparison header>div:first-child').innerText.includes('Desvantagem')"),'live training');

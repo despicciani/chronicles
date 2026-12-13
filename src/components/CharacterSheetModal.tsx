@@ -3076,7 +3076,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                   );
                 })}
               </div>
-              {compareId&&packEntries.some(e=>e.inv.id===compareId)&&<GearComparison key={compareId} hero={character} campaign={campaign} id={compareId}
+              {compareId&&packEntries.some(e=>e.inv.id===compareId)&&<GearComparison browse={{entries:packEntries,select:setCompareId}} hero={character} campaign={campaign} id={compareId}
                 close={()=>setCompareId(null)} equip={role==='gm'||character.hp>0?()=>{changeInventoryEquipment(compareId);setCompareId(null)}:undefined}/>}
               </>
               )}

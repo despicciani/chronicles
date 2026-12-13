@@ -16,3 +16,56 @@ button.gear-toggle:hover,button.gear-toggle[aria-expanded=true]{color:#fff0c2;te
 .gear-comparison footer{display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-end;margin-top:9px}
 .gear-comparison footer button{cursor:pointer;padding:4px 9px;border-radius:5px}
 .gear-comparison .gear-charges{color:#9bcdd7}
+
+/* The forge sits behind the slot selector, outside the two stat columns. */
+.gear-comparison:has(.anvil){
+  container-type:inline-size;
+  border:1px solid #886b42;
+  border-radius:18px 4px;
+  padding:0 14px 11px;
+  background:radial-gradient(ellipse at top left,#37292380,transparent 57%),#141418;
+  box-shadow:inset 0 0 0 3px #0c0a0b, inset 0 0 0 4px #ae90532b;
+}
+.gear-comparison nav.anvil{
+  display:flex;align-items:center;gap:4px;color:#ffdaa2;
+  background:linear-gradient(90deg,#170f0f 4%,#20161e20 33%,#191418 53%),url('/vignettes/forge.svg') 15% center/auto 100% no-repeat,#191418;
+  image-rendering:pixelated;
+  border-bottom:1px solid #b49359ad;border-radius:15px 3px 0 0;
+  margin:4px -10px 10px;padding:8px 10px;min-height:48px;
+}
+.anvil>div{display:flex;gap:8px;align-items:center;flex:1;font:600 16px/1.15 Alegreya,serif;text-shadow:0 1px 4px black}
+.anvil button,.anvil select{
+  border:1px solid #907349;background:#161214ef;color:#f6deb3;cursor:pointer;height:31px
+}
+.anvil button{display:grid;place-items:center;width:31px;border-radius:50%}
+.anvil button:hover{border-color:#ffda8a;background:#43291b}
+.anvil select{min-width:0;width:42%;padding-inline:7px;border-radius:3px;font-size:13px;text-overflow:ellipsis}
+.anvil-mark{
+  display:grid;place-items:center;float:left;width:36px;height:40px;margin:2px 9px 5px 0;
+  background:linear-gradient(#514336,#211c1a 75%);border:1px solid #a88650;
+  box-shadow:inset 0 0 0 2px #141211;border-radius:4px 4px 50% 50%;
+}
+.gear-comparison header>div:last-child .anvil-mark{background:linear-gradient(#354653,#111b24);border-color:#879da3}
+.gear-comparison header>div .gear-damage{clear:both}
+.gear-comparison .anvil-warn,.gear-comparison .gear-delta>span{
+  display:flex;align-items:center;gap:7px
+}
+.gear-comparison .gear-delta>span svg{color:#bfa786}
+.gear-comparison .gear-delta>span svg,.anvil-warn svg,.anvil>div svg{flex:none}
+.gear-comparison .gear-delta{align-items:center;padding:4px 0;font-size:13px}
+.gear-comparison .gear-delta b{min-width:29px;text-align:right}
+.gear-comparison .anvil-warn{line-height:1.3;margin-top:4px}
+.gear-comparison summary{padding-block:4px}
+.gear-comparison footer button{white-space:normal}
+@container(max-width:455px){
+  nav.anvil{flex-wrap:wrap}
+  .anvil>div{flex-basis:100%}
+  .anvil select{flex:1}
+  .anvil-mark{float:none}
+  .gear-comparison .gear-delta{gap:6px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .anvil-mark{animation:anvil-arrive .42s ease-out backwards}
+  .gear-comparison header>div:last-child .anvil-mark{animation-delay:.09s}
+}
+@keyframes anvil-arrive{from{transform:translateY(-5px) rotate(-9deg);opacity:0}55%{filter:brightness(1.65)}}
