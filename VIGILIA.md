@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 143 · Conversas privadas
+
+Em **Chat → Sussurros**, escolha uma conversa para ler as duas direções da troca e pesquisar dentro dela. Suas mensagens aparecem à direita. Ao abrir uma conversa sua, o destinatário e o rascunho são recuperados. Remover o filtro mantém o destinatário selecionado.
+
+O mestre pode acompanhar a conversa entre dois jogadores em **Somente leitura**. A seta sai dessa leitura e prepara uma mensagem privada ao autor. O número junto ao título conta as mensagens da conversa no histórico disponível.
+
 ## Vigília 142 · Rascunhos do chat
 
 Ao trocar o destinatário na lista ou responder pela seta de uma mensagem, o texto, a imagem e a voz do mestre ficam no rascunho anterior. Clique no nome em **Rascunhos** para retomar. A mesa usa dourado e os sussurros usam violeta. O cadeado marca a conversa privada e a paisagem indica uma imagem.

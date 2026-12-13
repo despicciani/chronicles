@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {audience,planMessage,visibleMessage} from '../src/shared/chat';
+import {audience,planMessage,visibleMessage,whisperThreads} from '../src/shared/chat';
 import type {ChatMessageEntry,Character,ConnectedPlayerInfo} from '../src/shared/types';
 
 const heroes=[{id:'1',name:'Aurora',ownerPlayerId:'a'},{id:'2',name:'Aurora',ownerPlayerId:'b'},
@@ -33,4 +33,19 @@ test('whispers remain with the recipient after a hero changes owner and never fa
   assert.equal(visibleMessage({...mail,recipientPlayerId:undefined},'a'),false);
   const changed=audience(players,heroes.map(h=>({...h,ownerPlayerId:h.id==='3'?'z':h.ownerPlayerId})),'d',false);
   assert.ok(planMessage('a chave',false,changed,'player:c').error);
+});
+
+test('private conversations use both participant IDs, not display names or speaker tokens',()=>{
+  const line=(from:string,to:string,voice:string)=>({isWhisper:true,senderPlayerId:from,
+    senderRole:from==='master'?'gm':'player',senderName:voice,recipientName:to==='master'?'Mestre':'Aurora',
+    recipientPlayerId:to==='master'?undefined:to}) as ChatMessageEntry;
+  const rows=[line('a','d','Aurora'),line('b','d','Aurora'),line('d','a','Mago'),
+    line('master','d','Oráculo'),line('master','d','Abade'),line('d','master','Mago'),line('b','a','Aurora')];
+  const list=[...whisperThreads(rows,opts,'d',false).values()];
+  assert.deepEqual(list.map(t=>[t.reply,t.count]),[['gm',3],['player:a',2],['player:b',1]]);
+  assert.notEqual(list[1].name,list[2].name);
+  const observed=[...whisperThreads(rows,opts,'master',true).values()][0];
+  assert.equal(observed.reply,undefined);
+  assert.equal(observed.count,1);
+  assert.equal(whisperThreads(rows,opts,'newOwner',false).size,0);
 });

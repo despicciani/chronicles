@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.142').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.143').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -1631,6 +1631,51 @@ app.whenReady().then(async () => {
     assert.equal((await saveBox())[0],start[0]+40);
     assert.equal((await box())[0],original[0]);
     console.log('PASS old offsets, mouse drag, Escape, resize, restore, keyboard, double click, Ctrl+K and animated saves');return;
+  }
+  if(process.argv.includes('--threads')){
+    const witness=await open('player','witness');
+    await gm.run("window.chatTest=true;window.watchMap=true;table.setSecretRoll(true)");
+    await run("window.chatTest=true;table.setSecretRoll(true)");
+    const hit=async(client,sel)=>{const q="document.querySelector("+JSON.stringify(sel)+")";await until(()=>client.run("!!"+q),sel);await client.run(q+'.click()');await wait(100)};
+    for(const c of [gm,player])await hit(c,'.ledger-masthead button:nth-child(3)');
+    const send=async(c,text,key)=>{assert.equal(await c.run("table.sendChatMessage("+JSON.stringify(text)+",undefined,undefined,{recipientKey:"+JSON.stringify(key)+"})"),null);await wait(160)};
+    await send(gm,'A galeria está vazia.','');
+    await send(witness,'A chave está comigo.','player:player');
+    await send(player,'Guarde até o anoitecer.','player:witness');
+    await send(gm,'Você ouve passos ao norte.','player:player');
+    await send(witness,'Vou procurar pegadas.','gm');
+    const choose=async(c)=>{await hit(c,'.v-chat-tools button');
+      await c.run("(()=>{const el=document.querySelector('.whisper-threads select');el.value=Array.from(el.options).find(o=>o.value.includes('player:witness')&&o.value.includes('player:player')).value;el.dispatchEvent(new Event('change',{bubbles:true}))})()");
+      await wait(200)};
+    const lines="Array.from(document.querySelectorAll('.chat-transcript [data-channel] p'),p=>p.textContent)";
+    for(const c of [gm,player]){
+      await choose(c);
+      assert.deepEqual(await c.run(lines),['A chave está comigo.','Guarde até o anoitecer.']);
+      assert.equal(await c.run("document.querySelectorAll('.whisper-threads option').length"),c===gm?4:3);
+    }
+    assert.equal(await gm.run("!!document.querySelector('.chat-composer')"),false);
+    assert.equal(await run("document.querySelector('.chat-composer select').value"),'player:witness');
+    await send(gm,'O sino toca.','');
+    await send(witness,'Há outra saída?','player:player');
+    for(const c of [player,gm]){
+      assert.equal((await c.run(lines)).length,3);
+      for(let i=0;i<4;i++){await c.w.webContents.capturePage();await wait(150)}
+      const rect=await c.run("(()=>{const r=document.querySelector('.session-chronicle').getBoundingClientRect();return {x:Math.floor(r.left),y:Math.floor(r.top),width:Math.ceil(r.width),height:Math.ceil(r.height)}})()");
+      fs.writeFileSync('release/previews/'+(c===gm?'observer143':'thread143')+'.png',(await c.w.webContents.capturePage(rect)).toPNG());
+    }
+    assert.deepEqual(await run("Array.from(document.querySelectorAll('.chat-transcript [data-side]'),e=>e.dataset.side)"),['left','right','left']);
+    const searchThread=async q=>{await run("(()=>{const el=document.querySelector('.v-chat-tools input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,"+JSON.stringify(q)+");el.dispatchEvent(new Event('input',{bubbles:true}))})()");await wait(100)};
+    await searchThread('saida');
+    assert.deepEqual(await run(lines),['Há outra saída?']);
+    await searchThread('passos');
+    assert.deepEqual(await run(lines),[]);
+    await searchThread('');
+    await hit(gm,'.chat-transcript .v-chat-reply');
+    assert.equal(await gm.run("document.querySelector('[aria-label=\"Destinatário da mensagem\"]').value"),'player:witness');
+    await hit(player,'.whisper-threads button');
+    assert.equal((await run(lines)).length,4);
+    assert.equal(await run("document.querySelector('.chat-composer select').value"),'player:witness');
+    console.log('PASS two-way threads, observer, live filtering, reply and audience');return;
   }
   if(process.argv.includes('--drafts')){
     const compact=process.argv.includes('--compact');

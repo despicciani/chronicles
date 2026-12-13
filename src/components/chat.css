@@ -36,3 +36,27 @@
 }
 .chat-composer{max-height:76%;overflow-y:auto;scrollbar-color:#906e42 transparent;scrollbar-width:thin}
 @media(max-height:670px){.chat-drafts{flex-wrap:nowrap;overflow-x:auto;padding-bottom:3px}.chat-drafts button{flex:none;max-width:68%}}
+
+.whisper-threads{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px 12px;color:#dec7ee;background:linear-gradient(105deg,#35283a,#1b1921);border-bottom:1px solid #a88ab956}
+.whisper-threads label,.whisper-threads small{display:flex;align-items:center;gap:8px;min-width:0}
+.whisper-threads label{flex:1;position:relative}
+.whisper-threads label:focus-within{outline:1px solid #d0b1df;outline-offset:3px}
+.whisper-threads label span{flex:1;overflow-wrap:anywhere;font:600 16px/1.15 Alegreya,Georgia,serif;color:#f1defd}
+.whisper-threads label b{margin-left:7px;font:12px var(--font-ui);color:#d1acce}
+.session-chronicle .chat-transcript>[data-channel=whisper][data-side=left]{margin-left:0;margin-right:17px}
+.session-chronicle .chat-transcript>[data-channel=whisper][data-side=right]{margin-left:17px;border-inline-start:1px solid #86674980;border-inline-end:3px double #c59c61;background:linear-gradient(260deg,#372d28,#211e20)}
+.session-chronicle .chat-transcript>[data-channel=whisper][data-side=right] p{color:#f4dec3}
+.session-chronicle .chat-transcript>[data-side]{animation:none}
+@media(prefers-reduced-motion:no-preference){
+ .session-chronicle .chat-transcript>[data-side=left]{animation:arrive-left .2s ease-out}
+ .session-chronicle .chat-transcript>[data-side=right]{animation:arrive-right .2s ease-out}
+ @keyframes arrive-left{from{transform:translateX(-5px);opacity:.5}}
+ @keyframes arrive-right{from{transform:translateX(5px);opacity:.5}}
+}
+.whisper-threads svg{width:15px;height:15px;flex:none}
+.whisper-threads select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.whisper-threads option{background:#221e28;font:14px var(--font-ui)}
+.whisper-threads button{cursor:pointer;padding:4px;border-left:1px solid #a88ab956}
+.whisper-threads button:hover{color:white}
+.whisper-threads small{width:100%;font:12px var(--font-ui);color:#ceb9d8}
+@media(prefers-reduced-motion:no-preference){.whisper-threads{animation:chat-fold .22s ease-out}}

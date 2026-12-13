@@ -60,3 +60,32 @@ export function planMessage(raw:string,hasImage:boolean,options:ChatDestination[
 export function visibleMessage(m:ChatMessageEntry,playerId?:string,gm=false){
   return !m.isWhisper||gm||!!playerId&&(m.senderPlayerId===playerId||m.recipientPlayerId===playerId);
 }
+
+// An actor speaking through a token still belongs to the same private conversation.
+export function whisperPair(m:ChatMessageEntry){
+  if(!m.isWhisper)return;
+  const from=m.senderRole==='gm'?'gm':m.senderPlayerId&&'player:'+m.senderPlayerId;
+  const to=m.recipientPlayerId?'player:'+m.recipientPlayerId:m.recipientName==='Mestre'?'gm':undefined;
+  if(!from||!to||from===to)return;
+  return [from,to].sort();
+}
+
+export function whisperThreads(messages:ChatMessageEntry[],options:ChatDestination[],id:string,gm:boolean){
+  const self=gm?'gm':'player:'+id;
+  const labels=new Map(options.map(o=>[o.key,o.label]));
+  const label=(k:string)=>labels.get(k)??(k==='gm'?'Mestre':'Ausente · '+k.slice(-5));
+  const result=new Map<string,{key:string;name:string;reply?:string;right:string;count:number}>();
+  for(let i=messages.length-1;i>=0;i--){
+    const m=messages[i];
+    if(!visibleMessage(m,id,gm))continue;
+    const pair=whisperPair(m);
+    if(!pair)continue;
+    const key=JSON.stringify(pair);
+    const thread=result.get(key);
+    if(thread){thread.count++;continue}
+    const other=pair.includes(self)?pair.find(k=>k!==self):undefined;
+    result.set(key,{key,name:other?label(other):pair.map(label).join(' ↔ '),
+      reply:other&&labels.has(other)?other:undefined,right:other?self:pair[1],count:1});
+  }
+  return result;
+}

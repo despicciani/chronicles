@@ -7,7 +7,8 @@ import {concealHealth,outcomeText,targetOutcome} from '../shared/combatOutcome';
 import {chronicleReplays} from '../shared/strikeReels';
 import {ChronicleReplay} from './ChronicleReplay';
 import {sceneName} from './StrikeGallery';
-import {audience,planMessage} from '../shared/chat';
+import {WhisperThreads} from './WhisperThreads';
+import {audience,planMessage,whisperPair,whisperThreads} from '../shared/chat';
 import './chat.css';
 import { TokenPortrait } from './TokenPortrait';
 import {CorrectionReview} from './CorrectionReview';
@@ -118,6 +119,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
   const [chatInput, setChatInput] = useState('');
   const [chatRecipient, setChatRecipient] = useState<string>('');
   const [chatSearch,setChatSearch]=useState('');
+  const [thread,selectThread]=useState('');
   const [onlyWhispers,setOnlyWhispers]=useState(false);
   const paused=useRef(false);
   const [below,showBelow]=useState(false);
@@ -132,7 +134,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
   const [uploadingChatImage, setUploadingChatImage] = useState(false);
   const [lightboxImageUrl, setLightboxImageUrl] = useState<string | null>(null);
   useLayoutEffect(()=>{
-    storeDrafts(new Map());setSending(false);setUploadingChatImage(false);
+    selectThread('');storeDrafts(new Map());setSending(false);setUploadingChatImage(false);
     setChatRecipient('');setChatInput('');setPendingChatImage(null);setGmSpeakerKey('');
     setChatSearch('');setOnlyWhispers(false);chatError('');setLightboxImageUrl(null);setSpeech(false);
     return ()=>{chatSession.current++};
@@ -270,10 +272,27 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     [connectedPlayers,campaign.characters,campaign.gmName,myPlayerId,role]);
   const plan=planMessage(chatInput,!!pendingChatImage,recipientOptions,chatRecipient);
   const missing=chatRecipient&&!recipientOptions.some(d=>d.key===chatRecipient);
-  const transcript=chatMessages.filter(m=>(!onlyWhispers||m.isWhisper)&&(!chatSearch.trim()||
+  const threads=useMemo(()=>whisperThreads(chatMessages,recipientOptions,myPlayerId,role==='gm'),
+    [chatMessages,recipientOptions,myPlayerId,role]);
+  const focused=onlyWhispers&&thread?threads.get(thread):undefined;
+  const reading=!!(onlyWhispers&&thread&&(!focused?.reply||focused.reply!==chatRecipient));
+  const transcript=chatMessages.filter(m=>(!onlyWhispers||(m.isWhisper&&(!thread||JSON.stringify(whisperPair(m))===thread)))&&(!chatSearch.trim()||
     searchText([maskHiddenNameForRole(m.senderName,role,campaign,m.speakerTokenId),m.recipientName,m.text].join(' ')).includes(searchText(chatSearch))));
+  const lastVisible=transcript.at(-1)?.id;
+  const readingBack=useRef(false);
+  useLayoutEffect(()=>{
+    readingBack.current=false;
+    showBelow(false);
+  },[open,activeTab,thread,onlyWhispers,chatSearch]);
+  useEffect(()=>{
+    if(!open||activeTab!=='chat'||!onlyWhispers||chatSearch)return;
+    if(readingBack.current&&transcript.at(-1)?.senderPlayerId!==myPlayerId){showBelow(true);return}
+    chatEndRef.current?.scrollIntoView({block:'nearest'});
+    showBelow(false);
+  },[open,activeTab,thread,onlyWhispers,chatSearch,lastVisible,myPlayerId]);
   function address(key:string){
     if(sending||uploadingChatImage)return;
+    if(key!==focused?.reply)selectThread('');
     if(key!==chatRecipient){
       const saved=drafts.get(key);
       const next=new Map(drafts);
@@ -410,7 +429,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
       role === 'gm' && gmSpeakerKey
         ? gmSpeakerOptions.find((o) => o.key === gmSpeakerKey)
         : undefined;
-    if(plan.error||sending)return;
+    if(reading||plan.error||sending)return;
     const scope=chatSession.current;
     setSending(true);
     const outgoing=speech&&!plan.whisper&&!plan.say&&trimmed?'/falar '+trimmed:trimmed;
@@ -996,10 +1015,22 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
           <>
             <div className="v-chat-tools">
               <label><Search/><input type="search" placeholder="Buscar no chat" aria-label="Buscar no chat" value={chatSearch} onChange={e=>setChatSearch(e.target.value)}/></label>
-              <button aria-pressed={onlyWhispers} onClick={()=>setOnlyWhispers(!onlyWhispers)}><Lock/>Sussurros</button>
+              <button aria-pressed={onlyWhispers} onClick={()=>{selectThread('');setOnlyWhispers(!onlyWhispers)}}><Lock/>Sussurros</button>
             </div>
+            {onlyWhispers&&<WhisperThreads conversations={threads} selected={thread} busy={sending||uploadingChatImage}
+              choose={key=>{
+                const peer=threads.get(key)?.reply;
+                if(peer)address(peer);
+                selectThread(key);setChatSearch('');
+              }}/>}
             <div onScroll={e=>{
-              if(onlyWhispers||chatSearch)return;
+              if(chatSearch)return;
+              if(onlyWhispers){
+                const el=e.currentTarget;
+                readingBack.current=el.scrollHeight-el.scrollTop-el.clientHeight>30;
+                if(!readingBack.current)showBelow(false);
+                return;
+              }
               const el=e.currentTarget;
               paused.current=el.scrollHeight-el.scrollTop-el.clientHeight>30;
               if(!paused.current&&below){showBelow(false);markChatRead();}
@@ -1012,6 +1043,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                 return (
                 <div
                   key={msg.id}
+                  data-side={focused?(msg.senderRole==='gm'?'gm':'player:'+msg.senderPlayerId)===focused.right?'right':'left':undefined}
                   data-channel={msg.isWhisper ? 'whisper' : 'table'}
                   className={`rounded-md p-2.5 text-xs border ${
                     msg.isWhisper
@@ -1078,7 +1110,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
               );})}
               {!transcript.length&&chatMessages.length>0&&<div className="v-chat-empty">
                 <MessageSquare/>Nenhuma mensagem com esses filtros.
-                <button onClick={()=>{setChatSearch('');setOnlyWhispers(false);}}>Ver todas</button>
+                <button onClick={()=>{setChatSearch('');setOnlyWhispers(false);selectThread('');}}>Ver todas</button>
               </div>}
               {chatMessages.length === 0 && (
                 <div className="text-center py-12 px-4 text-xs space-y-2 text-[#6c6457]">
@@ -1093,10 +1125,10 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
             </div>
 
             {below&&<button className="v-chat-latest" onClick={()=>{
-              paused.current=false;showBelow(false);markChatRead();
+              readingBack.current=false;paused.current=false;showBelow(false);if(!onlyWhispers)markChatRead();
               chatEndRef.current?.scrollIntoView({block:'nearest'});
             }}>Novas mensagens ↓</button>}
-            <form
+            {!reading&&<form
               onSubmit={handleChatSubmit}
               className="chat-composer p-2.5 border-t space-y-2 shrink-0 bg-[#0d0f16]"
               data-channel={plan.whisper ? 'whisper' : 'table'}
@@ -1248,7 +1280,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                   <Send className="w-3.5 h-3.5" />
                 </button>
               </div>
-            </form>
+            </form>}
           </>
         )}
       </OrnateFrame>
