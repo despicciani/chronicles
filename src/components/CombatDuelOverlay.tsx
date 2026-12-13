@@ -26,7 +26,7 @@ export const CombatDuelOverlay: React.FC = () => {
     role,
     myCharacter,
     activeCutIn,
-    activeDuel, counterspellPrompt, tacticalAlert,
+    activeDuel, pendingRollId, counterspellPrompt, tacticalAlert,
     rollDuelAttack,
     rollDuelDamage,
     rerollDuelAttackWithInspiration,
@@ -36,7 +36,7 @@ export const CombatDuelOverlay: React.FC = () => {
     advanceDuelPhase,
     dismissDuel,
   } = useCampaignFields(
-    'campaign', 'role', 'myCharacter', 'activeCutIn', 'activeDuel', 'counterspellPrompt', 'tacticalAlert', 'rollDuelAttack',
+    'campaign', 'role', 'myCharacter', 'activeCutIn', 'activeDuel', 'pendingRollId', 'counterspellPrompt', 'tacticalAlert', 'rollDuelAttack',
     'rollDuelDamage', 'rerollDuelAttackWithInspiration', 'triggerDuelShieldReaction',
     'triggerDuelUncannyDodgeReaction', 'dismissDuelReaction', 'advanceDuelPhase', 'dismissDuel'
 
@@ -101,6 +101,8 @@ export const CombatDuelOverlay: React.FC = () => {
     role === 'gm' ||
     isOwnedSummonAttacker ||
     Boolean(activeDuel.attackerCharacterId && myCharacter?.id === activeDuel.attackerCharacterId);
+  const confirming=isReadyAttack && pendingRollId===activeDuel.id;
+  const paid=activeDuel.deferredCostCommitted || activeDuel.npcManaPaid;
   const blockedReason=isReadyAttack && canRollDuel ? duelUnavailable(campaign,activeDuel) : undefined;
   const canDismissDuelViaClose =
     role === 'gm' ||
@@ -197,7 +199,7 @@ export const CombatDuelOverlay: React.FC = () => {
             subtitle={isDamageRolling || isDamageResult ? (isHeal ? 'Resolução de cura' : 'Resolução de dano') : activeDuel.attackFormula && activeDuel.rangedStrike!==undefined ? (activeDuel.rangedStrike?'Ataque à distância':'Ataque corpo a corpo') : 'Confronto de combate'}
             icon={<Swords className="w-5 h-5" style={{ color: activeDuel.attackerColor }} />}
           />
-          {canDismissDuelViaClose && (
+          {canDismissDuelViaClose && !confirming && (
             <button
               onClick={dismissDuel}
               className="rpg-card p-1.5 rounded-md hover:border-amber-400 cursor-pointer shrink-0"
@@ -415,7 +417,7 @@ export const CombatDuelOverlay: React.FC = () => {
                     displayValue={`d${die.sides}`}
                     skin={activeDuel.diceSkin}
                     rolling={false}
-                    onClick={canRollDuel && !blockedReason ? rollDuelAttack : undefined}
+                    onClick={canRollDuel && !confirming && !blockedReason ? rollDuelAttack : undefined}
                   />
                 ))}
               </div>
@@ -429,20 +431,21 @@ export const CombatDuelOverlay: React.FC = () => {
               {canRollDuel ? (
                 <div className="space-y-1.5">
                   <button
-                    disabled={!!blockedReason}
+                    disabled={confirming || !!blockedReason}
+                    aria-busy={confirming}
                     onClick={rollDuelAttack}
                     className="roll-launch mx-auto"
                   >
                     <Dices className="w-4 h-4" />
                     <span>
-                      {blockedReason?'Ataque indisponível':'Rolar ataque'}
+                      {confirming?'Confirmando com a mesa…':blockedReason?'Ataque indisponível':paid?'Retomar ataque':'Rolar ataque'}
                     </span>
                   </button>
-                  {(blockedReason||tacticalAlert) && <p role="alert" className="text-xs text-amber-200 px-3">
+                  {!confirming && (blockedReason||tacticalAlert) && <p role="alert" className="text-xs text-amber-200 px-3">
                     {maskHiddenNamesInText(blockedReason || tacticalAlert?.message || '',role,campaign)}
                   </p>}
                   <div className="text-[10px] font-lore italic" style={{ color: 'var(--text-muted)' }}>
-                    {activeDuel.deferredCostCommitted ? 'Clique no dado para girar o teste de acerto' : (
+                    {confirming ? 'Aguardando a mesa antes de revelar o dado.' : paid ? 'O custo já pago será preservado.' : (
                       <button type="button" onClick={dismissDuel} className="cursor-pointer underline underline-offset-4 hover:text-amber-100">
                         Cancelar ataque sem gastar recursos
                       </button>
@@ -451,7 +454,7 @@ export const CombatDuelOverlay: React.FC = () => {
                 </div>
               ) : (
                 <div className="px-4 py-1.5 rounded-md bg-black/35 border border-amber-500/30 text-xs font-lore italic text-amber-200/85">
-                  Aguardando <strong>{displayAttackerName}</strong> rolar o ataque...
+                  {confirming?'A mesa está confirmando a rolagem…':<>Aguardando <strong>{displayAttackerName}</strong> rolar o ataque...</>}
                 </div>
               )}
             </>

@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.104').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.105').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -2784,6 +2784,28 @@ app.whenReady().then(async () => {
     await gm.run("table.startCombatDuel({attackerTokenId:'oracle',attackerName:'Oráculo',attackerColor:'#fff',actionTitle:'Estilhaço',attackFormula:'1d20+2',damageFormula:'1d4',damageType:'Fogo',actionCost:'Livre',costMp:3,range:'18m',diceSkin:'gold'},table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[1]);void 0");
     const button="document.querySelector('.duel-tray .roll-launch')";
     await until(()=>gm.run("!!"+button),'GM attack button');
+    await wait(450);
+    const point=await gm.run("(()=>{const el="+button+",r=el.getBoundingClientRect(),x=Math.round(r.left+r.width/2),y=Math.round(r.top+r.height/2);return {x,y,hit:el.contains(document.elementFromPoint(x,y)),top:document.elementFromPoint(x,y)?.outerHTML.slice(0,140)}})()");
+    assert.ok(point.hit,JSON.stringify(point));
+    // Drop the first acknowledgment after the server has accepted the claim.
+    await gm.run("(()=>{const s=window.reactionSocket,original=s.onack;s.onack=function(packet){if(packet.data?.[0]===true){s.onack=original;window.lateClaim=()=>original.call(s,packet);return}return original.call(s,packet)}})()");
+    for(const type of ['mouseDown','mouseUp'])gm.w.webContents.sendInputEvent({type,x:point.x,y:point.y,button:'left',clickCount:1});
+    for(const client of [gm,player])await until(()=>client.run("table.pendingRollId===table.activeDuel.id"),'shared pending claim');
+    await until(()=>gm.run("typeof window.lateClaim==='function'"),'lost claim ack');
+    assert.ok(await gm.run(button+".disabled"));
+    assert.ok(await run("document.querySelector('.duel-tray').textContent.includes('confirmando')"));
+    await gm.run("table.rollDuelAttack()");
+    await gm.run("window.reactionSocket.emit('duel:release-roll',table.activeDuel.id,'older-attempt');void 0");
+    assert.equal(await gm.run("new Promise(done=>window.reactionSocket.emit('duel:close',table.activeDuel.id,done))"),false);
+    await gm.w.webContents.capturePage();await wait(650);
+    assert.ok(await gm.run(button+".disabled"));
+    fs.writeFileSync('release/previews/claim105.png',(await gm.w.webContents.capturePage()).toPNG());
+    await until(()=>gm.run("document.querySelector('.duel-tray [role=alert]')?.textContent.includes('Sem confirmação')"),'expired claim');
+    for(const client of [gm,player])await until(()=>client.run("!table.pendingRollId && table.activeDuel.phase==='ready-attack' && table.campaign.npcs[0].mp===3"),'freed roll and preserved mana');
+    await gm.run("window.lateClaim();void 0");
+    await wait(150);
+    assert.equal(await gm.run("table.campaign.npcs[0].mp"),3);
+    console.log('PASS shared pending attack, dropped acknowledgment, retry enabled, late acknowledgment ignored');
     await gm.run("(()=>{const s=window.reactionSocket,original=s.emit;s.emit=function(name,...args){if(name==='npc:spend-mana'){s.emit=original;args.at(-1)(null,'Falha de teste ao gastar mana');return this}return original.call(this,name,...args)}})()");
     await gm.run(button+".click()");
     await until(()=>gm.run("document.querySelector('.duel-tray [role=alert]')?.textContent.includes('Falha de teste')"),'inline NPC error');

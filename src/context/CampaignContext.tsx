@@ -582,6 +582,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [chatMessages, setChatMessages] = useState<ChatMessageEntry[]>([]);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const {pixelStrike,playStrike,clearReels,strikeReels}=useStrikeReels(campaign.id,inLobby,role);
+  const [pendingRollId,setPendingRollId]=useState<string|null>(null);
+  const [requestingRoll,setRequestingRoll]=useState<string|null>(null);
+  const askingRoll=useRef<string|undefined>(undefined);
   const [activeDuel, setActiveDuel] = useState<CombatDuelState | null>(null);
   const [initiativeCeremony, setInitiativeCeremony] = useState<InitiativeCeremonyState | null>(null);
   useEffect(()=>{
@@ -958,6 +961,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (!mounted) return;
       setConnectionId('');
       setIsConnected(false);
+      setPendingRollId(null);
       cancelPendingMoves();
       if (inLobbyRef.current) return;
       interrupted ??= campaignRef.current;
@@ -1138,6 +1142,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     socket.on('cinematic:strong-hit',(cue:PixelStrikeCue)=>{
       if(mounted && !inLobbyRef.current)playStrike(cue);
     });
+    socket.on('duel:pending',(id:string|null)=>{if(mounted)setPendingRollId(id);});
     socket.on('duel:updated', (duel: CombatDuelState | null) => {
       if (!mounted) return;
       const previous = activeDuelRef.current;
@@ -1746,6 +1751,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     resetImpacts();
     activeDuelRef.current = null;
     setActiveDuel(null);
+    setPendingRollId(null);
+    askingRoll.current=undefined;
+    setRequestingRoll(null);
     offlineSaveQueue.current = new SavePromptQueue();
     activeSavePromptRef.current = null;
     setActiveSavePrompt(null);
@@ -7129,23 +7137,36 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const unavailable = duelUnavailable(campaignRef.current, duel);
     if (unavailable) { showTacticalAlert(unavailable); return; }
     if (socketRef.current && !socketRef.current.connected) { showTacticalAlert('Aguarde a reconexão.'); return; }
-    const claim=(onReady:()=>void)=>{
+    const claim=(onReady:(request:string)=>void)=>{
       const socket=socketRef.current;
-      if(!socket)return onReady();
+      if(!socket)return onReady('');
       if(!socket.connected)return showTacticalAlert('Aguarde a reconexão.');
-      socket.emit('duel:claim-roll',duel.id,(ok:boolean,reason?:string)=>{
+      if(askingRoll.current)return;
+      const request=crypto.randomUUID?.() || Date.now()+'-'+Math.random();
+      askingRoll.current=request;
+      setRequestingRoll(duel.id);
+      setTacticalAlert(null);
+      socket.timeout(4500).emit('duel:claim-roll',duel.id,request,(error:Error|null,ok:boolean,reason?:string)=>{
+        if(askingRoll.current!==request)return;
+        askingRoll.current=undefined;
+        setRequestingRoll(null);
         const current=activeDuelRef.current;
         if(current?.id!==duel.id || current.phase!=='ready-attack')return;
-        if(ok)onReady();
+        if(error){
+          if(socket.connected)socket.emit('duel:release-roll',duel.id,request);
+          showTacticalAlert(socket.connected?'Sem confirmação da mesa. Tente rolar novamente.':'Aguarde a reconexão.');
+          return;
+        }
+        if(ok)onReady(request);
         else showTacticalAlert(reason || 'A mesa não confirmou a rolagem. Tente novamente.');
       });
     };
-    const proceed = async () => {
+    const proceed = async (request:string) => {
       if (activeDuelRef.current?.id !== duel.id || activeDuelRef.current.phase !== 'ready-attack') return;
       const paid = { ...duel, deferredCostCommitted: true };
       if (!duel.deferredCostCommitted) {
         if (!await commitDuelCost(duel)) {
-          socketRef.current?.emit('duel:release-roll',duel.id);
+          socketRef.current?.emit('duel:release-roll',duel.id,request);
           return;
         }
         if(activeDuelRef.current?.id!==duel.id)return;
@@ -11136,6 +11157,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         enterRpSpotlight,
         clearRpSpotlight,
         pixelStrike, strikeReels,
+        pendingRollId: requestingRoll || pendingRollId,
         activeDuel,
         startCombatDuel,
         rollDuelAttack,

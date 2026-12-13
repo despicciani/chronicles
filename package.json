@@ -3,7 +3,7 @@
   "productName": "Chronicles Vigilia",
   "description": "Chronicles — Mesa Virtual de RPG",
   "private": true,
-  "version": "3.3.4-vigilia.104",
+  "version": "3.3.4-vigilia.105",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {

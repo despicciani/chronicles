@@ -307,6 +307,7 @@ export interface CampaignContextValue {
   clearRpSpotlight: (slot?: 'left' | 'right' | 'all') => void;
   pixelStrike: PixelStrikeCue | null;
   strikeReels: PixelStrikeCue[];
+  pendingRollId: string | null;
   activeDuel: CombatDuelState | null;
   startCombatDuel: (choice: PendingAttackChoice, defenderToken: MapToken) => void;
   rollDuelAttack: () => void;

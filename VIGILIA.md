@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 105 · Confirmação da rolagem de ataque
+
+A mesa mostra quando alguém já pediu a rolagem. Se a confirmação inicial se perder, após 4,5 segundos o botão volta a ficar disponível e a tela explica como tentar de novo. A reserva pertence à tentativa, evitando que uma mensagem atrasada cancele a próxima. Depois de uma interrupção, “Retomar ataque” identifica custos já pagos.
+
 ## Vigília 104 · Cópia do caderno
 
 Em Minhas pistas → Cópia do caderno, baixe o JSON particular e abra no outro computador na mesma campanha, com o mesmo personagem e papel. Confira as pistas antes de importar. Deduções diferentes só são acrescentadas se você marcar a opção. A missão acompanhada no destino tem prioridade. A cópia inclui as referências às imagens da mesa, que dependem do servidor do mestre. Links externos são ignorados na importação. O arquivo contém texto sem criptografia.

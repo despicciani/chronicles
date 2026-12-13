@@ -144,6 +144,12 @@ function sendImpact(impact:Impact,mapId?:string){
   }
 }
 let duelClaimed: string | false = false;
+let rollRequest = '';
+function clearRollClaim() {
+  if (duelClaimed) io.emit('duel:pending', null);
+  duelClaimed = false;
+  rollRequest = '';
+}
 let counterspellClaimed: string | false = false;
 let liveCounterspell: CounterspellPrompt | null = null;
 let saveQueue: Promise<void> = Promise.resolve();
@@ -331,7 +337,7 @@ function broadcastEphemeralReset(): void {
   io.emit('pointer:bulk', []);
   pendingImpact=undefined;
   liveDuel = null;
-  duelClaimed = false;
+  clearRollClaim();
   liveCounterspell = null;
   io.emit('duel:updated', null);
   opportunityQueue = [];
@@ -1824,6 +1830,7 @@ io.on('connection', (socket) => {
   socket.emit('fall:prompt', falls.length ? {...falls[0],queueCount:falls.length} : null);
   socket.emit('opportunity:queue', opportunityQueue);
   socket.emit('duel:updated', liveDuel);
+  socket.emit('duel:pending', duelClaimed && liveDuel?.phase==='ready-attack' ? liveDuel.id : null);
   socket.emit('counterspell:prompt', liveCounterspell?.resolved ? null : liveCounterspell);
   socket.emit('check:updated', sanitizeSkillCheckForSocket(activeSkillCheck, socket.id));
   socket.emit('save-prompt:updated', tacticalSaveQueue.current);
@@ -3732,7 +3739,7 @@ io.on('connection', (socket) => {
     void persistState().catch(console.error);
     reply(true);
   });
-  socket.on('duel:claim-roll', (id: string, reply: (ok: boolean, reason?:string) => void) => {
+  socket.on('duel:claim-roll', (id: string, request:string, reply: (ok: boolean, reason?:string) => void) => {
     if (typeof reply !== 'function') return;
     const player = connectedPlayers.get(socket.id);
     const duel = liveDuel;
@@ -3746,15 +3753,19 @@ io.on('connection', (socket) => {
     }
     if (!allowed) return reply(false,'Só o mestre ou quem controla o atacante pode rolar.');
     if (liveCounterspell?.duelId === id && !liveCounterspell.resolved) return reply(false,'Aguarde a Contramágica.');
+    if(typeof request!=='string'||!request||request.length>128)return reply(false,'Solicitação inválida.');
     if (duelClaimed) return reply(false,'Rolagem já solicitada. Aguarde o resultado.');
     const unavailable=duelUnavailable(campaignState,liveDuel);
     if (unavailable) return reply(false,unavailable);
     duelClaimed = socket.id;
+    rollRequest = request;
+    io.emit('duel:pending',id);
     reply(true);
   });
-  socket.on('duel:release-roll',(id:string)=>{
-    if(liveDuel?.id===id && liveDuel.phase==='ready-attack' && !liveDuel.deferredCostCommitted &&
-       duelClaimed===socket.id)duelClaimed=false;
+  socket.on('duel:release-roll',(id:string,request:string)=>{
+    // A delayed timeout must never release a subsequent attempt on this same attack.
+    if(liveDuel?.id===id && liveDuel.phase==='ready-attack' && duelClaimed===socket.id &&
+       rollRequest===request)clearRollClaim();
   });
   socket.on('duel:defend',(id:string,choice:DefenseChoice,reply:(accepted:boolean)=>void)=>{
     if(typeof reply!=='function')return;
@@ -3839,7 +3850,7 @@ io.on('connection', (socket) => {
       }
       opportunityQueue.shift();
     }
-    if (duel.id !== liveDuel?.id || (duel.phase === 'ready-attack' && liveDuel.phase !== 'ready-attack')) duelClaimed = false;
+    if (duel.id !== liveDuel?.id || duel.phase !== 'ready-attack' || liveDuel.phase !== 'ready-attack') clearRollClaim();
     pendingImpact=undefined;
     liveDuel = duel;
     socket.broadcast.emit('duel:updated', duel);
@@ -3848,7 +3859,7 @@ io.on('connection', (socket) => {
 
   socket.on('duel:close', (id:string, reply?:(accepted:boolean)=>void) => {
     // A late close must not dismiss the next attack or dispatch another round of effects.
-    if (!liveDuel || liveDuel.id!==id) {
+    if (!liveDuel || liveDuel.id!==id || (duelClaimed && liveDuel.phase==='ready-attack' && !liveDuel.deferredCostCommitted)) {
       if(liveDuel)socket.emit('duel:updated',liveDuel);
       if(typeof reply==='function')reply(false);
       return;
@@ -3857,7 +3868,7 @@ io.on('connection', (socket) => {
       ? completedStrike(liveDuel,campaignState.maps,campaignState.compendium.items,campaignState.compendium.monsters,campaignState.characters) : null;
     const pending=pendingImpact?.duelId===id ? pendingImpact : undefined;
     pendingImpact=undefined;
-    duelClaimed=false;
+    clearRollClaim();
     liveDuel=null;
     socket.broadcast.emit('duel:updated',null);
     if(pending)sendImpact(pending.impact,pending.mapId);
@@ -3948,7 +3959,7 @@ io.on('connection', (socket) => {
               broadcastCampaignUpdated();
             }
           }
-          duelClaimed=false;
+          clearRollClaim();
           pendingImpact=undefined;
           liveDuel=duel;
           io.emit('duel:updated',duel);
@@ -3960,7 +3971,7 @@ io.on('connection', (socket) => {
       }
     }
     if (prompt?.id !== liveCounterspell?.id) counterspellClaimed = false;
-    if (liveCounterspell?.duelId === liveDuel?.id && liveDuel?.deferredCostCommitted && (!prompt || prompt.resolved)) duelClaimed = false;
+    if (liveCounterspell?.duelId === liveDuel?.id && liveDuel?.deferredCostCommitted && (!prompt || prompt.resolved)) clearRollClaim();
     if (liveCounterspell?.duelId && liveDuel?.id === liveCounterspell.duelId && !liveCounterspell.resolved && (!prompt || (prompt.resolved && !prompt.resolved.countered))) io.emit('duel:resume-paid', liveDuel.id);
     liveCounterspell = prompt;
     io.emit('counterspell:prompt', prompt);
@@ -4485,7 +4496,7 @@ io.on('connection', (socket) => {
     for (const [id,cast] of paidSpellEffects) if (cast.owner === socket.id) {
       for (const sid of gmHostSocketIds) io.to(sid).emit('spell:ready',id);
     }
-    if (duelClaimed === socket.id) duelClaimed = false;
+    if (duelClaimed === socket.id) clearRollClaim();
     if (counterspellClaimed === socket.id) counterspellClaimed = false;
     if (fallClaim === socket.id) fallClaim = undefined;
     for (const [key, owner] of pendingSaveClaims) if (owner === socket.id) pendingSaveClaims.delete(key);
