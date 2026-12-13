@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.127').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.128').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -111,6 +111,50 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--post')){
+    const peer=await open('player','friend');
+    await gm.run(`table.updateCampaign(c=>{
+      const letters=['Carta da Ronda','O segredo de Lyria'].map((name,i)=>({name,id:'mail'+i,type:'Carta',weight:0,valueGold:0,description:'Lacre de cera.',letterText:'O segredo fica aqui '+i}));
+      const copies=letters.map((item,i)=>({id:'post'+i,itemId:item.id,quantity:2,equipped:false}));
+      return {...c,compendium:{...c.compendium,items:[...c.compendium.items,...letters]},characters:c.characters.map((h,i)=>i===1?{...h,ownerPlayerId:'friend',inventory:copies}:h)};
+    })`);
+    await until(()=>peer.run("table.myCharacter?.inventory[0]?.id==='post0'"),'sender');
+    await gm.run("table.sendHandout({title:'Lembrete',text:'Ao cair da noite.',recipientCharacterIds:[table.campaign.characters[0].id]})");
+    await until(()=>run("!!table.activeHandout"),'clue');
+    await peer.run("table.sendParcel(makeParcel(table.campaign,table.myCharacter,table.campaign.characters[0].id,0,{post0:1,post1:1}))");
+    await until(()=>run("table.myCharacter.inventory.some(i=>i.itemId==='mail1')"),'letter received');
+    const arrived="!!document.querySelector('.post-arrival')";
+    for(const client of [gm,player,peer])assert.equal(await client.run(arrived),false);
+    await run('table.dismissHandout()');
+    await until(()=>run(arrived),'arrival');
+    for(let i=0;i<5;i++){await w.webContents.capturePage();await wait(220)}
+    assert.match(await run("document.querySelector('.post-arrival').innerText"),/2 cartas/i);
+    assert.ok(await run("document.querySelector('.post-arrival').getBoundingClientRect().bottom<=innerHeight&&document.querySelector('.post-arrival').offsetWidth>0"));
+    assert.ok(await run("(()=>{const b=document.querySelector('.post-arrival').getBoundingClientRect();return !table.tacticalAlert&&['.v-map-controls','.hud-dock-shell'].every(sel=>{const r=document.querySelector(sel)?.getBoundingClientRect();return !r||r.top>b.bottom||r.right<b.left})})()"),'clear of receipt, controls and dock');
+    await shot('mail128');
+    const notice=await run("(()=>{const b=document.querySelector('.post-arrival').getBoundingClientRect();return {x:Math.floor(b.x)-16,y:Math.floor(b.y)-16,width:Math.ceil(b.width)+32,height:Math.ceil(b.height)+32}})()");
+    fs.writeFileSync('release/previews/post128.png',(await w.webContents.capturePage(notice)).toPNG());
+    await click('.post-open');
+    assert.equal(await run("document.querySelector('.missive article').textContent"),'O segredo fica aqui 0');
+    for(const client of [gm,peer])assert.equal(await client.run("!!document.querySelector('.missive')||"+arrived),false);
+    await click('.missive footer button');
+    await until(()=>run("document.querySelector('.post-arrival')?.textContent.includes('Lyria')"),'second letter');
+    await click('.post-later');
+    assert.equal(await run(arrived),false);
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true}));void 0");
+    await until(()=>run("!!document.querySelector('.v-index input')"),'search');
+    await run("(()=>{const el=document.querySelector('.v-index input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'cartas');el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    const results="[...document.querySelectorAll('.v-command button:first-child')].filter(el=>el.textContent.includes('Ler na mochila'))";
+    await until(()=>run(results+".length===2"),'two owned letters');
+    await run(results+".find(el=>el.textContent.includes('Lyria')).click()");
+    await until(()=>run("document.querySelector('.missive article')?.textContent.endsWith('1')"),'book');
+    await click('.missive footer button');
+    await peer.run("table.sendParcel(makeParcel(table.campaign,table.myCharacter,table.campaign.characters[0].id,0,{post1:1}))");
+    await until(()=>run(arrived),'new stacked copy');
+    await run("(()=>{const e=table.myCharacter.inventory.find(i=>i.itemId==='mail1');return table.sendParcel(makeParcel(table.campaign,table.myCharacter,table.campaign.characters[1].id,0,{[e.id]:2}))})()");
+    await until(()=>run("!document.querySelector('.post-arrival')&&!table.myCharacter.inventory.some(i=>i.itemId==='mail1')"),'return unopened');
+    console.log('PASS mail, pause for clue, multiple arrivals, reader isolation, search, stacked copy and handoff');return;
+  }
   if(process.argv.includes('--ranks-up')){
     await gm.run(`table.updateCampaign(c=>{
       const [h]=c.characters;

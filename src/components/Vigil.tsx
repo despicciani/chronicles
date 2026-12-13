@@ -2,9 +2,11 @@ import { useMemo, useLayoutEffect, useEffect, useRef, useState } from 'react';
 import {RuleDesk,showRule} from './RuleDesk';
 import {RuleReference,RuleMark,ruleIndex,ruleKind,type Rule} from './RuleReference';
 import {restoreTablePanels} from './DraggablePanel';
+import {LetterArrival} from './LetterArrival';
+import {ownedLetters,openPost} from '../services/letters';
 import {PackDelivery} from './PackDelivery';
 import {PartyTravel} from './stage/PartyTravel';
-import { Star, PanelsTopLeft, Archive, Package, MapPin, Clapperboard, Hourglass, BookOpen, CloudRain, Compass, Dices, Eye, Feather, Moon, Search, Sparkles, Sun, User, X, type LucideIcon } from 'lucide-react';
+import { Mail, Star, PanelsTopLeft, Archive, Package, MapPin, Clapperboard, Hourglass, BookOpen, CloudRain, Compass, Dices, Eye, Feather, Moon, Search, Sparkles, Sun, User, X, type LucideIcon } from 'lucide-react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import {readBookmarks,tableSearch} from '../utils/tableSearch';
 import { searchText } from '../utils/searchText';
@@ -201,6 +203,13 @@ export function Vigil({open, chronicle, blocked}: Props) {
     if (/^(?:[1-9]|[1-4]\d|50)?d(?:4|6|8|10|12|20|100)(?:[+-]\d{1,3})?$/.test(formula))
       roll={title:'Rolar '+formula,hint:'Abrir dados',Icon:Dices,run:()=>quickRollFormula('Rolagem rápida',formula)};
     for (const q of campaign.questLog||[]) if (q.status==='active') list.push({bookmark:"quest/"+q.id,title:q.title,hint:'Missão em andamento',Icon:Compass,detail:q.description});
+    if(!gm&&myCharacter){
+      for(const {item} of ownedLetters(myCharacter,campaign.compendium.items).values()){
+        const bookmark=JSON.stringify(['mail',myCharacter.id,item.id]);
+        if(term||pins.includes(bookmark))list.push({bookmark,title:item.name||'Carta',hint:'Cartas · Ler na mochila',
+          Icon:Mail,run:()=>openPost(myCharacter.id,item.id)});
+      }
+    }
     if (term||pins.some(id=>id.includes('/'))) {
       const add=(entry:Action)=>{if(term||pins.includes(entry.bookmark||''))list.push(entry);};
       for (const m of (campaign.sceneMemories||[]).slice().reverse()) {
@@ -237,6 +246,8 @@ export function Vigil({open, chronicle, blocked}: Props) {
       toggle={id=>toggleBookmark({bookmark:id})}/>
     <PackDelivery key={'parcel-'+campaign.id}/>
     {gm&&<PartyTravel key={campaign.id}/>}
+    {!gm&&myCharacter&&<LetterArrival key={JSON.stringify([campaign.id,myPlayerId,myCharacter.id])}
+      hero={myCharacter} paused={!!(mode||blocked||focus||sceneView)}/>}
     <QuestAward paused={!!(mode||blocked||focus||sceneView)}/>
     {!mode && !blocked && !focus && !sceneView && <QuestCompass open={id=>{setMemory(undefined);setObjective(id);setMode('journey');}}/>}
     {!!clocks.length&&!focus&&!sceneView&&<ClockHud key={map?.id} clocks={clocks} gm={gm} manage={()=>setMode('clock')}/>}

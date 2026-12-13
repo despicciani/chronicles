@@ -45,6 +45,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import {markLetterRead} from '../services/letters';
 import {LetterReader,letterBody} from './LetterReader';
 import {ClassPath} from './ClassPath';
 import React, { useRef, useState } from 'react';
@@ -2833,9 +2834,10 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                         {item.type === 'Carta' ? (
                           <button
                             type="button"
-                            onClick={() =>
-                              setOpenLetter({heroId:character.id,entryId:inv.id})
-                            }
+                            onClick={()=>{
+                              markLetterRead(character.id,item.id);
+                              setOpenLetter({heroId:character.id,entryId:inv.id});
+                            }}
                             className="rpg-btn-primary px-2.5 py-1 rounded text-[11px] font-display font-bold cursor-pointer"
                             title="Abrir e ler esta carta (visível apenas para você)"
                           >

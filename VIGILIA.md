@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 128 · Cartas recebidas
+
+O jogador recebe um envelope acima das ações quando uma nova carta chega à mochila. Clique em **Ler** para abrir a primeira. O X dispensa todos os avisos pendentes e mantém as cartas na mochila. Durante cenas, pistas e rolagens, as entregas aguardam.
+
+Use **Ctrl+K** e procure por **cartas** ou pelo título para reabrir ou favoritar uma carta. A busca mostra apenas cartas em posse do herói atual. O aviso e a fila são locais e duram até sair da mesa ou trocar de herói.
+
 ## Vigília 127 · Escrita de cartas
 
 No compêndio do mestre, vá a **Itens & Armas → Editar entrada → Identidade** em uma carta. Por padrão, editar o texto atualiza todas as cópias. Use **Criar rascunho** antes de escrever para testar outro texto localmente. O rascunho sobrevive à troca de abas, mas é perdido ao fechar a janela do jogo.
