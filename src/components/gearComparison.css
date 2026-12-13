@@ -15,3 +15,4 @@ button.gear-toggle:hover,button.gear-toggle[aria-expanded=true]{color:#fff0c2;te
 .gear-comparison{margin-top:10px;scroll-margin-block:14px}
 .gear-comparison footer{display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-end;margin-top:9px}
 .gear-comparison footer button{cursor:pointer;padding:4px 9px;border-radius:5px}
+.gear-comparison .gear-charges{color:#9bcdd7}

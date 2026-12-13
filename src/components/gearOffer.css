@@ -1,0 +1,12 @@
+.gear-offer{margin:auto;width:min(515px,94vw);max-height:90dvh;overflow:auto;padding:0;color:#eadfc6;background:#191a1b;border:1px solid #ad8b55;border-radius:18px 4px;box-shadow:0 20px 70px #000e}
+.gear-offer::backdrop{background:#07090bbd;backdrop-filter:blur(3px)}
+.gear-offer-title{display:flex;gap:13px;align-items:center;padding:17px 20px 12px;color:#dbb878;background:linear-gradient(115deg,#392e20,transparent);border-bottom:1px solid #80603f55}
+.gear-offer-title>div{min-width:0;flex:1}
+.gear-offer-title small{font:11px var(--font-ui,sans-serif);letter-spacing:.1em;text-transform:uppercase}
+.gear-offer-title h2,.gear-offer-title select{display:block;font:600 21px var(--font-lore,Georgia);max-width:100%;color:#fff2d3;overflow-wrap:anywhere}
+.gear-offer-title select{background:#1c1b19;cursor:pointer;border:1px solid #937346;border-radius:4px;margin-top:4px}
+.gear-offer>p{padding:12px 20px 0;color:#cec3b0;font:13px var(--font-ui,sans-serif)}
+.gear-offer .gear-comparison{padding:16px 20px;font-size:14px;line-height:1.55;border-bottom:0}
+.gear-offer .gear-comparison strong{font-size:16px}
+.gear-offer .gear-comparison button{border:1px solid #967744;background:#362c1d;color:#f5d698;cursor:pointer}
+.gear-offer :focus-visible,.gear-toggle:focus-visible{outline:2px solid #edc783;outline-offset:2px}

@@ -31,6 +31,30 @@ export function receiveStock(inventory:InventoryEntry[], entry:InventoryEntry, i
   return [...inventory,{...rest,id,equipped:false}];
 }
 
+export function lootProblem(item:ItemDef|undefined,quantity:number){
+  if(!item)return 'Item ausente no compêndio';
+  if(!Number.isSafeInteger(quantity)||quantity<=0)return 'Quantidade inválida';
+  if(item.maxCharges&&item.rechargeType!=='consumable'&&quantity>10000)
+    return 'Divida os equipamentos recarregáveis em lotes de até 10.000 cópias';
+}
+
+// Recharging equipment needs an independent counter per copy. Consumables
+// advance to the next unit of the stack when the current charges run out.
+export function receiveLoot(inventory:InventoryEntry[],item:ItemDef,quantity:number,baseId:string){
+  if(lootProblem(item,quantity))return;
+  if(!item.maxCharges||item.rechargeType==='consumable')
+    return receiveStock(inventory,{id:baseId+'-0',itemId:item.id,quantity,equipped:false},item);
+  const ids=new Set(inventory.map(e=>e.id));
+  const result=inventory.slice();
+  for(let i=0;i<quantity;i++){
+    let id=baseId+'-'+i;
+    while(ids.has(id))id+='-copy';
+    ids.add(id);
+    result.push({id,itemId:item.id,quantity:1,equipped:false});
+  }
+  return result;
+}
+
 export function makeParcel(c:CampaignState,from:Pick<Character,'id'|'gold'|'inventory'>,to:string,gold:number,quantities:Record<string,number>):Parcel{
   return {id:parcelId(),vaultRevision:from.id===VAULT_ID?vaultStock(c).revision:undefined,campaignId:c.id,from:from.id,to,gold,balance:from.gold,
     lines:from.inventory.filter(i=>quantities[i.id]>0).map(entry=>({entry:{...entry},quantity:quantities[entry.id]}))};

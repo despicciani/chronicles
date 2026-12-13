@@ -1,3 +1,4 @@
+import {GearOffer} from './GearOffer';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Archive,ArrowDownToLine,LockKeyhole,LockKeyholeOpen,ArrowRight,Check,Coins,FlaskConical,Gem,History,Mail,Minus,Package,Plus,Search,Shield,Shirt,Sword,X} from 'lucide-react';
 import {useCampaignFields} from '../context/campaign/useCampaign';
@@ -142,6 +143,7 @@ function Manifest({hero,mode,initial,busy,setBusy,close}:{hero:Character;mode:Mo
               <span>{item.name}<small>{category} · {entry.quantity} {taking?'no baú':'na mochila'}{entry.equipped?' · Equipado':''}{charges!=null?' · '+(entry.chargesRemaining??item.maxCharges)+' cargas':''}</small>
               {entry.customNotes&&<small>{entry.customNotes}</small>}</span>
             </button>
+            {taking&&<GearOffer hero={hero} item={item} charges={charges} campaign={c} compact/>}
             <button aria-label={'Retirar '+item.name} disabled={!n} onClick={()=>change(entry.id,n-1)}><Minus size={13}/></button>
             <input aria-label={'Enviar '+item.name} inputMode="numeric" value={n||''} placeholder="0"
               onChange={e=>{if(/^\d*$/.test(e.target.value))change(entry.id,Math.min(entry.quantity,Number(e.target.value)));}}/>

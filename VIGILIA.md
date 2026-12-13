@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 113 · Comparar antes de pegar
+
+Use a balança no tesouro do mapa, no espólio ou no baú do grupo. No espólio, o mestre também pode escolher a ficha usada na comparação. A prévia é privada, mostra cargas e recarga e termina se outro jogador recolher a peça. A consulta funciona mesmo com o baú do grupo restrito ao mestre.
+
+Cada cópia recarregável coletada no mapa agora tem suas próprias cargas, como no espólio. Consumíveis continuam em pilhas. Lotes recarregáveis com mais de 10.000 unidades devem ser divididos. Se faltar uma definição ou houver quantidade inválida, o tesouro permanece no mapa para revisão.
+
 ## Vigília 112 · Comparar equipamentos
 
 Em **Ficha → Inventário**, use **Comparar** na peça que deseja equipar ou guardar. Abaixo da mochila, veja o que entra e sai, as mudanças líquidas nos atributos, os testes afetados e os ataques vinculados. A comparação é privada e acompanha edições do mestre. Só o botão de equipar ou guardar altera o herói. Os números são os da ficha, antes de condições situacionais do alvo.

@@ -91,6 +91,7 @@ import {RouteGuide,RouteToolbar} from './stage/MapRoute';
 import { SignalMenu, SignalBadge, SignalLocators, type SignalPoint } from './stage/Signals';
 import { SceneCues } from './SceneCues';
 import { useCampaignFields } from '../context/campaign/useCampaign';
+import { GearOffer } from './GearOffer';
 import { openConfirmDialog, openTextPrompt } from '../services/dialogs';
 import { openEntitySheet, openInspectEntity } from '../services/entityWindows';
 import {
@@ -8854,13 +8855,14 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                                 {marker.lootGold} PO
                               </div>
                             )}
-                            {(marker.lootItems || []).map((li) => {
+                            {(marker.lootItems || []).map((li,index) => {
                               const itemDef = campaign.compendium.items.find(
                                 (it) => it.id === li.itemId
                               );
                               return (
-                                <div key={li.itemId} className="flex items-center justify-between">
+                                <div key={JSON.stringify([marker.id,li.itemId,index])} className="flex items-center justify-between">
                                   <span className="truncate">{itemDef?.name || 'Item'}</span>
+                                  {itemDef&&myCharacter&&<GearOffer hero={myCharacter} campaign={campaign} item={itemDef} compact/>}
                                   <span className="font-mono-dice text-[#74c997]">x{li.quantity}</span>
                                 </div>
                               );

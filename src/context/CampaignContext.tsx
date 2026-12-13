@@ -5,6 +5,7 @@ import { surfaceSummary, type SurfaceTrigger } from '../shared/groundSurface';
 import {areaStrike,saveStrike} from '../shared/weaponRules';
 import {useStrikeReels} from './campaign/useStrikeReels';
 import { npcMana, npcManaError } from '../shared/npcMana';
+import {lootProblem} from '../shared/parcel';
 import { collectTreasure } from '../shared/collectTreasure';
 import { duelUnavailable } from '../shared/duelAvailability';
 import { claimLoot, type LootClaim } from '../shared/lootClaims';
@@ -7713,6 +7714,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
 
+      const problem=lootItems.map(li=>lootProblem(camp.compendium.items.find(i=>i.id===li.itemId),li.quantity)).find(Boolean);
+      if(problem){
+        showTacticalAlert(problem+'. Peça ao mestre para revisar o tesouro. Nada foi recolhido.');
+        return;
+      }
       const logCollection = () => {
       soundEngine.playSfxPreset('heal');
       const itemLabels = lootItems

@@ -23,6 +23,15 @@ export function changeEquipment(hero:Character,items:ItemDef[],id:string,destina
   })};
 }
 
+// One hypothetical unit, never merged with a real stack or a second equipped copy.
+export function tryOn(hero:Character,item:ItemDef,chargesRemaining?:number){
+  if(item.type==='Carta'||item.type==='Consumível'||!resolveItemEquipSlot(item))return;
+  let id='preview-'+item.id;
+  while(hero.inventory.some(entry=>entry.id===id))id+='-copy';
+  const entry={id,itemId:item.id,quantity:1,equipped:false,chargesRemaining};
+  return {id,hero:{...hero,inventory:[...hero.inventory,entry]}};
+}
+
 export function compareEquipment(hero:Character,c:CampaignState,id:string){
   const {items,attributes,skills}=c.compendium;
   const next=changeEquipment(hero,items,id);
@@ -61,7 +70,11 @@ export function compareEquipment(hero:Character,c:CampaignState,id:string){
     const untrained=weaponAccess(h,item.id,c.compendium).untrained;
     const attack=item.attackFormula&&[weaponAttackFormula(item.attackFormula,stats,h,untrained),
       ...stats.attackBonusExtra?[stats.attackBonusExtra]:[],...stats.attackDiceBonuses].join(' + ').replace(/\+\s*-/g,'− ');
-    return {name:item.name,attack,untrained,damage:attack&&damagePreview(item,stats,h).label,
+    const max=Math.max(0,Math.floor(item.maxCharges??0));
+    const charges=max?Math.max(0,Math.min(max,entry?.chargesRemaining??max))+'/'+max+' cargas':undefined;
+    const recharge=max?(item.rechargeType==='consumable'?'Consome ao esgotar':item.rechargeType==='short-rest'?'Descanso curto':'Descanso longo'):undefined;
+    const power=c.compendium.abilities.find(a=>a.id===item.grantedAbilityId&&a.actionType!=='Passiva')?.name;
+    return {name:item.name,charges,recharge,power,attack,untrained,damage:attack&&damagePreview(item,stats,h).label,
       range:attack&&(item.range||'Corpo a corpo (1,5 m)'),
       critical:attack&&item.damageFormula&&/d\d+/i.test(item.damageFormula)?criticalFaces(item.critRange)+' · ×'+criticalMultiplier(item.critMultiplier):undefined};
   }

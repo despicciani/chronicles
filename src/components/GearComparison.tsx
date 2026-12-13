@@ -26,6 +26,8 @@ export function GearComparison({hero,campaign,id,close,equip}:{hero:Character;ca
       <div>{w.range}</div>
       {w.untrained&&<b data-gain="false">Desvantagem por falta de proficiência</b>}
     </>}
+    {w?.power&&<div>Na mochila · {w.power}</div>}
+    {w?.charges&&<div className="gear-charges">{w.charges} · {w.recharge}</div>}
   </div>;
   return <section ref={panel} className="gear-comparison" aria-label="Prévia de equipamento">
     <header>{side('Agora',current)}<ArrowRight size={17} aria-hidden="true"/>{side(future?'Ao equipar':'Ao guardar',future)}</header>

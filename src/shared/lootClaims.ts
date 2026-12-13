@@ -1,3 +1,4 @@
+import {receiveLoot} from './parcel';
 import type { CampaignState, CombatLogEntry } from './types';
 
 export type LootClaim = { chestId: string; kind: 'item' | 'split' | 'gold'; itemId?: string };
@@ -13,15 +14,12 @@ export function claimLoot(state: CampaignState, claim: LootClaim, heroId?: strin
     const entry = chest.items.find(i => i.id === claim.itemId);
     if (!hero || !entry || entry.claimedBy || !Number.isSafeInteger(entry.quantity) || entry.quantity <= 0) return state;
     const definition = state.compendium.items.find(i => i.id === entry.itemId);
-    const separateCharges = Boolean(definition?.maxCharges && definition.rechargeType !== 'consumable');
-    const existing = !definition?.maxCharges && hero.inventory.find(i => i.itemId === entry.itemId && !i.equipped && !i.customNotes && i.chargesRemaining==null);
-    const inventory = existing ? hero.inventory.map(i => i !== existing ? i : { ...i, quantity: i.quantity + entry.quantity })
-      : [...hero.inventory, ...Array.from({length: separateCharges ? entry.quantity : 1}, (_,i) => ({
-          id: 'loot-' + chest.id + '-' + entry.id + '-' + i, itemId: entry.itemId, quantity: separateCharges ? 1 : entry.quantity, equipped: false
-        }))];
+    if(!definition)return state;
+    const inventory=receiveLoot(hero.inventory,definition,entry.quantity,'loot-'+chest.id+'-'+entry.id);
+    if(!inventory)return state;
     characters = characters.map(c => c === hero ? { ...c, inventory } : c);
     updated.items = chest.items.map(i => i === entry ? { ...i, claimedBy: hero.name } : i);
-    summary = 'pegou ' + entry.quantity + '× ' + (state.compendium.items.find(i => i.id === entry.itemId)?.name ?? 'item') + ' do ' + chest.title;
+    summary = 'pegou ' + entry.quantity + '× ' + definition.name + ' do ' + chest.title;
   } else {
     if (!chest.gold || chest.goldClaimedBy) return state;
     const recipients = claim.kind === 'split' ? characters.filter(c => !chest.recipientIds || chest.recipientIds.includes(c.id)) : hero ? [hero] : [];

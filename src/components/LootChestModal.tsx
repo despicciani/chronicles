@@ -1,6 +1,8 @@
 import { Archive, Check, Coins, FlaskConical, Gem, Mail, Minus, Package, Plus, Shield, Shirt, Sword, Trash2, Users, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
+import {lootProblem} from '../shared/parcel';
+import { GearOffer } from './GearOffer';
 import { OrnateFrame } from './OrnateFrame';
 
 const lootIcons = { Arma: Sword, Armadura: Shirt, Escudo: Shield, 'Consumível': FlaskConical, Acessório: Gem, 'Item Mágico': Gem, Equipamento: Package, Carta: Mail };
@@ -175,10 +177,11 @@ export const LootChestModal: React.FC = () => {
               ) : (
                 chest.items.map((entry) => {
                   const def = campaign.compendium.items.find((i) => i.id === entry.itemId);
+                  const problem=lootProblem(def,entry.quantity);
                   const Icon = def ? lootIcons[def.type] || Package : Package;
                   return (
                     <div
-                      key={entry.id}
+                      key={JSON.stringify([chest.id,entry.id,entry.itemId])}
                       className="loot-entry" data-claimed={Boolean(entry.claimedBy)}
                     >
                       <div className="flex items-center gap-2 min-w-0">
@@ -188,9 +191,10 @@ export const LootChestModal: React.FC = () => {
                             {entry.quantity}× {def?.name || 'Item'}
                           </div>
                           <div className="loot-description">
-                            {def?.type || 'Item'}
+                            {problem||def?.type}
                             {def?.description ? ` • ${def.description}` : ''}
                           </div>
+                          {def&&!entry.claimedBy&&<GearOffer item={def} campaign={campaign} hero={role==='gm'?undefined:myCharacter??undefined} gm={role==='gm'}/>}
                         </div>
                       </div>
 
@@ -202,7 +206,7 @@ export const LootChestModal: React.FC = () => {
                         ) : canClaim ? (
                           <button
                             type="button"
-                            onClick={() => claimItem(entry.id)}
+                            disabled={!!problem} title={problem} onClick={() => claimItem(entry.id)}
                             aria-label={`Pegar ${def?.name || 'item'}`}
                             className="rpg-btn-primary px-2.5 py-1 rounded text-[11px] cursor-pointer"
                           >

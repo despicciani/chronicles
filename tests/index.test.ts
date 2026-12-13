@@ -1,4 +1,5 @@
 import './fieldBookArchive.test';
+import './gearOffer.test';
 import './equipmentChange.test';
 import './abilityRehearsal.test';
 import './encounter.test';
