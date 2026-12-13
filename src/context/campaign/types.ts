@@ -504,7 +504,7 @@ export interface CampaignContextValue {
   broadcastCameraFocus: (x: number, y: number, label?: string) => void;
   activeMvpSummary: CombatMvpSummary | null;
   dismissMvpSummary: () => void;
-  endCombatWithSummary: () => void;
+  endCombatWithSummary: (expire?:string[]) => void;
   setCharacterNextAttackOverride: (
     characterId: string,
     override: 'advantage' | 'disadvantage' | null

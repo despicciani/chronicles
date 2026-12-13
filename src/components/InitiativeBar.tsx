@@ -1,7 +1,8 @@
+import {CloseEncounter} from './CloseEncounter';
 import { turnTicks } from '../shared/turnTicks';
 import { eventId } from '../utils/eventId';
 import { endTurnTests } from '../shared/endTurnTests';
-import { advanceTimers } from '../shared/effectClock';
+import { advanceTimers, normalizeTimers } from '../shared/effectClock';
 import { EffectClock } from './EffectClock';
 import { groundSurface, surfaceFormula } from '../shared/groundSurface';
 import {useInitiativeTrace} from './stage/useInitiativeTrace';
@@ -26,7 +27,7 @@ import {
   Minimize2,
   Music,
   RotateCcw,
-  Square,
+
   Trash2,
   UserPlus,
   X,
@@ -141,8 +142,8 @@ export const InitiativeBar: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [combat.active, combat.combatants, combat.currentTurnIndex, myCharacter, role]);
 
-  const endCombat = () => {
-    endCombatWithSummary();
+  const endCombat = (expire?:string[]) => {
+    endCombatWithSummary(expire);
   };
 
   const changeTurn = (direction: 1 | -1) => {
@@ -199,13 +200,13 @@ export const InitiativeBar: React.FC = () => {
       resolvedActiveCombatant = prev.combat.combatants[nextIdx];
       const roundAdvanced = direction === 1 && nextRound > prev.combat.round;
       const expiredCondIdsToRemove: Array<{ charId?: string; tokenId?: string; condId: string }> = [];
-      const allPrevTokens = prev.maps.flatMap((m) => m.tokens);
+      const allPrevTokens = prev.maps.find(m=>m.id===prev.activeMapId)?.tokens??[];
 
       const updatedCombatants = prev.combat.combatants.map((cb, idx) => {
         // 1 Reação por Rodada: quando uma nova rodada começa, todos recuperam a Reação
         const baseCb = roundAdvanced ? { ...cb, reactionAvailable: true } : cb;
         if (direction === 1 && idx === nextIdx) {
-          const {kept:nextEffects,ended}=advanceTimers(baseCb.effects);
+          const {kept:nextEffects,ended}=advanceTimers(normalizeTimers(prev,baseCb.effects));
           for(const ef of ended){
             expiredLabels.push(ef.label);
             if(ef.conditionId && (baseCb.tokenId || (baseCb.type==='character' && baseCb.referenceId))){
@@ -345,7 +346,7 @@ export const InitiativeBar: React.FC = () => {
                   const toRemove = expiredCondIdsToRemove
                     .filter(
                       (item) =>
-                        (item.tokenId && item.tokenId === tok.id) ||
+                        (!item.charId && m.id===prev.activeMapId && item.tokenId && item.tokenId === tok.id) ||
                         (item.charId && tok.type === 'character' && tok.referenceId === item.charId)
                     )
                     .map((item) => item.condId);
@@ -397,6 +398,7 @@ export const InitiativeBar: React.FC = () => {
       const findTokenWithMap = (cb?: Combatant) => {
         if (!cb) return null;
         for (const m of maps) {
+          if(m.id!==activeMapId)continue;
           const tok = m.tokens.find(
             (t) =>
               t.id === cb.tokenId ||
@@ -578,7 +580,7 @@ export const InitiativeBar: React.FC = () => {
         nextIdx = Math.max(0, nextIdx - 1);
       }
       nextIdx = Math.min(nextIdx, Math.max(0, nextList.length - 1));
-      const allPrevTokens = prev.maps.flatMap((m) => m.tokens);
+      const allPrevTokens = prev.maps.find(m=>m.id===prev.activeMapId)?.tokens??[];
       const refreshedList =
         removedWasActive && nextList.length > 0
           ? nextList.map((c, idx) => {
@@ -705,7 +707,7 @@ export const InitiativeBar: React.FC = () => {
 
   const resetCombatantEconomy = (id: string) => {
     updateCampaign((prev) => {
-      const allPrevTokens = prev.maps.flatMap((m) => m.tokens);
+      const allPrevTokens = prev.maps.find(m=>m.id===prev.activeMapId)?.tokens??[];
       return {
         ...prev,
         combat: {
@@ -768,7 +770,7 @@ export const InitiativeBar: React.FC = () => {
               ...m,
               tokens: m.tokens.map((t) => {
                 const isMatch =
-                  (targetCb.tokenId && t.id === targetCb.tokenId) ||
+                  (m.id===prev.activeMapId && targetCb.tokenId && t.id === targetCb.tokenId) ||
                   (targetCb.type === 'character' &&
                     targetCb.referenceId &&
                     t.type === 'character' &&
@@ -800,7 +802,7 @@ export const InitiativeBar: React.FC = () => {
     });
   };
 
-  const allMapTokens = maps.flatMap((m) => m.tokens);
+  const allMapTokens = activeMap?.tokens??[];
   const byId=new Map(allMapTokens.map(t=>[t.id,t]));
   const visibleCombatants = combat.combatants.filter(c=>seesInitiative(c,c.tokenId?byId.get(c.tokenId):undefined,role,myCharacter?.id));
   const currentActive = combat.combatants[combat.currentTurnIndex];
@@ -939,14 +941,7 @@ export const InitiativeBar: React.FC = () => {
             >
               <Dices className="w-3.5 h-3.5" />
             </button>
-            <button
-              type="button"
-              onClick={endCombat}
-              className="rpg-card w-7 h-7 rounded flex items-center justify-center text-[#d6575b] hover:border-[#9e2427]/70 cursor-pointer"
-              title="Encerrar Combate"
-            >
-              <Square className="w-3 h-3" />
-            </button>
+            <CloseEncounter key={JSON.stringify([activeMapId,combat.openingId])} campaign={campaign} finish={endCombat}/>
           </div>
         )}
       </div>

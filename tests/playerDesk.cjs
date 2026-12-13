@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.85').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.86').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -109,6 +109,35 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--closing')){
+    await gm.run(`window.turnTest=true;window.watchMap=true;table.updateCampaign(c=>({...c,
+      characters:c.characters.map((h,i)=>({...h,activeConditionIds:[i?'cond-caido':'cond-abencoado']})),
+      combat:{...c.combat,combatants:c.combat.combatants.map((cb,i)=>({...cb,effects:[{
+        id:'timer'+i,remainingRounds:2+i,conditionId:i?'cond-caido':'cond-abencoado',label:i?'Caído':'Abençoado'}]}))}}))`);
+    const press=selector=>gm.run("document.querySelector('"+selector+"').click()");
+    const end='[title="Encerrar Combate"]';
+    await until(()=>gm.run("!!document.querySelector('[title^=Sincronizar]')"),'reroll');
+    await press('[title^=Sincronizar]');
+    await until(()=>run("table.campaign.combat.openingId&&table.campaign.combat.combatants.every(c=>c.effects.length===1)"),'rerolled with effects');
+    await press(end);
+    await until(()=>gm.run("document.querySelectorAll('.closing-choices input').length===2"),'review');
+    await press('.close-encounter footer button');
+    assert.equal(await gm.run('table.campaign.combat.active'),true);
+    await wait(150);await press(end);
+    await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,combatants:c.combat.combatants.map(cb=>({...cb,effects:cb.effects.map(e=>({...e,remainingRounds:e.remainingRounds+1}))}))}}))");
+    await until(()=>gm.run("!!document.querySelector('.close-encounter [role=status]')"),'stale choices');
+    await press('.close-encounter footer button:last-child');
+    await press('.closing-choices input');
+    for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(200)}
+    fs.writeFileSync('release/previews/closure86.png',(await gm.w.webContents.capturePage()).toPNG());
+    await press('.close-encounter footer button:last-child');
+    for(const client of [gm,player]){
+      await until(()=>client.run("!table.campaign.combat.active"),'closed');
+      assert.deepEqual(await client.run("table.campaign.characters.slice(0,2).map(h=>h.activeConditionIds)"),[[],['cond-caido']]);
+    }
+    console.log('PASS reroll timers, cancel, stale review and selective removal on both clients');
+    return;
+  }
   if(process.argv.includes('--fall-panel')){
     await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>({...h,ownerPlayerId:i===1?'rescue':h.ownerPlayerId,customAbilities:[{id:'feather',name:'Queda Suave',actionType:'Reação',costMp:i?2:3}]})),maps:c.maps.map(m=>({...m,tokens:m.tokens.map((t,i)=>({...t,faction:'ally',elevationMeters:i?3:9}))}))}))");
     const other=await open('player','rescue');

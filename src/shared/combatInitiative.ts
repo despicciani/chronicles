@@ -94,6 +94,8 @@ export function buildCombatInitiative(
     const maxActs = Math.max(0, 1 + extraEcon.extraActions);
     const maxBon = 1 + extraEcon.extraBonusActions;
 
+    const previous=curr.combat.active && curr.combat.combatants.find(c=>c.tokenId===tok.id &&
+      c.referenceId===tok.referenceId && (c.type==='character')===(tok.type==='character'));
     const baseCombatant: Combatant = {
       id: `comb-${tok.id}`,
       tokenId: tok.id,
@@ -118,7 +120,7 @@ export function buildCombatInitiative(
       dodging: false,
       isHidden: tok.isHidden,
       color: tokColor,
-      effects: condIds.includes('cond-escudo-arcano') ? [{id: 'shield-' + tok.id, label: 'Escudo Arcano', conditionId: 'cond-escudo-arcano', remainingRounds: 1, sourceName: tok.name}] : [],
+      effects: previous ? previous.effects.map(e=>({...e})) : condIds.includes('cond-escudo-arcano') ? [{id: 'shield-' + tok.id, label: 'Escudo Arcano', conditionId: 'cond-escudo-arcano', remainingRounds: 1, sourceName: tok.name}] : [],
     };
 
     // BG3 Opening Strike Rule: mark the attacker's opening action cost as already spent in Round 1

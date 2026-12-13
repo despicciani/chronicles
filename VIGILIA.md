@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 86 · Fim do combate
+
+Ao encerrar, o mestre escolhe quais condições temporárias terminam. As demais ficam sem prazo. O fim natural do voo permite pousar sem queda. Se a lista mudar durante a revisão, o mestre pode conferir os novos valores antes de confirmar.
+
+Rerrolar a iniciativa preserva os prazos e as estatísticas do encontro. A barra de iniciativa consulta o mapa atual para exibir os participantes e resolver seus efeitos.
+
 ## Vigília 85 · Condições por criatura
 
 Na ficha aberta pelo mapa, o mestre pode buscar condições, aplicar por rodadas, estender ou encurtar a duração, tirar o prazo com ∞ ou encerrar o efeito. O relógio usa o início do turno da criatura. Fora da iniciativa, as condições ficam sem prazo.

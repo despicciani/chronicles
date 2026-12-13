@@ -1,3 +1,4 @@
+import {closeEncounter} from '../../../shared/combatClosure';
 import {eventId} from '../../../utils/eventId';
 import { useCallback } from 'react';
 import type { MutableRefObject } from 'react';
@@ -55,18 +56,18 @@ export function useCombatLifecycle({
       if (curr.combat.active && !options?.forceReroll) return;
       const initiative = buildCombatInitiative(curr, options?.openingAttacker);
       if (!initiative || initiative.mapId !== curr.activeMapId) return;
-      combatStatsRef.current = {};
+      if(!curr.combat.active)combatStatsRef.current = {};
       const { combatants, ceremonyEntries } = initiative;
 
       const openingId=eventId('opening');
       const first = combatants[0];
-      const openingShieldExpires = first.effects.some(e => e.conditionId === 'cond-escudo-arcano');
+      const openingShieldExpires = !curr.combat.active && first.effects.some(e => e.conditionId === 'cond-escudo-arcano');
       if (openingShieldExpires) first.effects = first.effects.filter(e => e.conditionId !== 'cond-escudo-arcano');
       updateCampaign((prev) => ({
         ...prev,
         ...(openingShieldExpires ? {
           characters: prev.characters.map(c => first.type === 'character' && c.id === first.referenceId ? {...c,activeConditionIds:c.activeConditionIds.filter(id => id !== 'cond-escudo-arcano')} : c),
-          maps: prev.maps.map(m => ({...m,tokens: m.tokens.map(t => t.id === first.tokenId || (first.type === 'character' && t.type === 'character' && t.referenceId === first.referenceId)
+          maps: prev.maps.map(m => ({...m,tokens: m.tokens.map(t => (m.id===prev.activeMapId && t.id === first.tokenId) || (first.type === 'character' && t.type === 'character' && t.referenceId === first.referenceId)
             ? {...t,activeConditionIds:(t.activeConditionIds || []).filter(id => id !== 'cond-escudo-arcano')} : t)}))
         } : {}),
         combat: {
@@ -110,7 +111,8 @@ export function useCombatLifecycle({
     [campaignRef, combatStatsRef, pushCombatLog, sendRoll, showInitiativeCeremony, socketRef, updateCampaign]
   );
 
-  const endCombatWithSummary = useCallback(() => {
+  const endCombatWithSummary = useCallback((expire?:string[]) => {
+    if(!campaignRef.current.combat.active)return;
     const summary = buildCombatMvpSummary(campaignRef.current.combat, combatStatsRef.current);
 
     combatStatsRef.current = {};
@@ -119,15 +121,7 @@ export function useCombatLifecycle({
       socketRef.current.emit('opportunity:clear');
     }
 
-    updateCampaign((prev) => ({
-      ...prev,
-      combat: {
-        active: false,
-        round: 1,
-        currentTurnIndex: 0,
-        combatants: [],
-      },
-    }));
+    updateCampaign(prev=>closeEncounter(prev,expire));
 
     if (socketRef.current?.connected) {
       socketRef.current.emit('combat:mvp-summary', summary);

@@ -1,7 +1,8 @@
 import {creatureStatPlan,editCreatureStat} from '../src/shared/creatureVitals';
 import {turnTicks,tickReceipt} from '../src/shared/turnTicks';
 import {endTurnTests} from '../src/shared/endTurnTests';
-import {advanceTimers,clockRows,setTimer} from '../src/shared/effectClock';
+import {closingEffects,closeEncounter} from '../src/shared/combatClosure';
+import {advanceTimers,clockRows,setTimer,normalizeTimers} from '../src/shared/effectClock';
 import { changeFocus } from '../src/shared/focusChanges';
 import { prepareMapArrival } from '../src/shared/mapArrival';
 import { revealFogCellsAroundToken } from '../src/shared/mapLighting';
@@ -377,4 +378,32 @@ test('per-token and template edits synchronize boss and paused encounters withou
   assert.equal(editCreatureStat(next,scope,'maxHp',20,plan.stamp),next);
   armor.maps.find(m=>m.id===armor.activeMapId)!.tokens[0].hp=30;
   assert.equal(editCreatureStat(armor,scope,'maxHp',20,plan.stamp),armor);
+});
+
+test('combat closure lands one flyer without changing the copied map or permanent effects',()=>{
+  const state=campaignFixture();
+  const flyer=tokenFixture('f',{activeConditionIds:['cond-voando','cond-abencoado'],elevationMeters:12});
+  state.maps[0].tokens=[flyer];
+  state.maps.push({...state.maps[0],id:'other',tokens:[structuredClone(flyer)]});
+  const {combatants}=buildCombatInitiative(state,undefined)!;
+  state.combat={active:true,round:7,currentTurnIndex:0,combatants};
+  combatants[0].effects=[1,3].map(n=>({id:'f'+n,label:'Voo',conditionId:'cond-voando',remainingRounds:n}));
+  const rows=closingEffects(state);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].rounds,3);
+  assert.equal(closeEncounter(state).maps[0].tokens[0].elevationMeters,12);
+  const next=closeEncounter(state,[rows[0].key]);
+  assert.deepEqual(next.maps[0].tokens[0],{...flyer,activeConditionIds:['cond-abencoado'],elevationMeters:0});
+  assert.deepEqual(next.maps.at(-1)?.tokens[0],flyer);
+  assert.equal(next.combat.active,false);
+  assert.equal(state.combat.active,true);
+});
+
+test('legacy durations share expiry protection with identified timers of the same condition',()=>{
+  const state=campaignFixture();
+  const c=state.compendium.conditions[0];
+  const legacy={id:'leg',label:c.name,remainingRounds:1};
+  const effects=normalizeTimers(state,[legacy,{...legacy,id:'new',conditionId:c.id,remainingRounds:2}]);
+  assert.equal(advanceTimers(effects).ended.length,0);
+  assert.equal(advanceTimers(effects.slice(0,1)).ended[0].conditionId,c.id);
 });

@@ -1,5 +1,15 @@
 import type { ActiveCombatEffect, CampaignState, Combatant, ConditionDef } from './types';
 
+// Old campaigns may only record the condition name on the clock.
+export function normalizeTimers(state:CampaignState,effects:ActiveCombatEffect[]){
+  return effects.map(effect=>{
+    if(effect.conditionId)return effect;
+    const name=effect.label.trim().toLowerCase();
+    const matches=state.compendium.conditions.filter(c=>c.name.trim().toLowerCase()===name);
+    return matches.length===1?{...effect,conditionId:matches[0].id}:effect;
+  });
+}
+
 export function advanceTimers(effects:ActiveCombatEffect[]) {
   const kept=effects.filter(e=>e.remainingRounds>1).map(e=>({...e,remainingRounds:e.remainingRounds-1}));
   const protectedIds=new Set(kept.map(e=>e.conditionId).filter(Boolean));
