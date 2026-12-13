@@ -24,7 +24,7 @@ export type SceneDraft = {
   art: keyof typeof backdrops;
   options: string[];
 };
-export type RecapPage = { id:string; text:string };
+export type RecapPage = { id:string; text:string; narrated?:boolean };
 export const recapLimit = 12;
 export type SceneCommand =
   | { kind:'recap'; pages:RecapPage[]; music?:string }
@@ -62,6 +62,11 @@ export function publicDraft(d: SceneDraft): SceneDraft {
   return {...sceneIdentity(d),title:d.title.trim(),text:d.text.trim(),art:d.art,image:d.image,music:d.music,options:d.options.map(s=>s.trim())};
 }
 
+export function recapIdentity(memory:Memory,part:RecapPage){
+  const identity=sceneIdentity(memory);
+  return part.narrated?{place:identity.place}:identity;
+}
+
 export class Interlude {
   private current?: SceneDraft & { id: string };
   private recap?: { pages:SceneDraft[]; index:number };
@@ -84,10 +89,10 @@ export class Interlude {
       const used=new Set<string>();
       for(const part of command.pages){
         const memory=archive.find(m=>m.id===part?.id);
-        if(!memory || !part || used.has(part.id) || typeof part.text!=='string' || part.text.length>600 ||
+        if(!memory || !part || (part.narrated!==undefined&&typeof part.narrated!=='boolean') || used.has(part.id) || typeof part.text!=='string' || part.text.length>600 ||
           !Object.hasOwn(backdrops,memory.art) || typeof memory.title!=='string' || !memory.title.trim()) return false;
         used.add(part.id);
-        pages.push({...sceneIdentity(memory),title:memory.title,text:part.text.trim(),art:memory.art,
+        pages.push({...recapIdentity(memory,part),title:memory.title,text:part.text.trim(),art:memory.art,
           image:validSceneAsset(memory.image,'image')?memory.image:undefined,music:command.music,options:[]});
       }
       this.recap={pages,index:0};

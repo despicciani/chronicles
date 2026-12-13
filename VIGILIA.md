@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 76 · Resumos da jornada
+
+Abra uma cena no **Diário da jornada → Preparar resumo → Montar resumo**. Escolha o personagem, o lugar, a sequência, as decisões, as cenas marcadas ou as mais recentes. Uma busca no arquivo também vira seleção. A prévia é privada. **Usar no rascunho** preserva a trilha e as legendas das cenas em comum. **Restaurar rascunho anterior** recupera a última montagem neste computador.
+
+O resumo comporta até 12 cenas, em ordem de apresentação. Em histórias mais longas, a seleção preserva a cena de partida ao reunir uma sequência, personagem ou lugar. Decisões aparecem como narração. O mestre pode ocultar ou exibir o personagem em cada página sem alterar o diário.
+
 ## Vigília 75 · Caminhos no diário
 
 Em **Diário da jornada**, use **Outras cenas** para rever aparições do mesmo nome público ou voltar a um lugar. A busca ignora acentos e só compara campos do mesmo tipo. **Voltar a** recupera a cena de origem e os filtros.

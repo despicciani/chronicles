@@ -1,4 +1,5 @@
 import {journeyLinks} from '../src/utils/journeyLinks';
+import {assemble,recapPage,recapSuggestions} from '../src/utils/recapCuts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Interlude,type Memory,type SceneCommand} from '../src/shared/interlude';
@@ -68,4 +69,37 @@ test('diary links use the exact follow-up and public fields, never title or pros
   assert.equal(journeyLinks(log,{...first,nextId:undefined}).next,undefined);
   assert.equal(journeyLinks([first,last],first).next,undefined);
   assert.deepEqual(journeyLinks(log,log[1]).speaker,[]);
+});
+
+test('automatic recaps follow the recorded path and preserve custom captions',()=>{
+  const log=Array.from({length:16},(_,i)=>({...memory,id:String(i),nextId:String((i+1)%16),speaker:i%2?'A Guardiã':'O Vigia',place:i<2?'Ponte':'Praça'}));
+  const sources=recapSuggestions(log,log[1],['4','1','unknown'],[log[3]]);
+  const from=(name:string)=>sources.find(s=>s.kind===name)!;
+  assert.equal(from('chain').total,16);
+  assert.equal(from('chain').scenes.length,12);
+  assert.equal(from('chain').scenes[0],log[1]);
+  assert.deepEqual(from('speaker').scenes,log.filter((_,i)=>i%2));
+  assert.deepEqual(from('place').scenes,log.slice(0,2));
+  assert.deepEqual(from('marks').scenes,[log[1],log[4]]);
+  assert.deepEqual(from('search').scenes,[log[3]]);
+  assert.deepEqual(from('choices').scenes,log.slice(-12));
+  assert.deepEqual(from('recent').scenes,log.slice(-3));
+  const edited={id:'4',text:'Reencontro',narrated:false};
+  assert.deepEqual(assemble(from('marks').scenes,[edited]),[recapPage(log[1]),edited]);
+  assert.equal(recapSuggestions(archive,memory,[]).some(s=>s.kind==='chain'),false);
+});
+test('a group choice is narrated without attributing it to the speaker',()=>{
+  const m={...memory,speaker:'O Vigia',portrait:'/uploads/eco.jpg',place:'Ponte'};
+  const room=new Interlude();
+  const page=recapPage(m);
+  assert.equal(page.narrated,true);
+  assert.ok(room.apply({kind:'recap',pages:[page]},true,'gm',[m]));
+  const view=room.view('player')!;
+  assert.equal(view.place,'Ponte');
+  assert.equal(view.speaker,undefined);
+  assert.equal(view.portrait,undefined);
+  assert.match(view.text,/Não/);
+  assert.equal(m.speaker,'O Vigia');
+  room.reset();
+  assert.equal(room.apply({kind:'recap',pages:[{...page,narrated:'yes'}]} as unknown as SceneCommand,true,'gm',[m]),false);
 });

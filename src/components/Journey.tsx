@@ -60,7 +60,7 @@ export function Journey({close,initial,objective,recap}:{recap?:boolean;close:()
     setMarks(next);
     try {localStorage.setItem(key,JSON.stringify(next));setError(false);} catch {setError(true);}
   }
-  if(editing&&role==='gm')return <Recap key={campaign.id} close={close} back={()=>compose(false)}/>;
+  if(editing&&role==='gm')return <Recap key={campaign.id} anchorId={entry?.id} marks={marks} initialQuery={query} close={close} back={()=>compose(false)}/>;
   return <section className="v-journey">
     <header><BookOpen/>Diário da jornada<button aria-label="Fechar" onClick={close}><X/></button></header>
     <div className="v-pages">

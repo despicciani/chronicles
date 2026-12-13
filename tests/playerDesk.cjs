@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.75').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.76').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -868,8 +868,44 @@ app.whenReady().then(async () => {
     await click('.journey-related > div button:last-child');
     await click('.journey-related li button');
     assert.equal(await run(line),'O sino se cala.');
-    await gm.run("table.sceneCommand({kind:'recap',pages:[{id:table.campaign.sceneMemories[0].id,text:'O sino.'}]})");
+    const press=async selector=>{
+      const button="document.querySelector("+JSON.stringify(selector)+")";
+      await until(()=>gm.run("!!"+button+" && !"+button+".disabled"),selector);
+      await gm.run(button+".click()");
+      await wait(80);
+    };
+    await find(gm,'juramento','O juramento');
+    await press('.v-recap-start');
+    await fill(gm,'.v-recap textarea','A última promessa.');
+    await fill(gm,'.v-recap footer select','/audio/sob-as-raizes.wav');
+    await press('.recap-build');
+    await press('[data-source="speaker"]');
+    assert.equal(await gm.run("document.querySelectorAll('.recap-picker li').length"),2);
+    assert.equal(await gm.run("document.querySelectorAll('.v-reel button').length"),2);
+    await press('.recap-picker li:last-child button');
+    assert.equal(await gm.run("document.querySelector('.v-recap .v-art p').textContent"),'O sino volta a tocar.');
+    await press('.recap-picker li:first-child button');
+    assert.equal(await gm.run("document.querySelector('.v-recap footer button').disabled"),true);
+    assert.equal(await run("table.sceneView==null"),true);
+    await gm.w.webContents.capturePage();await wait(400);
+    fs.writeFileSync('release/previews/resumo76.png',(await gm.w.webContents.capturePage()).toPNG());
+    await press('.recap-picker .v-gold');
+    assert.equal(await gm.run("document.querySelectorAll('.v-reel button').length"),2);
+    assert.equal(await gm.run("document.querySelector('.v-recap textarea').value"),'A última promessa.');
+    assert.equal(await gm.run("document.querySelector('.v-recap footer select').value"),'/audio/sob-as-raizes.wav');
+    await press('.v-recap header button:first-child');
+    await press('.v-recap-start');
+    await press('.recap-undo');
+    assert.equal(await gm.run("document.querySelectorAll('.v-reel button').length"),3);
+    await press('.recap-build');
+    await press('[data-source="place"]');
+    await press('.recap-picker .v-gold');
+    await press('.v-recap header button:first-child');
+    await press('.v-recap-start');
+    assert.equal(await gm.run("document.querySelectorAll('.v-reel button').length"),2);
+    await press('.v-recap footer button');
     await until(()=>other.run(visible),'recap');
+    assert.deepEqual(await other.run("[table.sceneView.text,table.sceneView.recap.count,table.campaign.sceneMemories.length]"),['A última promessa.',2,3]);
     console.log('PASS concealed NPC, public alias, portrait, late join, same-title navigation, bookmark restoration, related scenes and recap');return;
   }
   if(process.argv.includes('--ticks')){

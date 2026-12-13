@@ -1,0 +1,19 @@
+.recap-picker{display:flex;flex-direction:column;gap:12px;min-height:0;height:100%;overflow-wrap:anywhere}
+.recap-picker>button,.recap-picker>small,.recap-picker>strong{flex:none}
+.recap-picker>div,.recap-picker ol{overflow:auto;min-height:90px;scrollbar-width:thin;scrollbar-color:#796343 #110f0f}
+.recap-picker>strong{color:#efd4a0;font:600 17px var(--font-display,Georgia,serif)}
+.v-recap .recap-picker>div button{width:100%;padding:13px 8px;gap:10px;text-align:left;border:0;border-bottom:1px solid #94754244;background:none}
+.recap-picker button span{flex:1}
+.recap-picker button b{font:18px Georgia,serif;color:#efce92}
+.recap-picker ol{padding-left:26px;list-style:decimal;margin:0;flex:1}
+.recap-picker li{padding:7px 0 7px 4px;border-bottom:1px solid #94754235}
+.recap-picker li::marker{color:#d1aa67;font:16px Georgia,serif}
+.recap-picker li small{display:block}
+.v-recap .v-line,.v-recap header{flex-wrap:wrap}
+.v-recap header .recap-undo{border:1px solid #a88c565c}
+.v-recap header .recap-undo+button{margin-left:0}
+.v-recap .v-reel button[aria-current=true]{outline-offset:-2px}
+@media(max-width:720px){.v-recap .v-pages:has(.recap-picker){grid-template-rows:1fr 0}.recap-picker{min-height:300px}}
+
+.v-recap .recap-picker li button{display:block;background:none;width:100%;text-align:left;border-color:transparent;white-space:normal}
+.v-recap .recap-picker li button[aria-current=true]{border-color:#bc9957;background:#392f207a}

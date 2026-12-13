@@ -24,7 +24,7 @@ app.whenReady().then(async () => {
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHRONICLES_DIST_DIR:path.resolve('dist'),PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:dataDir}});
   server.stderr.pipe(process.stderr);
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.75').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.76').then(r=>r.ok).catch(()=>false),'server');
 
   const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{backgroundThrottling:false,...(legacy?{preload:path.resolve('electron/legacy-preload.cjs')}:{})}});
   if(legacy)require('../electron/legacy-library.cjs').installLibrary(require('electron').ipcMain,w,url,temp);
@@ -121,7 +121,7 @@ app.whenReady().then(async () => {
   await click('.campaign-volume-actions button');
   await wait(2800);
 
-  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.75').then(r=>r.json());
+  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.76').then(r=>r.json());
   const beforeWave=await snapshot();
   if(process.argv.includes('--look')){
     await click('.v-open');
@@ -335,7 +335,7 @@ app.whenReady().then(async () => {
   const resultMap=waveMap(await snapshot());
   assert.equal(resultMap.tokens.length,originalCount+4);
   assert.equal(resultMap.tokens.filter(t=>t.id.startsWith('wave-')&&t.isHidden).length,4);
-  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.75&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
+  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.76&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
   console.log('PASS preview, move one, save, reopen and deploy four hidden reinforcements');
   await run("window.dispatchEvent(new Event('vigilia:deploy'))");
   await click('.v-rank-reveal');
@@ -347,13 +347,13 @@ app.whenReady().then(async () => {
   await run("window.sounds=[];window.Audio=class extends Audio {constructor(...args){super(...args);sounds.push(this)}};void 0");
   await click('.v-open');
   await command('Direção de cena');
-  const upload=async(i,src,name)=>{
-    await run("(async()=>{const input=document.querySelectorAll('.v-media input')["+i+"]; const dt=new DataTransfer(); const data=await (await fetch('"+src+"')).blob();dt.items.add(new File([data],'"+name+"',{type:data.type}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  const upload=async(label,src,name)=>{
+    await run("(async()=>{const input=document.querySelector('input[aria-label=\""+label+"\"]'); const dt=new DataTransfer(); const data=await (await fetch('"+src+"')).blob();dt.items.add(new File([data],'"+name+"',{type:data.type}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()");
     await until(()=>run("!document.querySelector('fieldset').disabled"),'file sent');
   };
-  await upload(0,'/title-bg/scene-2.jpg','castelo.jpg');
+  await upload('Imagem da cena','/title-bg/scene-2.jpg','castelo.jpg');
   await until(()=>run("document.querySelector('.v-art-custom')?.naturalWidth>0"),'preview decoded');
-  await upload(1,'/audio/vigilia-das-cinzas.wav','noite.wav');
+  await upload('Importar música','/audio/vigilia-das-cinzas.wav','noite.wav');
   await click('.v-media button[aria-pressed]');
   await until(()=>run("sounds.some(a=>a.src.includes('noite.wav') && a.loop && !a.paused && a.currentTime>0)"),'music playing');
   await click('.v-form .v-line:last-of-type button');
