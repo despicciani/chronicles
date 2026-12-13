@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.46').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.47').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -36,7 +36,7 @@ app.whenReady().then(async () => {
     front.pipe(back).pipe(front);
   });
   if (reconnect) await new Promise(resolve=>bridge.listen(0,'127.0.0.1',resolve));
-  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {TopHeader} from './src/components/TopHeader';import {SessionLink} from './src/components/SessionLink'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {DialogueStage} from './src/components/stage/DialogueStage';import {CinematicOverlays} from './src/components/CinematicOverlays';import {FallPanel} from './src/components/FallPanel';import {CounterspellPanel} from './src/components/CounterspellPanel';import {PolyhedralDiceOverlay} from './src/components/PolyhedralDiceOverlay';import {InitiativeCeremonyOverlay} from './src/components/InitiativeCeremonyOverlay'; import {InitiativeBar} from './src/components/InitiativeBar'; import {MapVisitProvider} from './src/components/stage/MapVisit'; import {StageCanvas} from './src/components/StageCanvas';import {makeParcel,vaultStock} from './src/shared/parcel';window.vaultStock=vaultStock;window.makeParcel=makeParcel;window.fixture=campaignFixture; function Probe(){window.table=useCampaign();if(window.delayed){const hits=table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel);if(hits.length)window.delayed.push([hits.length,!!table.activeDuel,hits[0].id])}return !window.table.inLobby?React.createElement(React.Fragment,null,window.healTest&&React.createElement(CinematicOverlays),window.fallTest&&React.createElement(FallPanel),window.csTest&&React.createElement(CounterspellPanel),window.csTest&&React.createElement(PolyhedralDiceOverlay),window.turnTest&&React.createElement(InitiativeBar),window.openingTest&&React.createElement(InitiativeCeremonyOverlay),window.gmRoster&&React.createElement(TopHeader,{activeModal:null,setActiveModal:()=>{}}),React.createElement(SessionLink,{onChronicle:()=>window.opened=true}),React.createElement(StrikeAudience),React.createElement(DialogueStage),(window.table.myCharacter||window.watchMap)?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),(window.chatTest||window.testCombat)&&React.createElement(RightSidebar,{open:window.chatTest||window.drawer,onOpen:()=>{window.drawer=true;table.setSecretRoll(true)}}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(MapVisitProvider,null,React.createElement(Probe))));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
+  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {PlayerCharacterSetupModal} from './src/components/PlayerCharacterSetupModal'; import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {TopHeader} from './src/components/TopHeader';import {SessionLink} from './src/components/SessionLink'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {RightSidebar} from './src/components/RightSidebar'; import {DialogueStage} from './src/components/stage/DialogueStage';import {CinematicOverlays} from './src/components/CinematicOverlays';import {FallPanel} from './src/components/FallPanel';import {CounterspellPanel} from './src/components/CounterspellPanel';import {PolyhedralDiceOverlay} from './src/components/PolyhedralDiceOverlay';import {InitiativeCeremonyOverlay} from './src/components/InitiativeCeremonyOverlay'; import {InitiativeBar} from './src/components/InitiativeBar'; import {MapVisitProvider} from './src/components/stage/MapVisit'; import {StageCanvas} from './src/components/StageCanvas';import {makeParcel,vaultStock} from './src/shared/parcel';window.vaultStock=vaultStock;window.makeParcel=makeParcel;window.fixture=campaignFixture; function Probe(){window.table=useCampaign();if(window.delayed){const hits=table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel);if(hits.length)window.delayed.push([hits.length,!!table.activeDuel,hits[0].id])}return !window.table.inLobby?React.createElement(React.Fragment,null,window.healTest&&React.createElement(CinematicOverlays),window.fallTest&&React.createElement(FallPanel),window.csTest&&React.createElement(CounterspellPanel),window.csTest&&React.createElement(PolyhedralDiceOverlay),window.seatTest&&!window.table.myCharacter&&React.createElement(PlayerCharacterSetupModal),window.turnTest&&React.createElement(InitiativeBar),window.openingTest&&React.createElement(InitiativeCeremonyOverlay),window.gmRoster&&React.createElement(TopHeader,{activeModal:null,setActiveModal:()=>{}}),React.createElement(SessionLink,{onChronicle:()=>window.opened=true}),React.createElement(StrikeAudience),React.createElement(DialogueStage),(window.table.myCharacter||window.watchMap)?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),React.createElement(PlayerActionHUD,{}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),(window.chatTest||window.testCombat)&&React.createElement(RightSidebar,{open:window.chatTest||window.drawer,onOpen:()=>{window.drawer=true;table.setSecretRoll(true)}}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(MapVisitProvider,null,React.createElement(Probe))));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
     await w.loadURL((reconnect && role==='player' ? 'http://127.0.0.1:'+bridge.address().port : url)+'/api/network-info');
@@ -49,6 +49,7 @@ app.whenReady().then(async () => {
     if(!process.argv.includes('--damage-type'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
+    if(process.argv.includes('--seats'))await run(role==='gm'?'window.watchMap=true':'window.seatTest=true');
     if(process.argv.includes('--opening'))await run('window.openingTest=true;window.watchMap=true');
     if(process.argv.includes('--fall-panel'))await run('window.fallTest=true');
     if(process.argv.includes('--counter-panel')||process.argv.includes('--heal-detail'))await run('window.csTest=true');
@@ -203,6 +204,59 @@ app.whenReady().then(async () => {
     assert.equal(await run("/Oráculo|oculto.jpg|Nome secreto/.test(document.querySelector('.opp-panel').outerHTML) || !!document.querySelector('.opp-panel button')"),false);
     console.log('PASS ordinary reaction preserved both prompts, concurrent player and GM opened one duel, stale attack skipped, explicit pass');
     return;
+  }
+  if(process.argv.includes('--seats')){
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,ownerPlayerId:'absent',playerName:'Áurea'}:h)}))");
+    await until(()=>gm.run("table.campaign.characters[1].ownerPlayerId==='absent'"),'reserved hero');
+    const guest=await open('player','guest');
+    const ask="document.querySelector('[data-seat-state=reserved] .rpg-btn-primary:enabled')";
+    const approval="document.querySelector('[data-transfer]')";
+    await until(()=>guest.run("!!"+ask),'reserved choice');
+    assert.ok(await guest.run("!!document.querySelector('[data-seat-state=busy] button:disabled')"));
+    const hp=await gm.run("table.campaign.characters[1].hp");
+    await guest.run("table.importSavedHeroIntoCampaign({...table.campaign.characters[1],hp:1});void 0");
+    await wait(250);
+    assert.ok(await gm.run("!table.pendingRequests.some(r=>r.type==='import-hero')"));
+    await guest.run(ask+'.click()');
+    await until(()=>gm.run("!!"+approval),'transfer pending');
+    const old=await open('player','absent');
+    const present="table.connectedPlayers.some(p=>p.playerId==='absent')";
+    await until(()=>gm.run(present),'original player returned');
+    await gm.run(approval+'.click()');
+    await until(()=>guest.run("!table.pendingHeroJoinRequest && !!document.querySelector('[data-seat-state=busy]')"),'cancel transfer');
+    assert.equal(await gm.run("table.campaign.characters[1].ownerPlayerId"),'absent');
+    old.w.destroy();
+    await until(()=>guest.run("!!"+ask),'transfer possible again');
+    await guest.run(ask+'.click()');
+    await until(()=>gm.run("!!"+approval),'approve offline transfer');
+    await gm.run(approval+'.click()');
+    await until(()=>guest.run("table.myCharacter?.ownerPlayerId==='guest'"),'new owner');
+    assert.equal(await guest.run("table.myCharacter.hp"),hp);
+    console.log('PASS reserved hero, duplicate import, reconnect and approved transfer');return;
+  }
+  if(process.argv.includes('--layout')){
+    await until(()=>run("!!document.querySelector('.action-dock')"),'dock');
+    async function resize(width,preview=false){
+      w.setContentSize(width,820);
+      await w.webContents.capturePage();await wait(350);
+      const box=await run(`(()=>{
+        const rect=s=>document.querySelector(s).getBoundingClientRect();
+        const a=rect('.v-map-controls'),b=rect('.hud-dock-shell'),c=rect('.action-dock').height?rect('.action-dock'):rect('.dock-fold');
+        return [innerWidth,innerHeight,a.right,b.left,a.bottom,b.top,(a.top+a.bottom-c.top-c.bottom)/2]
+      })()`);
+      console.log(box);
+      const [ww,h,right,left,bottom,top,offset]=box;
+      if(preview){
+        await w.webContents.capturePage();await wait(150);
+        fs.writeFileSync('release/previews/alinhamento47.png',(await w.webContents.capturePage({x:0,y:h-150,width:Math.min(ww,Math.ceil(left+252)),height:150})).toPNG());
+      }
+      if(right+10<=left)assert.ok(Math.abs(offset)<=3,'centered');
+      else assert.ok(bottom<top,'stacked');
+    }
+    await resize(1920,true);await resize(1366);await resize(1024);
+    await click('.dock-fold');await resize(1366);
+    await click('.dock-fold');await resize(1920);
+    console.log('PASS HUD layout');return;
   }
   if(process.argv.includes('--opening')){
     await gm.run(`table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,ownerPlayerId:'witness'}:h),

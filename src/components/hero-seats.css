@@ -1,0 +1,10 @@
+.seat-search,.seat-search button,.seat-state {display:flex;align-items:center;gap:7px}
+.seat-search {flex-wrap:wrap;margin-bottom:10px;gap:12px}
+.seat-search .selection-search {flex:1 1 215px;min-width:0;margin:0}
+.seat-search button {cursor:pointer;color:#d7c3a1;border:1px solid #826b46;border-radius:9px 3px;padding:7px 10px}
+.seat-search button:is(:hover,[aria-pressed=true]) {background:#493a25;color:#ffe0a0}
+.seat-search button svg,.seat-state svg {width:14px;height:14px;flex:none}
+.seat-state {color:#93ceb6;overflow-wrap:anywhere;margin-top:4px;font-size:11px}
+[data-seat-state=reserved] .seat-state {color:#edbe80}
+[data-seat-state=busy] .seat-state {color:#bbb5b2}
+.selection-roster>[data-suggested=true] {border-inline-start-color:#e4bd72}

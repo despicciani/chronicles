@@ -4065,7 +4065,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
               }}
             />
           ) : (
-            <span className="text-[11px] font-display font-semibold text-[#ece4d5] truncate max-w-[140px]">
+            <span title={activeMap.name} className="v-map-title text-[11px] font-display font-semibold text-[#ece4d5] truncate max-w-[140px]">
               {activeMap.name}
             </span>
           )}

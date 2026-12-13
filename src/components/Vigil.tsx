@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useEffect, useRef, useState } from 'react';
 import {PackDelivery} from './PackDelivery';
 import {PartyTravel} from './stage/PartyTravel';
 import { Archive, Package, MapPin, Clapperboard, Hourglass, Minus, Plus, BookOpen, CloudRain, Compass, Dices, Eye, Feather, Moon, Search, Sparkles, Sun, User, X, type LucideIcon } from 'lucide-react';
@@ -41,21 +41,41 @@ export function Vigil({open, chronicle, blocked}: Props) {
   const gm = role==='gm';
   const map = campaign.maps.find(m=>m.id===viewedMapId);
   const clock = campaign.storyClocks?.find(c=>c.mapId===map?.id);
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const dock=document.querySelector('.hud-dock-shell');
-    const controls=document.querySelector('.v-map-controls');
-    const observer=new ResizeObserver(()=>{
-      if(dock)document.body.style.setProperty('--v-dock-height',dock.getBoundingClientRect().height+'px');
-      if(controls)document.body.style.setProperty('--v-controls-height',controls.getBoundingClientRect().height+'px');
-    });
-    if(dock)observer.observe(dock);
-    if(controls)observer.observe(controls);
+    const controls=document.querySelector<HTMLElement>('.v-map-controls');
+    const bar=dock?.querySelector('.action-dock');
+    const fold=dock?.querySelector('.dock-fold');
+    const measure=()=>{
+      const shell=dock?.getBoundingClientRect();
+      if(shell)document.body.style.setProperty('--v-dock-height',shell.height+'px');
+      if(!controls)return;
+      const title=controls.querySelector<HTMLElement>('.v-map-title');
+      if(title&&shell){
+        const row=controls.getBoundingClientRect();
+        const room=Math.floor(shell.left-row.right+title.getBoundingClientRect().width-12);
+        title.style.maxWidth=(room>=80?Math.min(room,140):140)+'px';
+      }
+      const row=controls.getBoundingClientRect();
+      document.body.style.setProperty('--v-controls-height',row.height+'px');
+      const anchor=(bar?.getClientRects().length?bar:fold)?.getBoundingClientRect();
+      if(shell&&anchor?.height&&row.right+10<=shell.left){
+        const bottom=window.innerHeight-(anchor.top+anchor.bottom+row.height)/2;
+        controls.style.setProperty('--map-row-bottom',Math.max(10,Math.round(bottom))+'px');
+      }else controls.style.removeProperty('--map-row-bottom');
+    };
+    const observer=new ResizeObserver(measure);
+    for(const element of [dock,controls,bar,fold])if(element)observer.observe(element);
+    window.addEventListener('resize',measure);
+    measure();
     return ()=>{
       observer.disconnect();
+      window.removeEventListener('resize',measure);
+      controls?.style.removeProperty('--map-row-bottom');
       document.body.style.removeProperty('--v-dock-height');
       document.body.style.removeProperty('--v-controls-height');
     };
-  },[role]);
+  },[role,myCharacter?.id,viewedMapId]);
   function close() {
     dialog.current?.close();
     setMode(null);

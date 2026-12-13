@@ -75,7 +75,7 @@
 @keyframes v-fill {from{transform:scaleX(0)}}
 @media(max-width:760px){.v-columns{grid-template-columns:1fr}.v-art p{font-size:17px}.v-live footer{padding:10px}}
 @media(prefers-reduced-motion:reduce){.v-live,.v-ballot i{animation:none}}
-.v-map-controls {bottom:calc(25px + var(--v-dock-height,70px))}
+.v-map-controls.fixed {bottom:var(--map-row-bottom,calc(22px + var(--v-dock-height,70px)))}
 .table-interior:has(.v-gm-drawer){--map-tools-end:358px}
 .table-interior:has(.v-ink-drawer){--map-tools-end:294px}
 .table-interior .v-map-palette:has(:is(.v-gm-drawer,.v-ink-drawer)){z-index:26}
@@ -268,7 +268,7 @@
 .v-flag:disabled {opacity:.3;cursor:default}
 .v-costs {justify-content:space-between;flex-wrap:wrap}
 .v-costs select {background:#17191b;color:#e8cf9d;font-size:13px;border:1px solid #99764d77;padding:5px 9px;border-radius:6px}
-.v-home {padding:5px 8px;color:#ecd6aa;font:13px var(--font-ui);border-radius:6px}
+.v-home {padding:5px 8px;color:#ecd6aa;font:600 11px var(--font-ui);border-radius:6px}
 
 .v-target.rpg-rail {bottom:calc(107px + var(--v-dock-height,70px));left:72px;max-width:min(360px,48vw);border-radius:10px 3px;border-color:#aa8056}
 .table-interior:has(.v-target) .v-clock {bottom:calc(177px + var(--v-dock-height,70px))}

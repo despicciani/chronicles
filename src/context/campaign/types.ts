@@ -94,7 +94,7 @@ export interface CampaignContextValue {
   saveCharacterToVault: (char: Character, opts?: { silent?: boolean }) => Promise<void>;
   deleteSavedHero: (heroId: string) => Promise<void>;
   importSavedHeroIntoCampaign: (hero: Character) => void;
-  claimCampaignCharacter: (characterId: string) => void;
+  claimCampaignCharacter: (characterId: string, transfer?: boolean) => void;
   lastSavedHeroFeedback: { id: string; name: string; syncedAt: string } | null;
   isRemoteTunnelSession: boolean;
   inLobby: boolean;

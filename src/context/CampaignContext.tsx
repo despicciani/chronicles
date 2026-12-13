@@ -4,6 +4,7 @@ import { npcMana, npcManaError } from '../shared/npcMana';
 import { collectTreasure } from '../shared/collectTreasure';
 import { duelUnavailable } from '../shared/duelAvailability';
 import { claimLoot, type LootClaim } from '../shared/lootClaims';
+import {matchingHero} from '../shared/heroSeat';
 import {eventId as newEventId} from '../utils/eventId';
 import {audience,planMessage,visibleMessage} from '../shared/chat';
 import { forecast } from '../shared/rollForecast';
@@ -1388,6 +1389,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       'request:resolved',
       (res: {
         type?: PlayerRequest['type'];
+        reason?: string;
         requesterPlayerId?: string;
         characterId: string;
         characterName: string;
@@ -1420,7 +1422,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           } else {
             setHeroJoinFeedback({
               status: 'rejected',
-              message: `O Mestre não permitiu sua entrada como ${res.characterName}. Escolha outro herói ou crie um novo.`,
+              message: res.reason || `O Mestre não permitiu sua entrada como ${res.characterName}. Escolha outro herói ou crie um novo.`,
             });
           }
           return;
@@ -1920,9 +1922,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const normalized = normalizeHeroCharacter(rawHero, camp);
       const vaultId = normalized.vaultId || normalized.id;
 
-      // Players entering with a previously created/saved hero require GM approval ONLY when a GM is online
-      const hasOnlineGm = connectedPlayersRef.current.some((p) => p.role === 'gm');
-      if (roleRef.current === 'player' && socketRef.current?.connected && hasOnlineGm) {
+      if(roleRef.current==='player'&&matchingHero(camp.characters,normalized,myPlayerId)){
+        setHeroJoinFeedback({status:'rejected',message:'Esta ficha já está na mesa. Escolha o herói na lista para usar o progresso atual.'});
+        return;
+      }
+      if (roleRef.current === 'player' && socketRef.current?.connected) {
         setHeroJoinFeedback(null);
         const reqPayload: PlayerRequest = {
           id: newEventId('req-join'),
@@ -2047,10 +2051,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const claimCampaignCharacter = useCallback(
-    (characterId: string) => {
+    (characterId: string, transfer=false) => {
       const target = campaignRef.current.characters.find((c) => c.id === characterId);
       if (!target) return;
-      if (roleRef.current === 'player' && target.ownerPlayerId && target.ownerPlayerId !== myPlayerId) {
+      if (roleRef.current === 'player' && target.ownerPlayerId && target.ownerPlayerId !== myPlayerId && !(transfer&&socketRef.current?.connected)) {
         showTacticalAlertRef.current?.('Este herói já pertence a outro jogador.'); return;
       }
 
@@ -2059,6 +2063,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setHeroJoinFeedback(null);
         const reqPayload: PlayerRequest = {
           id: newEventId('req-claim'),
+          transferRequested: transfer,
           characterId: target.id,
           characterName: target.name,
           characterPortraitUrl: target.portraitUrl,

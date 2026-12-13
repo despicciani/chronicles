@@ -929,6 +929,10 @@ export interface RolledDieVisual {
 }
 
 export interface PlayerRequest {
+  transferRequested?: boolean;
+  transferFrom?: string;
+  claimRevision?: number;
+  claimCampaignId?: string;
   id: string;
   characterId: string;
   characterName: string;

@@ -831,7 +831,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
       {role === 'gm' &&
         pendingRequests.some((r) => r.type === 'claim-hero' || r.type === 'import-hero') && (
           <div className="fixed inset-0 z-[75] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 pointer-events-auto">
-            <div className="max-w-md w-full space-y-3">
+            <div className="max-w-md w-full space-y-3 max-h-[90vh] overflow-y-auto">
               {pendingRequests
                 .filter((r) => r.type === 'claim-hero' || r.type === 'import-hero')
                 .map((req) => (
@@ -848,7 +848,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                             Autorização do Mestre
                           </div>
                           <h3 className="font-chronicle font-bold text-base text-amber-100">
-                            Jogador quer entrar como Herói
+                            {req.transferFrom?'Transferir controle do herói':'Jogador quer entrar como Herói'}
                           </h3>
                         </div>
                       </div>
@@ -876,18 +876,18 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                         <div className="text-[10px]" style={{ color: 'var(--text-secondary)' }}>
                           {req.type === 'import-hero'
                             ? 'Herói carregado do Cofre / arquivo salvo'
-                            : 'Herói já existente nesta campanha'}
+                            : req.transferFrom ? req.transferFrom+' está offline. A transferência mantém o progresso atual.' : 'Herói já existente nesta campanha'}
                         </div>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2.5">
                       <button
-                        onClick={() => resolvePlayerRequest(req.id, true)}
+                        data-transfer={req.transferFrom?true:undefined} onClick={() => resolvePlayerRequest(req.id, true)}
                         className="flex-1 py-2.5 rounded-md bg-emerald-700 hover:bg-emerald-600 border border-emerald-400/50 text-white text-xs font-display font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-lg"
                       >
                         <Check className="w-4 h-4" />
-                        <span>Permitir Entrada</span>
+                        <span>{req.transferFrom?'Confirmar transferência':'Permitir Entrada'}</span>
                       </button>
                       <button
                         onClick={() => resolvePlayerRequest(req.id, false)}

@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 47 · Controles do mapa e escolha do herói
+
+- Mapa, zoom e Meu herói acompanham o centro da barra de ações. Quando falta espaço, os controles sobem para uma linha própria. Passe o mouse sobre o nome abreviado para ler o nome completo.
+- A seleção distingue fichas livres, reservadas e em uso. Se o antigo jogador estiver offline, o mestre pode autorizar a transferência. A volta dele antes da confirmação impede a troca.
+- Ao importar uma cópia de uma ficha já presente, o jogador é orientado a usar a versão da mesa para preservar o progresso.
+
 ## Vigília 46 · Trazer do Chronicles
 
 - No aplicativo do computador que hospeda a mesa, abra **Mestrar → Trazer do Chronicles**. Escolha a campanha, confira os arquivos e confirme a cópia. Use **Abrir cópia** quando quiser começar.

@@ -1,5 +1,8 @@
+import {heroSeat,matchingHero} from '../shared/heroSeat';
+import './hero-seats.css';
 import { MATERIALS } from '../shared/materials';
 import {
+  ArrowRightLeft,LockKeyhole,UserRoundCheck,
   Download,
   Droplet,
   Heart,
@@ -86,7 +89,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
       // Only include Vault heroes that belong to THIS campaign (avoid leaking heroes from unrelated campaigns!)
       if (entry.originCampaignId && entry.originCampaignId !== campaign.id) return;
       const key = entry.character.vaultId || entry.character.id || entry.id;
-      if (!byKey.has(key)) {
+      if (!byKey.has(key)&&!campaign.characters.some(ch=>ch.id===entry.character.id)) {
         byKey.set(key, {
           source: 'vault',
           hero: entry.character,
@@ -107,9 +110,21 @@ export const PlayerCharacterSetupModal: React.FC = () => {
   const [heroQuery, setHeroQuery] = useState('');
   const fold = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR');
   const query = fold(heroQuery.trim());
-  const matchingHeroes = unifiedHeroes.filter(({ hero, originLabel }) =>
-    !query || fold([hero.name, originLabel, campaign.compendium.classes.find(c => c.id === hero.classId)?.name,
-      campaign.compendium.races.find(r => r.id === hero.raceId)?.name].join(' ')).includes(query));
+  const [freeOnly,setFreeOnly]=useState(false);
+  const player=fold(myPlayerName.trim());
+  const seats=unifiedHeroes.map(item=>{
+    const seat=item.source==='campaign'?heroSeat(item.hero,myPlayerId,connectedPlayers):{kind:'available' as const,name:''};
+    const suggested=item.source==='campaign'&&!!player&&!['aventureiro','jogador'].includes(player)&&
+      seat.kind!=='busy'&&player===fold(item.hero.playerName?.trim()||'');
+    const rank=suggested?0:seat.kind==='available'?1:seat.kind==='reserved'?2:3;
+    return {...item,seat,suggested,rank};
+  });
+  const available=seats.filter(item=>item.seat.kind==='available').length;
+  const matchingHeroes=seats.filter(({hero,originLabel,seat})=>
+    (!freeOnly||seat.kind==='available')&&(!query||fold([hero.name,hero.playerName,seat.name,originLabel,
+      campaign.compendium.classes.find(c=>c.id===hero.classId)?.name,
+      campaign.compendium.races.find(r=>r.id===hero.raceId)?.name].join(' ')).includes(query)))
+    .sort((a,b)=>a.rank-b.rank);
 
   useEffect(() => {
     refreshSavedHeroes().catch(() => {});
@@ -273,6 +288,12 @@ export const PlayerCharacterSetupModal: React.FC = () => {
           setImportError('Arquivo de ficha inválido. Escolha um arquivo .hero.json válido.');
           return;
         }
+        const current=matchingHero(campaign.characters,hero,myPlayerId);
+        if(current){
+          setHeroQuery(current.name);setFreeOnly(false);
+          setImportError('Esta ficha já está na mesa. Selecione '+current.name+' abaixo para manter o progresso atual.');
+          return;
+        }
         importSavedHeroIntoCampaign(hero);
       } catch {
         setImportError('Não foi possível ler o arquivo de personagem.');
@@ -321,7 +342,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
             Escolha seu herói
           </h2>
           <p className="font-lore text-base" style={{ color: 'var(--text-secondary)' }}>
-            Todos os heróis criados ou carregados ficam salvos e sincronizados no seu Cofre (Desktop + Online).
+            Escolha uma ficha da mesa ou traga um personagem do cofre.
           </p>
         </div>
 
@@ -382,7 +403,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            <span>Heróis Disponíveis ({unifiedHeroes.length})</span>
+            <span>Heróis da mesa ({unifiedHeroes.length})</span>
           </button>
 
           <button
@@ -404,15 +425,16 @@ export const PlayerCharacterSetupModal: React.FC = () => {
               <div>
                 <div className="font-display font-bold text-sm text-amber-200 flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                  <span>Personagens Salvos na Mesa / Cofre do Mestre</span>
+                  <span>Mesa e cofre do mestre</span>
                 </div>
                 <p className="text-[11px] opacity-75">
-                  Escolha um personagem abaixo para pedir permissão ao Mestre para entrar com ele, ou crie um novo personagem.
+                  O mestre pode transferir uma ficha reservada se o dono estiver offline.
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={!!pendingHeroJoinRequest}
                   onClick={() => jsonInputRef.current?.click()}
                   className="rpg-card px-3 py-1.5 rounded-md font-display font-bold flex items-center gap-1.5 cursor-pointer hover:border-amber-400/60"
                 >
@@ -453,12 +475,14 @@ export const PlayerCharacterSetupModal: React.FC = () => {
               </div>
             ) : (
               <section>
-                <label className="selection-search">
+                <div className="seat-search"><label className="selection-search">
                   <Search size={16} aria-hidden="true"/>
-                  <input type="search" aria-label="Buscar herói" placeholder="Nome, classe ou raça" value={heroQuery} onChange={e => setHeroQuery(e.target.value)}/>
+                  <input type="search" aria-label="Buscar herói" placeholder="Herói, jogador, classe ou raça" value={heroQuery} onChange={e => setHeroQuery(e.target.value)}/>
                   <output aria-live="polite">{matchingHeroes.length} / {unifiedHeroes.length}</output>
                 </label>
-                {!matchingHeroes.length && <p className="py-3">Nenhum herói corresponde à busca.</p>}
+                <button type="button" aria-pressed={freeOnly} onClick={()=>setFreeOnly(!freeOnly)}>
+                  <UserRoundCheck/>Só livres · {available}</button></div>
+                {!matchingHeroes.length && <p className="py-3">Nenhum herói com esses filtros. <button type="button" className="underline" onClick={()=>{setFreeOnly(false);setHeroQuery('')}}>Limpar filtros</button></p>}
               <div className="selection-roster grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[54vh] overflow-y-auto pr-1">
                 {matchingHeroes.map((item) => {
                   const h = item.hero;
@@ -466,14 +490,13 @@ export const PlayerCharacterSetupModal: React.FC = () => {
                     campaign.compendium.classes.find((c) => c.id === h.classId)?.name || 'Aventureiro';
                   const raceName =
                     campaign.compendium.races.find((r) => r.id === h.raceId)?.name || '';
-                  const activeHolder = connectedPlayers.find(
-                    (p) => p.role === 'player' && p.characterId === h.id && p.playerId !== myPlayerId
-                  );
-                  const isOccupied = Boolean(activeHolder);
+                  const isOccupied=item.seat.kind==='busy';
+                  const reserved=item.seat.kind==='reserved';
+                  const SeatIcon=isOccupied?LockKeyhole:reserved?ArrowRightLeft:UserRoundCheck;
                   return (
                     <div
                       key={`${item.source}-${h.id}`}
-                      data-occupied={isOccupied}
+                      data-occupied={isOccupied} data-seat-state={item.seat.kind} data-suggested={item.suggested}
                       className={`rpg-card rounded-lg p-3 flex items-center justify-between gap-3 border transition ${
                         isOccupied
                           ? 'opacity-65 border-red-500/30'
@@ -495,15 +518,11 @@ export const PlayerCharacterSetupModal: React.FC = () => {
                           <div className="text-[11px] text-amber-300/85 truncate">
                             Nível {h.level} • {clsName} {raceName ? `(${raceName})` : ''}
                           </div>
-                          {isOccupied ? (
-                            <div className="text-[10px] text-red-300 font-semibold truncate">
-                              Em uso agora por {activeHolder?.playerName}
-                            </div>
-                          ) : (
-                            <div className="text-[10px] opacity-70 truncate">
-                              {item.originLabel}
-                            </div>
-                          )}
+                          <div className="seat-state"><SeatIcon/>
+                            <span>{isOccupied?'Em uso por '+item.seat.name:reserved?'Reservado · '+item.seat.name:
+                              item.suggested?'Último jogador · '+h.playerName:item.source==='vault'?'No cofre · '+item.originLabel:
+                              h.playerName?'Livre · '+h.playerName:'Livre'}</span>
+                          </div>
                         </div>
                       </div>
 
@@ -513,7 +532,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
                           disabled={Boolean(pendingHeroJoinRequest) || isOccupied}
                           onClick={() => {
                             if (item.source === 'campaign') {
-                              claimCampaignCharacter(h.id);
+                              claimCampaignCharacter(h.id,reserved);
                             } else {
                               importSavedHeroIntoCampaign(h);
                             }
@@ -524,7 +543,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
                             ? 'Em Uso'
                             : pendingHeroJoinRequest?.characterId === h.id
                               ? 'Aguardando Mestre...'
-                              : 'Pedir para Entrar'}
+                              : reserved?'Pedir transferência':'Pedir para entrar'}
                         </button>
                         <div className="flex items-center gap-1">
                           <button

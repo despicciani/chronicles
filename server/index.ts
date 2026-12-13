@@ -1,3 +1,4 @@
+import {heroSeat,matchingHero} from '../src/shared/heroSeat';
 import {playerInitiative,privateTurnId} from '../src/shared/initiativeVisibility';
 import {changeStage,stageView,type StageChange} from '../src/shared/spotlight';
 import {reactions} from '../src/shared/speech';
@@ -3169,14 +3170,7 @@ io.on('connection', (socket) => {
     const now = new Date().toISOString();
     const normalized = normalizeHeroCharacter(heroPayload, campaignState);
     const vaultId = normalized.vaultId || normalized.id;
-    const existingChar = campaignState.characters.find(
-      (c) =>
-        c.id === normalized.id ||
-        (vaultId && c.vaultId === vaultId) ||
-        (c.name.toLowerCase() === normalized.name.toLowerCase() &&
-          c.ownerPlayerId === requesterPlayerId)
-    );
-    const finalCharId = existingChar ? existingChar.id : normalized.id;
+    const finalCharId = normalized.id;
 
     const finalChar: Character = {
       ...normalized,
@@ -3192,10 +3186,7 @@ io.on('connection', (socket) => {
     finalChar.hp = Math.max(0, Math.min(stats.maxHp, finalChar.hp ?? stats.maxHp));
     finalChar.mp = Math.max(0, Math.min(stats.maxMp, finalChar.mp ?? stats.maxMp));
 
-    const hasChar = campaignState.characters.some((c) => c.id === finalCharId);
-    const nextChars = hasChar
-      ? campaignState.characters.map((c) => (c.id === finalCharId ? finalChar : c))
-      : [...campaignState.characters, finalChar];
+    const nextChars = [...campaignState.characters, finalChar];
 
     const nextMaps = campaignState.maps.map((m) => {
       if (m.id !== campaignState.activeMapId) return m;
@@ -3344,21 +3335,29 @@ io.on('connection', (socket) => {
   async function handleRequest(reqPayload:PlayerRequest){
     try {
       if (!reqPayload || !reqPayload.type) return;
-      if(reqPayload.type==='claim-hero'){
+      if(reqPayload.type==='claim-hero'||reqPayload.type==='import-hero'){
         const actor=connectedPlayers.get(socket.id);
         if(!actor){earlyClaim=reqPayload;return;}
-        if(actor.playerId!==reqPayload.requesterPlayerId)return;
-      }
-      if (reqPayload.type === 'claim-hero') {
-        const target = campaignState.characters.find(c => c.id === reqPayload.characterId);
-        if (!target || (target.ownerPlayerId && target.ownerPlayerId !== reqPayload.requesterPlayerId)) {
-          socket.emit('request:resolved',{...reqPayload,approved:false}); return;
+        if(!actor.playerId||actor.playerId!==reqPayload.requesterPlayerId)return;
+        const hasOnlineGm=gmHostSocketIds.size>0||Array.from(connectedPlayers.values()).some(p=>p.role==='gm');
+        reqPayload={...reqPayload,requesterPlayerName:actor.playerName,transferFrom:undefined,
+          claimRevision:undefined,claimCampaignId:campaignState.id};
+        const reject=(reason:string)=>socket.emit('request:resolved',{...reqPayload,approved:false,reason});
+        if(reqPayload.type==='claim-hero'){
+          const target=campaignState.characters.find(c=>c.id===reqPayload.characterId);
+          if(!target){reject('Esta ficha não está mais na mesa.');return;}
+          const seat=heroSeat(target,actor.playerId,connectedPlayers.values());
+          if(seat.kind==='busy'){reject('Este herói já está em uso.');return;}
+          if(seat.kind==='reserved'&&(!hasOnlineGm||!reqPayload.transferRequested)){
+            reject('Herói reservado. Peça a transferência ao mestre quando ele estiver online.');return;
+          }
+          reqPayload={...reqPayload,characterName:target.name,characterPortraitUrl:target.portraitUrl,
+            claimRevision:target.assignmentRevision||0,transferFrom:seat.kind==='reserved'?seat.name:undefined};
+        }else if(typeof reqPayload.heroPayload?.name!=='string'||!reqPayload.heroPayload.name.trim()){
+          reject('Confira o nome da ficha antes de importar.');return;
+        }else if(matchingHero(campaignState.characters,normalizeHeroCharacter(reqPayload.heroPayload,campaignState),actor.playerId)){
+          reject('Esta ficha já está na mesa. Escolha o herói na lista para manter o progresso atual.');return;
         }
-      }
-      if (reqPayload.type === 'claim-hero' || reqPayload.type === 'import-hero') {
-        const hasOnlineGm =
-          gmHostSocketIds.size > 0 ||
-          Array.from(connectedPlayers.values()).some((p) => p.role === 'gm');
         if (!hasOnlineGm) {
           let resolvedCharId = reqPayload.characterId;
           if (reqPayload.type === 'claim-hero') {
@@ -3453,8 +3452,14 @@ io.on('connection', (socket) => {
       if (reqItem.type === 'claim-hero') {
         if (payload.approved) {
           const target = campaignState.characters.find((c) => c.id === reqItem.characterId);
-          if (!target || (target.ownerPlayerId && target.ownerPlayerId !== reqItem.requesterPlayerId)) {
-            io.emit('request:resolved',{type:reqItem.type, requesterPlayerId:reqItem.requesterPlayerId,characterId:reqItem.characterId,label:'Personagem já indisponível',approved:false});
+          const seat=target&&heroSeat(target,reqItem.requesterPlayerId||'',connectedPlayers.values());
+          if (!target||reqItem.claimCampaignId!==campaignState.id||!reqItem.requesterPlayerId||
+            (target.assignmentRevision||0)!==reqItem.claimRevision||seat?.kind==='busy'||
+            (seat?.kind==='reserved')!==!!reqItem.transferFrom||
+            !Array.from(connectedPlayers.values()).some(p=>p.playerId===reqItem.requesterPlayerId)){
+            io.emit('request:resolved',{type:reqItem.type,requesterPlayerId:reqItem.requesterPlayerId,
+              characterId:reqItem.characterId,characterName:reqItem.characterName,approved:false,
+              reason:'A disponibilidade da ficha mudou. Confira quem está com o herói e tente de novo.'});
             return;
           }
           if (target && reqItem.requesterPlayerId) {
@@ -3476,6 +3481,12 @@ io.on('connection', (socket) => {
       if (reqItem.type === 'import-hero') {
         let resolvedCharId = reqItem.characterId;
         if (payload.approved && reqItem.heroPayload && reqItem.requesterPlayerId) {
+          if(reqItem.claimCampaignId!==campaignState.id||matchingHero(campaignState.characters,normalizeHeroCharacter(reqItem.heroPayload,campaignState),reqItem.requesterPlayerId)){
+            io.emit('request:resolved',{type:reqItem.type,requesterPlayerId:reqItem.requesterPlayerId,
+              characterId:reqItem.characterId,characterName:reqItem.characterName,approved:false,
+              reason:'A mesa mudou. Escolha a ficha atual na lista de heróis.'});
+            return;
+          }
           resolvedCharId = await applyImportedHeroToServer(
             reqItem.heroPayload,
             reqItem.requesterPlayerId,
