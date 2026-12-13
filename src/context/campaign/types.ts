@@ -312,7 +312,7 @@ export interface CampaignContextValue {
   // Phase 2: Unified Hybrid Save Prompts (Traps, AoE, Concentration) & RP Chat / Whispers
   activeSavePrompt: TacticalSavePrompt | null;
   rollSavePromptTarget: (tokenId: string) => void;
-  rollAllPendingSaveTargets: () => void;
+  rollAllPendingSaveTargets: (scope?:{promptId:string;absentOnly?:boolean}) => void;
   applySavePromptDamages: () => void;
   dismissSavePrompt: () => void;
   triggerTrapOnToken: (markerId: string, token: MapToken) => void;

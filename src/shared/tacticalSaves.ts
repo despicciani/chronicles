@@ -1,7 +1,14 @@
 import { checkCharacterResource, checkAbilityUsesRemaining } from './abilityResources';
 import { adjustedDamage } from './damageAffinity';
 import { getHeroInspirationPoints, resolveDamageWithAffinities, type ComputedCharacterStats } from './rulesEngine';
-import type { AbilityDef, CampaignState, Character, CharacterCustomAbility, MapToken, TacticalSavePrompt } from './types';
+import type { AbilityDef, CampaignState, ConnectedPlayerInfo, Character, CharacterCustomAbility, MapToken, TacticalSavePrompt } from './types';
+
+export function saveController(hero:Character|undefined,players:ConnectedPlayerInfo[]){
+  if(!hero)return;
+  return players.find(p=>p.role==='player'&&!p.inLobby&&(
+    p.characterId===hero.id || (!!hero.ownerPlayerId && p.playerId===hero.ownerPlayerId)
+  ));
+}
 
 type ShieldAbility = AbilityDef | CharacterCustomAbility;
 export function grantsShield(ability: ShieldAbility) {

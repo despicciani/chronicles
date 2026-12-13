@@ -21,7 +21,7 @@ import {travelParty} from '../src/shared/partyTravel';
 import {deployGroup} from '../src/shared/encounter';
 import { addLateCombatants } from '../src/shared/lateCombatants';
 import { TABLE_VERSION, compatibleVersion } from '../src/shared/version';
-import { resolveLegendaryResistance } from '../src/shared/tacticalSaves';
+import { resolveLegendaryResistance, saveController } from '../src/shared/tacticalSaves';
 import { mergeEditedValue, mergeSheetChanges } from '../src/shared/sheetPatch';
 import { preserveNewCombatants, switchCombatMap, type CombatPatchBase } from '../src/shared/mapCombat';
 import { SavePromptQueue, upsertSaveHistory, type SavePromptChange } from '../src/shared/savePromptQueue';
@@ -4163,12 +4163,15 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack(!!result);
   });
 
-  socket.on('save-prompt:claim', (id: string, ids: string[], reply: (ids: string[]) => void) => {
+  socket.on('save-prompt:claim', (id: string, ids: string[], absentOnly:boolean, reply: (ids: string[]) => void) => {
     if (typeof reply !== 'function') return;
     const prompt = tacticalSaveQueue.current;
     if (!prompt || prompt.id !== id || !Array.isArray(ids)) return reply([]);
     const hero = connectedPlayers.get(socket.id)?.characterId;
-    const allowed = prompt.targets.filter(t => ids.includes(t.tokenId) && t.status === 'pending' &&
+    const players=Array.from(connectedPlayers.values());
+    const allowed = prompt.targets.filter(t =>
+      (!absentOnly || (isSocketGm(socket.id) && !saveController(campaignState.characters.find(h=>h.id===t.characterId),players))) &&
+      ids.includes(t.tokenId) && t.status === 'pending' &&
       !pendingSaveClaims.has(id + '/' + t.tokenId) && (isSocketGm(socket.id) || (hero && t.characterId === hero)));
     for (const target of allowed) pendingSaveClaims.set(id + '/' + target.tokenId, socket.id);
     reply(allowed.map(t => t.tokenId));

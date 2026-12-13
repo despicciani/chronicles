@@ -20,7 +20,7 @@ import { compatibleVersion, TABLE_VERSION, versionMessage } from '../shared/vers
 import { findHelpRecipient, resolveJump } from '../shared/combatManeuvers';
 import { applyXp, eligibleForPartyReward } from '../shared/partyRewards';
 import { applyDuelEffects, decideDefense, defenseOptions, type DefenseChoice } from '../shared/duelDefense';
-import { findShield, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../shared/tacticalSaves';
+import { saveController, findShield, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../shared/tacticalSaves';
 import { combatOnMap, switchCombatMap } from '../shared/mapCombat';
 import { SavePromptQueue, upsertSaveHistory } from '../shared/savePromptQueue';
 import { criticalCinematic } from '../shared/criticalCinematic';
@@ -8053,11 +8053,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   startTacticalSavePromptRef.current = startTacticalSavePrompt;
 
-  const claimSaveTargets = (promptId: string, ids: string[]) => {
+  const claimSaveTargets = (promptId: string, ids: string[], absentOnly=false) => {
     const socket = socketRef.current;
     if (!socket) return Promise.resolve(ids);
     if (!socket.connected) return Promise.resolve<string[]>([]);
-    return new Promise<string[]>(resolve => socket.emit('save-prompt:claim', promptId, ids, resolve));
+    return new Promise<string[]>(resolve => socket.emit('save-prompt:claim', promptId, ids, absentOnly, resolve));
   };
   const rollSavePromptTarget = useCallback(
     (tokenId: string) => {
@@ -8327,10 +8327,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [applyDamage, emitSavePromptState, getTokenSaveBonus, openManualRoll, sendRoll, setCharacterConcentration, triggerSlashVfx, updateCampaign]
   );
 
-  const rollAllPendingSaveTargets = useCallback(async () => {
+  const rollAllPendingSaveTargets = useCallback(async (scope?:{promptId:string;absentOnly?:boolean}) => {
     const original = activeSavePromptRef.current;
     if (!original) return;
-    const granted = await claimSaveTargets(original.id, original.targets.filter(t => t.status === 'pending').map(t => t.tokenId));
+    if(roleRef.current!=='gm'||(scope&&scope.promptId!==original.id))return;
+    const ids=original.targets.filter(t=>t.status==='pending' && (!scope?.absentOnly ||
+      !saveController(campaignRef.current.characters.find(h=>h.id===t.characterId),connectedPlayersRef.current)
+    )).map(t=>t.tokenId);
+    if(!ids.length)return;
+    const granted=await claimSaveTargets(original.id,ids,scope?.absentOnly);
     const prompt = activeSavePromptRef.current;
     if (!granted.length || !prompt || prompt.id !== original.id) return;
     const camp = campaignRef.current;

@@ -52,6 +52,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 50 · Salvaguardas em grupo
+
+- O próprio herói vem primeiro. Recolha um teste pendente para consultar o mapa e use Retomar teste para voltar. Para concentração, a confirmação de abandono continua valendo.
+- Filtre os alvos por pendências, sucessos e falhas. Quem ainda pode gastar Inspiração continua nas pendências.
+- O mestre vê quem está na mesa. Rolar ausentes resolve os testes sem jogador presente, inclusive fichas sem dono. O servidor confere a presença antes de reservar as rolagens.
+- O mestre pode continuar rolando todos os pendentes. Encerrar com testes pendentes pede confirmação.
+
 ## Vigília 49 · Quem ainda pode reagir
 
 - Na Contramágica, o mestre vê quem controla cada herói, inclusive se o jogador saiu. A lista acompanha a reconexão.

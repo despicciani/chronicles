@@ -75,6 +75,7 @@ import {
   maskHiddenNamesInText,
 } from '../shared/rulesEngine';
 import { ActionEconomyCost, NpcEntry, } from '../shared/types';
+import {SaveRoster} from './SaveRoster';
 import { DraggablePanel, DragGripBadge } from './DraggablePanel';
 import { OrnateFrame, SculptedHealthBar } from './OrnateFrame';
 import { TokenPortrait } from './TokenPortrait';
@@ -183,12 +184,22 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     'openManualRoll', 'switchCharacterForm', 'enterRpSpotlight', 'clearRpSpotlight', 'rpSpotlight'
   );
 
+  const [foldedSaveId,foldSave]=useState<string>();
   const [abandonId, confirmAbandon] = useState<string>();
   const pendingFocus = activeSavePrompt?.kind === 'concentration' && activeSavePrompt.targets.some(
     t=>t.status==='pending' && !!t.characterId && (role==='gm'||t.characterId===myCharacter?.id)
   );
   useEffect(()=>{confirmAbandon(undefined);},[activeSavePrompt?.id,pendingFocus]);
-  const closeSave = ()=> pendingFocus ? confirmAbandon(activeSavePrompt?.id) : dismissSavePrompt();
+  const unfinishedSaves=role==='gm'&&activeSavePrompt&&activeSavePrompt.kind!=='concentration'
+    ?activeSavePrompt.targets.filter(t=>t.status==='pending').length:0;
+  const myPendingSave=role==='player'&&!!myCharacter&&activeSavePrompt?.targets.some(t=>
+    t.characterId===myCharacter.id && (t.status==='pending'||(t.status==='failed'&&!t.applied&&getHeroInspirationPoints(myCharacter)>0))
+  );
+  const closeSave = ()=>{
+    if(pendingFocus||unfinishedSaves)confirmAbandon(activeSavePrompt?.id);
+    else if(myPendingSave)foldSave(activeSavePrompt?.id);
+    else dismissSavePrompt();
+  };
   const [showRestMenu, setShowRestMenu] = useState(false);
   const [showConcMenu, setShowConcMenu] = useState(false);
   const [showPlayerActions, setShowPlayerActions] = useState(false);
@@ -959,7 +970,12 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
           storageKey="tactical-save-prompt"
           className="fixed bottom-36 left-1/2 -translate-x-1/2 z-50 max-w-lg w-[94vw] pointer-events-auto animate-modal-unfurl"
         >
-          <OrnateFrame
+          {foldedSaveId===activeSavePrompt.id&&myPendingSave?(
+            <button type="button" className="save-return" onClick={()=>foldSave(undefined)}>
+              <Dices size={18}/><span>Retomar teste · {maskHiddenNamesInText(activeSavePrompt.title,role,campaign)}</span>
+              <b>CD {activeSavePrompt.dc}</b>
+            </button>
+          ):<OrnateFrame
             accentColor={
               activeSavePrompt.kind === 'concentration'
                 ? '#a855f7'
@@ -1010,7 +1026,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     activeSavePrompt.kind === 'concentration' &&
                     activeSavePrompt.targets.some((t) => t.status === 'pending')
                       ? 'Abandonar a magia…'
-                      : 'Fechar painel'
+                      : myPendingSave?'Recolher teste':'Fechar painel'
                   }
                 >
                   <X className="w-3.5 h-3.5" />
@@ -1019,6 +1035,11 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
+              {unfinishedSaves>0 && abandonId===activeSavePrompt.id && <div role="alert" className="w-full border-y border-amber-300/30 py-2 text-center text-amber-100">
+                <p className="text-sm mb-2">Ainda há {unfinishedSaves} {unfinishedSaves===1?'teste pendente':'testes pendentes'}. Fechar descarta as rolagens que faltam para toda a mesa.</p>
+                <button className="rpg-card px-3 py-2 mr-2" onClick={()=>confirmAbandon(undefined)}>Continuar testes</button>
+                <button className="rpg-btn-crimson px-3 py-2" onClick={()=>{confirmAbandon(undefined);dismissSavePrompt();}}>Encerrar mesmo assim</button>
+              </div>}
               {pendingFocus && abandonId===activeSavePrompt.id && <div role="alert" className="w-full border-y border-amber-300/30 py-2 text-center text-amber-100">
                 <p className="text-sm mb-2">Abandonar a magia sem rolar encerra a concentração.</p>
                 <button className="rpg-card px-3 py-2 mr-2" onClick={()=>confirmAbandon(undefined)}>Continuar teste</button>
@@ -1036,8 +1057,8 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
               )}
             </div>
 
-            <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
-              {activeSavePrompt.targets.map((t) => {
+            <SaveRoster key={activeSavePrompt.id} prompt={activeSavePrompt}>
+              {(t,owner) => {
                 const canPlayerRoll =
                   t.status === 'pending' &&
                   (role === 'gm' || (myCharacter && t.characterId === myCharacter.id));
@@ -1056,7 +1077,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     <div className="flex items-center gap-2 min-w-0">
                       <TokenPortrait
                         name={displaySaveName}
-                        imageUrl={t.imageUrl}
+                        imageUrl={displaySaveName==='???'?undefined:t.imageUrl}
                         playerColor={t.color}
                         sizePx={32}
                       />
@@ -1064,9 +1085,10 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                         <div className="font-display font-bold text-xs text-amber-100 truncate">
                           {displaySaveName}
                         </div>
+                        {owner}
                         {t.status === 'pending' ? (
                           <div className="text-[10px] text-amber-300/80">
-                            Aguardando rolagem de {activeSavePrompt.saveLabel}...
+                            {t.characterId===myCharacter?.id&&role==='player'?'Sua vez de rolar':activeSavePrompt.targets.length===1?'Aguardando rolagem de '+activeSavePrompt.saveLabel:null}
                           </div>
                         ) : (
                           <div className="text-[10px] font-mono-dice">
@@ -1174,17 +1196,17 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     </div>
                   </div>
                 );
-              })}
-            </div>
+              }}
+            </SaveRoster>
 
             {role === 'gm' && (
               <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
                 {activeSavePrompt.targets.some((t) => t.status === 'pending') && (
                   <button
-                    onClick={rollAllPendingSaveTargets}
+                    onClick={()=>rollAllPendingSaveTargets({promptId:activeSavePrompt.id})}
                     className="rpg-card px-3 py-1.5 rounded-md text-[11px] font-display font-bold cursor-pointer hover:border-amber-400/60"
                   >
-                    Rolar Pendentes (Mestre)
+                    Rolar todos os pendentes
                   </button>
                 )}
                 {activeSavePrompt.kind !== 'concentration' &&
@@ -1207,7 +1229,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 </button>
               </div>
             )}
-          </OrnateFrame>
+          </OrnateFrame>}
         </DraggablePanel>
       )}
 

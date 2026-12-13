@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.49').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.50').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -49,6 +49,7 @@ app.whenReady().then(async () => {
     if(!process.argv.includes('--damage-type'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
+    if(process.argv.includes('--save-roster'))await run('window.watchMap=true;window.csTest=true');
     if(process.argv.includes('--seats'))await run(role==='gm'?'window.watchMap=true':'window.seatTest=true');
     if(process.argv.includes('--opening'))await run('window.openingTest=true;window.watchMap=true');
     if(process.argv.includes('--fall-panel'))await run('window.fallTest=true');
@@ -118,6 +119,48 @@ app.whenReady().then(async () => {
     assert.deepEqual(await run("[table.myCharacter.hp,table.campaign.combat.combatants[0].reactionAvailable]"),[hp,false]);
     console.log('PASS two falls, competing rescues, stale manual roll, one log and payment, 24m self rescue');
     return;
+  }
+  if(process.argv.includes('--save-roster')){
+    await run("table.setMyPlayerName('Gabriel')");
+    await gm.run(`table.updateCampaign(c=>{
+      const [a,b]=c.characters;
+      const heroes=[a,{...b,ownerPlayerId:'away'},{...b,id:'third',name:'Argos',ownerPlayerId:'missing'}].map(h=>({...h,inspirationPoints:0}));
+      return {...c,characters:heroes,maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,tokens:[
+        m.tokens[1],{...m.tokens[1],id:'t2',referenceId:'third',name:'Argos',x:5},m.tokens[0]]})}
+    })`);
+    await until(()=>run("table.campaign.characters[2]?.id==='third'"),'three targets');
+    await gm.run("Math.random=()=>0.25;table.startTacticalSavePrompt({kind:'aoe',title:'Tempestade de Cinzas',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:19,damageType:'Fogo',damageFormula:'3',halfOnSuccess:true,tokens:table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens});void 0");
+    const action=sel=>gm.run("document.querySelector("+JSON.stringify(sel)+").click()");
+    await until(()=>gm.run("document.querySelector('.save-absent')?.innerText.includes('(2)')"),'two offline heroes');
+    assert.ok(await run("document.querySelector('.save-entry')?.dataset.mine==='true'&&!document.querySelector('.save-absent')"));
+    await click('.save-chamber button[title="Recolher teste"]');
+    await until(()=>run("!!document.querySelector('.save-return') && !!table.activeSavePrompt"),'locally folded');
+    await click('.save-return');
+    await action('.save-chamber button[title="Fechar painel"]');
+    await until(()=>gm.run("!!document.querySelector('.save-chamber [role=alert]')"),'confirm unfinished');
+    await action('.save-chamber [role=alert] button');
+    const late=await open('player','away');
+    await until(()=>gm.run("document.querySelector('.save-absent')?.innerText.includes('(1)')"),'reconnected');
+    await late.run("table.setMyPlayerName('Iara')");
+    // A stale GM selection must not claim a hero who has rejoined in the meantime.
+    const stale=await gm.run("new Promise(resolve=>reactionSocket.emit('save-prompt:claim',table.activeSavePrompt.id,['t1'],true,resolve))");
+    assert.deepEqual(stale,[]);
+    await action('.save-absent');
+    await until(()=>gm.run("table.activeSavePrompt.targets[1].applied && !document.querySelector('.save-absent')"),'only absent rolled');
+    assert.deepEqual(await gm.run("table.activeSavePrompt.targets.map(t=>t.status)"),['pending','failed','pending']);
+    await gm.w.webContents.capturePage();await wait(260);
+    const rect=await gm.run("(()=>{const r=document.querySelector('.save-chamber').getBoundingClientRect();return {x:Math.floor(r.left)-16,y:Math.floor(r.top)-16,width:Math.ceil(r.width)+32,height:Math.ceil(r.height)+32}})()");
+    fs.writeFileSync('release/previews/salvaguardas50.png',(await gm.w.webContents.capturePage(rect)).toPNG());
+    await action('[data-filter=pending]');
+    await until(()=>gm.run("document.querySelectorAll('.save-entry').length===2"),'only pending rows');
+    await click('.save-entry[data-mine=true] button');
+    await until(()=>run("!!table.pendingManualRoll"),'own roll');
+    await run("Math.random=()=>0.99;table.executeManualRoll('normal')");
+    await until(()=>gm.run("document.querySelectorAll('.save-entry').length===1"),'live count');
+    await gm.run("table.rollAllPendingSaveTargets()");
+    await until(()=>gm.run("table.activeSavePrompt.targets.every(t=>t.applied) && document.querySelectorAll('.save-entry').length===3"),'all results');
+    assert.deepEqual(await gm.run("table.activeSavePrompt.targets.map(t=>t.status)"),['failed','failed','passed']);
+    console.log('PASS save roster, owner first, unfinished warning, offline batch, return, live filters and natural 20');return;
   }
   if(process.argv.includes('--reactors')){
     await gm.run(`table.updateCampaign(c=>{

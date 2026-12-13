@@ -1,0 +1,26 @@
+.save-chamber.rpg-glass-panel{max-height:calc(100dvh - 164px);overflow:auto;scrollbar-width:thin}
+.save-filters,.save-filters button,.save-owner,.save-absent{display:flex;align-items:center;gap:5px}
+.save-filters{flex-wrap:wrap;margin-bottom:8px;border-bottom:1px solid #8b775647}
+.save-filters button{font-size:11px;padding:6px 4px;color:#d4c7b7;flex:auto;justify-content:center;cursor:pointer;border-bottom:2px solid transparent}
+.save-filters button[aria-pressed=true]{color:#f9d599;border-color:currentColor;background:linear-gradient(transparent,#97784024)}
+.save-filters button:disabled{opacity:.5;cursor:default}
+.save-filters button:hover:enabled,.save-absent:hover{color:#ffe3b1}
+.save-filters [data-filter=passed] svg{color:#83d5ae}
+.save-filters [data-filter=failed] svg{color:#f59b86}
+.save-entries{max-height:min(33dvh,256px);overflow:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:#977b54 #181618}
+.save-entry+.save-entry{margin-top:5px}
+.save-entry>.rpg-card{border-radius:11px 3px;border-left:2px solid #ad904d}
+.save-entry[data-result=passed]>.rpg-card{border-left-color:#65b491}
+.save-entry[data-result=failed]>.rpg-card{border-left-color:#d27362}
+.save-entry[data-mine=true]>.rpg-card{background:linear-gradient(115deg,#25343c,#181b20);border-color:#789eaa}
+.save-owner,.save-inspiration-choice{font:500 11px/1.4 var(--font-ui);color:#a6c6d2;overflow-wrap:anywhere}
+.save-inspiration-choice{color:#e9c383;display:block}
+.save-absent{padding:7px 5px 0;justify-content:space-between;flex-wrap:wrap;font-weight:600;color:#e7c995;width:100%;cursor:pointer}
+.save-absent small{font-size:11px;color:#c0b9ac;font-weight:400}
+@media(max-height:570px){.save-chamber.rpg-glass-panel{max-height:calc(100dvh - 154px)}}
+
+.save-entry .font-mono-dice,.save-entry .text-right>div:first-child{font-size:11px}
+.save-return{display:flex;align-items:center;gap:10px;margin:auto;padding:10px 16px;max-width:100%;background:linear-gradient(110deg,#31281f,#151419);border:1px solid #bd9b68;border-radius:16px 4px;color:#f4ddba;box-shadow:0 5px 13px #0009;font:600 13px var(--font-ui);cursor:pointer}
+.save-return span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.save-return b,.save-return svg{flex:none;color:#ffcf7e}
+.save-return:hover{border-color:#ffe9b5}
