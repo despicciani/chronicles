@@ -1,3 +1,5 @@
+import {impactInitiative} from '../src/shared/impactInitiative';
+import {impactMap,originalToken,authorityKey} from '../src/shared/impactTarget';
 import {editBattle,rememberBattle} from '../src/shared/battleArchive';
 import {payBattle} from '../src/shared/battleRewards';
 import {creditImpact,reviseCredit,finalizeReport} from './battleRecord';
@@ -126,14 +128,15 @@ let opportunityQueue: OpportunityAttackPrompt[] = [];
 let spellOwner = '';
 const paidSpellEffects = new Map<string,{owner:string; effect:NonNullable<CounterspellPrompt['paidEffect']>}>();
 let liveDuel: CombatDuelState | null = null;
-let pendingImpact:{duelId:string;impact:Impact}|undefined;
-function sendImpact(impact:Impact){
-  const tok=campaignState.maps.flatMap(m=>m.tokens).find(t=>t.id===impact.tokenId);
+let pendingImpact:{duelId:string;impact:Impact;mapId?:string}|undefined;
+function sendImpact(impact:Impact,mapId?:string){
+  const tok=impactMap(campaignState,impact.tokenId,mapId)?.tokens.find(t=>t.id===impact.tokenId);
   const template=tok?.type==='monster'?campaignState.compendium.monsters.find(m=>m.id===tok.referenceId)
     :tok?.type==='npc'?campaignState.npcs.find(n=>n.id===tok.referenceId):undefined;
   const conceal=tok?.hideHpFromPlayers ?? template?.hideHpFromPlayers;
   for(const [sid,client] of io.sockets.sockets){
     const gm=isSocketGm(sid);
+    if(mapId&&resolveViewedMapId(campaignState,gm?'gm':'player',connectedPlayers.get(sid)?.characterId)!==mapId)continue;
     if(tok?.isHidden&&!gm)continue;
     client.emit('floating:vfx',conceal&&!gm?hideImpactNumbers(impact):impact);
   }
@@ -160,7 +163,7 @@ const recentDeathSaveAuthority = new Map<string, { socketId: string; at: number;
 const appliedDuelImpacts = new Set<string>();
 const recentDamageAuthority = new Map<
   string,
-  { tokenId: string; charId?: string; revision:number; revivedOnOwnTurn?: boolean; revivedOutOfTurn?: boolean; at: number }
+  { tokenId: string; mapId?:string; charId?: string; revision:number; revivedOnOwnTurn?: boolean; revivedOutOfTurn?: boolean; at: number }
 >();
 const recentMoveAuthority = new Map<string, { mapId: string; x: number; y: number; socketId: string; at: number }>();
 const deletedVaultHeroIds = new Set<string>();
@@ -1920,8 +1923,10 @@ io.on('connection', (socket) => {
         if(before!==campaignState)campaignState=reviseCredit(campaignState,cmd.entryId);
         const target=before.combatLog?.find(e=>e.id===cmd.entryId)?.vitality;
         const tokenId=target?.tokenId||target?.characterId;
-        if(before!==campaignState&&tokenId){
-          recentDamageAuthority.set(tokenId,{...recentDamageAuthority.get(tokenId),
+        if(before!==campaignState&&tokenId&&target){
+          const mapId=originalToken(before,target)?.mapId;
+          const key=authorityKey(mapId,tokenId);
+          recentDamageAuthority.set(key,{...recentDamageAuthority.get(key),mapId,
             tokenId,charId:target?.characterId,...recordVitality()});
         }
       } else if (cmd.kind === 'assign' || cmd.kind === 'kick') {
@@ -2154,13 +2159,14 @@ io.on('connection', (socket) => {
       // Never let a pre-impact edit undo damage, even after a long network delay.
       for (const [key, info] of observed===latest?[]:recentDamageAuthority.entries()) {
         if (observed===undefined ? nowMs-info.at>1400 : observed>=info.revision) continue;
-        const authTok = campaignState.maps.flatMap((m) => m.tokens).find((t) => t.id === info.tokenId);
+        const authTok = campaignState.maps.find(m=>m.id===info.mapId)?.tokens.find(t=>t.id===info.tokenId);
+        const onMap=info.mapId===campaignState.activeMapId&&normalized.activeMapId===info.mapId;
         const authChar = info.charId
           ? campaignState.characters.find((c) => c.id === info.charId)
           : undefined;
         const authCb = campaignState.combat.combatants.find(
           (cb) =>
-            cb.tokenId === info.tokenId ||
+            (onMap && cb.tokenId === info.tokenId) ||
             Boolean(info.charId && cb.type === 'character' && cb.referenceId === info.charId)
         );
         if (!authTok&&!authChar&&!authCb) {recentDamageAuthority.delete(key);continue;}
@@ -2169,7 +2175,7 @@ io.on('connection', (socket) => {
           protectedMaps = protectedMaps.map((m) => ({
             ...m,
             tokens: m.tokens.map((t) =>
-              t.id === info.tokenId
+              m.id===info.mapId && t.id === info.tokenId
                 ? {
                     ...t,
                     hp: authTok.hp,
@@ -2230,7 +2236,7 @@ io.on('connection', (socket) => {
               : cb
           );
         }
-        if (campaignState.activeBoss && (campaignState.activeBoss.tokenId||campaignState.activeBoss.id) === info.tokenId) {
+        if (onMap && campaignState.activeBoss && (campaignState.activeBoss.tokenId||campaignState.activeBoss.id) === info.tokenId) {
           protectedBoss = campaignState.activeBoss;
         }
       }
@@ -2242,15 +2248,16 @@ io.on('connection', (socket) => {
         const record = entry.vitality;
         if (!record?.revision || incomingHistoryIds.has(entry.id + '-correction-' + record.revision)) continue;
         const character = campaignState.characters.find(c => c.id === record.characterId);
-        const token = campaignState.maps.flatMap(m => m.tokens).find(t => t.id === record.tokenId);
+        const origin=originalToken(campaignState,record);
+        const token=origin?.token;
         const hp = character?.hp ?? token?.hp;
         if (hp === undefined) continue;
         restoredAnyAuthoritative = true;
         if (character) protectedChars = protectedChars.map(c => c.id === character.id ? { ...c, hp, tempHp: character.tempHp } : c);
         const tokenIds = new Set<string>();
         protectedMaps = protectedMaps.map(map => ({ ...map, tokens: map.tokens.map(t => {
-          if (t.id !== record.tokenId && !(character && t.type === 'character' && t.referenceId === character.id)) return t;
-          tokenIds.add(t.id);
+          if(character ? t.type!=='character'||t.referenceId!==character.id : map.id!==origin?.mapId||t.id!==record.tokenId)return t;
+          if(map.id===normalized.activeMapId)tokenIds.add(t.id);
           return { ...t, hp };
         }) }));
         protectedCombatants = protectedCombatants.map(cb =>
@@ -2474,6 +2481,7 @@ io.on('connection', (socket) => {
   });
 
   const applyCombatDamage = (payload: {
+      mapId?:string;
       sourceTokenId?:string; sourceCharacterId?:string;
       duelImpactId?: string;
       targetTokenId: string;
@@ -2517,15 +2525,14 @@ io.on('connection', (socket) => {
       if (payload.rollId && campaignState.rollLog.some(r => r.id === payload.rollId && r.applied)) return;
       if (payload.duelImpactId && appliedDuelImpacts.has(payload.duelImpactId)) return;
       // Locate target token/character/monster/NPC to resolve Damage Resistances / Immunities / Vulnerabilities
-      let foundToken = campaignState.maps
-        .flatMap((m) => m.tokens)
-        .find((t) => t.id === targetTokenId);
-      let matchedRefId: string | undefined = foundToken?.referenceId;
-      let targetName = foundToken?.name || 'Alvo';
-
-      const targetChar = campaignState.characters.find(
-        (c) => c.id === matchedRefId || c.id === targetTokenId
-      );
+      const originMap=impactMap(campaignState,targetTokenId,payload.mapId);
+      const foundToken=originMap?.tokens.find(t=>t.id===targetTokenId);
+      const onActiveMap=originMap?.id===campaignState.activeMapId;
+      const matchedRefId=foundToken?.referenceId;
+      let targetName=foundToken?.name||'Alvo';
+      if(payload.mapId&&!foundToken&&campaignState.maps.some(m=>m.tokens.some(t=>t.id===targetTokenId)))return;
+      const targetChar=campaignState.characters.find(c=>foundToken?
+        foundToken.type==='character'&&c.id===matchedRefId:c.id===targetTokenId);
       if (!foundToken&&!targetChar) return;
       const targetMonster =
         foundToken?.type === 'monster' && matchedRefId
@@ -2541,7 +2548,7 @@ io.on('connection', (socket) => {
         targetChar && (targetChar.deathSaves?.dead || (targetChar.deathSaves?.failures ?? 0) >= 3)
       );
       if (isHeal && isTargetPermanentlyDead) {
-        sendImpact({tokenId:targetTokenId,amount:0,isHeal:true,state:'dead'});
+        sendImpact({tokenId:targetTokenId,amount:0,isHeal:true,state:'dead'},originMap?.id);
         return;
       }
 
@@ -2609,9 +2616,7 @@ io.on('connection', (socket) => {
           const isMatchedCharTok = Boolean(
             targetChar && t.type === 'character' && t.referenceId === targetChar.id
           );
-          if (t.id !== targetTokenId && !isMatchedCharTok) return t;
-          matchedRefId = t.referenceId;
-          targetName = t.name;
+          if(t!==foundToken&&!isMatchedCharTok)return t;
           const nextHp = Math.max(0, Math.min(t.maxHp, t.hp + delta));
           let nextPhase = t.bossPhase || 1;
           let nextPhaseTitle = t.bossPhase2Title;
@@ -2649,7 +2654,7 @@ io.on('connection', (socket) => {
           }
 
           const killedNow = !isHeal && t.hp > 0 && nextHp <= 0;
-          if (!isHeal && !suppressExecution && !t.isHidden && effectiveAmount > 0 && (isCrit || killedNow)) {
+          if (t===foundToken && !isHeal && !suppressExecution && !t.isHidden && effectiveAmount > 0 && (isCrit || killedNow)) {
             newBattleScars.push({
               id: `scar-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               x: t.x,
@@ -2751,7 +2756,7 @@ io.on('connection', (socket) => {
       });
 
       const updatedChars = campaignState.characters.map((c) => {
-        if (c.id !== matchedRefId && c.id !== targetTokenId) return c;
+        if(c.id!==targetChar?.id)return c;
         targetName = c.name;
         const wasDown = c.hp <= 0;
         const isPermanentlyDead = Boolean(c.deathSaves?.dead || (c.deathSaves?.failures ?? 0) >= 3);
@@ -2794,43 +2799,9 @@ io.on('connection', (socket) => {
         ? campaignState.compendium.conditions.find((c) => c.id === applyConditionId)
         : undefined;
 
-      const activeTurnCb = campaignState.combat.active
-        ? campaignState.combat.combatants[campaignState.combat.currentTurnIndex]
-        : undefined;
-
-      const updatedCombatants = campaignState.combat.combatants.map((cb) => {
-        const matchesToken =
-          (cb.tokenId && cb.tokenId === targetTokenId) ||
-          Boolean(
-            cb.type === 'character' &&
-              ((matchedRefId && cb.referenceId === matchedRefId) ||
-                (targetChar && cb.referenceId === targetChar.id))
-          );
-        if (!matchesToken) return cb;
-        const wasDownCb = cb.hp <= 0;
-        const nextHp = Math.max(0, Math.min(cb.maxHp, cb.hp + delta));
-        const nextEffects =
-          applyConditionId && appliedCondDef
-            ? [
-                ...cb.effects.filter((ef) => ef.conditionId !== applyConditionId),
-                {
-                  id: `eff-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-                  label: appliedCondDef.name,
-                  conditionId: applyConditionId,
-                  remainingRounds: conditionDurationRounds || 3,
-                  sourceName: 'Combate',
-                  sourceEventId: payload.eventId,
-                },
-              ]
-            : cb.effects;
-        const baseCb = { ...cb, hp: nextHp, effects: nextEffects };
-        // BG3 Revive Rule: healing a downed combatant from 0 PV spends their Standard Action (unless GM manual +1/+5 override)
-        if (campaignState.combat.active && isHeal && !skipRevivePenalty && wasDownCb && nextHp > 0) {
-          const isCurrentlyActiveTurn = Boolean(activeTurnCb && activeTurnCb.id === cb.id);
-          return applyBg3ReviveActionPenalty(baseCb, isCurrentlyActiveTurn);
-        }
-        return baseCb;
-      });
+      const initiative=impactInitiative(campaignState,{mapId:originMap?.id,tokenId:targetTokenId,
+        characterId:targetChar?.id,delta,revive:Boolean(isHeal&&!skipRevivePenalty),
+        condition:appliedCondDef,duration:conditionDurationRounds,eventId:payload.eventId});
 
       const bossPhaseInfo = triggeredBossPhaseLog as {
         name: string;
@@ -2840,7 +2811,7 @@ io.on('connection', (socket) => {
       } | null;
 
       const updatedBoss =
-        campaignState.activeBoss && (campaignState.activeBoss.tokenId||campaignState.activeBoss.id) === targetTokenId
+        onActiveMap && campaignState.activeBoss && (campaignState.activeBoss.tokenId||campaignState.activeBoss.id) === targetTokenId
           ? {
               ...campaignState.activeBoss,
               hp: Math.max(
@@ -2909,7 +2880,7 @@ io.on('connection', (socket) => {
                 eventId: payload.eventId, eventTargetId: foundToken?.id || targetTokenId,
                 duelRoll,
                 actualDamage: !isHeal ? effectiveAmount : undefined,
-                vitality: { tokenId: foundToken?.id, characterId: targetChar?.id, amount: Math.abs(amount), revision: 0,
+                vitality: { mapId:originMap?.id, tokenId: foundToken?.id, characterId: targetChar?.id, amount: Math.abs(amount), revision: 0,
                   affinity, hpBefore: prevHpForLog, maxHpBefore: maxHpForLog, tempBefore: targetChar?.tempHp || 0,
                   hpApplied: nextHpForLog - prevHpForLog, tempApplied: -tempHpAbsorbed },
                 detail: damageCalculation,
@@ -2958,7 +2929,7 @@ io.on('connection', (socket) => {
         ? updatedMaps.map((m) => ({
             ...m,
             tokens: m.tokens.map((t) =>
-              (t.id === targetTokenId ||
+              ((m.id===originMap?.id && t.id === targetTokenId) ||
                 Boolean(targetChar && t.type === 'character' && t.referenceId === targetChar.id)) &&
               !(t.activeConditionIds || []).includes(applyConditionId)
                 ? { ...t, activeConditionIds: [...(t.activeConditionIds || []), applyConditionId] }
@@ -2969,7 +2940,7 @@ io.on('connection', (socket) => {
 
       const finalChars = applyConditionId
         ? updatedChars.map((c) =>
-            (c.id === matchedRefId || c.id === targetTokenId) &&
+            c.id===targetChar?.id &&
             !c.activeConditionIds.includes(applyConditionId)
               ? { ...c, activeConditionIds: [...c.activeConditionIds, applyConditionId] }
               : c
@@ -2986,10 +2957,7 @@ io.on('connection', (socket) => {
         maps: finalMaps,
         characters: finalChars,
         activeBoss: updatedBoss,
-        combat: {
-          ...campaignState.combat,
-          combatants: updatedCombatants,
-        },
+        ...initiative,
         rollLog: isConditionOnlyZeroAmount
           ? updatedRollLog
           : [sysLog, ...updatedRollLog].slice(0, 120),
@@ -3018,7 +2986,8 @@ io.on('connection', (socket) => {
               activeTurnCbForAuth.type === 'character' &&
               activeTurnCbForAuth.referenceId === targetChar.id))
       );
-      recentDamageAuthority.set(authKey, {
+      recentDamageAuthority.set(authorityKey(originMap?.id,authKey), {
+        mapId:originMap?.id,
         tokenId: authKey,
         charId: targetChar?.id,
         revivedOnOwnTurn: revivedTargetIsActiveTurn,
@@ -3031,8 +3000,8 @@ io.on('connection', (socket) => {
         const impact=impactOf(targetTokenId,prevHpForLog,nextHpForLog,Boolean(isHeal),tempHpAbsorbed,affinity,affinityModifier);
         if(tick)impact.conditionName=tick.turnEffect.name;
         if(payload.duelImpactId && payload.duelImpactId===liveDuel?.id){
-          pendingImpact={duelId:payload.duelImpactId,impact:{...impact,afterDuel:true}};
-        }else sendImpact(impact);
+          pendingImpact={duelId:payload.duelImpactId,mapId:originMap?.id,impact:{...impact,afterDuel:true}};
+        }else sendImpact(impact,originMap?.id);
       }
       broadcastCampaignUpdated();
       schedulePersistState(450);
@@ -3040,12 +3009,12 @@ io.on('connection', (socket) => {
       // Automatic Spell Concentration Check trigger on damage
       if (!isHeal && effectiveAmount > 0) {
         const updatedTargetChar = campaignState.characters.find(
-          (c) => c.id === matchedRefId || c.id === targetTokenId
+          (c) => c.id===targetChar?.id
         );
         const updatedTargetCb = campaignState.combat.combatants.find(
           (cb) =>
-            cb.tokenId === targetTokenId ||
-            Boolean(cb.type === 'character' && matchedRefId && cb.referenceId === matchedRefId)
+            (onActiveMap && cb.tokenId === targetTokenId) ||
+            Boolean(cb.type === 'character' && targetChar && cb.referenceId === targetChar.id)
         );
         const concSpell =
           updatedTargetChar?.concentratingSpell || updatedTargetCb?.concentratingSpell;
@@ -3801,7 +3770,7 @@ io.on('connection', (socket) => {
     const duel=liveDuel;
     if(!duel||duel.id!==id||appliedDuelImpacts.has(id))return reply(false);
     const player=connectedPlayers.get(socket.id);
-    const target=campaignState.maps.flatMap(m=>m.tokens).find(t=>t.id===duel.defenderTokenId);
+    const target=impactMap(campaignState,duel.defenderTokenId,duel.cost?.mapId)?.tokens.find(t=>t.id===duel.defenderTokenId);
     if(!isSocketGm(socket.id)&&(!player?.characterId||target?.type!=='character'||
       target.referenceId!==player.characterId))return reply(false);
     const result=decideDefense(campaignState,duel,choice);
@@ -3820,7 +3789,7 @@ io.on('connection', (socket) => {
     const duel = liveDuel;
     if (!duel || duel.id !== id || duel.phase !== 'attack-result' || !duel.hitSuccess || !duel.damageFormula || appliedDuelImpacts.has(id)) return;
     const player = connectedPlayers.get(socket.id);
-    const map = campaignState.maps.find(m => m.tokens.some(t => t.id === duel.defenderTokenId));
+    const map = impactMap(campaignState,duel.defenderTokenId,duel.cost?.mapId);
     const controller = map?.tokens.find(t => t.id === duel.attackerTokenId)?.controlledByCharacterId;
     if (!map || !(isSocketGm(socket.id) || (player?.characterId && [duel.attackerCharacterId, controller].includes(player.characterId)))) return;
     if (!duel.defenderReactionDismissed && (duel.defenderCanShieldReaction && !duel.reactionShieldApplied || duel.defenderCanUncannyDodge && !duel.reactionUncannyDodgeApplied)) return;
@@ -3834,7 +3803,7 @@ io.on('connection', (socket) => {
       duel.autoCritOnHit?(duel.situationalModifiers?.includes('Crítico Automático (Alvo Paralisado adjacente)')?
         'Alvo paralisado adjacente':duel.situationalModifiers?.includes('Crítico Automático (Alvo Inconsciente adjacente)')?
         'Alvo inconsciente adjacente':'Crítico automático'):'Crítico';
-    applyCombatDamage({sourceTokenId:duel.attackerTokenId,sourceCharacterId:duel.attackerCharacterId,targetTokenId: duel.defenderTokenId, amount: total, isHeal: heal, damageType: duel.damageType,
+    applyCombatDamage({mapId:map.id,sourceTokenId:duel.attackerTokenId,sourceCharacterId:duel.attackerCharacterId,targetTokenId: duel.defenderTokenId, amount: total, isHeal: heal, damageType: duel.damageType,
       applyConditionId: duel.conditionDurationFormula ? undefined : duel.applyConditionId, conditionDurationRounds: duel.conditionDurationRounds,
       isCrit: duel.isCrit, eventId: id, duelImpactId: id, healerCharacterId: heal ? hero?.id : undefined,
       killerName: duel.attackerName, killerColor: duel.attackerColor, killerPortraitUrl: duel.attackerImageUrl}, {
@@ -3900,7 +3869,7 @@ io.on('connection', (socket) => {
     duelClaimed=false;
     liveDuel=null;
     socket.broadcast.emit('duel:updated',null);
-    if(pending)sendImpact(pending.impact);
+    if(pending)sendImpact(pending.impact,pending.mapId);
     if(strike)io.emit('cinematic:strong-hit',strike);
     if(typeof reply==='function')reply(true);
   });

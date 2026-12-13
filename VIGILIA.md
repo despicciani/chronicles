@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 90 · Impactos por mapa
+
+Dano, cura, duração e correções da Crônica acompanham o mapa de origem da criatura, inclusive quando o encontro fica pausado. O mesmo herói continua compartilhando os PV da ficha entre mapas. Se um registro antigo tiver mais de um alvo possível, a Crônica avisa em vez de alterar as duas cópias.
+
 ## Vigília 89 · Arquivo de combates
 
 Na Crônica, o troféu abre uma lista pesquisável por título ou participante. O mestre pode nomear e fixar combates para o grupo. A lista conserva os oito mais recentes, todos os fixados e os que aguardam XP. O filtro de pendências e as opções de entrega são exclusivos do mestre.

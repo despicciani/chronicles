@@ -73,3 +73,47 @@ test('correcting an earlier hit respects a later death and clears death saves fo
     assert.equal(next.combatLog![1],state.combatLog![1]);
   }
 });
+
+import {impactMap} from '../src/shared/impactTarget';
+import {impactInitiative} from '../src/shared/impactInitiative';
+
+test('ambiguous old history and missing origins do not modify a copied creature',()=>{
+  const state=scenario('damage');
+  const record=state.combatLog![0].vitality!;
+  state.maps[1].tokens=[tokenFixture('target',{hp:9})];
+  assert.throws(()=>correctVitality(state,'event',0,4),/mais de um alvo/);
+  record.mapId='removed';
+  assert.equal(impactMap(state,'target',record.mapId),undefined);
+  assert.throws(()=>correctVitality(state,'event',0,4),/original/);
+  record.mapId=state.maps[0].id;
+  const corrected=correctVitality(state,'event',0,4);
+  assert.deepEqual(corrected.maps.slice(0,2).map(m=>m.tokens[0].hp),[5,9]);
+  assert.equal(corrected.combatLog![0].vitality?.mapId,record.mapId);
+});
+
+test('a delayed effect changes only the paused combat of its origin',()=>{
+  const state=scenario('damage');
+  const combatants=buildCombatInitiative(state,undefined)!.combatants;
+  state.combat={active:true,combatants,currentTurnIndex:0,round:2};
+  const mapId=state.maps[1].id;
+  state.pausedMapCombats={[mapId]:structuredClone(state.combat)};
+  const next={...state,...impactInitiative(state,{mapId,tokenId:'target',delta:-1,revive:false,
+    condition:state.compendium.conditions[0],duration:4})};
+  assert.equal(next.combat,state.combat);
+  const updated=next.pausedMapCombats![mapId].combatants.find(c=>c.tokenId==='target')!;
+  assert.equal(updated.hp,2);
+  assert.equal(updated.effects[0].remainingRounds,4);
+});
+
+test('linked hero corrections ignore monsters sharing a token ID',()=>{
+  const state=scenario('damage');
+  const hero=state.characters[0];
+  hero.hp=3;
+  const linked=tokenFixture('target',{hp:3,type:'character',referenceId:hero.id});
+  state.maps[0].tokens=[linked];
+  state.maps[1].tokens=[tokenFixture('target',{hp:9}),{...linked,id:'alias'}];
+  Object.assign(state.combatLog![0].vitality!,{characterId:hero.id,mapId:state.maps[0].id});
+  const corrected=correctVitality(state,'event',0,4);
+  assert.equal(corrected.characters[0].hp,5);
+  assert.deepEqual(corrected.maps[1].tokens.map(t=>t.hp),[9,5]);
+});

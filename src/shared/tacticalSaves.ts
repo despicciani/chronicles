@@ -1,3 +1,4 @@
+import {impactMap} from './impactTarget';
 import { checkCharacterResource, checkAbilityUsesRemaining } from './abilityResources';
 import { adjustedDamage } from './damageAffinity';
 import { getHeroInspirationPoints, resolveDamageWithAffinities, type ComputedCharacterStats } from './rulesEngine';
@@ -38,7 +39,9 @@ export function legendarySaveSnapshot(camp: CampaignState, token: MapToken, dama
     immunities: source?.damageImmunities, resistances: source?.damageResistances, vulnerabilities: source?.damageVulnerabilities,
     activeConditionIds: [...(token.activeConditionIds || []), ...(hero?.activeConditionIds || [])], compendiumConditions: camp.compendium.conditions,
   }).affinity;
-  const effects = camp.combat.combatants.find(c => c.tokenId === token.id)?.effects || [];
+  const origin=camp.maps.find(m=>m.tokens.includes(token))??impactMap(camp,token.id);
+  const initiative=origin&&origin.id!==camp.activeMapId?camp.pausedMapCombats?.[origin.id]:camp.combat;
+  const effects = initiative?.combatants.find(c => c.tokenId === token.id)?.effects || [];
   const conditions = new Set([...(token.activeConditionIds || []), ...(hero?.activeConditionIds || [])]);
   for (const effect of effects) if (effect.conditionId) conditions.add(effect.conditionId);
   return { conditionsBeforeSave: [...conditions], effectsBeforeSave: effects.slice(), hpBeforeSave: hero?.hp ?? token.hp, tempBeforeSave: hero?.tempHp ?? 0, saveAffinity: affinity };
@@ -50,11 +53,9 @@ export function legendaryAdjustment(beforeHp: number, beforeTemp: number, priorD
 }
 
 export function resolveLegendaryResistance(curr: CampaignState, prompt: TacticalSavePrompt, tokenId: string) {
-  const activeMap =
-    curr.maps.find((m) => m.tokens.some((t) => t.id === tokenId)) ||
-    curr.maps.find((m) => m.id === curr.activeMapId);
+  const activeMap = impactMap(curr,tokenId,prompt.mapId);
   const tok = activeMap?.tokens.find((t) => t.id === tokenId);
-  if (!tok || !tok.isBoss) return;
+  if (!activeMap||!tok || !tok.isBoss) return;
   const rem = tok.legendaryResistancesRemaining ?? tok.legendaryResistancesMax ?? 0;
   if (rem <= 0) return;
 
@@ -74,7 +75,9 @@ export function resolveLegendaryResistance(curr: CampaignState, prompt: Tactical
   );
   const computeResolvedHp = (hp: number, max: number) => Math.max(0, Math.min(max, hp + change.hp));
   const failedCondition = prompt.applyConditionId;
-  const liveEffect = curr.combat.combatants.find(cb => cb.tokenId === tokenId)?.effects.find(e => e.conditionId === failedCondition);
+  const here=activeMap.id===curr.activeMapId;
+  const encounter=here?curr.combat:curr.pausedMapCombats?.[activeMap.id];
+  const liveEffect = encounter?.combatants.find(cb => cb.tokenId === tokenId)?.effects.find(e => e.conditionId === failedCondition);
   const replacedSinceSave = Boolean(liveEffect?.sourceEventId && liveEffect.sourceEventId !== prompt.id);
   const undoFailure = Boolean(failedCondition && entry.applied && !replacedSinceSave && entry.conditionsBeforeSave);
   const condsToStrip = new Set<string>();
@@ -83,6 +86,19 @@ export function resolveLegendaryResistance(curr: CampaignState, prompt: Tactical
   const restoreTimer = undoFailure && failedCondition !== prompt.removeConditionOnPassId && liveEffect?.sourceEventId === prompt.id;
   const priorTimers = restoreTimer ? entry.effectsBeforeSave?.filter(ef => ef.conditionId === failedCondition) || [] : [];
 
+  const revised=encounter?{
+      ...encounter,
+      combatants: encounter.combatants.map((cb) =>
+        cb.tokenId === tokenId
+          ? {
+              ...cb,
+              hp: computeResolvedHp(cb.hp, cb.maxHp),
+              effects: [...cb.effects.filter(ef => (!ef.conditionId || !condsToStrip.has(ef.conditionId)) &&
+                !(restoreTimer && ef.id === liveEffect?.id)), ...priorTimers],
+            }
+          : cb
+      ),
+    }:undefined;
   const state: CampaignState = {
     ...curr,
     characters: bossChar ? curr.characters.map(c => c.id !== bossChar.id ? c : {
@@ -109,21 +125,10 @@ export function resolveLegendaryResistance(curr: CampaignState, prompt: Tactical
             }),
           }
     ),
-    combat: {
-      ...curr.combat,
-      combatants: curr.combat.combatants.map((cb) =>
-        cb.tokenId === tokenId
-          ? {
-              ...cb,
-              hp: computeResolvedHp(cb.hp, cb.maxHp),
-              effects: [...cb.effects.filter(ef => (!ef.conditionId || !condsToStrip.has(ef.conditionId)) &&
-                !(restoreTimer && ef.id === liveEffect?.id)), ...priorTimers],
-            }
-          : cb
-      ),
-    },
+    combat:here&&revised?revised:curr.combat,
+    pausedMapCombats:!here&&revised?{...curr.pausedMapCombats,[activeMap.id]:revised}:curr.pausedMapCombats,
     activeBoss:
-      curr.activeBoss && (curr.activeBoss.id === tokenId || curr.activeBoss.tokenId === tokenId)
+      here && curr.activeBoss && (curr.activeBoss.id === tokenId || curr.activeBoss.tokenId === tokenId)
         ? {
             ...curr.activeBoss,
             hp: computeResolvedHp(curr.activeBoss.hp, curr.activeBoss.maxHp),

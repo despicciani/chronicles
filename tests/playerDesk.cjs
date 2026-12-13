@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.89').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.90').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -109,6 +109,37 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--map-impact')){
+    await gm.run(`table.updateCampaign(c=>{const m=c.maps.find(m=>m.id===c.activeMapId);
+      const t={...m.tokens[1],id:'mirror',name:'Guardião',type:'monster',referenceId:'mon-esqueleto',hp:16,maxHp:20};
+      const clone={...m,id:'mirror-map',tokens:[{...t,hp:9,name:'Guardião oeste'}]};
+      return {...c,maps:[clone,{...m,tokens:[...m.tokens,t]}],combat:{...c.combat,combatants:[...c.combat.combatants,{...t,tokenId:t.id,id:'guard',effects:[],initiative:2}]}}})`);
+    const pair="table.campaign.maps.map(m=>m.tokens.find(t=>t.id==='mirror')?.hp)";
+    const hit="table.campaign.combatLog.find(e=>e.eventId==='hit-mirror'&&e.vitality)";
+    await until(()=>run(pair+".join()==='9,16'"),'two maps same token ID');
+    await gm.run("table.applyDamage('mirror',4,false,undefined,undefined,'cond-caido',2,false,{eventId:'hit-mirror'})");
+    await until(()=>gm.run("!!"+hit),'mirror hit');
+    for(const cl of [gm,player]){
+      await until(()=>cl.run(pair+".join()==='9,12'"),'only active map damaged');
+      assert.deepEqual(await cl.run("table.campaign.maps.map(m=>m.tokens.find(t=>t.id==='mirror').activeConditionIds.includes('cond-caido'))"),[false,true]);
+    }
+    const original=await gm.run('table.campaign.activeMapId');
+    assert.equal(await gm.run(hit+'.vitality.mapId'),original);
+    await gm.run("table.updateCampaign(c=>({...c,activeMapId:'mirror-map'}))");
+    await until(()=>run("table.campaign.activeMapId==='mirror-map'"),'other map active');
+    await gm.run("table.applyDamage('mirror',2,true)");
+    await until(()=>run(pair+".join()==='11,12'"),'heal other map');
+    await gm.run("table.runGmCommand({kind:'correct',entryId:"+hit+".id,revision:0,amount:1})");
+    await until(()=>run(pair+".join()==='11,15'"),'old impact corrected on origin map');
+    await gm.run("table.applyDamage('mirror',2,false,undefined,undefined,'cond-abencoado',3,false,{mapId:"+JSON.stringify(original)+"})");
+    await until(()=>run(pair+".join()==='11,13'"),'late damage in paused encounter');
+    await gm.run("table.updateCampaign(c=>({...c,activeMapId:"+JSON.stringify(original)+"}))");
+    await until(()=>gm.run("table.campaign.combat.combatants.find(c=>c.tokenId==='mirror')?.hp===13"),'resume corrected HP');
+    assert.deepEqual(await gm.run(pair),[11,13]);
+    assert.equal(await gm.run("table.campaign.combat.combatants.find(c=>c.tokenId==='mirror').effects.find(e=>e.conditionId==='cond-abencoado')?.remainingRounds"),3);
+    console.log('PASS mirrored token IDs, separate damage, conditions, healing, delayed correction and resumed HP');
+    return;
+  }
   if(process.argv.includes('--report')){
     for(const cl of [gm,player])await cl.run("window.watchMap=true;window.testCombat=true;window.drawer=true");
     await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,tempHp:2}:h)}))");

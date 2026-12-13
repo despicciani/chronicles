@@ -1455,6 +1455,7 @@ export interface TacticalSaveTargetEntry {
 }
 
 export interface TacticalSavePrompt {
+  mapId?:string;
   casterTokenId?:string;
   conditionSeries?: {index:number;steps:{id:string;name:string;dc:number}[]};
   offerLegendary?: boolean;
@@ -1609,6 +1610,7 @@ export interface CombatMvpSummary {
 }
 
 export interface VitalityRecord {
+  mapId?:string;
   characterId?: string;
   tokenId?: string;
   amount: number;

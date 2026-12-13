@@ -1,3 +1,4 @@
+import {impactMap} from './impactTarget';
 import {criticalFormula} from './criticalDice';
 import type {CampaignState,CombatState,CombatDuelState,CombatLogEntry} from './types';
 import {computeCharacterStats,formatSigned,isTokenIncapacitated,resolveFormulaVariablesToRaw} from './rulesEngine';
@@ -10,7 +11,7 @@ export type DefenseChoice='shield'|'dodge'|'pass';
 const shieldId='cond-escudo-arcano';
 
 export function defenseOptions(c:CampaignState,d:CombatDuelState){
-  const map=c.maps.find(m=>m.tokens.some(t=>t.id===d.defenderTokenId));
+  const map=impactMap(c,d.defenderTokenId,d.cost?.mapId);
   const token=map?.tokens.find(t=>t.id===d.defenderTokenId);
   const hero=token?.type==='character'?c.characters.find(h=>h.id===token.referenceId):undefined;
   const combat=map?.id===c.activeMapId?c.combat:map&&c.pausedMapCombats?.[map.id];

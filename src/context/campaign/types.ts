@@ -478,7 +478,7 @@ export interface CampaignContextValue {
       surfaceTrigger?: SurfaceTrigger;
       tick?: import('../../shared/turnTicks').TickSource;
       eventId?: string;
-      sourceTokenId?:string; sourceCharacterId?:string;
+      mapId?:string; sourceTokenId?:string; sourceCharacterId?:string;
         healerCharacterId?: string;
       killerName?: string;
       killerColor?: string;

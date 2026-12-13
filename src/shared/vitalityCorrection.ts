@@ -1,3 +1,4 @@
+import {originalToken} from './impactTarget';
 import { removeTrackedEffectsFromState } from './trackedEffects';
 import { adjustedDamage } from './damageAffinity';
 import { computeCharacterStats } from './rulesEngine';
@@ -14,8 +15,10 @@ export function correctVitality(state: CampaignState, entryId: string, revision:
   if (amount === record.amount) return state;
 
   const character = state.characters.find(c => c.id === record.characterId);
-  const tokens = state.maps.flatMap(map => map.tokens);
-  const token = tokens.find(t => t.id === record.tokenId);
+  const origin=originalToken(state,record);
+  const token=origin?.token;
+  if(!record.characterId&&!origin&&!record.mapId&&state.maps.filter(m=>m.tokens.some(t=>t.id===record.tokenId)).length>1)
+    throw Error('Este registro antigo não indica o mapa e há mais de um alvo possível.');
   if (record.characterId ? !character : !token) throw new Error('O alvo original já não está na campanha.');
 
   // Price the replacement against the original hit, then settle only the difference today.
@@ -36,13 +39,15 @@ export function correctVitality(state: CampaignState, entryId: string, revision:
   const conditions = (ids: string[] = []) => downed ? [...new Set([...ids,'cond-inconsciente'])] : ids.filter(id => id !== 'cond-inconsciente');
   const waking = currentHp === 0 && hp > 0;
   const tempChange = tempHp - tempBefore;
-  const updated = { ...record, amount, revision: revision + 1,
+  const updated = { ...record, mapId:origin?.mapId??record.mapId, amount, revision: revision + 1,
     hpApplied: dead ? originalDelta : record.hpApplied + hpChange, tempApplied: record.tempApplied + tempChange };
-  const affectedTokens = new Set(tokens.filter(t => t.id === record.tokenId ||
-    (character && t.type === 'character' && t.referenceId === character.id)).map(t => t.id));
-  const syncCombat = (combat: CampaignState['combat']) => ({
+  const affected=(mapId:string,t:CampaignState['maps'][number]['tokens'][number])=>character
+    ? t.type==='character'&&t.referenceId===character.id
+    : mapId===origin?.mapId&&t.id===record.tokenId;
+  const syncCombat = (combat: CampaignState['combat'],mapId:string) => ({
     ...combat, combatants: combat.combatants.map(cb =>
-      (cb.tokenId && affectedTokens.has(cb.tokenId)) || (character && cb.type === 'character' && cb.referenceId === character.id)
+      (character ? cb.type==='character'&&cb.referenceId===character.id :
+        mapId===origin?.mapId && cb.tokenId===record.tokenId)
         ? { ...cb, hp, ...(downed && {concentratingSpell:null}) } : cb),
   });
   const signed = (n: number) => n > 0 ? '+' + n : String(n);
@@ -57,11 +62,11 @@ export function correctVitality(state: CampaignState, entryId: string, revision:
     ...state,
     combatLog: [...history.map(row => row.id === entryId ? { ...row, vitality: updated, actualDamage: heal ? undefined : effective } : row), correction].slice(-120),
     characters: state.characters.map(c => c.id === character?.id ? { ...c, hp, tempHp, ...(downed && {concentratingSpell:null,activeConditionIds:conditions(c.activeConditionIds)}), ...(waking && { deathSaves: { successes: 0, failures: 0 }, activeConditionIds: c.activeConditionIds.filter(id => id !== 'cond-inconsciente') }) } : c),
-    maps: state.maps.map(map => ({ ...map, tokens: map.tokens.map(t => affectedTokens.has(t.id) ? { ...t, hp, ...(downed && {activeConditionIds:conditions(t.activeConditionIds)}), ...(waking && { activeConditionIds: t.activeConditionIds?.filter(id => id !== 'cond-inconsciente') }) } : t) })),
-    activeBoss: state.activeBoss && affectedTokens.has(state.activeBoss.tokenId||state.activeBoss.id) ? { ...state.activeBoss, hp } : state.activeBoss,
-    combat: syncCombat(state.combat),
+    maps: state.maps.map(map => ({ ...map, tokens: map.tokens.map(t => affected(map.id,t) ? { ...t, hp, ...(downed && {activeConditionIds:conditions(t.activeConditionIds)}), ...(waking && { activeConditionIds: t.activeConditionIds?.filter(id => id !== 'cond-inconsciente') }) } : t) })),
+    activeBoss: state.activeBoss && origin?.mapId===state.activeMapId && record.tokenId===(state.activeBoss.tokenId||state.activeBoss.id) ? { ...state.activeBoss, hp } : state.activeBoss,
+    combat: syncCombat(state.combat,state.activeMapId),
     pausedMapCombats: state.pausedMapCombats && Object.fromEntries(
-      Object.entries(state.pausedMapCombats).map(([id, combat]) => [id, syncCombat(combat)])
+      Object.entries(state.pausedMapCombats).map(([id, combat]) => [id, syncCombat(combat,id)])
     ),
   };
 }

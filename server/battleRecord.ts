@@ -29,7 +29,7 @@ function visible(t:MapToken,state:CampaignState){
 
 // Only an attributed, settled change can score. Never guess from the active turn.
 export function creditImpact(state:CampaignState,entry:CombatLogEntry|undefined,origin:Source,critical:boolean):CampaignState{
-  if(!state.combat.active||!entry?.vitality)return state;
+  if(!state.combat.active||!entry?.vitality||(entry.vitality.mapId&&entry.vitality.mapId!==state.activeMapId))return state;
   const map=state.maps.find(m=>m.id===state.activeMapId);
   if(!map?.tokens.some(t=>t.id===entry.vitality?.tokenId&&visible(t,state)))return state;
   const hero=origin.sourceCharacterId||origin.healerCharacterId;
