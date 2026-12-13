@@ -35,6 +35,7 @@ import {payBattle} from '../shared/battleRewards';
 import { applyXp, eligibleForPartyReward } from '../shared/partyRewards';
 import { applyDuelEffects, decideDefense, defenseOptions, type DefenseChoice } from '../shared/duelDefense';
 import { tokenSaveBonus, saveController, findShield, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../shared/tacticalSaves';
+import {consumableAccess,consumableEffect} from '../shared/consumables';
 import { combatOnMap, switchCombatMap } from '../shared/mapCombat';
 import { clearSavedCondition } from '../shared/endTurnTests';
 import { SavePromptQueue, upsertSaveHistory } from '../shared/savePromptQueue';
@@ -10703,48 +10704,35 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
 
-      const mapId = resolveViewedMapId(curr, roleRef.current, char.id);
-      const charTok = curr.maps.find(m => m.id === mapId)?.tokens.find(t => t.type === 'character' && t.referenceId === char.id);
-      const combat = combatOnMap(curr, mapId);
-      const charCb = combat.active ? combat.combatants.find(cb => cb.referenceId === char.id && cb.type === 'character') : undefined;
+      if(itemDef.type!=='Consumível')return;
+      const {mapId,token:charTok,actor:charCb,cost}=consumableAccess(curr,char,roleRef.current);
+      const effect=consumableEffect(itemDef);
       const turnKey = (state: CampaignState) => {
         const encounter = combatOnMap(state,mapId);
         return encounter.active ? encounter.round + '/' + encounter.combatants[encounter.currentTurnIndex]?.id : 'idle';
       };
       const validate = (state: CampaignState) => {
         const hero = state.characters.find(h => h.id === characterId);
-        const token = state.maps.find(m => m.id === mapId)?.tokens.find(t => t.id === charTok?.id);
-        const encounter = combatOnMap(state,mapId);
-        const actor = encounter.combatants.find(cb => cb.id === charCb?.id);
+        const current=state.compendium.items.find(i=>i.id===itemId);
         if (!hero || !hero.inventory.some(i => i.id === inventoryEntryId && i.itemId === itemId && i.quantity > 0)) return 'Consumível indisponível.';
-        if (resolveViewedMapId(state,roleRef.current,hero.id) !== mapId || turnKey(state) !== turnKey(curr) || (charTok && !token)) return 'O mapa ou turno mudou. Selecione o consumível novamente.';
-        if (hero.hp <= 0 || (token && token.hp <= 0) || isTokenIncapacitated(token || {hp:hero.hp,activeConditionIds:hero.activeConditionIds} as MapToken,hero,state.compendium.conditions)) return hero.name + ' está incapacitado.';
-        if (encounter.active && roleRef.current !== 'gm' && (!actor || encounter.combatants[encounter.currentTurnIndex]?.id !== actor.id)) return 'Aguarde seu turno para usar o consumível.';
-        if (encounter.active && actor?.bonusActionAvailable === false) return 'A Ação Bônus já foi gasta.';
-        return '';
+        if(current?.type!=='Consumível'||current.damageType!==itemDef.damageType||JSON.stringify(consumableEffect(current))!==JSON.stringify(effect))
+          return 'O efeito mudou. Selecione o consumível novamente.';
+        const access=consumableAccess(state,hero,roleRef.current);
+        if(access.mapId!==mapId||turnKey(state)!==turnKey(curr)||access.token?.id!==charTok?.id||access.actor?.id!==charCb?.id)
+          return 'O mapa ou turno mudou. Selecione o consumível novamente.';
+        return access.reason||'';
       };
       const unavailable = validate(curr);
       if (unavailable) { showTacticalAlert(unavailable); return; }
 
       const stats = computeCharacterStats(char, curr);
-      const rawFormula = (itemDef.damageFormula || '').trim();
-      const descDiceMatch = (itemDef.description || '').match(/\b(\d+d\d+(?:\s*[+-]\s*\d+)?)\b/i);
-      const effectiveFormula = rawFormula || descDiceMatch?.[1] || '';
-      const combinedText = `${itemDef.name} ${itemDef.damageType || ''} ${itemDef.description || ''}`;
-      const isMpPotion =
-        /mana|[ée]ter|\bpm\b|\bmp\b|energia arcana/i.test(`${itemDef.name} ${itemDef.damageType || ''}`) &&
-        !/vida|\bpv\b|\bhp\b/i.test(itemDef.name);
-      const isHpPotion =
-        !isMpPotion &&
-        (itemDef.damageType?.trim() ? /^cura$/i.test(itemDef.damageType.trim()) : /cura|recupera.{0,24}(vida|PV)|restaura.{0,24}(vida|PV)/i.test(combinedText));
-
-      const damagingPotion = !isHpPotion && !isMpPotion && Boolean(itemDef.damageType?.trim()) &&
-        /po[çc][ãa]o|elixir/i.test(itemDef.name + ' ' + itemDef.type);
+      const {effectiveFormula,isHpPotion,isMpPotion,damagingPotion}=effect;
       const commitConsumableUse = (rolledTotal?: number, rollRes?: ReturnType<typeof evaluateFormula>) => {
         // Re-check live inventory inside updater to prevent double-spend
         const reason = validate(campaignRef.current);
         if (reason) { showTacticalAlert(reason); return; }
         let consumedOk = false;
+        let restoredMp=0;
         updateCampaign((prev) => {
           const liveChar = prev.characters.find((c) => c.id === char.id);
           const liveInv = liveChar?.inventory.find((x) => x.id === inventoryEntryId);
@@ -10755,6 +10743,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             isMpPotion && rolledTotal && rolledTotal > 0
               ? Math.min(liveStats.maxMp, liveChar.mp + rolledTotal)
               : liveChar.mp;
+          restoredMp=nextMp-liveChar.mp;
           return {
             ...prev,
             characters: prev.characters.map((c) => {
@@ -10801,9 +10790,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const resShort = campaignRef.current.settings.resourceShort || 'PM';
         const summaryText =
           isMpPotion && rolledTotal
-            ? `usou ${itemDef.name} e recuperou +${rolledTotal} ${resShort}`
+            ? `usou ${itemDef.name} e recuperou +${restoredMp} ${resShort}`
             : isHpPotion && rolledTotal
-              ? `usou ${itemDef.name} e recuperou +${rolledTotal} PV`
+              ? `usou ${itemDef.name} e rolou ${rolledTotal} PV de cura`
               : `consumiu ${itemDef.name}`;
 
         pushCombatLog({
@@ -10836,11 +10825,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (effectiveFormula && /\d*d\d+/i.test(effectiveFormula)) {
         openManualRoll({
           title: itemDef.name,
-          subtitle: isMpPotion
-            ? `Recuperação de ${curr.settings.resourceName} (Ação Bônus)`
-            : isHpPotion
-              ? 'Poção de Cura (Ação Bônus)'
-              : 'Consumível (Ação Bônus)',
+          subtitle: (isMpPotion?'Recuperação de '+(curr.settings.resourceName||'Mana'):isHpPotion?'Poção de cura':damagingPotion?'Dano próprio':'Consumível')+' · '+cost,
           formula: effectiveFormula,
           displayFormula: formatFormulaForDisplay(effectiveFormula, stats, char),
           previewDice: buildPreviewDiceForFormula(effectiveFormula, 'normal'),

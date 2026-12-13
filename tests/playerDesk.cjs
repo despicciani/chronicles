@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.128').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.129').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -111,6 +111,74 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--draught')){
+    await gm.run(`table.updateCampaign(c=>{
+      const poison={id:'bitter',name:'Elixir de Cicuta',type:'Consumível',damageType:'Veneno',damageFormula:'1d6',description:'Ervas tóxicas',weight:0,valueGold:1};
+      return {...c,compendium:{...c.compendium,items:[...c.compendium.items,poison]},
+        characters:c.characters.map((h,i)=>i?h:{...h,mp:9,inventory:['item-pocao-cura','item-pocao-mana','bitter'].map((itemId,j)=>({id:'sip'+j,itemId,quantity:3,equipped:false}))})};
+    })`);
+    await until(()=>run("table.myCharacter.inventory[0]?.id==='sip0'"),'potions');
+    const openItems=async()=>{
+      await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'a'}));void 0");
+      await until(()=>run("!!document.querySelector('.hud-action-library')"),'library');
+      await run("[...document.querySelectorAll('.hud-action-library button')].find(b=>b.textContent.trim().startsWith('Itens'))?.click()");
+      await until(()=>run("document.querySelectorAll('.skill-tile[data-school=items]').length===3"),'three items');
+    };
+    const mana='.skill-command[data-skill-name="Elixir de Mana"]';
+    const use=async()=>{await click(mana);await until(()=>run("table.pendingManualRoll?.formula==='2d4'"),'roll mana')};
+    const state="(()=>{const h=table.campaign.characters[0];return [h.mp,h.inventory[1].quantity,table.campaign.combat.combatants[0].bonusActionAvailable]})()";
+    const before=await gm.run(state);
+    await openItems();
+    const list=()=>run("[...document.querySelectorAll('.skill-tile[data-school=items]')].map(b=>b.innerText).join(' ')");
+    const text=await list();
+    assert.match(text,/4–10 PV/);assert.match(text,/2–8 PM/);assert.match(text,/Dano próprio/i);
+    await run("document.querySelector('.skill-tile[data-school=items]').scrollIntoView({block:'center'})");
+    for(let i=0;i<5;i++){await w.webContents.capturePage();await wait(165)}
+    assert.match(text,/Falta 1 PM/);
+    const crop=await run("(()=>{const b=document.querySelector('.skill-tile[data-school=items]').parentElement.getBoundingClientRect();return {x:Math.floor(b.x)-8,y:Math.floor(b.y)-30,width:Math.ceil(b.width)+16,height:Math.ceil(b.height)+40}})()");
+    fs.writeFileSync('release/previews/potions129.png',(await w.webContents.capturePage(crop)).toPNG());
+    await shot('flasks129');
+    await use();await run("table.cancelManualRoll()");await wait(250);
+    assert.deepEqual(await gm.run(state),before);
+    await openItems();await use();
+    const change=async formula=>{
+      await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,items:c.compendium.items.map(i=>i.id==='item-pocao-mana'?{...i,damageFormula:'"+formula+"'}:i)}}))");
+      await until(()=>run("table.campaign.compendium.items.find(i=>i.id==='item-pocao-mana').damageFormula==='"+formula+"'"),'formula');
+    };
+    await change('1d4');
+    await run('table.executeManualRoll()');
+    await until(()=>run("table.tacticalAlert?.message.includes('efeito mudou')"),'stale formula');
+    assert.deepEqual(await gm.run(state),before);
+    await change('2d4');
+    await openItems();await use();await run('table.executeManualRoll()');
+    await until(()=>gm.run("table.campaign.characters[0].inventory[1].quantity===2"),'spent');
+    const after=await gm.run(state);
+    assert.deepEqual(after,[10,2,false]);
+    await until(()=>gm.run("table.campaign.combatLog.some(e=>e.summary.includes('recuperou +1 PM'))"),'true mana gain');
+    await run("table.dismissRollOverlay()");await wait(200);
+    await openItems();
+    assert.ok(await run("document.querySelector('.skill-command[data-skill-name=\"Elixir de Mana\"]').disabled"));
+    assert.match(await list(),/Sem ação bônus/i);
+    await click('.hud-action-library button[title^="Fechar"]');
+    await run('window.gearTest=true');
+    await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,active:false}}))");
+    const bag="[...document.querySelectorAll('button[aria-pressed]')].find(b=>b.textContent.includes('Inventário'))";
+    await until(()=>run("!!"+bag+"&&!table.campaign.combat.active"),'inventory outside battle');
+    await run(bag+".click()");
+    await until(()=>run("document.querySelectorAll('.satchel-dose').length===3"),'three bottle previews');
+    assert.match(await run("document.querySelectorAll('.satchel-dose')[1].textContent"),/PM no máximo.*Sem custo de ação/);
+    assert.equal(await run("document.querySelector('.satchel-row button[title=\"Consumir este item\"]').disabled"),false);
+    await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,active:true,currentTurnIndex:1,combatants:c.combat.combatants.map(cb=>({...cb,bonusActionsRemaining:1,bonusActionAvailable:true}))}}))");
+    await until(()=>run("document.querySelector('.satchel-dose')?.textContent.includes('Fora do seu turno')"),'off turn');
+    assert.ok(await run("document.querySelector('.satchel-row button[title=\"Fora do seu turno\"]').disabled"));
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,activeConditionIds:['cond-atordoado']}),combat:{...c.combat,currentTurnIndex:0}}))");
+    await until(()=>run("document.querySelector('.satchel-dose')?.textContent.includes('incapacitado')"),'stunned');
+    await run("table.useConsumable(table.myCharacter.id,'sip1','item-pocao-mana')");
+    assert.equal(await run('!!table.pendingManualRoll'),false);
+    assert.deepEqual(await gm.run(state),[10,2,true]);
+    console.log('PASS outside combat, off turn, stunned');
+    console.log('PASS potion range, self damage, cancellation, stale roll, capped mana, log and bonus');return;
+  }
   if(process.argv.includes('--post')){
     const peer=await open('player','friend');
     await gm.run(`table.updateCampaign(c=>{

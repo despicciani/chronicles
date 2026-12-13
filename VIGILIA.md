@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 129 · Consumíveis
+
+Ações → Itens e a mochila mostram a faixa da rolagem, o custo e quanto falta para encher os PV ou a mana quando a rolagem puder exceder o limite. Frascos com cruz, gota e marca de perigo distinguem cura, recurso e dano próprio. Imagens do mestre continuam prioritárias.
+
+Alterar a fórmula durante uma rolagem exige selecionar novamente a poção. A Crônica informa o ganho efetivo de mana e identifica o total rolado para cura.
+
 ## Vigília 128 · Cartas recebidas
 
 O jogador recebe um envelope acima das ações quando uma nova carta chega à mochila. Clique em **Ler** para abrir a primeira. O X dispensa todos os avisos pendentes e mantém as cartas na mochila. Durante cenas, pistas e rolagens, as entregas aguardam.

@@ -46,6 +46,8 @@ import {
   X,
 } from 'lucide-react';
 import {markLetterRead} from '../services/letters';
+import {tinctures} from './Flask';
+import {consumableAccess,consumablePreview} from '../shared/consumables';
 import {LetterReader,letterBody} from './LetterReader';
 import {ClassPath} from './ClassPath';
 import React, { useRef, useState } from 'react';
@@ -469,6 +471,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
     }))
     .filter((x) => x.item && x.item.attackFormula);
 
+  const dose=tab==='inventory'?consumableAccess(campaign,character,role):undefined;
   const mail=openLetter?.heroId===character.id?character.inventory.find(e=>e.id===openLetter.entryId):undefined;
   const letter=mail&&campaign.compendium.items.find(i=>i.id===mail.itemId&&i.type==='Carta');
   const {entries:packEntries,counts,total}=tab==='inventory'?browsePack(character,campaign.compendium,pack):
@@ -2728,6 +2731,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
               <div className="armory-pack-list" ref={packList}>
                 {packEntries.length === 0 && <p className="p-2 text-sm">{character.inventory.length ? 'Nenhum item corresponde aos filtros.' : 'Mochila vazia.'}</p>}
                 {packEntries.map(({inv, item, ability}) => {
+                  const info=item.type==='Consumível'?consumablePreview(item,character,stats,campaign.settings.resourceShort):undefined;
                   const itemSlot = item.type==='Carta'||item.type==='Consumível'?null:inv.equippedSlot || resolveItemEquipSlot(item);
                   const category = inventoryCategory(item);
                   const untrained = category === 'Arma' && weaponAccess(character, item.id, campaign.compendium).untrained;
@@ -2739,7 +2743,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                         onDragStart={event => startItemDrag(event, inv)}
                         title={draggable ? 'Arrastar para ' + EQUIP_SLOT_LABELS[itemSlot!] : undefined}>
                         {draggable && <GripVertical aria-hidden="true" size={15} className="pack-grip" />}
-                        <PackMark item={item} equipped={inv.equipped} src={item.imageUrl?resolveAssetUrl(item.imageUrl):undefined}/>
+                        <PackMark item={item} flask={info?.kind} equipped={inv.equipped} src={item.imageUrl?resolveAssetUrl(item.imageUrl):undefined}/>
                         <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="satchel-name">{item.name}</span>
@@ -2771,6 +2775,9 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                         <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
                           {item.description}
                         </p>
+                        {info&&dose&&<div className="satchel-dose" style={{color:tinctures[info.kind]}} title={info.formula}>
+                          {[info.effect,info.cap].filter(Boolean).join(' · ')} <small>{dose.reason||dose.cost}</small>
+                        </div>}
                         <PackPower item={item} inv={inv} name={ability?.name}/>
                         {inv.customNotes && (
                           <p className="text-[11px] mt-1 italic text-amber-200/80">
@@ -2845,13 +2852,9 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                           </button>
                         ) : item.type === 'Consumível' ? (
                           <button
-                            disabled={role !== 'gm' && character.hp <= 0}
+                            disabled={!!dose?.reason}
                             onClick={() => useConsumable(character.id, inv.id, item.id)}
-                            title={
-                              role !== 'gm' && character.hp <= 0
-                                ? 'Você está caído (0 PV) e não pode usar consumíveis'
-                                : 'Consumir este item'
-                            }
+                            title={dose?.reason||'Consumir este item'}
                             className="rpg-btn-primary px-2.5 py-1 rounded text-[11px] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                           >
                             Consumir

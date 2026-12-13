@@ -1,3 +1,4 @@
+import {Flask,type tinctures} from './Flask';
 import {Backpack,Check,FlaskRound,Gem,Mail,Package,RefreshCcw,Search,Shield,Shirt,Sparkles,Swords,Zap} from 'lucide-react';
 import {inventoryCategories,inventoryCategory,isMagical,type InventoryCategory} from '../shared/weaponRules';
 import {renderSubtypeIcon} from './EquipmentPaperdoll';
@@ -54,10 +55,10 @@ export function PackBrowser({value,update,counts,total}:{value:Filters;update:(v
   </div>;
 }
 
-export function PackMark({item,src,equipped}:{item:ItemDef;src?:string;equipped:boolean}){
+export function PackMark({item,src,equipped,flask}:{item:ItemDef;flask?:keyof typeof tinctures;src?:string;equipped:boolean}){
   const Icon=emblems[inventoryCategory(item)]||Package;
   return <i className="satchel-mark" aria-hidden="true" data-magic={isMagical(item)}>
-    {src?<img src={src} draggable={false} alt=""/>:item.type==='Arma'?renderSubtypeIcon('mainHand',item,true):<Icon size={22}/>}
+    {src?<img src={src} draggable={false} alt=""/>:flask?<Flask kind={flask}/>:item.type==='Arma'?renderSubtypeIcon('mainHand',item,true):<Icon size={22}/>}
     {equipped&&<Check size={16}/>}
   </i>;
 }

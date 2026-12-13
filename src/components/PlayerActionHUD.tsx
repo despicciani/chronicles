@@ -9,6 +9,8 @@ import { Flag } from 'lucide-react';
 import { NpcSkillButton } from './NpcSkillButton';
 import { creatureAbility, npcSkillManaCost } from '../shared/npcMana';
 import { WeaponTrainingWarning } from './WeaponTrainingWarning';
+import {Flask,tinctures} from './Flask';
+import {consumableAccess,consumablePreview} from '../shared/consumables';
 import { abilityDamagePreview, damagePreview, inventoryCategory, weaponAccess, weaponAttackFormula } from '../shared/weaponRules';
 import { RollMounts } from './RollMounts';
 import { SkillHint } from './SkillHint';
@@ -3596,6 +3598,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 hotkey?: number;
                 title: string;
                 subtitle: string;
+                cap?:string;
                 facts?:ReturnType<typeof actionFacts>;
                 tooltip: string;
                 description?: string;
@@ -3621,6 +3624,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   campaign.compendium.customResources?.find(r => r.id === resource)?.shortName || resource;
                 return [cost === 'Padrão' ? 'Ação' : cost === 'Bônus' ? 'Ação bônus' : cost, amount > 0 && `${amount} ${unit}`].filter(Boolean).join(' · ');
               };
+              const dose=consumableAccess(campaign,hero,role);
               const allDirectSlots: DirectSlot[] = [
                 ...quickAttacks.map((atk, idx): DirectSlot => {
                   const hotkey = idx + 1;
@@ -3892,19 +3896,19 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     };
                   }
                 ),
-                ...quickConsumables.map(({ entry, def }): DirectSlot => ({
-                  key: `slot-cons-${entry.id}`, rule:def.publicToPlayers?'Item/'+def.id:undefined,
-                  category: 'items',
-                  title: def.name,
-                  subtitle: `×${entry.quantity}`,
-                  tooltip: `Consumível (Ação Bônus) • ${def.description}`,
-                  icon: <FlaskConical className="w-3.5 h-3.5 text-[#6fd49a]" />,
-                  economy:'Bônus', costLabel: 'Ação bônus',
-                  reason: isDead ? 'Herói caído' : isActionSlotSpent('Bônus') ? economyReason('Bônus') : undefined,
-                  disabled: isActionSlotSpent('Bônus') || isDead,
-                  selected: false,
-                  onClick: () => handleUseConsumable(entry.id, def.id),
-                })),
+                ...quickConsumables.map(({ entry, def }): DirectSlot => {
+                  const info=consumablePreview(def,hero,stats,campaign.settings.resourceShort);
+                  return {
+                    key: 'slot-cons-'+entry.id,rule:def.publicToPlayers?'Item/'+def.id:undefined,
+                    category:'items', title:def.name, imageUrl:def.imageUrl,
+                    subtitle:['×'+entry.quantity,info.effect].filter(Boolean).join(' · '),cap:info.cap,
+                    tooltip:[info.formula,info.cap,def.description].filter(Boolean).join(' · '),
+                    icon:<Flask kind={info.kind}/>,accentColor:tinctures[info.kind],
+                    economy:dose.actor?'Bônus':'Livre',costLabel:dose.cost,
+                    reason:dose.reason,disabled:!!dose.reason,selected:false,
+                    onClick:()=>handleUseConsumable(entry.id,def.id),
+                  };
+                }),
               ];
 
               const canManeuverTurn = Boolean(
@@ -4125,6 +4129,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       <strong>{slot.title}</strong>
                       {slot.untrained && <WeaponTrainingWarning />}
                       {slot.subtitle && slot.subtitle !== slot.costLabel && <span>{slot.subtitle}</span>}
+                      {slot.cap&&<span className="dose-cap">{slot.cap}</span>}
                       {slot.facts?.tags&&<span className="action-reach">{slot.facts.tags}</span>}
                       {(slot.reason || slot.costLabel) && <small>{slot.reason || slot.costLabel}</small>}
                     </span>

@@ -1,0 +1,13 @@
+.skill-sigil>svg.flask,.satchel-mark>svg.flask{width:26px;height:30px;filter:drop-shadow(0 1px 2px #0009)}
+.skill-tile:has(.flask) .skill-inscription>span{color:var(--skill-metal);font-size:13px;line-height:1.28}
+.satchel-dose{font:600 14px/1.4 Alegreya,serif;margin-top:3px}
+.satchel-dose small{font:12px var(--font-ui);color:#d5c4aa}
+@media(prefers-reduced-motion:no-preference){
+  .skill-command:enabled:hover .flask,.satchel-row:hover .flask{animation:flask-tip .55s ease-out}
+  .flask circle{animation:flask-rise 2.8s ease-out infinite}
+}
+@keyframes flask-tip{30%{rotate:11deg}65%{rotate:-6deg}}
+@keyframes flask-rise{0%,45%{opacity:0;translate:0 4px}60%{opacity:.9}100%{opacity:0;translate:0 -5px}}
+
+.skill-tile .skill-inscription>span.dose-cap{color:#e2d6bd;font-size:12px}
+.skill-tile:has(.flask) .skill-inscription>span{text-wrap:balance}
