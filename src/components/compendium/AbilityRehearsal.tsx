@@ -151,7 +151,7 @@ function Practice({ability}:{ability:AbilityDef}){
             </div>
           </div>)}
       </section>}
-      <small>{travelOnly?'Ensaio privado, sem deslocar o personagem.':area?'Prévia do impacto inicial. Sem superfícies, reações ou efeitos posteriores.':manual?'Simulação local antes de resistências.':positioned?'Só os alvos válidos entram no ensaio. Vantagem manual, sem reações ou bônus de flanco.':sheet.heal?'Cura limitada aos PV máximos.':sheet.damage?'Mesma rolagem de dano para todos. Inclui resistências e PV temporários. Sem cobertura, reações ou efeitos de posição.':'Sem cobertura, reações ou efeitos de posição.'} Sem gasto de recursos ou registro na Crônica.</small>
+      <small>{travelOnly?'Ensaio privado, sem deslocar o personagem.':area?'Os PV simulados incluem só o impacto direto. Efeitos do terreno aparecem à parte.':manual?'Simulação local antes de resistências.':positioned?'Só os alvos válidos entram no ensaio. Vantagem manual, sem reações ou bônus de flanco.':sheet.heal?'Cura limitada aos PV máximos.':sheet.damage?'Mesma rolagem de dano para todos. Inclui resistências e PV temporários. Sem cobertura, reações ou efeitos de posição.':'Sem cobertura, reações ou efeitos de posição.'} Sem gasto de recursos ou registro na Crônica.</small>
     </>:<p>Confira a ficha e as fórmulas da habilidade vinculada.</p>}
   </section>;
 }

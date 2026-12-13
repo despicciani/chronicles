@@ -24,7 +24,7 @@ export function practiceSheet(c:CampaignState,a:AbilityDef,actor:Actor){
     const action=buildPendingAttackFromMonsterAttack({token,attack,campaign:c});
     actionCost=action.actionCost||actionCost;
     origin=linked?'Ataque vinculado · usa os valores salvos na criatura':'Exemplo de novo vínculo · bônus padrão da criatura';
-    ability={...a,attackFormula:action.attackFormula,damageFormula:action.damageFormula,damageType:action.damageType,
+    ability={...a,createsSurface:action.createsSurface,attackFormula:action.attackFormula,damageFormula:action.damageFormula,damageType:action.damageType,
       saveDcFormula:action.saveDcFormula,saveSkillId:action.saveSkillId,halfOnSuccess:action.halfOnSuccess,
       aoeShape:action.aoeShape,aoeSizeMeters:action.aoeSizeMeters,aoeTargetFilter:action.aoeTargetFilter,isTeleport:action.isTeleport,teleportRequiresSight:action.teleportRequiresSight,teleportAoeOrigin:action.teleportAoeOrigin,range:action.range||a.range};
   }
@@ -45,7 +45,7 @@ export function practiceSheet(c:CampaignState,a:AbilityDef,actor:Actor){
   const area=ability.aoeShape||ability.isTeleport?{
     isTeleport:ability.isTeleport,teleportAoeOrigin:ability.teleportAoeOrigin,teleportRequiresSight:ability.teleportRequiresSight,
     aoeShape:ability.aoeShape,aoeSizeMeters:ability.aoeSizeMeters,aoeTargetFilter:ability.aoeTargetFilter,
-    actionTitle:ability.name,range:ability.range,damageType:ability.damageType,
+    createsSurface:ability.createsSurface,actionTitle:ability.name,range:ability.range,damageType:ability.damageType,
   }:undefined;
   return {origin,aim,area,attack,saveId:ability.saveSkillId,personal:check?.label==='Teste pessoal',save,damage,
     type:ability.damageType,heal:effect?.kind==='heal',half:ability.halfOnSuccess!==false};

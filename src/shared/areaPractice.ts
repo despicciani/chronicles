@@ -1,8 +1,9 @@
 import type {CampaignState,MapToken,TacticalMap} from './types';
+import {terrainReaction} from './terrainReaction';
 import {previewLanding} from './landingPreview';
 import {groundSurface,surfaceText} from './groundSurface';
 import type {practiceSheet} from './abilityRehearsal';
-import {areaPlacement,areTokensAllied,castAreaSize,getCastAreaTargets,getEffectiveTerrainCells,
+import {areaPlacement,areTokensAllied,castAreaSize,getCastAreaTargets,getSpellAreaCells,getEffectiveTerrainCells,
   getEffectiveWallMeta,hasContinuousWallLineOfSight,isTokenInsideAoE,teleportRange} from './rulesEngine';
 
 type Area=NonNullable<NonNullable<ReturnType<typeof practiceSheet>>['area']>;
@@ -34,7 +35,22 @@ export function practiceArea(c:CampaignState,map:TacticalMap,source:MapToken,are
       t.hp<=0?'Sem vida':source.id===t.id?'Conjurador':'Aliado';
     return [{token:t,reason}];
   });
-  return {x,y,angle,radius,sizeMeters,shape:area.aoeShape,filter:area.aoeTargetFilter,heal:area.damageType?.toLowerCase()==='cura',
+  const heal=area.damageType?.toLowerCase()==='cura';
+  const seeds=!blocked&&area.aoeShape&&(area.createsSurface||(!heal&&area.damageType&&map.elementalSurfaces))
+    ?getSpellAreaCells(projected,area.aoeShape,x,y,radius,angle,terrain,walls):[];
+  const reaction=heal?undefined:terrainReaction(projected,seeds,area.damageType,undefined,area.createsSurface);
+  // Sparse overlay keeps unchanged water visible and marks a shock even when the water stays water.
+  const overlay:NonNullable<TacticalMap['elementalSurfaces']>={};
+  if(area.createsSurface)for(const p of seeds)overlay[p.x+','+p.y]=area.createsSurface;
+  if(reaction)for(const p of reaction.combo.affectedCells)overlay[p.x+','+p.y]=reaction.combo.nextSurface;
+  const condition=c.compendium.conditions.find(def=>def.id===reaction?.combo.applyConditionId)?.name;
+  const after=Object.keys(overlay).length?{elementalSurfaces:{...map.elementalSurfaces,...overlay}}:undefined;
+  const exposure=after?projected.tokens.flatMap(t=>{
+    if(t.isHidden||t.hp<=0||!groundSurface({elementalSurfaces:overlay},t,[t]))return [];
+    const kind=groundSurface(after,t,[t]);
+    return kind==='fire'||kind==='acid'?[{token:t,label:surfaceText(kind,map.surfaceConfig,true)}]:[];
+  }):[];
+  return {reaction,condition,overlay,exposure,x,y,angle,radius,sizeMeters,shape:area.aoeShape,filter:area.aoeTargetFilter,heal,
     placement,blocked,free,hits,allies,excluded,landing,hazard,tokens:projected.tokens,
     arrival:area.teleportAoeOrigin==='arrival'};
 }

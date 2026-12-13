@@ -12,3 +12,14 @@
 .practice-friendly{color:#f79d88;font-weight:600}
 .practice-destination{color:#97d5dc;padding-top:7px}
 .practice-destination small{color:#eabb83}
+
+.practice-surfaces{grid-column:1/-1;border-top:1px solid #88c7dc54;background:linear-gradient(110deg,#18354075,transparent);padding:7px 11px;overflow-wrap:anywhere}
+.practice-surfaces>div,.practice-surfaces p{display:flex;align-items:center;gap:4px 13px;flex-wrap:wrap;margin:2px 0;font-size:13px}
+.practice-surfaces strong{color:#bce5ec;margin-right:auto}
+.practice-surfaces [role=group]{display:flex;gap:4px}
+.ability-rehearsal .practice-surfaces button[aria-pressed=true]{background:#194356;border-color:#80c2d4;color:#e7fbff}
+.practice-surfaces p{color:#c3bbb0}
+.practice-surfaces small{color:#eabb83}
+
+.ability-rehearsal .practice-surfaces [role=group] button{padding:3px 10px;border-radius:9px 3px;border:1px solid #8676547a}
+.ability-rehearsal .practice-surfaces [role=group] button[aria-pressed=true]{border-color:#80c2d4}

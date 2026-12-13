@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 111 · O terreno depois da magia
+
+Em **Editar entrada → Rolagens → Ensaiar habilidade → Posicionar área no mapa**, alterne entre **Antes** e **Depois**. O anel azul indica quem entra na reação da superfície. “Só terreno” identifica quem escapou do impacto inicial, mas está em contato com a reação, inclusive o conjurador. O ensaio informa a fórmula do efeito secundário e eventuais riscos de fogo ou ácido no início do turno. Os PV simulados consideram apenas o impacto direto.
+
 ## Vigília 110 · Teleporte no ensaio privado
 
 Em Ensaiar habilidade → Escolher aterrissagem, clique no minimapa ou use as setas para conferir o destino de um teleporte. A prévia considera o tamanho da miniatura, ocupação, alcance, exigência de visão e névoa. “Validar como mestre” considera ocupantes ocultos e permite casas na névoa. O painel também avisa sobre superfícies já presentes no destino.

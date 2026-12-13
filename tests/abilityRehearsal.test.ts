@@ -160,3 +160,34 @@ test('landing practice moves only the projected caster before resolving departur
   assert.equal(practiceArea(c,map,caster,area,point,true).blocked,true);
   assert.equal(practiceArea(c,map,caster,{...area,teleportRequiresSight:false},point,true).blocked,false);
 });
+
+test('ground reaction crosses spell boundary but ignores hidden, flying and defeated tokens',()=>{
+  const c=campaignFixture(),map=c.maps[0],source=tokenFixture('s',{x:4,y:4});
+  c.settings.gridSquareMeters=1;
+  map.terrainCells={};map.wallMeta={};map.gmMarkers=[];
+  map.tokens=[source,tokenFixture('fly',{x:5,y:4,elevationMeters:1}),tokenFixture('out',{x:6,y:4}),
+    tokenFixture('secret',{x:7,y:4,isHidden:true}),tokenFixture('down',{x:8,y:4,hp:0})];
+  map.elementalSurfaces={'4,4':'water','5,4':'water','6,4':'water','7,4':'water','8,4':'water','9,5':'water'};
+  const area=practiceSheet(c,{...a,damageType:'Frio',aoeShape:'sphere',aoeSizeMeters:2,aoeTargetFilter:'exclude-caster'},{hero:c.characters[0]})!.area!;
+  const before=JSON.stringify(map);
+  const result=practiceArea(c,map,source,area,{x:4.5,y:4.5,angle:0},false);
+  assert.deepEqual(result.reaction?.tokens.map(t=>t.id),['s','out']);
+  assert.ok(!result.hits.includes(source));
+  assert.equal(result.overlay['8,4'],'ice');
+  assert.equal(result.overlay['9,5'],undefined);
+  assert.equal(JSON.stringify(map),before);
+});
+test('paint precedes reaction, respects wall shadows and never applies on blocked casts',()=>{
+  const c=campaignFixture(),map=c.maps[0],source=tokenFixture('s',{x:4,y:4});
+  c.settings.gridSquareMeters=1;
+  map.tokens=[source];map.wallMeta={};map.terrainCells={'5,4':'wall'};map.gmMarkers=[];
+  map.elementalSurfaces={'4,4':'ice'};
+  const area=practiceSheet(c,{...a,range:'3m',createsSurface:'acid',aoeShape:'sphere',aoeSizeMeters:6},{hero:c.characters[0]})!.area!;
+  const result=practiceArea(c,map,source,area,{x:4.5,y:4.5,angle:0},false);
+  assert.equal(result.overlay['4,4'],'fire');
+  assert.equal(result.overlay['5,4'],undefined);
+  assert.equal(result.overlay['6,4'],undefined);
+  assert.equal(result.exposure[0].token,source);
+  assert.deepEqual(practiceArea(c,map,source,area,{x:4.5,y:10.5,angle:0},false).overlay,{});
+  assert.deepEqual(map.elementalSurfaces,{'4,4':'ice'});
+});

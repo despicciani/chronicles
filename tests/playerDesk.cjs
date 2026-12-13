@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.110').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.111').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -2768,6 +2768,19 @@ app.whenReady().then(async () => {
     await gm.run("document.querySelector('.practice-area').scrollIntoView({block:'center'})");
     for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(300)}
     fs.writeFileSync('release/previews/area109.png',(await gm.w.webContents.capturePage()).toPNG());
+    const pool={'4,6':'water','5,6':'water','6,6':'water','7,6':'water','7,7':'water','8,7':'water','8,8':'water'};
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,elementalSurfaces:"+JSON.stringify(pool)+"}))}))");
+    await until(async()=>/Congelamento em Cadeia/.test(await text()),'preview surface reaction');
+    assert.match(await text(),/só terreno/);
+    await press('Antes');
+    const ice="document.querySelectorAll('.practice-area svg title').length && [...document.querySelectorAll('.practice-area svg title')].filter(t=>t.textContent==='Gelo').length";
+    assert.equal(await gm.run(ice),0);
+    await press('Depois');
+    assert.equal(await gm.run(ice),7);
+    await gm.run("document.querySelector('.practice-area').scrollIntoView({block:'center'})");
+    for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(300)}
+    fs.writeFileSync('release/previews/surfaces111.png',(await gm.w.webContents.capturePage()).toPNG());
+    assert.deepEqual(await run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).elementalSurfaces"),pool);
     await move(14,8);
     assert.match(await text(),/Fora de alcance/);
     assert.equal(await gm.run("document.querySelector('.practice-roll').disabled"),true);
