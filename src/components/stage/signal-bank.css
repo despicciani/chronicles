@@ -41,3 +41,22 @@
 .signal-bank .v-locator:is(:hover,:focus-visible),.signal-return:is(:hover,:focus-visible){
   border-color:currentColor;background:#292622;outline:1px solid #e9c6866b;outline-offset:2px
 }
+
+.v-beacon .signal-confirm {
+  pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:4px;
+  font:600 12px var(--font-ui);border:1px solid #b29664a1;color:#eed3a1;
+  padding:6px 8px;background:linear-gradient(#423427,#251f19);border-radius:7px 2px;
+}
+.v-beacon .signal-confirm:is(:hover,:focus-visible){border-color:#eed6ab;color:#fff1c9}
+.v-beacon .signal-confirm[aria-pressed=true]{color:#ade0b8;border-color:#71977388;background:#20332b;cursor:default}
+.v-beacon .signal-confirm svg{height:14px;width:14px}
+.v-beacon .signal-answers,.signal-bank .v-locator .signal-answers {color:#b4e6bf;font-size:11px;max-width:190px}
+.signal-answers svg {width:12px;height:12px;display:inline;vertical-align:middle}
+
+.signal-point {
+  position:absolute;z-index:34;pointer-events:none;width:12px;height:12px;
+  border:1px solid currentColor;background:#171311;box-shadow:0 1px 5px #000c;
+  transform:translate(-50%,-50%) rotate(45deg);animation:v-signal 6.5s both;
+}
+.signal-point::after {content:"";position:absolute;inset:2px;background:currentColor}
+.v-beacon .signal-answers {max-width:225px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}

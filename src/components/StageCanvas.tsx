@@ -214,7 +214,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     setTargetTokenId,
     updateCampaign,
     rollCharacterAction,
-    sendPing,sendRoute,
+    sendPing,sendRoute,confirmSignal,
     pings,
     tokenSpeeches,
     emitTokenSpeech,
@@ -275,7 +275,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   } = useCampaignFields(
     'campaign', 'role', 'myCharacter', 'viewedMapId', 'myPlayerColor', 'myPlayerName',
     'activeCharacterId', 'setActiveCharacterId', 'targetTokenId', 'setTargetTokenId',
-    'updateCampaign', 'rollCharacterAction', 'sendPing', 'sendRoute', 'pings', 'tokenSpeeches',
+    'updateCampaign', 'rollCharacterAction', 'sendPing', 'sendRoute', 'confirmSignal', 'pings', 'tokenSpeeches',
     'emitTokenSpeech', 'tempDrawings', 'emitTempDrawing', 'clearMapDrawings', 'activePointers',
     'emitPointerMove', 'emitPointerHide', 'floatingVfx', 'slashVfx', 'projectileVfx',
     'screenShakeActive', 'pendingAttackChoice', 'setPendingAttackChoice', 'startCombatDuel',
@@ -9983,7 +9983,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       boxShadow: `0 0 18px ${p.color}99`,
                     }}
                   />
-                  {p.signal ? <SignalBadge ping={p} cell={cellPx}/> : p.sender && (
+                  {p.signal ? <SignalBadge ping={p} cell={cellPx} confirm={route||pendingAttackChoice||draggingTokenId?undefined:confirmSignal}/> : p.sender && (
                     <div
                       className="absolute pointer-events-none z-30 map-ping-label px-2 py-0.5 rounded-full text-[10px] font-display font-bold whitespace-nowrap bg-[#0b0d14]/92 border shadow-lg"
                       style={{

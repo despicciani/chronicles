@@ -24,6 +24,7 @@ import { duelProjectile, completedStrike, weaponAccess, weaponAttackFormula } fr
 import { prepareMapArrival } from '../shared/mapArrival';
 import { compatibleVersion, TABLE_VERSION, versionMessage } from '../shared/version';
 import { findHelpRecipient, resolveJump } from '../shared/combatManeuvers';
+import {signalLifetime,type SignalReceipt} from '../shared/mapSignals';
 import {impactInitiative} from '../shared/impactInitiative';
 import {impactMap} from '../shared/impactTarget';
 import {editBattle} from '../shared/battleArchive';
@@ -1570,13 +1571,19 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     );
 
-    socket.on('map:ping', (payload: Omit<MapPing, 'id'>) => {
+    socket.on('map:confirmed',(id:string)=>{
+      if(mounted)setPings(prev=>prev.map(p=>p.id===id?{...p,confirmed:true}:p));
+    });
+    socket.on('map:receipt',({id,names}:SignalReceipt)=>{
+      if(mounted)setPings(prev=>prev.map(p=>p.id===id?{...p,answers:names}:p));
+    });
+    socket.on('map:ping', (payload: Omit<MapPing, 'id'>&{id?:string}) => {
       if (!mounted) return;
-      const id = `ping-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const id = payload.id??newEventId("ping");
       setPings(prev=>appendPing(prev,{...payload,id}));
       window.setTimeout(() => {
         setPings((prev) => prev.filter((p) => p.id !== id));
-      }, payload.route ? routeLifetime : payload.signal ? 5500 : 1250);
+      }, payload.route ? routeLifetime : payload.signal ? signalLifetime : 1250);
     });
 
     socket.on('token:speech', (payload: TokenSpeechEvent) => {
@@ -1758,6 +1765,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (blackFlashTimerRef.current) window.clearTimeout(blackFlashTimerRef.current);
     setActiveBlackFlash(null);
     setActiveExecution(null);
+    setPings([]);
     setActiveMvpSummary(null);
     setActiveAmbientName(null);
     setLatestRollForOverlay(null);
@@ -4122,6 +4130,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     catch{return -1;}
   },[]);
 
+  const confirmSignal=useCallback((id:string)=>{
+    if(socketRef.current?.connected)socketRef.current.emit('map:confirm',id);
+  },[]);
   const sendPing = useCallback(
     (mapId: string, x: number, y: number, color: string, signal?:MapPing['signal']) => {
       const ownChar =
@@ -4140,7 +4151,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setPings((prev) => appendPing(prev,{ id, mapId, x, y, color, sender, signal }));
         window.setTimeout(() => {
           setPings((prev) => prev.filter((p) => p.id !== id));
-        }, signal ? 5500 : 1250);
+        }, signal ? signalLifetime : 1250);
       }
     },
     [myPlayerId, myPlayerName]
@@ -11209,7 +11220,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         triggerSound,
         playCharacterTheme,
         announceBoss,
-        sendPing,sendRoute,
+        sendPing,sendRoute,confirmSignal,
         resetCampaign,
         importCampaign,
       }}

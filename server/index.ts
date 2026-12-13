@@ -1,3 +1,4 @@
+import {SignalReceipts} from '../src/shared/mapSignals';
 import {impactInitiative} from '../src/shared/impactInitiative';
 import {impactMap,originalToken,authorityKey} from '../src/shared/impactTarget';
 import {editBattle,rememberBattle} from '../src/shared/battleArchive';
@@ -151,6 +152,7 @@ let tacticalSaveQueue = new SavePromptQueue();
 let activeRpSpotlight: RpSpotlightState = { left: null, right: null };
 let pendingRequests: PlayerRequest[] = [];
 const activePointers = new Map<string, MapPointerState>();
+const signalReceipts=new SignalReceipts();
 const connectedPlayers = new Map<string, ConnectedPlayerInfo>();
 // A patch acknowledges the last snapshot the editor actually saw. Keep a high-water
 // mark per target so an unrelated hit never freezes another character's sheet.
@@ -312,6 +314,7 @@ function broadcastEphemeralReset(): void {
   activeRpSpotlight = { left: null, right: null };
   pendingRequests = [];
   activePointers.clear();
+  signalReceipts.clear();
   recentDeathSaveAuthority.clear();
   pendingSaveClaims.clear();
   paidSpellEffects.clear();
@@ -4398,7 +4401,31 @@ io.on('connection', (socket) => {
     const color=typeof payload.color==='string'&&/^#[a-f0-9]{6}$/i.test(payload.color)?payload.color:'#d4ad5c';
     const hero=campaignState.characters.find(c=>c.id===player.characterId && c.ownerPlayerId===player.playerId);
     const sender=isSocketGm(socket.id)?campaignState.gmName||'Mestre':hero?.name||player.playerName;
-    io.emit('map:ping',{mapId,x,y,color,signal,sender});
+    const role=isSocketGm(socket.id)?'gm':'player';
+    if(player.inLobby||resolveViewedMapId(campaignState,role,player.characterId)!==mapId)return;
+    const recipients=new Map<string,string>();
+    const id=crypto.randomUUID();
+    for(const [sid,user] of connectedPlayers){
+      const gm=isSocketGm(sid);
+      if(user.inLobby||resolveViewedMapId(campaignState,gm?'gm':'player',user.characterId)!==mapId)continue;
+      const mine=sid===socket.id||user.playerId===player.playerId;
+      if(signal&&!mine)recipients.set(sid,user.playerId);
+      io.to(sid).emit('map:ping',{id,mapId,x,y,color,signal,sender,canConfirm:!!signal&&!mine});
+    }
+    if(signal)signalReceipts.issue(id,socket.id,mapId,recipients);
+  });
+
+  socket.on('map:confirm',(id:string)=>{
+    const user=connectedPlayers.get(socket.id);
+    if(!user||user.inLobby||typeof id!=='string')return;
+    const gm=isSocketGm(socket.id);
+    const mapId=resolveViewedMapId(campaignState,gm?'gm':'player',user.characterId);
+    const hero=campaignState.characters.find(c=>c.id===user.characterId&&c.ownerPlayerId===user.playerId);
+    const name=gm?campaignState.gmName||'Mestre':hero?.name||user.playerName;
+    const result=signalReceipts.confirm(id,socket.id,user.playerId,mapId,name);
+    if(!result)return;
+    socket.emit('map:confirmed',id);
+    if(result.first)io.to(result.owner).emit('map:receipt',{id,names:result.names});
   });
 
   // Live ephemeral token speech bubbles & quick reactions (zero disk overhead)

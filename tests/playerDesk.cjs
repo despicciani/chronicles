@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.91').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.92').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -499,6 +499,19 @@ app.whenReady().then(async () => {
     await wait(550);
     const frame="document.querySelector('.battle-frame').style.transform";
     const before=await run(frame),gmBefore=await gm.run(frame);
+    await gm.run("table.sendPing(table.campaign.activeMapId,32,20,'#e2bc80','rally')");
+    await until(()=>run("!!document.querySelector('.signal-confirm')"),'confirmable signal');
+    const pos=await run("(()=>{const b=document.querySelector('.signal-confirm').getBoundingClientRect();return {x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)}})()");
+    assert.equal(await run("document.elementFromPoint("+pos.x+","+pos.y+")?.closest('button')?.className"),'signal-confirm');
+    for(const type of ['mouseDown','mouseUp'])w.webContents.sendInputEvent({type,...pos,button:'left',clickCount:1});
+    await until(()=>gm.run("table.pings.some(p=>p.answers?.length===1)"),'receipt at GM');
+    await until(()=>run("!!document.querySelector('.signal-confirm[aria-pressed=true]')"),'confirmed');
+    assert.equal(await run(frame),before);
+    await gm.w.webContents.capturePage();await wait(200);
+    fs.writeFileSync('release/previews/signal92.png',(await gm.w.webContents.capturePage()).toPNG());
+    const offset=await gm.run("(()=>{const a=document.querySelector('.signal-point').getBoundingClientRect(),b=document.querySelector('.map-ping-ring').getBoundingClientRect();return Math.hypot(a.x+a.width/2-b.x-b.width/2,a.y+a.height/2-b.y-b.height/2)})()");
+    assert.ok(offset<1,'ring center matches signal marker');
+    console.log('PASS physical signal confirmation without moving camera');
     await gm.run(`['inspect','danger','rally','danger'].forEach((kind,i)=>table.sendPing(table.campaign.activeMapId,[60,58,2,58][i],10,'#aaaaaa',kind))`);
     await until(()=>run("document.querySelectorAll('.v-locator').length===3"),'three distinct signals');
     await gm.run("table.sendPing(table.campaign.activeMapId,32,20,'#dfbb78')");

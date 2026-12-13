@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Undo2, Eye, Footprints, MapPin, TriangleAlert, Users, X } from 'lucide-react';
+import {signalLifetime} from '../../shared/mapSignals';
+import { Check,ArrowUp, Undo2, Eye, Footprints, MapPin, TriangleAlert, Users, X } from 'lucide-react';
 import './signal-bank.css';
 import type { MapPing } from '../../context/campaign/types';
 
@@ -32,12 +33,28 @@ export function SignalMenu({point,send,close,route}:{point:SignalPoint;route?:()
     </section>
   </dialog>;
 }
-export function SignalBadge({ping,cell}:{ping:MapPing;cell:number}) {
+function Answers({ping}:{ping:MapPing}){
+  if(!ping.answers?.length)return null;
+  return <small className="signal-answers" title={ping.answers.join(', ')}>
+    <Check size={12}/> {ping.answers.slice(0,2).join(', ')}{ping.answers.length>2?' +'+(ping.answers.length-2):''}
+  </small>;
+}
+export function SignalBadge({ping,cell,confirm}:{ping:MapPing;cell:number;confirm?:(id:string)=>void}) {
   const sig=ping.signal&&signals[ping.signal];
   if(!sig)return null;
-  return <div className="v-beacon" role="status" style={{left:(ping.x+.5)*cell,top:(ping.y+.5)*cell,color:sig.color}}>
-    <sig.Icon/><span>{sig.label}<small>{ping.sender}</small></span>
-  </div>;
+  const position={left:(ping.x+.5)*cell,top:(ping.y+.5)*cell,color:sig.color,animationDuration:signalLifetime+'ms'};
+  return <>
+    <i aria-hidden="true" className="signal-point" style={position}/>
+    <div className="v-beacon" role="status" style={position}>
+    <sig.Icon/><span>{sig.label}<small>{ping.sender}</small><Answers ping={ping}/></span>
+    {ping.canConfirm&&confirm&&<button type="button" className="signal-confirm" aria-pressed={!!ping.confirmed}
+      aria-label={ping.confirmed?'Sinal confirmado':'Confirmar sinal de '+ping.sender}
+      title={ping.confirmed?'Confirmação enviada':'Avisar '+ping.sender+' que você viu o sinal'}
+      onMouseDown={e=>e.stopPropagation()} onMouseUp={e=>e.stopPropagation()} onPointerDown={e=>e.stopPropagation()}
+      onClick={e=>{e.stopPropagation();if(!ping.confirmed)confirm(ping.id)}}>
+      <Check size={14}/>{ping.confirmed?'Visto':'Entendi'}
+    </button>}
+  </div></>;
 }
 type LocatorProps={
   pings:MapPing[];cell:number;pan:{x:number;y:number};width:number;height:number;
@@ -79,7 +96,7 @@ export function SignalLocators({pings,cell,pan,width,height,focus,back}:LocatorP
         {items.map(({key,dx,dy,destination,ping,Icon,label,title,color})=>
           <button key={key} type="button" className="v-locator" title={title} aria-label={'Centralizar · '+title}
             onClick={()=>focus(destination)} style={{color}}>
-            <Icon/><span>{label}<small>{ping.sender}</small></span>
+            <Icon/><span>{label}<small>{ping.sender}</small><Answers ping={ping}/></span>
             <ArrowUp style={{transform:'rotate('+(Math.atan2(dy,dx)+Math.PI/2)+'rad)'}}/>
           </button>)}
       </div>;

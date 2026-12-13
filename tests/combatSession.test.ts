@@ -407,3 +407,19 @@ test('legacy durations share expiry protection with identified timers of the sam
   assert.equal(advanceTimers(effects).ended.length,0);
   assert.equal(advanceTimers(effects.slice(0,1)).ended[0].conditionId,c.id);
 });
+
+import {SignalReceipts,signalLifetime} from '../src/shared/mapSignals';
+
+test('signal confirmations are scoped to viewer, map, room and time',()=>{
+  const signals=new SignalReceipts();
+  const audience=new Map([['a','player'],['b','player'],['c','other']]);
+  signals.issue('signal','author','crypt',audience,0);
+  assert.equal(signals.confirm('signal','a','player','forest','A',1),undefined);
+  assert.equal(signals.confirm('signal','d','player','crypt','A',1),undefined);
+  assert.equal(signals.confirm('signal','a','other','crypt','A',1),undefined);
+  assert.equal(signals.confirm('signal','a','player','crypt','A',2)?.first,true);
+  assert.deepEqual(signals.confirm('signal','b','player','crypt','B',3),{owner:'author',first:false,names:['A']});
+  assert.equal(signals.confirm('signal','c','other','crypt','C',signalLifetime),undefined);
+  signals.clear();
+  assert.equal(signals.confirm('signal','c','other','crypt','C',4),undefined);
+});

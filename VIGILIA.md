@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 92 · Sinais do grupo
+
+Clique em Entendi na marca de Perigo, Investigar, Reagrupar ou Por aqui. O autor recebe as confirmações no próprio mapa. A resposta é opcional, não muda a câmera nem aparece no chat. A marca fica no ponto indicado até o aviso sumir. Shift + clique continua como sinal breve.
+
 ## Vigília 91 · Prévia das correções
 
 Em Corrigir valor, o mestre vê o alvo, o mapa de origem e o impacto previsto nos PV atuais e temporários. A prévia considera as resistências do golpe original e os limites de cura. Ela avisa quando o alvo chegará a zero ou voltará a ter PV.

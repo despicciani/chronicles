@@ -53,6 +53,7 @@ export interface RestBannerState {
 }
 
 export interface MapPing {
+  canConfirm?:boolean; confirmed?:boolean; answers?:string[];
   route?:import('../../shared/mapRoute').Waypoint[];
   signal?: 'danger'|'inspect'|'rally'|'route';
   id: string;
@@ -524,6 +525,7 @@ export interface CampaignContextValue {
   playCharacterTheme: (char: Character) => void;
   announceBoss: (boss: BossBannerState | null) => void;
   sendRoute:(mapId:string,points:import('../../shared/mapRoute').Waypoint[])=>Promise<number>;
+  confirmSignal:(id:string)=>void;
   sendPing: (mapId: string, x: number, y: number, color: string, signal?:MapPing['signal']) => void;
   resetCampaign: () => Promise<void>;
   importCampaign: (next: CampaignState) => Promise<void>;

@@ -527,6 +527,7 @@ select.rpg-input option {
 }
 
 .map-ping-ring {
+  transform:translate(-50%,-50%);
   animation: pingPulse 1.15s ease-out 1 forwards;
 }
 
