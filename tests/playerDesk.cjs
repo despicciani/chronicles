@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.138').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.139').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -1631,6 +1631,75 @@ app.whenReady().then(async () => {
     assert.equal((await saveBox())[0],start[0]+40);
     assert.equal((await box())[0],original[0]);
     console.log('PASS old offsets, mouse drag, Escape, resize, restore, keyboard, double click, Ctrl+K and animated saves');return;
+  }
+  if(process.argv.includes('--odds')){
+    await gm.run("window.chatTest=true;window.watchMap=true;table.setSecretRoll(true)");
+    const hit=async sel=>{const q="document.querySelector("+JSON.stringify(sel)+")";await until(()=>gm.run("!!"+q),sel);await gm.run(q+'.click()');await wait(100)};
+    const type=async(sel,value)=>{await gm.run("(()=>{const e=document.querySelector("+JSON.stringify(sel)+");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,"+JSON.stringify(value)+");e.dispatchEvent(new Event('input',{bubbles:true}))})()");await wait(100)};
+    await hit('.ledger-masthead button:nth-child(2)');
+    if(process.argv.includes('--pins')){
+      for(let i=1;i<=4;i++){
+        await type('.v-tray form input','1d20 + '+i);
+        await hit('[aria-label="Guardar fórmula"]');
+        await type('.v-dice-save input','Vigia '+i);
+        await hit('.v-dice-save button');
+        await hit('[title="Fixar fórmula"]');
+      }
+      assert.match(await gm.run("document.querySelector('.v-tray [role=alert]').textContent"),/três/);
+      const pinned="Array.from(document.querySelectorAll('.v-pins button'),b=>b.textContent)";
+      assert.deepEqual(await gm.run(pinned),['Vigia 3','Vigia 2','Vigia 1']);
+      await hit('[title="Desafixar fórmula"]');
+      await hit('[title="Fixar fórmula"]');
+      await hit('.ledger-masthead button:first-child');
+      await hit('.ledger-masthead button:nth-child(2)');
+      assert.deepEqual(await gm.run(pinned),['Vigia 4','Vigia 2','Vigia 1']);
+      await hit('.v-pins button');
+      assert.equal(await gm.run("document.querySelector('.v-tray form input').value"),'1d20 + 4');
+      assert.ok(await gm.run("!table.pendingManualRoll&&document.querySelector('.v-tray').scrollWidth<=document.querySelector('.v-tray').clientWidth+1"));
+      console.log('PASS three pins, limit, swap and reopen');return;
+    }
+    await type('.v-tray form input','1d20 + 3');
+    await type('.v-dice-config input','14');
+    await hit('.v-tray-modes button:nth-child(2)');
+    await hit('[aria-label="Guardar fórmula"]');
+    await type('.v-dice-save input','Olhar do vigia');
+    await hit('.v-dice-save button');
+    await hit('[title="Fixar fórmula"]');
+    await hit('.ledger-masthead button:first-child');
+    await hit('.ledger-masthead button:nth-child(2)');
+    await hit('.v-dice-config button');
+    await type('.v-tray form input','1d6');
+    await hit('.v-pins button');
+    assert.equal(await gm.run("document.querySelector('.v-tray').dataset.secret"),'true');
+    const compare='[aria-label="Comparar probabilidades"]';
+    await hit(compare);
+    assert.deepEqual(await gm.run("Array.from(document.querySelectorAll('.odds-comparison b'),b=>b.textContent)"),['25%','50%','75%']);
+    const snap=async name=>{
+      for(let i=0;i<5;i++){await gm.w.webContents.capturePage();await wait(165)}
+      const rect=await gm.run("(()=>{const r=document.querySelector('.v-tray').getBoundingClientRect();return {x:Math.floor(r.left),y:Math.floor(r.top),width:Math.ceil(r.width),height:Math.ceil(r.height)}})()");
+      fs.writeFileSync('release/previews/'+name+'.png',(await gm.w.webContents.capturePage(rect)).toPNG());
+    };
+    await hit('.odds-comparison button:first-child');
+    assert.equal(await gm.run("document.querySelector('.odds-scale span:nth-child(2)').textContent"),'Desvantagem');
+    assert.equal(await gm.run("document.querySelector('.v-tray-modes [aria-pressed=true]').textContent"),'Vantagem');
+    await hit('.odds-comparison button:last-child');
+    await snap('odds139');
+    await hit('[aria-label="Simular CD 16"]');
+    await hit('.dice-odds header button');
+    assert.equal(await gm.run("document.querySelector('.v-dice-config input').value"),'14');
+    await hit(compare);
+    await type('.dice-odds input','17');
+    await hit('.dice-odds footer button');
+    assert.equal(await gm.run("document.querySelector('.v-dice-config input').value"),'17');
+    await snap('pin139');
+    await hit('.v-dice-launch');
+    assert.ok(await gm.run("table.pendingManualRoll.tray.secret&&table.pendingManualRoll.difficulty===17"));
+    assert.equal(await run('!!table.pendingManualRoll'),false);
+    await gm.run("Math.random=()=>0.75;table.executeManualRoll('advantage');void 0");
+    await until(()=>gm.run("table.campaign.rollLog.some(r=>r.isSecret&&r.difficulty===17&&r.total===19)"),'private result');
+    await wait(300);
+    assert.equal(await run("table.campaign.rollLog.some(r=>r.difficulty===17)"),false);
+    console.log('PASS secret pin, odds, cancel, apply and secret roll');return;
   }
   if(process.argv.includes('--duel-inspire')){
     await gm.run("window.watchMap=true;window.csTest=true;table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,inspirationPoints:2})}))");

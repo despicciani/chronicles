@@ -1,0 +1,27 @@
+.v-pins,.dice-odds header,.dice-odds footer,.odds-comparison,.odds-scale{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.v-pins button{min-width:0;flex:1;padding:5px 3px;color:#e4c796;border-bottom:1px solid #8d714d75;background:linear-gradient(transparent,#9470421f)}
+.v-pins button span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.v-pins svg{width:12px;height:12px}
+.v-pins button[aria-pressed=true],.v-dice-library button[aria-pressed=true],.v-dice-actions button[aria-expanded=true]{color:#ffe2a4;background-color:#be934622}
+.v-tray[data-secret=true] .v-dice-launch{background:linear-gradient(#48334f,#231828);color:#f4d5ff;border-color:#9976ae}
+.dice-odds{padding:9px 10px;border:1px solid #86714f;border-radius:13px 3px;background:radial-gradient(ellipse at top,#303132,#151518 78%);box-shadow:inset 0 0 0 3px #151316}
+.dice-odds header strong{font:600 18px Alegreya,Georgia,serif;color:#fae5bf}
+.dice-odds header b{margin-left:auto;color:#f6cd84}
+.dice-odds header button{padding:5px}
+.odds-comparison{margin:6px 0 9px;text-align:center}
+.odds-comparison button{display:grid;gap:0;border-bottom:1px solid transparent;padding:3px 0;font-size:11px;color:#ccbfad;flex:1}
+.odds-comparison b{display:block;font:600 17px Alegreya,Georgia,serif}
+.odds-comparison [aria-pressed=true]{color:#f4d298;border-color:#bc9a64;background:linear-gradient(transparent,#a77e3826)}
+.odds-bars{height:54px;display:flex;border-bottom:1px solid #907a57;background:repeating-linear-gradient(0deg,#ae94631a 0 1px,transparent 1px 18px)}
+.v-tray .odds-bars button{flex:1;min-width:0;align-items:end;padding:0 1px}
+.odds-bars i{width:100%;background:linear-gradient(#c0907a,#68443d);border-radius:3px 3px 0 0}
+.odds-bars [data-clears=yes] i{background:linear-gradient(#a0dfbc,#396961)}
+.odds-bars [data-clears=some] i{background:#e3b876}
+.odds-bars button:hover i{background:#f9d58e}
+.odds-scale,.dice-odds footer span{font-size:11px;color:#d0bfa4}
+.dice-odds input[type=range]{width:100%;accent-color:#d4a757;margin:6px 0;cursor:pointer}
+.dice-odds footer button{color:#f9dfa4;border:1px solid #927049;padding:4px 10px;border-radius:7px 2px;background:#31261b}
+@media(prefers-reduced-motion:no-preference){
+ .odds-bars i{animation:odds-rise .23s ease-out backwards;transform-origin:bottom;transition:height .18s ease}
+ @keyframes odds-rise{from{transform:scaleY(.04);opacity:.3}}
+}

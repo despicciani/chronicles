@@ -26,3 +26,20 @@ test('no hidden threshold is inferred, huge pools are refused, and impossible re
   assert.equal(oddsText(.0001),'< 0,1%');
   assert.equal(oddsText(.99999),'> 99,9%');
 });
+
+test('A prévia da bandeja preserva a massa e a chance de cada dificuldade',()=>{
+  for(const formula of ['1d20+3','1d20+1d4-2d6','3d6','2','-1d8+1d20']){
+    for(const mode of ['normal','advantage','disadvantage'] as const){
+      const chart=forecast(formula,mode,undefined,true)!;
+      const dist=chart.distribution!;
+      assert.equal(dist.length,chart.max-chart.min+1);
+      assert.ok(Math.abs(dist.reduce((s,p)=>s+p,0)-1)<1e-10);
+      assert.ok(Math.abs(dist.reduce((s,p,i)=>s+(chart.min+i)*p,0)-chart.mean)<1e-9);
+      for(let dc=chart.min-1;dc<=chart.max+1;dc++){
+        const hit=dist.reduce((s,p,i)=>s+(chart.min+i>=dc?p:0),0);
+        assert.ok(Math.abs(hit-forecast(formula,mode,dc)!.chance!)<1e-10);
+      }
+    }
+  }
+  assert.equal(forecast('100d10000','normal',undefined,true)?.distribution,undefined);
+});

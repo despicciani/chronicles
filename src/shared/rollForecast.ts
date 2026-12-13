@@ -1,10 +1,10 @@
 import type {RollAdvantageMode} from './rulesEngine';
 
 type Die={faces:number;primary:boolean};
-export type Forecast={min:number;max:number;mean:number;hasMode:boolean;chance?:number;count:number};
+export type Forecast={min:number;max:number;mean:number;hasMode:boolean;chance?:number;count:number;distribution?:Float64Array};
 
 // Only numeric expressions resolved from the roller's own sheet. Never consult a target's CA.
-export function forecast(raw:string,mode:RollAdvantageMode,dc?:number):Forecast|undefined{
+export function forecast(raw:string,mode:RollAdvantageMode,dc?:number,includeDistribution=false):Forecast|undefined{
   if(!raw||raw.length>512)return;
   const formula=raw.toLowerCase().replace(/\s/g,'').replace(/\+-|-\+/g,'-').replace(/--|\+\+/g,'+');
   if(!/^[+-]?(?:\d*d[1-9]\d*|\d+)(?:[+-](?:\d*d[1-9]\d*|\d+))*$/.test(formula))return;
@@ -31,8 +31,8 @@ export function forecast(raw:string,mode:RollAdvantageMode,dc?:number):Forecast|
     for(let i=0;i<count;i++)dice.push({faces,primary});
   }
   const result:Forecast={min,max,mean,hasMode,count:dice.length};
-  if(dc===undefined||!Number.isFinite(dc))return result;
-  if(dc<=min||dc>max)return {...result,chance:dc<=min?1:0};
+  if(!includeDistribution&&(dc===undefined||!Number.isFinite(dc)))return result;
+  if(!includeDistribution&&dc!==undefined&&(dc<=min||dc>max))return {...result,chance:dc<=min?1:0};
   if((max-min)*dice.length>1_000_000)return result;
   // The distribution starts at the minimum. A negative uniform die has the same offsets.
   let dist:Float64Array=new Float64Array([1]);
@@ -53,6 +53,9 @@ export function forecast(raw:string,mode:RollAdvantageMode,dc?:number):Forecast|
     }
     dist=next;
   }
+  if(includeDistribution)result.distribution=dist;
+  if(dc===undefined||!Number.isFinite(dc))return result;
+  if(dc<=min||dc>max)return {...result,chance:dc<=min?1:0};
   let chance=0;
   for(let i=Math.ceil(dc-min);i<dist.length;i++)chance+=dist[i];
   return {...result,chance:Math.min(1,Math.max(0,chance))};

@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 139 · Probabilidades na bandeja
+
+Em Crônica → Dados, clique no gráfico junto à pena. Compare os modos sem mudar o modo da rolagem. As colunas verdes atingem a CD, as cobreadas ficam abaixo e uma coluna dourada agrupa resultados dos dois lados. Ajuste a régua ou clique numa coluna e confirme em Usar CD. A prévia é local e ignora a CA dos alvos.
+
+Na lista de fórmulas salvas, use o alfinete para deixar até três atalhos na bandeja. Um clique carrega a fórmula sem lançar dados. Fórmulas secretas ativam o sigilo e fórmulas públicas preservam a escolha atual.
+
 ## Vigília 138 · Segunda chance no ataque
 
 Depois de um erro, o atacante vê o custo da Inspiração e pode repetir o teste. A mesa preserva o gasto inicial e a defesa modificada pelo Escudo Arcano. O total anterior aparece ao lado da fórmula e no registro de dano da Crônica. A confirmação de cada tentativa é compartilhada entre o mestre e o jogador.

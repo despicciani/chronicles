@@ -1,13 +1,14 @@
 import {PolyhedronShape} from './PolyhedralDiceOverlay';
 import {useMemo,useState,useEffect} from 'react';
-import {Bookmark,Check,Dices,Eye,EyeOff,Feather,Trash2,X} from 'lucide-react';
+import {Bookmark,ChartColumn,Check,Dices,Eye,EyeOff,Feather,Pin,Trash2,X} from 'lucide-react';
 import {useCampaignFields} from '../context/campaign/useCampaign';
 import {computeCharacterStats,resolveFormulaVariablesToRaw,validDiceFormula} from '../shared/rulesEngine';
 import {forecast,oddsText} from '../shared/rollForecast';
 import {FormulaBuilderInput} from './FormulaBuilderInput';
+import {DiceOdds} from './DiceOdds';
 import './dice-tray.css';
 
-type Recipe={title:string;formula:string;dc:string;secret:boolean};
+type Recipe={title:string;formula:string;dc:string;secret:boolean;pinned?:boolean};
 const modes=[['normal','Normal'],['advantage','Vantagem'],['disadvantage','Desvantagem']] as const;
 const limit=16;
 function read(key:string):Recipe[]{
@@ -33,6 +34,8 @@ export function DiceTray({storageKey,draft}:{storageKey:string;draft:{current:Tr
   const [dc,difficulty]=useState(previous?.dc??'');
   useEffect(()=>{draft.current={key:storageKey,formula,dc,source};},[formula,dc,source,storageKey,draft]);
   const [recipes,setRecipes]=useState(()=>read(storageKey));
+  const [examining,examine]=useState(false);
+  const pins=recipes.filter(r=>r.pinned===true);
   const [list,show]=useState(false);
   const [editing,edit]=useState<string>();
   const [title,name]=useState('');
@@ -49,26 +52,30 @@ export function DiceTray({storageKey,draft}:{storageKey:string;draft:{current:Tr
     setRecipes(next);
     warn('');edit(undefined);confirm('');show(true);
   }
+  function pin(r:Recipe){
+    if(!r.pinned&&pins.length>=3){warn('Solte uma das três fórmulas fixadas para abrir espaço.');return;}
+    persist(recipes.map(item=>item===r?{...item,pinned:!item.pinned}:item));
+  }
   function save(){
     const label=title.trim();
     if(!label||!report)return;
     if(recipes.some(r=>r.title!==editing&&r.title.toLowerCase()===label.toLowerCase())){
       warn('Já existe uma fórmula com esse nome.');return;
     }
-    const next={title:label,formula:formula.trim(),dc,secret};
+    const next={title:label,formula:formula.trim(),dc,secret,pinned:recipes.find(r=>r.title===editing)?.pinned};
     if(editing)persist(recipes.map(r=>r.title===editing?next:r));
     else if(recipes.length<limit)persist([next,...recipes]);
     else warn('Você já guardou 16 fórmulas. Retire uma para abrir espaço.');
   }
   function load(r:Recipe){
-    write(r.formula);difficulty(r.dc);
+    write(r.formula);difficulty(r.dc);examine(false);
     if(gm&&r.secret)setSecretRoll(true);
     edit(undefined);show(false);confirm('');warn('');
   }
   function launch(label:string,raw:string){
     quickRollFormula(label,raw,undefined,undefined,undefined,dc===''?undefined:Number(dc),undefined,{characterId:char?.id});
   }
-  return <div className="v-tray">
+  return <div className="v-tray" data-secret={secret}>
     <div className="v-tray-modes" role="group" aria-label="Modo do primeiro d20 individual">
       {modes.map(([mode,label])=><button type="button" key={mode} aria-pressed={advantageMode===mode}
         onClick={()=>setAdvantageMode(mode)}>{label}</button>)}
@@ -81,6 +88,10 @@ export function DiceTray({storageKey,draft}:{storageKey:string;draft:{current:Tr
       {gm&&char&&<select aria-label="Ficha dos modificadores" title={'Modificadores de '+char.name} value={char.id}
         onChange={e=>choose(e.target.value)}>{campaign.characters.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>}
     </div>
+    {!!pins.length&&<div className="v-pins" aria-label="Fórmulas fixadas">
+      {pins.map(r=><button key={r.title} type="button" aria-pressed={active===r} title={r.title+' · '+r.formula+(r.dc?' · CD '+r.dc:'')+(secret||r.secret?' · Só mestre':' · Pública')}
+        onClick={()=>load(r)}>{r.secret||secret?<EyeOff/>:<Pin/>}<span>{r.title}</span></button>)}
+    </div>}
     <div className="dice-keyring">
       {[4,6,8,10,12,20,100].map(s=><button key={s} type="button" className="v-tray-die" aria-label={'Rolar d'+s}
         onClick={()=>launch('Dado d'+s,'1d'+s)}><PolyhedronShape die={{sides:s,value:s}} skin={char?.diceSkin||'gold'} displayValue={'d'+s} rolling={false}/></button>)}
@@ -95,14 +106,18 @@ export function DiceTray({storageKey,draft}:{storageKey:string;draft:{current:Tr
           validDiceFormula(formula)?'Use até 100 dados de 1 a 10.000 faces.':'Confira os sinais e os modificadores.'}
       </div>
       <div className="v-dice-actions">
-        <button type="button" aria-label="Fórmulas salvas" aria-expanded={list} onClick={()=>{show(!list);edit(undefined);warn('');confirm('');}}>
+        <button type="button" aria-label="Fórmulas salvas" aria-expanded={list} onClick={()=>{examine(false);show(!list);edit(undefined);warn('');confirm('');}}>
           <Bookmark/>Salvas · {recipes.length}</button>
         <button type="button" aria-label="Guardar fórmula" title="Guardar fórmula neste computador" disabled={!report}
-          onClick={()=>{name(active?.title||'');edit(active?.title||'');warn('');show(false);}}><Feather/></button>
+          onClick={()=>{examine(false);name(active?.title||'');edit(active?.title||'');warn('');show(false);}}><Feather/></button>
+        <button type="button" disabled={!report} aria-expanded={examining} aria-label="Comparar probabilidades" title="Comparar probabilidades"
+          onClick={()=>{show(false);edit(undefined);warn('');examine(!examining);}}><ChartColumn/></button>
         <button type="submit" className="v-dice-launch" disabled={!report} title="Revisar antes de rolar">
-          <Dices/><span>{active?.title||'Preparar'}</span></button>
+          {secret?<EyeOff/>:<Dices/>}<span>{active?.title||'Preparar'}</span></button>
       </div>
     </form>
+    {examining&&report&&<DiceOdds key={resolved+'|'+advantageMode+'|'+dc} formula={resolved} mode={advantageMode} dc={dc}
+      onApply={value=>{difficulty(String(value));examine(false)}} onCancel={()=>examine(false)}/>}
     {editing!==undefined&&<form className="v-dice-save" onSubmit={e=>{e.preventDefault();save();}}>
       <input autoFocus maxLength={40} placeholder="Nome da fórmula" aria-label="Nome da fórmula" value={title} onChange={e=>name(e.target.value)}/>
       <button type="submit" disabled={!title.trim()||!report}><Check/>{editing?'Atualizar':'Salvar'}</button>
@@ -116,6 +131,7 @@ export function DiceTray({storageKey,draft}:{storageKey:string;draft:{current:Tr
           <button onClick={()=>confirm('')}>Voltar</button>
           <button onClick={()=>persist(recipes.filter(f=>f!==r))}>Retirar</button></>:
           <><button onClick={()=>load(r)}>{r.secret&&<EyeOff/>}<span>{r.title}<small>{r.formula}{r.dc&&' · CD '+r.dc}</small></span></button>
+          <button type="button" aria-pressed={!!r.pinned} title={r.pinned?'Desafixar fórmula':'Fixar fórmula'} onClick={()=>pin(r)}><Pin/></button>
           <button title="Editar fórmula" onClick={()=>{load(r);edit(r.title);name(r.title);}}><Feather/></button>
           <button title="Retirar fórmula" onClick={()=>confirm(r.title)}><Trash2/></button></>}
       </div>)}
