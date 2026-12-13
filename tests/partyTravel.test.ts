@@ -149,3 +149,22 @@ test('A formação considera todas as casas da miniatura, as bordas e as superf�
   assert.throws(()=>plan([pin]),/indisponível/);
   assert.equal(plan([pin],false).placed[0].x,2);
 });
+
+import {readFormations,rotateFormation,shiftFormation} from '../src/components/stage/travelFormations';
+
+test('Giro de uma formação respeita a área das miniaturas e quatro giros restauram o início',()=>{
+  const origin={x:5,y:6};
+  const spots=[{heroId:'grande',x:6,y:7},{heroId:'pequeno',x:3,y:6}];
+  const sizes=new Map([['grande',2],['pequeno',1]]);
+  let rotated=rotateFormation(spots,origin,sizes);
+  assert.deepEqual(rotated,[{heroId:'grande',x:3,y:7},{heroId:'pequeno',x:5,y:4}]);
+  for(let i=0;i<3;i++)rotated=rotateFormation(rotated,origin,sizes);
+  assert.deepEqual(rotated,spots);
+  assert.deepEqual(shiftFormation(spots,origin,{x:0,y:0}),[{heroId:'grande',x:1,y:1},{heroId:'pequeno',x:-2,y:0}]);
+});
+test('Formações locais ignoram dados inválidos sem descartar modelos íntegros',()=>{
+  const valid={name:'Sentinelas',spots:[{heroId:'h',x:-1,y:0}]};
+  assert.deepEqual(readFormations(JSON.stringify([valid,null,{name:'fora',spots:[null]},
+    {name:'dupla',spots:[...valid.spots,...valid.spots]}])),[valid]);
+  assert.deepEqual(readFormations('incompleto'),[]);
+});

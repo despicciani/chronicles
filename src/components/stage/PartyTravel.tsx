@@ -5,6 +5,8 @@ import {planTravel,travelers,radarTravelers} from '../../shared/partyTravel';
 import {getEffectiveTerrainCells} from '../../shared/rulesEngine';
 import type {TacticalMap,TravelCommand} from '../../shared/types';
 import {TokenPortrait} from '../TokenPortrait';
+import {FormationBook} from './FormationBook';
+import {rotateFormation,shiftFormation} from './travelFormations';
 import './travel.css';
 
 type Point=TravelCommand['anchor'];
@@ -79,6 +81,7 @@ function TravelPlan({map,heroId,busy,setBusy,close}:{heroId?:string;map:Tactical
   }
   const view=heroId?'radar':(follow??(ids.length===choices.length && c.settings.mapViewMode!=='token-map'))?'follow-gm':'token-map';
   const [formation,reserve]=useState<NonNullable<TravelCommand['formation']>>([]);
+  const [linked,link]=useState(false);
   const [selected,select]=useState('');
   const [cursor,aim]=useState<Point>();
   const [conflict,warn]=useState('');
@@ -111,7 +114,10 @@ function TravelPlan({map,heroId,busy,setBusy,close}:{heroId?:string;map:Tactical
   function jump(p:Point){
     setError('');
     const point={x:p.x,y:p.y};
-    if(!selected){move(point);return;}
+    if(!selected){
+      if(linked)reserve(shiftFormation(formation,anchor,point));
+      move(point);return;
+    }
     const next=[...formation.filter(f=>f.heroId!==selected),{...point,heroId:selected}];
     try{
       planTravel(c,map.id,ids,anchor,view,avoid,next);
@@ -120,7 +126,9 @@ function TravelPlan({map,heroId,busy,setBusy,close}:{heroId?:string;map:Tactical
   }
   function toggle(id:string){
     choose('');
-    reserve(formation.filter(f=>f.heroId!==id));
+    const kept=formation.filter(f=>f.heroId!==id);
+    if(!kept.length)link(false);
+    reserve(kept);
     setIds(ids.includes(id)?ids.filter(x=>x!==id):[...ids,id]);
   }
   async function go(){
@@ -137,10 +145,15 @@ function TravelPlan({map,heroId,busy,setBusy,close}:{heroId?:string;map:Tactical
     <fieldset disabled={busy}>
       <aside>
         {!heroId&&<div><Users size={16}/> Viajantes · {party.length}/{choices.length}
-          {!!choices.length&&<button onClick={()=>{choose('');reserve([]);setIds(ids.length===choices.length?[]:choices.map(p=>p.hero.id));}}>
+          {!!choices.length&&<button onClick={()=>{choose('');link(false);reserve([]);setIds(ids.length===choices.length?[]:choices.map(p=>p.hero.id));}}>
             {ids.length===choices.length?'Limpar':'Todos'}</button>}</div>}
         {!choices.length&&heroId&&<p>O herói já chegou ou saiu da mesa. Confira o radar.</p>}
         {!choices.length&&!heroId&&<p>Nenhum herói disponível em outro mapa. Escolha outro destino ou coloque os heróis na mesa.</p>}
+        {!heroId&&!!party.length&&<FormationBook campaignId={c.id} ids={ids} anchor={anchor}
+          command={conflict||cursor?undefined:plan?.command} count={formation.length} linked={linked} link={link}
+          apply={spots=>{choose('');reserve(spots);link(true)}}
+          reset={()=>{choose('');reserve([]);link(false)}}
+          rotate={()=>{choose('');reserve(rotateFormation(formation,anchor,new Map(party.map(p=>[p.hero.id,p.token.size]))))}}/>}
         {choices.map(({hero,map:source,token,copies})=>{
           const i=party.findIndex(p=>p.hero.id===hero.id);
           const spot=formation.find(p=>p.heroId===hero.id);
@@ -160,9 +173,9 @@ function TravelPlan({map,heroId,busy,setBusy,close}:{heroId?:string;map:Tactical
             <option value="">Grupo · automático</option>
             {party.map(({hero},i)=><option key={hero.id} value={hero.id}>{i+1} · {hero.name}</option>)}
           </select></label>
-          {fixed&&<button type="button" onClick={()=>{reserve(formation.filter(p=>p!==fixed));choose('')}}>Soltar posição</button>}
-          {!!formation.length&&<button type="button" onClick={()=>{reserve([]);choose('')}}>Reagrupar todos</button>}
-          <p>{selected?(chosen&&chosen.token.size>1?'Marque o canto superior esquerdo da miniatura.':'Escolha uma casa. As posições fixas ficam em azul.'):formation.length?'Mover a entrada só altera as posições automáticas.':'Escolha um herói para fixar sua posição no mapa.'}</p>
+          {fixed&&<button type="button" onClick={()=>{if(formation.length===1)link(false);reserve(formation.filter(p=>p!==fixed));choose('')}}>Soltar posição</button>}
+          {!!formation.length&&<button type="button" onClick={()=>{link(false);reserve([]);choose('')}}>Reagrupar todos</button>}
+          <p>{selected?(chosen&&chosen.token.size>1?'Marque o canto superior esquerdo da miniatura.':'Escolha uma casa. As posições fixas ficam em azul.'):formation.length&&linked?'Mova o ponto de entrada para levar a formação junto.':formation.length?'Mover a entrada só altera as posições automáticas.':'Escolha um herói para fixar sua posição no mapa.'}</p>
         </section>}
         {party.some(p=>p.copies>1)&&<p className="v-voyage-warning">As cópias de cada viajante nos outros mapas serão reunidas em uma miniatura. Vale a da origem indicada.</p>}
         {heroId&&plan&&<div className="v-landing">
@@ -214,6 +227,15 @@ function TravelPlan({map,heroId,busy,setBusy,close}:{heroId?:string;map:Tactical
             {(plan?.destinationMap||map).tokens.map(t=><circle key={t.id} cx={t.x+t.size/2} cy={t.y+t.size/2}
               r={.4*t.size} fill="#111214" stroke={t.color} strokeWidth=".08" strokeDasharray={t.isHidden?'.2 .1':undefined}>
               <title>{t.name}</title></circle>)}
+            {!plan&&formation.map(p=>{
+              const i=party.findIndex(member=>member.hero.id===p.heroId);
+              if(i<0)return null;
+              const size=party[i].token.size||1;
+              return <g key={p.heroId} transform={'translate('+p.x+' '+p.y+')'}>
+                <rect width={size} height={size} fill="#70271d88" stroke="#ffa996" strokeWidth=".07" strokeDasharray=".16 .08"/>
+                <text textAnchor="middle" x={size/2} y={.7*size} style={{fontSize:(.57*size)+'px',fill:'#ffdbd0'}}>{i+1}</text>
+              </g>
+            })}
             {plan?.placed.map((t,i)=><g key={t.id} transform={'translate('+(t.x+t.size/2)+' '+(t.y+t.size/2)+')'}>
               <title>{t.name}</title>
               <circle r={.45*t.size} fill={formation.some(p=>p.heroId===party[i].hero.id)?"#8dd8ed":"#fae3a8"} stroke="#311e0a" strokeWidth=".08"/>
@@ -238,6 +260,7 @@ function TravelPlan({map,heroId,busy,setBusy,close}:{heroId?:string;map:Tactical
         <p>{view==='follow-gm'?'Todos seguem o mestre, inclusive quem ficar para trás.':'O mestre vai ao destino. Cada jogador acompanha o próprio token.'}</p></>}
         {!!hazards?.length&&<p className="v-voyage-warning">Superfície na chegada · {hazards.join(' / ')}</p>}
         {encounter?.active&&<p className="v-voyage-warning">Combate no destino · os viajantes entram na iniciativa.</p>}
+        {!plan&&formation.length>0&&<p>Confira a formação. Mova a formação ou reagrupe os heróis.</p>}
         {(conflict||error||preview.reason)&&<p role="alert">{conflict||error||preview.reason}</p>}
       </div>
       <button className="v-embark" disabled={busy||!plan||!!cursor||!!conflict} onClick={go}><Footprints size={18}/>{busy?'A caminho…':heroId?'Confirmar chegada':'Viajar com '+party.length}</button>

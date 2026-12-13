@@ -64,3 +64,16 @@
 .v-formation label{align-items:stretch;flex-direction:column;color:#e4be81}
 .v-voyage .v-formation select{width:100%;max-width:100%}
 .v-voyage .v-formation button{color:#9bdadf;margin-top:4px}
+
+.v-formations {border-block:1px solid #856c455e;background:linear-gradient(100deg,#4738224a,transparent);padding:6px;margin:6px 0 9px}
+.v-formations summary,.v-formations>div {display:flex;align-items:center;gap:6px}
+.v-formations summary {color:#ead1a0;cursor:pointer;font:600 14px var(--font-display);padding:4px}
+.v-formations summary::after {content:'+';margin-left:auto}
+.v-formations[open] summary::after{content:'−'}
+.v-formations>div button:first-child{flex:1;overflow-wrap:anywhere;color:#a2d9d6;text-align:left}
+.v-formations small{margin-left:auto;color:#c0b496}
+.v-formations form{margin:7px 0}
+.v-formations input:not([type=checkbox]){width:100%;min-width:0;padding:6px}
+.v-formations label{font-size:13px;margin:6px 4px}
+.v-formations input[type=checkbox]{accent-color:#accdc2}
+.v-formations p{font-size:12px;margin:4px}

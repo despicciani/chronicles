@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.96').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.97').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -189,11 +189,39 @@ app.whenReady().then(async () => {
     await keyboard('ArrowRight');await wait(100);
     assert.equal(await gm.run("document.querySelector('.v-embark').disabled"),true);
     await keyboard('Enter');await wait(100);
+    const book=async sel=>{await gm.run("document.querySelector('.v-formations "+sel+"').click()");await wait(100)};
+    await book('summary');
+    await gm.run("(()=>{const el=document.querySelector('.v-formations form input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'Sentinelas');el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await wait(120);await book('form button');
+    await until(()=>gm.run("!!document.querySelector('.v-formations small')"),'save formation');
+    await gm.run("document.querySelector('.v-voyage header button').click()");
+    await wait(150);
+    await gm.run("window.dispatchEvent(new CustomEvent('vigilia:travel',{detail:'gate95'}))");
+    await until(()=>gm.run("!!document.querySelector('.v-formations small')"),'reload formation');
+    await book('summary');await book('div button');
+    await book('div:last-of-type button');
+    await place(0,0);
+    assert.equal(await gm.run("document.querySelector('.v-embark').disabled"),true);
+    await place(9,5);
+    await until(()=>gm.run("!document.querySelector('.v-embark').disabled"),'move linked positions');
+    for(let i=0;i<3;i++){await gm.w.webContents.capturePage();await wait(150)}
+    fs.writeFileSync('release/previews/formation97.png',(await gm.w.webContents.capturePage()).toPNG());
     await gm.run("document.querySelector('.v-embark').click()");
     for(const client of [gm,player]){
       await until(()=>client.run("table.campaign.maps[1].tokens.length===2"),'formation sent');
-      assert.deepEqual(await client.run("table.campaign.maps[1].tokens.map(t=>[t.id,t.x,t.y])"),[['t0',13,7],['t1',6,4]]);
+      assert.deepEqual(await client.run("table.campaign.maps[1].tokens.map(t=>[t.id,t.x,t.y])"),[['t0',8,8],['t1',11,1]]);
     }
+    await until(()=>gm.run("!document.querySelector('.v-voyage')"),'arrival complete');
+    await gm.run("window.dispatchEvent(new CustomEvent('vigilia:travel',{detail:"+JSON.stringify(source)+"}))");
+    await until(()=>gm.run("document.querySelectorAll('button.v-passenger').length===2"),'other map');
+    await gm.run("document.querySelector('button.v-passenger').click()");
+    await book('summary');await book('div button');
+    assert.equal(await gm.run("document.querySelectorAll('.v-chart circle[fill=\"#8dd8ed\"]').length"),1);
+    assert.equal(await gm.run("document.querySelector('.v-passenger[aria-pressed=true] small').textContent.includes('19, 6')"),true);
+    await book('div button:nth-child(2)');await book('div button:nth-child(3)');
+    assert.equal(await gm.run("!!document.querySelector('.v-formations small')"),false);
+    await gm.run("document.querySelector('.v-voyage header button').click()");
+    console.log('PASS persistence, rotation, bounds, translation, subset in other map and preset deletion');
     console.log('PASS manual formation, hazard, overlap, release, roster order and exact positions on both screens');
     console.log('PASS Atlas return after individual transfer');
     console.log('PASS radar transfer preview, hazard avoidance, cancellation and individual travel');

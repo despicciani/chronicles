@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 97 · Formações salvas
+
+No Atlas, abra **Viagem do grupo → Formações**. Salvar registra todas as posições da prévia em relação à entrada. O modelo fica neste computador e pode ser usado em outros mapas da mesma campanha. Ao aplicar, só os viajantes presentes no modelo ganham posições fixas. Os demais continuam no automático.
+
+Use **Girar 90°** para girar as reservas no sentido horário. **Mover com a entrada** transporta as posições fixas ao escolher outro ponto. Se a formação não couber, ajuste o ponto ou use **Reagrupar**. Excluir um modelo preserva a disposição da viagem em andamento.
+
 ## Vigília 96 · Formação de chegada
 
 Na **Viagem do grupo**, escolha um herói em **Posicionar**. Clique na casa desejada ou use as setas e Enter no mapa. As miniaturas azuis têm posição fixa. As douradas procuram espaço ao redor do ponto de entrada. Para uma miniatura grande, marque a casa superior esquerda.
