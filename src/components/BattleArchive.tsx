@@ -1,3 +1,4 @@
+import {BattleRewards} from './BattleRewards';
 import {useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Trophy,X} from 'lucide-react';
@@ -30,6 +31,7 @@ export function BattleArchive({reports}:{reports:CombatMvpSummary[]}){
           <span>{current.enemiesDefeated} {current.enemiesDefeated===1?'inimigo derrotado':'inimigos derrotados'}</span>
         </div>
         <BattleReport key={current.id} summary={current} displayName={name=>name}/>
+        <BattleRewards key={current.id+'-xp'} id={current.id}/>
         <p>Registro ao fim do combate. O dano inclui PV temporários. A cura conta só os PV recuperados.</p>
       </article>
     </dialog>,document.body)}

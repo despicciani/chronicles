@@ -1,3 +1,4 @@
+import {withRewards} from '../src/shared/battleRewards';
 import type {CampaignState,CombatLogEntry,MapToken} from '../src/shared/types';
 import {buildCombatMvpSummary,type CombatStats} from '../src/shared/combatMvp';
 import {isTokenNameHiddenFromPlayers} from '../src/shared/rulesEngine';
@@ -62,5 +63,5 @@ export function finalizeReport(state:CampaignState){
   const report=buildCombatMvpSummary(state.combat,stats);
   report.enemiesDefeated=tokens.filter(t=>visible(t,state)&&t.hp<=0&&
     (t.faction==='enemy'||(!t.faction&&t.type==='monster'))&&state.combat.combatants.some(c=>c.tokenId===t.id)).length;
-  return {...report,endedAt:new Date().toISOString()};
+  return withRewards(state,report);
 }

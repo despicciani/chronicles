@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 88 · Experiência do combate
+
+O mestre pode conferir o XP e o nível de cada herói antes da entrega. Todos os heróis vivos são selecionados inicialmente, inclusive com 0 PV. Há atalhos para os participantes da iniciativa e para limpar a seleção.
+
+Uma entrega por encontro. O recibo permanece no placar e o mestre pode retomar entregas pendentes nos oito últimos resumos da Crônica. Os placares anteriores à Vigília 88 continuam disponíveis apenas para consulta.
+
 ## Vigília 87 · Memória dos combates
 
 O troféu da Crônica abre os oito últimos placares em modo de leitura. Cada registro é uma fotografia do encerramento. Na mesa conectada, o servidor credita os resultados confirmados de ataques, curas e magias aos participantes identificados. O dano inclui PV temporários e a cura respeita o máximo. Correções durante o encontro atualizam o placar.

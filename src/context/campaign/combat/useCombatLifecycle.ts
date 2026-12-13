@@ -1,3 +1,4 @@
+import {withRewards} from '../../../shared/battleRewards';
 import {closeEncounter} from '../../../shared/combatClosure';
 import {eventId} from '../../../utils/eventId';
 import { useCallback } from 'react';
@@ -113,7 +114,7 @@ export function useCombatLifecycle({
 
   const endCombatWithSummary = useCallback((expire?:string[]) => {
     if(!campaignRef.current.combat.active)return;
-    const summary = buildCombatMvpSummary(campaignRef.current.combat, combatStatsRef.current);
+    const summary = withRewards(campaignRef.current,buildCombatMvpSummary(campaignRef.current.combat, combatStatsRef.current));
 
     combatStatsRef.current = {};
     setOpportunityQueue([]);
@@ -121,7 +122,11 @@ export function useCombatLifecycle({
       socketRef.current.emit('opportunity:clear');
     }
 
-    updateCampaign(prev=>closeEncounter(prev,expire));
+    const local=!socketRef.current;
+    updateCampaign(prev=>{
+      const closed=closeEncounter(prev,expire);
+      return local?{...closed,battleReports:[summary,...(prev.battleReports??[])].slice(0,8)}:closed;
+    });
 
     if (!socketRef.current?.connected) {
       setActiveMvpSummary(summary);

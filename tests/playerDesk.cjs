@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.87').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.88').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -128,12 +128,35 @@ app.whenReady().then(async () => {
       await cl.run("table.dismissMvpSummary()");
       await until(()=>cl.run("!!document.querySelector('.archive-trophy')"),'archive');
       await cl.run("document.querySelector('.archive-trophy').click()");
-      assert.equal(await cl.run("document.querySelector('.battle-archive[open]').innerText.includes('XP')"),false);
+      assert.equal(await cl.run("!!document.querySelector('.battle-archive[open] .battle-pay')"),cl===gm);
     }
     assert.equal(await run("table.campaign.battleBooks"),undefined);
     for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(200)}
     fs.writeFileSync('release/previews/report87.png',(await gm.w.webContents.capturePage()).toPNG());
-    console.log('PASS player impact, ward, correction, capped healing and read-only report on both clients');
+    assert.equal(await run("table.campaign.battleReports[0].reward"),undefined);
+    const before=await run("table.campaign.characters.map(h=>h.xp||0)");
+    await gm.run("document.querySelector('.battle-archive .battle-pay').click()");
+
+    await until(()=>gm.run("!!document.querySelector('.battle-payout[open] .payout-heroes input')"),'select recipients');
+    await gm.run("document.querySelector('.battle-payout[open] .payout-presets button:last-child').click()");
+    assert.equal(await gm.run("document.querySelector('.battle-payout[open] footer button').disabled"),true);
+    await gm.run("document.querySelector('.battle-payout[open] .payout-heroes input').click()");
+    for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(200)}
+    fs.writeFileSync('release/previews/xp88.png',(await gm.w.webContents.capturePage()).toPNG());
+    await gm.run("(()=>{const b=document.querySelector('.battle-payout[open] footer button');b.click();b.click()})()");
+    const expected=[...before];expected[0]+=150;
+    for(const cl of [gm,player]){
+      await until(()=>cl.run("!!document.querySelector('.battle-archive .battle-paid')"),'receipt visible');
+      assert.deepEqual(await cl.run("table.campaign.characters.map(h=>h.xp||0)"),expected);
+      assert.equal(await cl.run("table.campaign.combatLog.filter(e=>e.category==='xp').length"),1);
+      assert.equal(await cl.run("!!document.querySelector('.battle-pay')"),false);
+    }
+    w.destroy();
+    const back=await open('player');
+    await until(()=>back.run("table.campaign.battleReports?.[0]?.reward?.paid?.amount===150"),'receipt after reconnect');
+    assert.deepEqual(await back.run("table.campaign.characters.map(h=>h.xp||0)"),expected);
+    assert.deepEqual(await back.run("table.campaign.battleReports[0].reward.participants"),[]);
+    console.log('PASS scored damage, capped healing, selective XP, double click and receipt on reconnect');
     return;
   }
   if(process.argv.includes('--closing')){

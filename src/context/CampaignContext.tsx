@@ -24,6 +24,7 @@ import { duelProjectile, completedStrike, weaponAccess, weaponAttackFormula } fr
 import { prepareMapArrival } from '../shared/mapArrival';
 import { compatibleVersion, TABLE_VERSION, versionMessage } from '../shared/version';
 import { findHelpRecipient, resolveJump } from '../shared/combatManeuvers';
+import {payBattle} from '../shared/battleRewards';
 import { applyXp, eligibleForPartyReward } from '../shared/partyRewards';
 import { applyDuelEffects, decideDefense, defenseOptions, type DefenseChoice } from '../shared/duelDefense';
 import { saveController, findShield, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../shared/tacticalSaves';
@@ -11016,13 +11017,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             } else if (command.kind === 'challenge' && !serverUrlRef.current) {
               applyChallengeCommand(campaignRef.current, command);
               updateCampaign(prev => applyChallengeCommand(prev, command));
+            } else if(command.kind==='battle-xp'&&!socket&&!serverUrlRef.current){
+              updateCampaign(prev=>payBattle(prev,command));
             } else if (command.kind === 'quest-complete' && !serverUrlRef.current) {
               updateCampaign(prev => completeQuest(prev, command.questId));
             } else if (command.kind === 'correct' && !serverUrlRef.current) {
               updateCampaign(prev => correctVitality(prev, command.entryId, command.revision, command.amount));
             } else throw new Error('A sala está desconectada.');
           } catch (error) {
-            if(command.kind==='deploy'||command.kind==='travel'||command.kind==='vault-balance'||command.kind==='vault-access')throw error;
+            if(command.kind==='battle-xp'||command.kind==='deploy'||command.kind==='travel'||command.kind==='vault-balance'||command.kind==='vault-access')throw error;
             await openAlertDialog(error instanceof Error ? error.message : 'Verifique a conexão e o histórico.', 'Comando da mesa');
           }
         },

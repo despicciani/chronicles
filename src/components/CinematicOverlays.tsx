@@ -1,3 +1,4 @@
+import {BattleRewards} from './BattleRewards';
 import {FallPanel} from './FallPanel';
 import {CounterspellPanel} from './CounterspellPanel';
 import { BattleReport } from './BattleReport';
@@ -69,7 +70,7 @@ export const CinematicOverlays: React.FC = () => {
     dismissRestBanner,
     activeMvpSummary,
     dismissMvpSummary,
-    awardXp,
+
     viewedMapId,
     mapBannerName,
     dismissMapBanner,
@@ -82,7 +83,7 @@ export const CinematicOverlays: React.FC = () => {
     'submitSkillCheckResult', 'dismissSkillCheck', 'activeCutIn', 'dismissCutIn',
     'activeBlackFlash', 'dismissBlackFlash', 'activeExecution', 'dismissExecution', 'sendRoll', 'openManualRoll', 'recentRollToasts', 'dismissRollToast',
     'activeReward', 'dismissReward', 'activeThemeBanner', 'activeRestBanner', 'dismissRestBanner',
-    'activeMvpSummary', 'dismissMvpSummary', 'awardXp', 'viewedMapId', 'mapBannerName', 'dismissMapBanner',
+    'activeMvpSummary', 'dismissMvpSummary', 'viewedMapId', 'mapBannerName', 'dismissMapBanner',
     'announceBoss', 'resolveAssetUrl', 'screenShakeActive',
     'triggerScreenShake'
   );
@@ -183,8 +184,6 @@ export const CinematicOverlays: React.FC = () => {
   const activeBoss = campaign.activeBoss;
   const [bossMinimized, setBossMinimized] = useState(false);
   const [skillCheckMinimized, setSkillCheckMinimized] = useState(false);
-  const [mvpXpInput, setMvpXpInput] = useState('150');
-  const [mvpXpDelivered, setMvpXpDelivered] = useState(false);
   const [cutInEdgeFlashColor, setCutInEdgeFlashColor] = useState<string | null>(null);
   const prevCutInRef = useRef<typeof activeCutIn>(null);
   const cutInFlashTimerRef = useRef<number | null>(null);
@@ -222,9 +221,7 @@ export const CinematicOverlays: React.FC = () => {
     setSkillCheckMinimized(false);
   }, [activeSkillCheck?.id]);
 
-  useEffect(() => {
-    setMvpXpDelivered(false);
-  }, [activeMvpSummary?.id]);
+
 
   // Allow Escape key to skip/close active cinematic modals
   useEffect(() => {
@@ -540,37 +537,7 @@ export const CinematicOverlays: React.FC = () => {
               <BattleReport key={activeMvpSummary.id} summary={activeMvpSummary} displayName={name => maskHiddenNameForRole(name, role, campaign)}/>
               {/* Footer */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                {role === 'gm' ? (
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="number"
-                      min={0}
-                      step={25}
-                      value={mvpXpInput}
-                      onChange={(e) => setMvpXpInput(e.target.value)}
-                      disabled={mvpXpDelivered}
-                      className="rpg-input w-20 py-1 px-2 text-xs font-mono-dice text-center"
-                      placeholder="XP" aria-label="XP por herói"
-                      title="Quantidade de XP para entregar ao grupo"
-                    />
-                    <button
-                      type="button"
-                      disabled={mvpXpDelivered || Math.max(0, Number(mvpXpInput) || 0) <= 0}
-                      onClick={() => {
-                        const amount = Math.max(0, Math.floor(Number(mvpXpInput) || 0));
-                        if (amount > 0) {
-                          awardXp('all', amount);
-                          setMvpXpDelivered(true);
-                        }
-                      }}
-                      className="rpg-card px-2.5 py-1.5 rounded-md text-[11px] font-display font-bold text-amber-200 hover:border-amber-400 cursor-pointer disabled:opacity-45"
-                    >
-                      {mvpXpDelivered ? '✓ XP Entregue' : 'Entregar XP ao Grupo'}
-                    </button>
-                  </div>
-                ) : (
-                  <div />
-                )}
+                <BattleRewards key={activeMvpSummary.id} id={activeMvpSummary.id}/>
                 <button
                   type="button"
                   onClick={dismissMvpSummary}

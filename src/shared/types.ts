@@ -1586,7 +1586,9 @@ export interface QuestEntry {
   createdAt: string;
 }
 
+export type BattlePayment={kind:'battle-xp';reportId:string;heroIds:string[];amount:number;preview:string};
 export interface CombatMvpSummary {
+  reward?:{eligible:string[];participants:string[];paid?:{amount:number;recipients:{name:string;level:number;before:number}[]}};
   endedAt?:string;
   id: string;
   rounds: number;
@@ -1647,6 +1649,7 @@ export interface TravelCommand {
 }
 
 export type GmTableCommand =
+  | BattlePayment
   | {kind:'vault-access'; unlocked:boolean}
   | {kind:'vault-balance'; gold:number; previous:number}
   | TravelCommand

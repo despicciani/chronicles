@@ -83,3 +83,46 @@ test('a long fight keeps totals after older receipts roll off the Chronicle',()=
   assert.equal(finalizeReport(state).totalHealingDone,280);
   assert.equal(state.battleBooks?.[0].receipts.length,120);
 });
+
+import {battlePreview,payBattle,withRewards} from '../src/shared/battleRewards';
+import type {BattlePayment} from '../src/shared/types';
+
+test('downed heroes earn battle XP, dead heroes cannot and the report pays once',()=>{
+  const state=campaignFixture();
+  const [hero,dead]=state.characters;
+  hero.hp=0;
+  hero.level=1;
+  hero.xp=290;
+  state.settings.xpThresholds=[0,300,900];
+  dead.deathSaves={successes:0,failures:3};
+  const report=withRewards(state,buildCombatMvpSummary(state.combat,{}));
+  state.battleReports=[report];
+  const plan=battlePreview(state,report,[hero.id],20);
+  assert.equal(plan.recipients[0].level,2);
+  assert.equal(battlePreview(state,report,[dead.id],20).valid,false);
+  const cmd:BattlePayment={kind:'battle-xp',reportId:report.id,heroIds:[hero.id],amount:20,preview:plan.stamp};
+  const next=payBattle(state,cmd);
+  assert.equal(next.characters[0].level,2);
+  assert.equal(next.characters[0].xp,310);
+  assert.equal(next.characters[0].hp,0);
+  assert.equal(next.characters[1].xp,dead.xp);
+  assert.equal(payBattle(next,cmd),next);
+  assert.equal(payBattle(next,{...cmd,amount:200}),next);
+});
+
+test('changed previews, duplicate recipients, expired reports and legacy reports cannot pay',()=>{
+  const state=campaignFixture();
+  const hero=state.characters[0];
+  const report=withRewards(state,buildCombatMvpSummary(state.combat,{}));
+  state.battleReports=[report];
+  const plan=battlePreview(state,report,[hero.id],150);
+  const cmd:BattlePayment={kind:'battle-xp',reportId:report.id,heroIds:[hero.id],amount:150,preview:plan.stamp};
+  assert.throws(()=>payBattle(state,{...cmd,heroIds:[hero.id,hero.id]}));
+  assert.throws(()=>payBattle(state,{...cmd,amount:1.5}));
+  hero.xp=(hero.xp??0)+10;
+  assert.throws(()=>payBattle(state,cmd));
+  state.battleReports=[{...report,reward:undefined}];
+  assert.throws(()=>payBattle(state,cmd));
+  state.battleReports=[];
+  assert.throws(()=>payBattle(state,cmd));
+});

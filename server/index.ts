@@ -1,3 +1,4 @@
+import {payBattle} from '../src/shared/battleRewards';
 import {creditImpact,reviseCredit,finalizeReport} from './battleRecord';
 import { advanceTimers } from '../src/shared/effectClock';
 import { validWave } from '../src/shared/surfaceWave';
@@ -221,6 +222,8 @@ function sanitizeCampaignForPlayer(
   return {
     ...state,
     battleBooks: undefined,
+    battleReports:state.battleReports?.map(report=>({...report,reward:report.reward?.paid?
+      {eligible:[],participants:[],paid:report.reward.paid}:undefined})),
     combatLog: playerHistory(state),
     pausedMapCombats: undefined,
     savedEncounters: [],
@@ -1904,6 +1907,8 @@ io.on('connection', (socket) => {
           activeSkillCheck = null;
           broadcastSkillCheck();
         }
+      } else if (cmd.kind === 'battle-xp') {
+        campaignState=payBattle(campaignState,cmd);
       } else if (cmd.kind === 'quest-complete') {
         campaignState = completeQuest(campaignState,cmd.questId);
       } else if (cmd.kind === 'correct') {
@@ -2359,7 +2364,7 @@ io.on('connection', (socket) => {
       } else {
         broadcastCampaignUpdated(socket.id);
       }
-      if(report)io.emit('combat:mvp-summary',report);
+      if(report)io.emit('combat:mvp-summary',{...report,reward:undefined});
       if(announce)io.emit('initiative:ceremony',{id:opened.openingId,mapId:campaignState.activeMapId});
       persistState().catch((err) => {
         console.error('[SERVER] Erro ao salvar em campaign:patch:', err);
