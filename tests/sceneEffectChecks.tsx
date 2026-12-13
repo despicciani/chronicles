@@ -2,6 +2,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CampaignBindingsProvider } from '../src/context/campaign/useCampaign';
 import type { CampaignContextValue } from '../src/context/campaign/types';
+import {ProjectileVfxCanvas} from '../src/components/ProjectileVfxCanvas';
 import { SceneEffectLayer } from '../src/components/stage/SceneEffectLayer';
 import { drawSupportImpact } from '../src/components/stage/drawSupportImpact';
 import { showSceneEffect, tokenCenter, type SceneEffect } from '../src/shared/sceneEffects';
@@ -72,6 +73,31 @@ export async function checkSceneEffects(check: (value: boolean, label: string) =
     await act(async () => root.render(bindings([{...hero, concentratingSpell:null}])));
     await act(async () => frame());
     check(!!host.querySelector('circle') && !host.querySelector('circle[stroke-dasharray]'), 'natural expiry dissolves without the broken-concentration mark');
+    const strikes=[8,288].map((x,i)=>({
+      id:'pair-'+i,mapId:'big',fromX:x-.5,fromY:x+.5,toX:x+.5,toY:x+.5,flightMs:360,
+      kind:'slash' as const,melee:i?'hammer' as const:'dagger' as const
+    }));
+    const board=(id:string,px:number)=><ProjectileVfxCanvas projectiles={strikes}
+      mapId={id} cellPx={px} gridWidth={300} gridHeight={300}/>;
+    const layers=()=>Array.from(host.querySelectorAll<HTMLCanvasElement>('canvas:not([hidden])'));
+    await act(async()=>root.render(board('big',48)));
+    frame(360);
+    const drawn=layers();
+    check(drawn.length===2&&drawn.every(c=>c.width===672&&c.height===576),
+      'two distant hits on a 14400 px map retain two physical pixels per screen pixel');
+    check(drawn.every(c=>{
+      const data=c.getContext('2d')!.getImageData(0,0,c.width,c.height).data;
+      return data.some((channel,i)=>i%4===3&&channel>200);
+    }),'both local canvases contain visible silhouettes at contact');
+    await act(async()=>root.render(board('big',72)));
+    frame(370);
+    check(layers().every((c,i)=>parseFloat(c.style.left)===(strikes[i].fromX-3)*72),
+      'zoom keeps simultaneous hits anchored at their map coordinates');
+    await act(async()=>root.render(board('other',72)));
+    check(layers().length===0,'switching maps hides the previous strikes immediately');
+    await act(async()=>root.render(board('big',48)));
+    frame(1400);
+    check(layers().length===0&&drawn.every(c=>c.width===1&&c.height===1),'idle canvases release their backing stores');
   } finally {
     await act(async () => root.unmount());
     window.requestAnimationFrame = originalFrame;

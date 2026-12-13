@@ -131,11 +131,11 @@ test('NPC e monstro seguem alcance editado da arma e habilidade mesmo com cópia
   }
 });
 
-test('Machado e punho atingem o aro, sem atravessar o centro nem deixar transformação no próximo efeito',()=>{
+test('Os sete golpes corpo a corpo atingem o aro, sem atravessar o centro nem deixar transformação no próximo efeito',()=>{
   const old=Object.getOwnPropertyDescriptor(globalThis,'Path2D');
   if(!old)Object.defineProperty(globalThis,'Path2D',{value:class{},configurable:true});
   try{
-    for(const melee of ['axe','fist'] as const)for(const outcome of [undefined,'miss','block'] as const){
+    for(const melee of [undefined,'axe','fist','dagger','hammer','staff','thrust'] as const)for(const outcome of [undefined,'miss','block'] as const){
       for(const [dx,dy] of [[1,0],[-1,0],[0,1],[-1,-1]]){
         const anim=projectileAnimation({id:'teste',mapId:'p',fromX:4,fromY:4,toX:4+dx,toY:4+dy,kind:'slash',
           targetSize:1,flightMs:360,melee,outcome},0);
@@ -156,4 +156,24 @@ test('Machado e punho atingem o aro, sem atravessar o centro nem deixar transfor
       }
     }
   }finally{if(!old)Reflect.deleteProperty(globalThis,'Path2D');}
+});
+
+import {impactRegions,layerLimit} from '../src/components/stage/impactBounds';
+
+test('O desenho agrupa impactos próximos, cobre magias altas e limita a memória em mapas grandes',()=>{
+  const shots=Array.from({length:12},(_,i)=>projectileAnimation({
+    id:'pair'+i,mapId:'arena',kind:'radiant',fromX:10+i*70,fromY:20+i*40,
+    toX:11+i*70,toY:20+i*40
+  },0));
+  const group=impactRegions([shots[0],shots[0]],48,1000,1000,1);
+  assert.equal(group.length,1);
+  assert.ok(group[0].top<=15.5*48);
+  const all=impactRegions(shots,150,1000,1000,2);
+  assert.ok(all.length<=layerLimit);
+  assert.equal(all.flatMap(r=>r.events).length,shots.length);
+  assert.ok(all.reduce((sum,r)=>sum+r.pixelsX*r.pixelsY,0)<=4096**2);
+  for(const r of all)for(const {proj:p} of r.events){
+    assert.ok(r.left<=p.fromX*150&&r.left+r.width>=p.toX*150);
+    assert.ok(r.top<=(p.toY-4.5)*150&&r.top+r.height>=p.toY*150);
+  }
 });

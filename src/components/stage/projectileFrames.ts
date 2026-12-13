@@ -1,7 +1,7 @@
 import type { MapProjectileVfx, ProjectileVfxKind } from '../../shared/types';
 import { elementalBurst, metalImpact, spellFlight, light } from './combatLight';
-import {heavyFigure,heavyImpact} from './heavyContact';
-import { meleeFigure, shotFigure } from './strikeSilhouettes';
+import {meleeBurst,meleeMotion,recoveryTime} from './meleeMotion';
+import { shotFigure } from './strikeSilhouettes';
 import { drawSupportImpact } from './drawSupportImpact';
 export interface ActiveAnim {
   proj: MapProjectileVfx;
@@ -130,9 +130,9 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
   const side = seed % 2 ? 1 : -1;
   const targetPx = (proj.targetSize || 1) * cellPx;
   const miss = proj.outcome === 'miss' ? side * targetPx * 0.72 : 0;
-  const heavy=strike.kind==='slash'&&(strike.melee==='axe'||strike.melee==='fist')?strike.melee:undefined;
+  const melee=strike.kind==='slash'?(strike.melee??'blade'):undefined;
   const stop = proj.outcome === 'block' ? targetPx * 0.45 :
-    heavy&&!proj.outcome?targetPx*.36:0;
+    melee&&!proj.outcome?targetPx*.36:0;
   const x2 = proj.toX * cellPx - Math.sin(incoming) * miss - Math.cos(incoming) * stop;
   const y2 = proj.toY * cellPx + Math.cos(incoming) * miss - Math.sin(incoming) * stop;
   const dx = x2 - x1;
@@ -154,34 +154,14 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
   }
 
   // Keep the same silhouette through contact, a glancing miss and a rebound.
-  const recovery=heavy?Math.min(impactMs,strike.outcome==='block'?290:225):strike.outcome?impactMs:180;
+  const recovery=melee?Math.min(impactMs,recoveryTime(melee,strike.outcome==='block')):strike.outcome?impactMs:180;
   const after=Math.max(0,(elapsed-flightMs)/recovery);
-  if(heavy&&after<1){
-    ctx.save();
-    ctx.translate(x2,y2);ctx.rotate(incoming);ctx.scale(cellPx,cellPx);
-    heavyFigure(ctx,heavy,Math.min(1,Math.max(0,elapsed/flightMs)),after,incoming,
-      strike.outcome==='block',strike.outcome==='miss');
-    ctx.restore();
-    if(elapsed<flightMs){ctx.restore();return;}
-  }else if (strike.kind==='slash' && after<1) {
-    const flight=Math.min(1,Math.max(0,elapsed/flightMs));
-    const blocked=strike.outcome==='block';
-    const tip=strike.outcome==='miss' ? -1.1+1.45*flight+.83*after :
-      -1.05*(1-flight**2)-(blocked?.56*Math.sin(after*Math.PI/2):.45*after**2);
+  if(melee&&after<1){
     ctx.save();
     ctx.translate(x2,y2);
     ctx.rotate(incoming);
     ctx.scale(cellPx,cellPx);
-    ctx.globalAlpha=Math.min(1,flight*6)*(1-after**1.5);
-    ctx.translate(tip,0);
-    if(blocked)ctx.rotate(side*.48*after);
-    if(!strike.outcome && !after)light(ctx,0,0,.25,'#ffcf8d',.6);
-    ctx.fillStyle=strike.outcome?'#b7cbd4':'#ffda93';
-    if(!after)for(const d of [-1,1]){
-      ctx.beginPath();
-      ctx.moveTo(-.16,d*.085);ctx.lineTo(-.87,d*.085);ctx.lineTo(-.34,d*.102);ctx.fill();
-    }
-    meleeFigure(ctx,strike.melee);
+    meleeMotion(ctx,melee,Math.min(1,Math.max(0,elapsed/flightMs)),after,incoming,strike.outcome);
     ctx.restore();
     if(elapsed<flightMs){ctx.restore();return;}
   }
@@ -339,11 +319,11 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
       ctx.fillStyle = orbGrad;
       ctx.fill();
     }
-  } else if(heavy&&proj.kind==='slash'&&proj.outcome!=='miss'){
+  } else if(melee&&proj.kind==='slash'&&proj.outcome!=='miss'){
     ctx.translate(x2,y2);ctx.rotate(incoming);
     const size=cellPx*(proj.isCrit?1.32:1);
     ctx.scale(size,size);
-    heavyImpact(ctx,heavy,(elapsed-flightMs)/impactMs,seed,proj.outcome==='block');
+    meleeBurst(ctx,melee,(elapsed-flightMs)/impactMs,seed,proj.outcome==='block');
   } else if (proj.outcome) {
     if (proj.outcome === 'block') {
       const progress = (elapsed - flightMs) / impactMs;

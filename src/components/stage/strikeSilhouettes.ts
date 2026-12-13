@@ -22,31 +22,10 @@ export function meleeFigure(c:Pen,style:MapProjectileVfx['melee']){
   c.scale(.01,.01);
   if(style==='fist')gauntlet(c);
   else if(style==='axe')crescent(c);
-  else if(!style || style==='dagger'){
-    if(style==='dagger')c.scale(.61,1.18);
-    draw(c,[
-      [outline,'M-114 -5H-85V-14H-77V-5L-23 -6 0 0 -23 6 -77 5V14H-85V5H-114Z'],
-      [leather,'M-111 -3H-80V3H-111Z'],
-      [steel,'M-80 -3L-22 -4 0 0 -22 4 -80 3Z'],
-      [edge,'M-80 -3L-22 -4 0 0 -80 0Z'],
-      [gold,'M-85 -13L-79 -10 -79 10 -85 13Z M-115 0L-109 -6 -104 0 -109 6Z']
-    ]);
-  }else{
-    const start=style==='hammer'?-10:-4;
-    c.fillStyle=outline;c.fillRect(-103,-4,103+start,8);
-    c.fillStyle=leather;c.fillRect(-102,-3,102+start,6);
-    c.fillStyle=gold;c.fillRect(-102,-3,102+start,1.8);
-    for(const x of [-98,-78,-38,-32])c.fillRect(x,-4,3,8);
-    if(style==='hammer')draw(c,[
-      [outline,'M-28 -18H-2V18H-28Z'],[steel,'M-24 -15H-4V15H-24Z'],
-      [edge,'M-8 -14H-2V14H-8Z M-25 -15H-8V-12H-25Z'],
-      [outline,'M-22 0L-16 -9 -10 0 -16 9Z'],[gold,'M-20 0L-16 -5 -12 0 -16 5Z']
-    ]);
-    else if(style==='staff'){
-      light(c,-9,0,26,'#9c76ff',.68);
-      draw(c,[[gold,'M-29 0L-8 -12 -1 0 -8 12Z'],['#764bb4','M-23 0L-9 -8 0 0 -9 8Z'],[edge,'M-18 0L-9 -6 0 0Z']]);
-    }else draw(c,[[steel,'M-34 0L-21 -8 0 0 -21 8Z'],[edge,'M-34 0L-21 -8 0 0Z'],['#cb4543','M-36 1L-58 10 -46 11 -54 17 -34 6Z']]);
-  }
+  else if(style==='hammer')maul(c);
+  else if(style==='thrust')lance(c);
+  else if(style==='staff')sceptre(c);
+  else blade(c,style==='dagger');
   c.restore();
 }
 
@@ -131,4 +110,76 @@ function gauntlet(c:Pen){
     ]);
     c.restore();
   }
+}
+
+function maul(c:Pen){
+  draw(c,[
+    [outline,'M-39 -26L-24 -27L-25 32L-30 72L-40 79L-48 71L-40 26Z'],
+    [leather,'M-35 -18H-28L-29 29L-34 70L-44 71L-36 23Z'],
+    [gold,'M-36 17H-28L-29 28L-37 32Z M-45 66L-32 68L-40 76L-46 71Z'],
+    ['#452530','M-38 34L-30 35L-35 65L-44 64Z'],
+    ['#b36c44','M-39 36L-31 41L-32 45L-40 39Z M-41 46L-33 51L-34 55L-42 49Z M-43 56L-35 61L-36 65L-44 59Z'],
+    [outline,'M-66 -16L-59 -23H-47L-42 -18H-21L-16 -25H-6L0 -20V20L-6 25H-16L-21 18H-43L-47 22H-61L-66 15Z'],
+    ['#39495e','M-63 -15L-57 -20H-50L-45 -15H-19L-13 -21H-6L-3 -17V17L-7 21H-14L-19 15H-45L-50 19H-58L-63 13Z'],
+    [steel,'M-62 -14L-56 -19H-51L-44 -15H-19L-14 -21H-6L-3 -16L-11 -10L-21 -8H-43L-49 -10L-56 -8Z'],
+    [edge,'M-62 -14L-57 -19H-52L-47 -15L-55 -16Z M-46 -15H-19L-22 -12H-41Z M-12 -20H-6L-3 -17V16L-9 22L-7 -14Z'],
+    ['#142036','M-63 8L-56 14L-48 8L-43 10H-22L-15 7V18L-20 14H-45L-51 18H-58L-63 13Z'],
+    ['#bc8145','M-51 -20H-46V19H-51Z M-19 -19H-14V21H-19Z M-48 0L-33 -19L-17 0L-33 19Z'],
+    ['#ffe599','M-51 -20H-47V-5H-51Z M-19 -18H-15V-3H-19Z M-48 0L-33 -19L-17 0L-33 -12Z'],
+    [outline,'M-43 0L-33 -12L-22 0L-33 12Z'],
+    ['#e37138','M-40 0L-33 -8L-26 0L-33 8Z'],
+    ['#fff4b4','M-37 0L-33 -7L-31 0L-33 5Z']
+  ]);
+}
+
+function blade(c:Pen,short:boolean){
+  if(short){
+    draw(c,[
+      [outline,'M-75 0L-68 -8L-62 -5H-52L-52 -16L-44 -13L-38 -7L-26 -10L0 0L-35 9L-43 8L-49 15L-54 17L-52 5H-62L-68 8Z'],
+      ['#4f8c91','M-46 -4L-26 -7L0 0L-32 6L-46 4Z'],
+      ['#ccfff2','M-46 -4L-26 -7L0 0L-34 -1L-42 2Z M-34 5L0 0L-19 4Z'],
+      ['#552741','M-67 -3H-48V3H-67Z'],
+      [gold,'M-73 0L-68 -5L-63 0L-68 5Z M-50 -13L-41 -7L-39 4L-51 14L-46 3Z M-61 -3H-58V3H-61Z'],
+      ['#145c63','M-51 0L-44 -7L-37 0L-44 7Z'],
+      ['#8effd2','M-49 0L-44 -4L-39 0L-44 4Z']
+    ]);
+    return;
+  }
+  draw(c,[
+    [outline,'M-106 0L-97 -8L-89 -5H-75L-82 -19L-73 -17L-63 -9L-55 -12L-47 -8L-22 -6L0 0L-22 6L-47 8L-55 12L-63 9L-73 17L-82 19L-75 5H-89L-97 8Z'],
+    ['#73402e','M-96 -3H-66V3H-96Z'],
+    [steel,'M-64 -5L-55 -9L-47 -5L-22 -4L0 0L-22 4L-47 5L-55 9L-64 5Z'],
+    [edge,'M-64 -5L-55 -9L-47 -5L-22 -4L0 0H-64Z'],
+    ['#425472','M-61 0H-15L-54 4Z'],
+    ['#fff8d3','M-57 -2L-12 0L-57 2Z'],
+    ['#c48648','M-78 -16L-64 -8V8L-78 16L-72 5V-5Z M-103 0L-97 -6L-91 0L-97 6Z M-90 -4L-86 -4L-88 4H-92Z M-81 -4H-77L-79 4H-83Z'],
+    [gold,'M-78 -16L-60 -5L-58 0H-71Z M-78 16L-67 2L-60 5Z M-103 0L-97 -6L-97 1Z'],
+    [outline,'M-77 0L-67 -9L-57 0L-67 9Z'],
+    ['#f49258','M-73 0L-67 -5L-61 0L-67 5Z']
+  ]);
+}
+
+function lance(c:Pen){
+  draw(c,[
+    [outline,'M-108 -5H-46L-39 -9L-31 -7L-24 -12L0 0L-24 12L-31 7L-39 9L-46 5H-108Z'],
+    [leather,'M-106 -3H-40V3H-106Z'],
+    [gold,'M-106 -3H-40V-1H-106Z M-45 -6H-39V6H-45Z M-36 -6H-33V6H-36Z'],
+    [steel,'M-31 0L-24 -9L0 0L-24 9Z'],
+    [edge,'M-31 0L-24 -9L0 0Z'],
+    ['#38516c','M-29 0L-23 5L-10 1Z'],
+    ['#872032','M-47 1Q-58 17 -85 15L-72 11L-78 7Q-61 10 -51 2Z'],
+    ['#ef6856','M-47 1Q-59 7 -64 12L-50 7Z M-47 -3H-53V5H-47Z']
+  ]);
+}
+
+function sceptre(c:Pen){
+  draw(c,[
+    [outline,'M-94 -5H-53L-44 -10L-39 -6L-29 -16L-10 -19L-16 -12L0 0L-16 12L-10 19L-29 16L-39 6L-44 10L-53 5H-94Z'],
+    ['#785078','M-93 -3H-40V3H-93Z'],
+    [gold,'M-93 -3H-40V-1H-93Z M-55 -6H-50V6H-55Z M-46 -7H-42V7H-46Z'],
+    ['#c5905a','M-42 0L-30 -13L-14 -16L-29 -8L-33 0L-29 8L-14 16L-30 13Z'],
+    ['#9853d0','M-34 0L-19 -10L-2 0L-19 10Z'],
+    ['#ebd2ff','M-34 0L-19 -10L-2 0L-21 -4Z M-25 0L-19 -4L-13 0L-19 5Z']
+  ]);
+  light(c,-18,0,22,'#d1afff',.45);
 }

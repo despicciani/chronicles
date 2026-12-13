@@ -8550,7 +8550,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
               canSee={tok => role === 'gm' || ((!tok.isHidden || !!myCharacter && !!tok.visibleToCharacterIds?.includes(myCharacter.id)) &&
                 canSeeFootprint(tok, tok.size, !!myCharacter && tok.referenceId === myCharacter.id))}/>
             <ProjectileVfxCanvas
-              projectiles={projectileVfx.filter((p) => p.mapId === activeMap.id)}
+              mapId={activeMap.id} projectiles={projectileVfx}
               cellPx={cellPx}
               gridWidth={activeMap.gridWidth}
               gridHeight={activeMap.gridHeight}

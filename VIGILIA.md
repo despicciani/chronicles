@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 166 · Sete formas de atacar
+
+Na mesa, o martelo comprime o impacto em anéis e a adaga faz uma estocada curta em verde-jade. Uma fita vermelha acompanha a lança, o cajado solta fragmentos violetas e a espada deixa faíscas de bronze. Junto com o machado e o punho, cada golpe tem seu próprio tempo de preparação, contato e recuo. O traçado continua reto.
+
+Em mapas grandes, o jogo desenha os efeitos perto dos golpes e reúne os que acontecem próximos. Até quatro regiões podem ser desenhadas separadamente. Trajetórias muito longas ou muitos golpes espalhados podem reduzir a resolução dos efeitos para limitar o uso de memória. Quando o último efeito termina, o desenho para.
+
 ## Vigília 165 · Machado e punho
 
 - No mapa, o machado ganha cabo inclinado, gume de prata, reflexo em movimento e um impacto que solta fagulhas. O punho usa uma manopla articulada, com arrancada curta, compressão e duas ondas de ar.
