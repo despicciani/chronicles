@@ -6,6 +6,7 @@ import {RescueButton} from './Rescue';
 import './stage/map-labels.css';
 import {DeploymentLayer} from './stage/DeploymentLayer';
 import {useNameplates} from './stage/useNameplates';
+import {StealthWatch} from './stage/StealthWatch';
 import {CarriedAura,LightSelector,LightShortcut} from './stage/CarriedLight';
 import {LampAura,LampGlyph,MapLamp,LampInfo} from './stage/MapLamp';
 import {lampRadius} from '../shared/mapLighting';
@@ -145,7 +146,7 @@ import {
   areaPlacement, getCastAreaTargets, getSpellAreaCells,
   templateLineWidth,
   areTokensAllied,
-  getTokenPassivePerception,
+
   isTokenHostileTo,
   isTokenIncapacitated,
   isTokenNameHiddenFromPlayers,
@@ -6666,10 +6667,9 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                           (tok.referenceId === myCharacter.id ||
                             tok.type === 'character'))) && (
                         <span
-                          className="text-[8px] px-1 rounded bg-purple-950/90 text-purple-200 border border-purple-400/65 font-mono-dice"
-                          title={`Furtivo (Resultado: ${tok.stealthTotal})`}
+                          className="v-veil" title={'Furtividade '+tok.stealthTotal}
                         >
-                          Furtivo {tok.stealthTotal}
+                          <EyeOff size={11}/> {tok.stealthTotal}
                         </span>
                       )}
                     {tok.isHidden && role === 'gm' && (
@@ -7262,70 +7262,10 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       {(role==='gm'||linkedChar&&linkedChar.id===myCharacter?.id||myCharacter&&tok.controlledByCharacterId===myCharacter.id)&&
                         <LightSelector map={activeMap} token={tok}/>}
 
-                      {/* Real Stealth Breakdown vs Passive Perception + 1-click Reveal */}
-                      {tok.stealthTotal != null &&
-                        (role === 'gm' ||
-                          (myCharacter &&
-                            tok.type === 'character' &&
-                            tok.referenceId === myCharacter.id)) && (() => {
-                          const hostiles = activeMap.tokens.filter(
-                            (o) =>
-                              o.id !== tok.id &&
-                              o.hp > 0 &&
-                              !o.isHidden &&
-                              isTokenHostileTo(tok, o, campaign.npcs)
-                          );
-                          const undetected = hostiles.filter(
-                            (o) => !doesObserverDetectStealthedToken(o, tok, campaign)
-                          );
-                          const detected = hostiles.filter((o) =>
-                            doesObserverDetectStealthedToken(o, tok, campaign)
-                          );
-                          return (
-                            <div className="rounded-lg bg-purple-950/40 border border-purple-400/40 px-2 py-1.5 space-y-1">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[10px] font-display font-bold text-purple-200">
-                                  Furtividade: {tok.stealthTotal}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateActiveMap((m) => ({
-                                      ...m,
-                                      tokens: m.tokens.map((t) =>
-                                        t.id === tok.id ? { ...t, stealthTotal: null } : t
-                                      ),
-                                    }))
-                                  }
-                                  className="px-1.5 py-0.5 rounded bg-black/50 border border-purple-400/45 text-[9px] font-display font-bold text-purple-200 hover:bg-purple-900/50 cursor-pointer"
-                                >
-                                  Revelar
-                                </button>
-                              </div>
-                              {role === 'gm' && hostiles.length > 0 && (
-                                <div className="text-[9px] space-y-0.5 text-[#cfc6b6]">
-                                  {undetected.length > 0 && (
-                                    <div className="text-emerald-300">
-                                      Oculto de:{' '}
-                                      {undetected
-                                        .map((o) => `${o.name} (PP ${getTokenPassivePerception(o, campaign)})`)
-                                        .join(', ')}
-                                    </div>
-                                  )}
-                                  {detected.length > 0 && (
-                                    <div className="text-red-300">
-                                      Percebido por:{' '}
-                                      {detected
-                                        .map((o) => `${o.name} (PP ${getTokenPassivePerception(o, campaign)})`)
-                                        .join(', ')}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })()}
-
+                      {(role==='gm'||tok.type==='character'&&tok.referenceId===myCharacter?.id)&&
+                        <StealthWatch map={activeMap} token={tok} reveal={()=>updateActiveMap(m=>({...m,
+                          tokens:m.tokens.map(t=>t.id===tok.id?{...t,stealthTotal:null}:t)
+                        }))}/>}
                         </div>
                       </details>
                       <details className="token-command-group">

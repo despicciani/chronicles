@@ -54,3 +54,4 @@ import './roomMusic.test';
 import './door.test';
 import './mapTreasure.test';
 import './spotMarkers.test';
+import './stealth.test';

@@ -1,3 +1,4 @@
+import {resolveHide,preserveStealth,type HideCommand} from '../src/shared/stealth';
 import {changeCarriedLight,preserveCarriedLights,type LightChoice} from '../src/shared/carriedLight';
 import {spotMarkers} from '../src/shared/spotMarkers';
 import {stepOnTraps,disarm,type TrapCheck,type TrapResult,type FloorPath} from '../src/shared/traps';
@@ -2118,7 +2119,9 @@ io.on('connection', (socket) => {
       const incomingView = isSocketGm(socket.id)
         ? nextState
         : preserveGmSecretsOnPlayerPatch(nextState, campaignState, connectedPlayers.get(socket.id));
-      const incomingLights=preserveCarriedLights(campaignState,incomingView);
+      const stealthView=preserveStealth(campaignState,incomingView);
+      const staleStealth=stealthView!==incomingView;
+      const incomingLights=preserveCarriedLights(campaignState,stealthView);
       const incomingSafe=preserveDoors(campaignState,incomingLights,isSocketGm(socket.id));
       const encounter = preserveNewCombatants(campaignState, switchCombatMap(campaignState, incomingSafe), base);
       const reconciled = addLateCombatants(campaignState, encounter).next;
@@ -2330,7 +2333,7 @@ io.on('connection', (socket) => {
       // Preserve rolls sent via roll:send (unless GM explicitly cleared rollLog to [])
       // Put finalNormalized.rollLog FIRST so newest client rolls and updated flags (applied: true) win!
       let mergedRollLog = finalNormalized.rollLog;
-      if ((finalNormalized.rollLog.length > 0 || staleLoot) && prevRolls.length > 0) {
+      if ((finalNormalized.rollLog.length > 0 || staleLoot || staleStealth) && prevRolls.length > 0) {
         const seen = new Set<string>();
         const combined: RollLogEntry[] = [];
         const receipts=staleLoot?prevRolls.filter(entry=>entry.id?.startsWith('treasure-')&&!finalNormalized.rollLog.some(e=>e.id===entry.id)):[];
@@ -2346,7 +2349,7 @@ io.on('connection', (socket) => {
 
       // Preserve combatLog entries from server actions (unless GM explicitly cleared combatLog to [])
       let mergedCombatLog = finalNormalized.combatLog || [];
-      if (mergedCombatLog.length > 0 && prevCombatLog.length > 0) {
+      if ((mergedCombatLog.length > 0 || staleStealth) && prevCombatLog.length > 0) {
         const seenC = new Set<string>();
         const combinedC: CombatLogEntry[] = [];
         for (const c of [...prevCombatLog, ...mergedCombatLog]) {
@@ -4500,6 +4503,21 @@ io.on('connection', (socket) => {
     if(!hero)throw Error('Escolha um herói.');
     return hero.id;
   }
+  socket.on('stealth:roll',(q:HideCommand,reply:(message:string)=>void)=>{
+    if(!q||typeof reply!=='function')return;
+    try{
+      const owner=roomHeroId();
+      const {state,entry}=resolveHide(campaignState,q,owner,connectedPlayers.get(socket.id)!.playerId,crypto.randomUUID());
+      campaignState=state;
+      broadcastCampaignUpdated();
+      schedulePersistState(100);
+      for(const [sid,s] of io.sockets.sockets){
+        if(!entry.isSecret||isSocketGm(sid))s.emit('roll:new',entry);
+      }
+      reply('');
+    }catch(e){reply((e as Error).message);}
+  });
+
   socket.on('light:choose',(q:LightChoice,reply:(reason:string)=>void)=>{
     if(!q||typeof reply!=='function')return;
     try{

@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 161 · Olhos na sombra
+
+- Durante o combate, abra **Luz e furtividade** no menu do token. Confira a sombra, a cobertura e o custo antes de se esconder. Ladinos de nível 2 em diante usam a ação bônus.
+- O mestre vê os retratos e a Percepção Passiva dos observadores. Empate favorece o observador. Uma parede no caminho tem indicação própria. O jogador acompanha o resultado no mapa e pode usar **Revelar**.
+- Uma tocha pode iluminar o esconderijo. Visão no escuro pessoal não ilumina a casa. A mesa verifica a posição e a iluminação de novo ao rolar e descarta a segunda resposta se mestre e jogador rolarem juntos.
+
 ## Vigília 160 · Luz do herói
 
 - Na barra do mapa, ao lado de **Meu herói**, abra a lanterna. O atalho aparece quando há uma fonte, visão extra ou escuridão. O mestre também pode abrir **Luz e furtividade** no menu da miniatura.

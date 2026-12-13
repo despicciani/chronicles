@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.160').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.161').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -60,9 +60,9 @@ app.whenReady().then(async () => {
     w.webContents.on('console-message',(_,level,message)=>{if(level>=3)console.log(message)});
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
-    if(process.argv.includes('--carried')||process.argv.includes('--lamp')||process.argv.includes('--findings')||process.argv.includes('--traps')||process.argv.includes('--passage')||process.argv.includes('--cache')||process.argv.includes('--doors'))await run('window.watchMap=true');
+    if(process.argv.includes('--stealth')||process.argv.includes('--carried')||process.argv.includes('--lamp')||process.argv.includes('--findings')||process.argv.includes('--traps')||process.argv.includes('--passage')||process.argv.includes('--cache')||process.argv.includes('--doors'))await run('window.watchMap=true');
     if(process.argv.includes('--music-return')||process.argv.includes('--foley')||process.argv.includes('--music-blend'))await run('window.soundTest=true;window.watchMap=true');
-    if(!process.argv.includes('--carried')&&!process.argv.includes('--lamp')&&!process.argv.includes('--findings')&&!process.argv.includes('--traps')&&!process.argv.includes('--passage')&&!process.argv.includes('--cache')&&!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
+    if(!process.argv.includes('--stealth')&&!process.argv.includes('--carried')&&!process.argv.includes('--lamp')&&!process.argv.includes('--findings')&&!process.argv.includes('--traps')&&!process.argv.includes('--passage')&&!process.argv.includes('--cache')&&!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
     if(process.argv.includes('--entrance')||process.argv.includes('--scene-clocks')||process.argv.includes('--radar')||process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
@@ -113,6 +113,40 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--stealth')){
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,fogEnabled:false,darknessEnabled:true,terrainCells:{'2,3':'cover'},tokens:[m.tokens[0],...['Vigia do norte','Lobo cinzento'].map((name,i)=>({...m.tokens[1],type:'monster',name,id:'t'+(1+i),x:6+i,y:3+i,hp:10,activeConditionIds:[],isHidden:false}))]})}))");
+    await until(()=>run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).darknessEnabled"),'shadow');
+    const hide="table.performCombatManeuver('hide','t0');void 0";
+    await Promise.all([gm.run(hide),run(hide)]);
+    for(const fn of [gm.run,run])await until(()=>fn("!!table.pendingManualRoll"),'open stealth');
+    const roll="table.executeManualRoll('normal');void 0";
+    await Promise.all([run(roll),gm.run(roll)]);
+    for(const fn of [gm.run,run])await until(()=>fn("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[0].stealthRevision===1"),'stealth result');
+    await wait(500);
+    assert.equal(await run("table.campaign.rollLog.filter(e=>e.title.startsWith('Esconder-se')).length"),1);
+    for(const fn of [gm.run,run])assert.ok(await fn("table.campaign.combat.combatants.some(b=>b.tokenId==='t0'&&b.actionsRemaining===0&&!b.actionAvailable&&b.bonusActionAvailable)"));
+    const select="document.querySelector('[data-voice-anchor=t0]').dispatchEvent(new MouseEvent('mouseup',{button:0,bubbles:true}))";
+    for(const fn of [gm.run,run]){
+      await fn("table.dismissRollOverlay()");
+      await fn(select);await wait(230);
+      if(!await fn("!!document.querySelector('.v-stealth')"))await fn(select);
+      await until(()=>fn("!!document.querySelector('.v-stealth')"),'stealth menu');
+      await fn("document.querySelector('.v-stealth').closest('details').open=true;document.querySelector('.v-stealth').scrollIntoView({block:'center'})");
+    }
+    assert.equal(await run("document.querySelectorAll('.vw-list>div').length"),0);
+    assert.equal(await gm.run("document.querySelectorAll('.vw-list>div').length"),2);
+    for(let i=0;i<8;i++){gm.w.webContents.invalidate();await gm.w.webContents.capturePage();await wait(180)}
+    const b=await gm.run("(()=>{const b=document.querySelector('.v-stealth').getBoundingClientRect();return {x:Math.max(0,Math.floor(b.left)-8),y:Math.max(0,Math.floor(b.top)-8),width:Math.ceil(b.width)+16,height:Math.ceil(b.height)+16}})()");
+    fs.writeFileSync('release/previews/furtivo161.png',(await gm.w.webContents.capturePage()).crop(b).toPNG());
+    await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,round:2,combatants:c.combat.combatants.map(b=>({...b,actionAvailable:true,actionsRemaining:1,bonusActionAvailable:true,bonusActionsRemaining:1}))}}))");
+    await until(()=>run("table.campaign.combat.round===2"),'new round');
+    await run(hide);
+    await until(()=>run("!!table.pendingManualRoll"),'player test');
+    await run(roll);
+    await until(()=>gm.run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[0].stealthRevision===2"),'player only roll');
+    assert.equal(await gm.run("table.campaign.rollLog[0].rollerRole"),'player');
+    console.log('PASS simultaneous stealth, GM-only perception, player second turn');return;
+  }
   if(process.argv.includes('--carried')){
     await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,items:[...c.compendium.items,{...c.compendium.items[0],id:'brand',name:'Tocha de breu',lightMode:'shared',lightRadiusMeters:6},{...c.compendium.items[0],id:'wick',name:'Lanterna dos vigias',lightMode:'shared',lightRadiusMeters:9}],abilities:[...c.compendium.abilities,{...c.compendium.abilities[0],id:'night',name:'Olhos da noite',actionType:'Passiva',lightMode:'personal-darkvision',lightRadiusMeters:18}]},characters:c.characters.map((h,i)=>i===0?{...h,inventory:[{itemId:'brand',quantity:1},{itemId:'wick',quantity:1}],knownAbilityIds:['night']}:i===1?{...h,ownerPlayerId:'witness',knownAbilityIds:[]}:h),maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,fogEnabled:false,darknessEnabled:true,weather:'rain',weatherEffectsEnabled:true,terrainCells:{'4,2':'wall'}})}))");
     const witness=await open('player','witness');

@@ -15,6 +15,7 @@ import {takeTreasure,treasureContents,type TreasureReply} from '../shared/collec
 import { duelUnavailable } from '../shared/duelAvailability';
 import { claimLoot, type LootClaim } from '../shared/lootClaims';
 import {matchingHero} from '../shared/heroSeat';
+import {hidePreview,hidingPlace,resolveHide} from '../shared/stealth';
 import {eventId as newEventId} from '../utils/eventId';
 import {emptyInbox,receiveChat,readChat,hydrateChat} from '../shared/chatInbox';
 import {audience,planMessage,visibleMessage} from '../shared/chat';
@@ -90,12 +91,9 @@ import {
   getEffectiveFlankingMode,
   getEffectiveTerrainCells,
   getEffectiveWallMeta,
-  getGridSpanDistance,
   getHeroInspirationPoints,
   getToken3DDistance,
-  getTokenPassivePerception,
   getTokensInsideTemplate,
-  isTokenHostileTo,
   isTokenIncapacitated,
   areaPlacement,
   getCastAreaTargets,
@@ -1146,7 +1144,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const isMyRoll = Boolean(entry.rollerPlayerId && entry.rollerPlayerId === myPlayerId);
       if(entry.rescued)window.setTimeout(()=>soundEngine.playSfxPreset('heal'),650);
       if (isMyRoll) {
-        if(entry.deathResult||entry.rescued!==undefined)soundEngine.playSfxPreset('dice');
+        if(entry.deathResult||entry.rescued!==undefined||entry.title?.startsWith('Esconder-se /'))soundEngine.playSfxPreset('dice');
         if (activeDuelRef.current && !entry.saveDecision) return;
         if (
           entry.rolledDice &&
@@ -4844,174 +4842,34 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             : 'monster';
 
         if (maneuver === 'hide') {
-          const hideCost: ActionEconomyCost = isRogueCunningAction ? 'Bônus' : 'Padrão';
-          const sqM = curr.settings.gridSquareMeters || 1.5;
-
-          // D&D 5e Hide Rule: cannot hide while an aware hostile enemy is adjacent or has unobstructed LoS in open light
-          if (myTok && activeMap) {
-            const effTerrain = getEffectiveTerrainCells(activeMap);
-            const hasNearbyCoverOrWall = (() => {
-              const sz = Math.max(1, myTok.size || 1);
-              for (let x = myTok.x - 1; x <= myTok.x + sz; x++) {
-                for (let y = myTok.y - 1; y <= myTok.y + sz; y++) {
-                  const tk = effTerrain[`${x},${y}`];
-                  if (tk === 'cover' || tk === 'wall') return true;
-                }
-              }
-              return false;
-            })();
-            const isInDarkness = Boolean(activeMap.darknessEnabled);
-            const awareHostiles = activeMap.tokens.filter((other) => {
-              if (other.id === myTok.id || other.hp <= 0 || other.isHidden) return false;
-              if (!isTokenHostileTo(myTok, other, curr.npcs)) return false;
-              const otherChar =
-                other.type === 'character' && other.referenceId
-                  ? curr.characters.find((c) => c.id === other.referenceId)
-                  : undefined;
-              return !isTokenIncapacitated(other, otherChar, curr.compendium.conditions);
-            });
-
-            const adjacentSpotter = awareHostiles.find((other) => {
-              const distSq = getGridSpanDistance(
-                myTok.x,
-                myTok.y,
-                myTok.size,
-                other.x,
-                other.y,
-                other.size,
-                sqM
-              ).squares;
-              if (distSq > 1) return false;
-              return !evaluateLineOfSightAndCover(activeMap, other, myTok, false).blockedByWall;
-            });
-            if (adjacentSpotter) {
-              showTacticalAlert(
-                `Não é possível Esconder! ${adjacentSpotter.name} está adjacente (1,5m) vendo você.`
-              );
-              return;
-            }
-
-            if (!hasNearbyCoverOrWall && !isInDarkness) {
-              const openSpotter = awareHostiles.find(
-                (other) => !evaluateLineOfSightAndCover(activeMap, other, myTok, false).blockedByWall
-              );
-              if (openSpotter) {
-                showTacticalAlert(
-                  `Sem cobertura! ${openSpotter.name} tem linha de visão limpa — fique atrás de parede/cobertura ou no escuro para se Esconder.`
-                );
+          if(!myTok||!activeMap)return showTacticalAlert('Escolha um token no mapa.');
+          const {reason}=hidingPlace(curr,activeMap,myTok);
+          if(reason)return showTacticalAlert(reason);
+          const {cost,formula,stamp}=hidePreview(curr,activeMap,myTok);
+          openManualRoll({
+            title:'Esconder-se / Furtividade ('+cost+')',
+            subtitle:'Supere a Percepção Passiva para atacar com vantagem.',
+            formula,displayFormula:formula,previewDice:buildPreviewDiceForFormula(formula,advantageMode),
+            rollerName:targetCb.name,rollerColor:targetCb.color,diceSkin:(char?.diceSkin||'gold') as DiceSkin,
+            allowAdvantageToggle:true,advantageMode,
+            onExecute:mode=>{
+              const q={stamp,mapId:activeMap.id,tokenId:myTok.id,mode};
+              const socket=socketRef.current;
+              if(socket){
+                if(!socket.connected)return showTacticalAlert('Aguarde a reconexão.');
+                socket.timeout(6000).emit('stealth:roll',q,(error:Error|null,message:string)=>{
+                  if(error)showTacticalAlert('Sem resposta. Confira a Crônica antes de tentar de novo.');
+                  else if(message)showTacticalAlert(message);
+                });
                 return;
               }
+              try{
+                const {state,entry}=resolveHide(campaignRef.current,q,roleRef.current==='gm'?undefined:myCharacter?.id||'',myPlayerId,newEventId('hide'));
+                updateCampaign(()=>state);
+                soundEngine.playSfxPreset('dice');
+                setLatestRollForOverlay(entry);
+              }catch(e){showTacticalAlert((e as Error).message);}
             }
-          }
-
-          // Real D&D 5e Stealth: compare roll individually against EVERY hostile creature's Passive Perception!
-          const hostileObservers: Array<{ token: MapToken; pp: number }> = [];
-          if (myTok && activeMap) {
-            for (const other of activeMap.tokens) {
-              if (other.id === myTok.id || other.hp <= 0 || other.isHidden) continue;
-              if (!isTokenHostileTo(myTok, other, curr.npcs)) continue;
-              hostileObservers.push({ token: other, pp: getTokenPassivePerception(other, curr) });
-            }
-          }
-
-          const monDef =
-            !char && myTok?.type === 'monster' && myTok.referenceId
-              ? curr.compendium.monsters.find((m) => m.id === myTok.referenceId)
-              : undefined;
-          const monDexMod = monDef
-            ? Math.floor(((monDef.attributes?.des ?? monDef.attributes?.DES ?? 12) - 10) / 2)
-            : 2;
-          const stealthBonus = stats?.skills['furtividade']?.total ?? monDexMod;
-          const extraStealthDice = stats?.skills['furtividade']?.diceBonuses || [];
-          const stealthFormula = `1d20 ${stealthBonus >= 0 ? `+ ${stealthBonus}` : `- ${Math.abs(stealthBonus)}`}${
-            extraStealthDice.length > 0 ? ` + ${extraStealthDice.join(' + ')}` : ''
-          }`;
-
-          openManualRoll({
-            title: `Esconder-se / Furtividade (${hideCost})`,
-            subtitle:
-              hostileObservers.length > 0
-                ? `Comparado à Percepção Passiva de ${hostileObservers.length} inimigo(s)`
-                : 'Define seu valor de Furtividade no token',
-            formula: stealthFormula,
-            displayFormula: stealthFormula,
-            previewDice: buildPreviewDiceForFormula(stealthFormula, advantageMode),
-            rollerName: targetCb.name,
-            rollerColor: targetCb.color,
-            diceSkin: (char?.diceSkin || 'gold') as DiceSkin,
-            allowAdvantageToggle: true,
-            advantageMode,
-            onExecute: (chosenMode) => {
-              const roll = evaluateFormula(stealthFormula, stats, char, {
-                advantageMode: chosenMode,
-              });
-              const hiddenFrom = hostileObservers.filter((o) => roll.total > o.pp);
-              const spottedBy = hostileObservers.filter((o) => roll.total <= o.pp);
-              const hideValue = roll.total;
-
-              updateCampaign((prev) => ({
-                ...prev,
-                maps: myTok
-                  ? prev.maps.map((m) =>
-                      m.id !== activeMap?.id
-                        ? m
-                        : {
-                            ...m,
-                            tokens: m.tokens.map((t) =>
-                              t.id === myTok.id ? { ...t, stealthTotal: hideValue } : t
-                            ),
-                          }
-                    )
-                  : prev.maps,
-                combat: {
-                  ...prev.combat,
-                  combatants: prev.combat.combatants.map((cb) =>
-                    cb.id === targetCb.id ? consumeCombatantEconomy(cb, hideCost) : cb
-                  ),
-                },
-              }));
-
-              // Never leak enemy names or Passive Perception (PP) values in public rolls/combat logs!
-              const publicStealthSummary =
-                hostileObservers.length > 0
-                  ? hiddenFrom.length > 0
-                    ? `Oculto de ${hiddenFrom.length}/${hostileObservers.length} inimigo(s) no mapa`
-                    : 'Inimigos atentos perceberam o movimento'
-                  : `Valor de Furtividade ${hideValue} gravado no token`;
-
-              sendRoll({
-                rollerName: targetCb.name,
-                rollerRole: roleRef.current,
-                rollerColor: targetCb.color,
-                diceSkin: (char?.diceSkin || 'gold') as DiceSkin,
-                title: `Esconder-se / Furtividade (${hideCost})`,
-                formula: roll.resolvedFormula,
-                individualRolls: roll.individualRolls,
-                rolledDice: roll.rolledDice,
-                d20Natural: roll.d20Natural,
-                total: roll.total,
-                isCrit: roll.isCrit,
-                isFumble: roll.isFumble,
-                isSecret: false,
-                details: `Furtivo: ${hideValue} — ${publicStealthSummary} (Vantagem automática contra quem não percebeu).`,
-              });
-              pushCombatLog({
-                category: 'condition',
-                actorName: targetCb.name,
-                actorKind: maneuverActorKind,
-                actorColor: targetCb.color,
-                summary: `usou Esconder-se (Furtivo: ${hideValue}) — ${publicStealthSummary}`,
-              });
-              showTacticalAlert(
-                `Furtivo: ${hideValue}${
-                  hiddenFrom.length > 0
-                    ? ` • Oculto de ${hiddenFrom.length}/${hostileObservers.length} inimigo(s)!`
-                    : spottedBy.length > 0
-                      ? ' • Inimigos atentos perceberam!'
-                      : ''
-                }`
-              );
-            },
           });
           return;
         }

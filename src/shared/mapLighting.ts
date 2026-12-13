@@ -281,7 +281,8 @@ export function computeDarknessLitCells(
   sqMeters: number,
   campaign: CampaignState,
   viewerRole: 'gm' | 'player',
-  viewerCharacterId?: string
+  viewerCharacterId?: string,
+  sharedOnly=false
 ): Set<string> {
   const lit = new Set<string>();
   const effTerrain = getEffectiveTerrainCells(map);
@@ -318,7 +319,8 @@ export function computeDarknessLitCells(
       }
       if (!inFog) continue;
     }
-    const {radius:radiusM}=lightReach(campaign,map,tok,viewerRole==='gm',viewerCharacterId);
+    const reach=lightReach(campaign,map,tok,viewerRole==='gm',viewerCharacterId);
+    const radiusM=sharedOnly?reach.shared:reach.radius;
     if (radiusM <= 0) continue;
     const radiusSq = radiusM / Math.max(0.5, sqMeters);
     const cx = tok.x + tokEffSize / 2;

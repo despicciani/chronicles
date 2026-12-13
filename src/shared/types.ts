@@ -621,6 +621,7 @@ export interface MapToken {
   elevationMeters?: number;
   /** Active Hide (Stealth) roll total stored separately from Invisibility spell */
   stealthTotal?: number | null;
+  stealthRevision?: number;
   lootDropped?: boolean;
   color: string;
   frameStyle?: TokenFrameStyle;

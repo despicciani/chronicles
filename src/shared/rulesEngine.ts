@@ -2902,15 +2902,14 @@ export function evaluateTacticalAttackModifiers(params: {
       attackerToken.stealthTotal != null &&
       !doesObserverDetectStealthedToken(defenderToken, attackerToken, campaign)
     ) {
-      const defPp = getTokenPassivePerception(defenderToken, campaign);
       stealthAmbushAdvantage = true;
-      advantages.push(`Emboscada Furtiva (Furt. ${attackerToken.stealthTotal} > PP ${defPp})`);
+      advantages.push('Emboscada Furtiva');
     }
     if (
       defenderToken.stealthTotal != null &&
       !doesObserverDetectStealthedToken(attackerToken, defenderToken, campaign)
     ) {
-      disadvantages.push(`Alvo Oculto (Furt. ${defenderToken.stealthTotal})`);
+      disadvantages.push('Alvo Oculto');
     }
   }
 
