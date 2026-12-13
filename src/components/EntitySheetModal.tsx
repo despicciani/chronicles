@@ -1,3 +1,4 @@
+import {CreatureStatInput,CreatureVitals,NpcManaField} from './CreatureVitals';
 import {DamageTypeOptions} from './DamageTypeOptions';
 import {AttackRangeField} from './AttackRangeField';
 import { inventoryCategory } from '../shared/weaponRules';
@@ -435,6 +436,12 @@ export const EntitySheetHost: React.FC = () => {
           <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs min-h-0">
             {tab === 'combat' && (
               <>
+                {target.tokenId && (origin
+                  ? <CreatureVitals key={origin.id} token={origin} scope={target} baseDefense={monster?.defense??npc?.defense??11}/>
+                  : <p role="status">Este token saiu do mapa. A ficha geral continua disponível.</p>)}
+                <div className="creature-model-heading"><strong>Ficha geral</strong>
+                  <span>Nome, atributos, PV máximos e CA valem para todas as cópias.{npc?' A mana é compartilhada.':''}</span>
+                </div>
                 {/* Identity & Portrait Row */}
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 rpg-card rounded-lg p-3.5">
                   <div className="sm:col-span-2">
@@ -513,44 +520,27 @@ export const EntitySheetHost: React.FC = () => {
                 </div>
 
                 {/* Vitals & Combat Stats */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className={'grid grid-cols-2 gap-2.5 '+(mana?'md:grid-cols-5':'sm:grid-cols-4')}>
                   {mana && (
                     <div className="rpg-card rounded-lg p-3 text-center">
                       <div className="text-[10px] uppercase opacity-75 mb-1">Mana atual / máxima</div>
                       <div className="flex items-center gap-1 text-sky-300">
-                        <input aria-label="Mana atual" type="number" min={0} max={mana.max} value={mana.current}
-                          className="rpg-input w-full min-w-0 text-center" onChange={e => patchNpc({ mp: Math.min(mana.max, Math.max(0, Math.floor(Number(e.target.value) || 0))) })} />
+                        <NpcManaField key={'current-'+mana.current+'-'+mana.max} value={mana.current} label="Mana atual"
+                          onCommit={mp=>patchNpc({mp:Math.min(mana.max,mp)})}/>
                         <span>/</span>
-                        <input aria-label="Mana máxima" type="number" min={0} value={mana.max}
-                          className="rpg-input w-full min-w-0 text-center" onChange={e => {
-                            const maxMp = Math.max(0, Math.floor(Number(e.target.value) || 0));
-                            patchNpc({ maxMp, mp: Math.max(0, maxMp - (mana.max - mana.current)) });
-                          }} />
+                        <NpcManaField key={'max-'+mana.max+'-'+mana.current} value={mana.max} label="Mana máxima"
+                          onCommit={maxMp=>patchNpc({maxMp,mp:Math.max(0,maxMp-(mana.max-mana.current))})}/>
                       </div>
-                      <progress aria-label="Mana do NPC" className="w-full h-1 accent-sky-400" value={mana.current} max={mana.max || 1} />
+                      <progress aria-label="Mana do NPC" className="creature-mana w-full h-1 accent-sky-400" value={mana.current} max={mana.max || 1} />
                     </div>
                   )}
                   <div className="rpg-card rounded-lg p-3 text-center">
                     <div className="text-[10px] uppercase opacity-75 mb-1">PV Máximo</div>
-                    <input
-                      disabled={!canEdit}
-                      type="number"
-                      min={1}
-                      value={(monster ? monster.maxHp : npc!.maxHp) ?? 15}
-                      onChange={(e) => patchCommon({ maxHp: Math.max(1, Number(e.target.value) || 1) })}
-                      className="rpg-input w-full text-center font-mono-dice font-bold text-base text-red-300"
-                    />
+                    <CreatureStatInput scope={{kind:target.kind,id:target.id}} stat="maxHp" value={(monster ? monster.maxHp : npc!.maxHp) ?? 15} disabled={!canEdit} className="rpg-input w-full text-center font-mono-dice font-bold text-base text-red-300" />
                   </div>
                   <div className="rpg-card rounded-lg p-3 text-center">
-                    <div className="text-[10px] uppercase opacity-75 mb-1">Classe de Armadura (CA)</div>
-                    <input
-                      disabled={!canEdit}
-                      type="number"
-                      min={1}
-                      value={(monster ? monster.defense : npc!.defense) ?? 12}
-                      onChange={(e) => patchCommon({ defense: Math.max(1, Number(e.target.value) || 1) })}
-                      className="rpg-input w-full text-center font-mono-dice font-bold text-base text-amber-300"
-                    />
+                    <div className="text-[10px] uppercase opacity-75 mb-1">Defesa (CA)</div>
+                    <CreatureStatInput scope={{kind:target.kind,id:target.id}} stat="defense" value={(monster ? monster.defense : npc!.defense) ?? 12} disabled={!canEdit} className="rpg-input w-full text-center font-mono-dice font-bold text-base text-amber-300" />
                   </div>
                   <div className="rpg-card rounded-lg p-3 text-center">
                     <div className="text-[10px] uppercase opacity-75 mb-1">Deslocamento (m)</div>
@@ -753,7 +743,7 @@ export const EntitySheetHost: React.FC = () => {
                     <div className="rpg-card rounded-lg p-3.5 space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-display font-bold text-xs uppercase tracking-wider text-amber-300">
-                          Condições Ativas
+                          {target.tokenId?"Condições deste token":"Condições no mapa"}
                         </span>
                         <span className="text-[10px] opacity-70">
                           {target.tokenId ? origin?.name || 'Token fora do mapa' : matchingTokens.length > 0

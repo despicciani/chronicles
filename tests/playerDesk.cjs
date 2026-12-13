@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.83').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.84').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -2185,6 +2185,35 @@ app.whenReady().then(async () => {
     };
     await openSheet();
     const ctrl=text=>"[...document.querySelectorAll('[role=dialog] button')].find(b=>b.innerText.includes('"+text+"'))";
+    const field=async(label,v,blur=true)=>{
+      await gm.run("(()=>{const el=[...document.querySelectorAll('input')].find(e=>e.ariaLabel==='"+label+"');el.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'"+v+"');el.dispatchEvent(new Event('input',{bubbles:true}));})()");
+      if(blur)await gm.run("document.activeElement.dispatchEvent(new FocusEvent('focusout',{bubbles:true}));document.activeElement.blur()");
+    };
+    const pair="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.filter(t=>t.referenceId==='seer')";
+    const initial=await gm.run(pair+".map(t=>t.hp)");
+    await field('PV máximos da ficha',4,false);
+    assert.deepEqual(await gm.run(pair+".map(t=>t.hp)"),initial);
+    await field('PV máximos da ficha',45);
+    await until(()=>run(pair+".every(t=>t.maxHp===45)"),'group max committed');
+    assert.deepEqual(await run(pair+".map(t=>t.hp)"),initial);
+    await field('PV máximos deste token',1);
+    await until(()=>gm.run("!!document.querySelector('.creature-stat-warning')"),'HP loss confirmation');
+    await gm.run("document.querySelector('.creature-stat-warning button:last-child').click()");
+    assert.deepEqual(await gm.run(pair+".map(t=>t.hp)"),initial);
+    await field('Mana máxima',1,false);
+    assert.equal(await gm.run("table.campaign.npcs[0].mp"),3);
+    await field('Mana máxima',3);
+    await field('CA deste token',19);
+    await until(()=>run(pair+"[1].defense===19 && "+pair+"[0].defense!==19"),'defense per copy');
+    await gm.run("document.querySelector('.token-adjust button').click()");
+    await until(()=>run(pair+"[1].hp==="+(initial[1]-5)),'damage exact copy');
+    assert.equal(await run(pair+"[0].hp"),initial[0]);
+    await until(()=>gm.run("table.campaign.combatLog.some(e=>e.vitality?.tokenId==='seer2'&&e.vitality.hpApplied===-5)"),'recorded damage');
+    for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(230)}
+    fs.writeFileSync('release/previews/vitals84.png',(await gm.w.webContents.capturePage()).toPNG());
+    await gm.run("document.querySelector('.token-adjust button:nth-of-type(2)').click()");
+    await until(()=>run(pair+"[1].hp==="+initial[1]),'healing exact copy');
+    console.log('PASS HP drafts, clipping warning, AC, damage log and healing scoped to exact NPC');
     await gm.run(ctrl('Caído')+'.click()');
     for(const client of [gm,player])await until(()=>client.run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.filter(t=>t.referenceId==='seer'&&t.activeConditionIds.includes('cond-caido')).map(t=>t.id).join()==='seer2'"),'condition scoped to seer2');
     await gm.run(ctrl('Caído')+'.click()');

@@ -2219,7 +2219,7 @@ io.on('connection', (socket) => {
               : cb
           );
         }
-        if (campaignState.activeBoss && campaignState.activeBoss.id === info.tokenId) {
+        if (campaignState.activeBoss && (campaignState.activeBoss.tokenId||campaignState.activeBoss.id) === info.tokenId) {
           protectedBoss = campaignState.activeBoss;
         }
       }
@@ -2245,7 +2245,7 @@ io.on('connection', (socket) => {
         protectedCombatants = protectedCombatants.map(cb =>
           (cb.tokenId && tokenIds.has(cb.tokenId)) || (character && cb.type === 'character' && cb.referenceId === character.id)
             ? { ...cb, hp } : cb);
-        if (protectedBoss && tokenIds.has(protectedBoss.id)) protectedBoss = { ...protectedBoss, hp };
+        if (protectedBoss && tokenIds.has(protectedBoss.tokenId||protectedBoss.id)) protectedBoss = { ...protectedBoss, hp };
       }
 
       // 3. Protect recent live token:move coordinates from other clients' concurrent patches
@@ -2819,12 +2819,12 @@ io.on('connection', (socket) => {
       } | null;
 
       const updatedBoss =
-        campaignState.activeBoss && campaignState.activeBoss.id === targetTokenId
+        campaignState.activeBoss && (campaignState.activeBoss.tokenId||campaignState.activeBoss.id) === targetTokenId
           ? {
               ...campaignState.activeBoss,
               hp: Math.max(
                 0,
-                Math.min(campaignState.activeBoss.maxHp, campaignState.activeBoss.hp + delta)
+                Math.min(foundToken?.maxHp??campaignState.activeBoss.maxHp, (foundToken?.hp??campaignState.activeBoss.hp) + delta)
               ),
               ...(bossPhaseInfo?.title
                 ? { title: `Fase ${bossPhaseInfo.phase} • ${bossPhaseInfo.title}` }

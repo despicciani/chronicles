@@ -3629,7 +3629,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 }]
               : working.combatLog,
             activeBoss:
-              working.activeBoss && working.activeBoss.id === targetTokenIdParam
+              working.activeBoss && (working.activeBoss.tokenId||working.activeBoss.id) === targetTokenIdParam
                 ? {
                     ...working.activeBoss,
                     hp: Math.max(0, Math.min(working.activeBoss.maxHp, working.activeBoss.hp + delta)),

@@ -1,3 +1,4 @@
+import {CreatureStatInput} from './CreatureVitals';
 import {AttackRangeField} from './AttackRangeField';
 import { inventoryCategory } from '../shared/weaponRules';
 import { Coins, Eye, EyeOff, MapPin, Plus, ScrollText, Swords, Trash2, Users } from 'lucide-react';
@@ -635,27 +636,11 @@ export const DiaryModal: React.FC<DiaryModalProps> = ({ onClose, mode = 'diary' 
                                 <div className="grid grid-cols-3 gap-1.5">
                                   <div>
                                     <label className="block text-[10px] opacity-75 mb-0.5">PV Máx</label>
-                                    <input
-                                      type="number"
-                                      min={1}
-                                      value={npc.maxHp ?? 15}
-                                      onChange={(e) =>
-                                        updateNpc(npc.id, { maxHp: Math.max(1, Number(e.target.value) || 1) })
-                                      }
-                                      className="rpg-input w-full py-1 text-center font-mono-dice"
-                                    />
+                                    <CreatureStatInput scope={{kind:'npc',id:npc.id}} stat="maxHp" value={npc.maxHp ?? 15} className="rpg-input w-full py-1 text-center font-mono-dice" />
                                   </div>
                                   <div>
                                     <label className="block text-[10px] opacity-75 mb-0.5">CA</label>
-                                    <input
-                                      type="number"
-                                      min={1}
-                                      value={npc.defense ?? 11}
-                                      onChange={(e) =>
-                                        updateNpc(npc.id, { defense: Math.max(1, Number(e.target.value) || 10) })
-                                      }
-                                      className="rpg-input w-full py-1 text-center font-mono-dice"
-                                    />
+                                    <CreatureStatInput scope={{kind:'npc',id:npc.id}} stat="defense" value={npc.defense ?? 11} className="rpg-input w-full py-1 text-center font-mono-dice" />
                                   </div>
                                   <div>
                                     <label className="block text-[10px] opacity-75 mb-0.5">Desloc. (m)</label>

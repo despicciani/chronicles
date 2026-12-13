@@ -1,3 +1,4 @@
+import {CreatureStatInput} from './CreatureVitals';
 import {DamageTypeOptions} from './DamageTypeOptions';
 import {AttackRangeField} from './AttackRangeField';
 import { grantsCounterspell } from '../shared/counterspell';
@@ -3602,23 +3603,11 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                           <div className="grid grid-cols-4 gap-2.5">
                             <div>
                               <label className="block mb-1">PV Máximo</label>
-                              <input
-                                disabled={!canEdit}
-                                type="number"
-                                value={item.maxHp}
-                                onChange={(e) => patch({ maxHp: Number(e.target.value) })}
-                                className="rpg-input w-full"
-                              />
+                              <CreatureStatInput scope={{kind:'monster',id:item.id}} stat="maxHp" value={item.maxHp} disabled={!canEdit} className="rpg-input w-full" />
                             </div>
                             <div>
                               <label className="block mb-1">Defesa (CA)</label>
-                              <input
-                                disabled={!canEdit}
-                                type="number"
-                                value={item.defense}
-                                onChange={(e) => patch({ defense: Number(e.target.value) })}
-                                className="rpg-input w-full"
-                              />
+                              <CreatureStatInput scope={{kind:'monster',id:item.id}} stat="defense" value={item.defense} disabled={!canEdit} className="rpg-input w-full" />
                             </div>
                             <div>
                               <label className="block mb-1">Iniciativa (+)</label>

@@ -1,0 +1,27 @@
+.token-vitals {display:flex;align-items:flex-start;gap:12px 20px;flex-wrap:wrap;padding:12px 16px 16px;background:linear-gradient(100deg,#40272199,#19191a 55%,#2f291c66);border-block:1px solid #9c764f80;color:#ebe0ce}
+.token-vitals-heading {display:flex;align-items:center;flex-wrap:wrap;gap:10px;width:100%;color:#cbbb9f}
+.token-vitals-heading strong {color:#f1d6a8;font:600 17px var(--font-display,Georgia)}
+.token-life {display:grid;gap:5px;flex:1;min-width:138px;color:#cfb6a6}
+.token-life strong,.token-adjust button,.token-limit span {display:flex;align-items:center;gap:5px}
+.token-life strong {color:#ffcdc4;font-size:15px}
+.token-life progress {width:100%;height:6px;accent-color:#c86950}
+.token-adjust {display:flex;gap:6px;align-items:start}
+.token-adjust label,.token-limit {display:grid;gap:5px;color:#d9c6aa;max-width:90px}
+.token-limit span {line-height:16px}
+.token-adjust .rpg-input {width:74px;padding:4px 6px;height:31px;font-size:14px;text-align:center}
+.token-adjust button,.creature-stat-warning button {background:#262323;border:1px solid #94795588;color:#efd4a8;padding:5px 9px;cursor:pointer;border-radius:6px 2px}
+.token-adjust>button {height:31px;margin-top:21px}
+.token-adjust>button:nth-of-type(2) {color:#a4d6bb}
+.token-adjust button:disabled {opacity:.42;cursor:default}
+.token-adjust button:hover:enabled,.creature-stat-warning button:hover {border-color:#dfb675}
+.creature-stat-warning {font-size:12px;color:#ffb99b;margin-top:5px;line-height:1.45}
+.creature-stat-warning div {display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.creature-stat-warning button {padding:3px 5px}
+.creature-model-heading {display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;color:#c3b39b}
+.creature-model-heading strong {font:600 15px var(--font-display,Georgia);color:#f0dcb5}
+
+.token-life progress,.creature-mana {appearance:none;overflow:hidden;border:0;border-radius:4px;background:#141315}
+.token-life progress::-webkit-progress-bar,.creature-mana::-webkit-progress-bar {background:#141315}
+.token-life progress::-webkit-progress-value {background:linear-gradient(90deg,#943930,#ef9480)}
+.creature-mana::-webkit-progress-value {background:linear-gradient(90deg,#355f8b,#8fc4e8)}
+.token-limit:has(.creature-stat-warning) {max-width:145px}

@@ -1,3 +1,4 @@
+import {creatureStatPlan,editCreatureStat} from '../src/shared/creatureVitals';
 import {turnTicks,tickReceipt} from '../src/shared/turnTicks';
 import {endTurnTests} from '../src/shared/endTurnTests';
 import {advanceTimers,clockRows,setTimer} from '../src/shared/effectClock';
@@ -349,4 +350,31 @@ test('creatures preserve bonuses and use their own modifiers for linked attacks,
   assert.equal(creatureAbility(attack,[{...ability,id:'same-name'}]),undefined);
   assert.equal(creatureAbility({...attack,sourceAbilityId:undefined},[ability,{...ability,id:'other'}]),undefined);
   assert.equal(creatureAbility({...attack,sourceAbilityId:undefined,sourceItemId:'item'},[ability]),undefined);
+});
+
+test('per-token and template edits synchronize boss and paused encounters without reviving defeated copies',()=>{
+  const c=campaignFixture(),model=c.compendium.monsters[0],map=c.maps.find(m=>m.id===c.activeMapId)!;
+  const scope={kind:'monster' as const,id:model.id};
+  const make=(id:string,hp:number)=>tokenFixture(id,{hp,maxHp:35,defense:14,referenceId:model.id});
+  map.tokens=[make('leader',28),make('fallen',0)];
+  c.maps.push({...map,id:'cave',tokens:[make('guard',23)]});
+  const member=(tokenId:string,hp:number)=>({id:tokenId,tokenId,type:'monster' as const,name:tokenId,initiative:12,hp,maxHp:35,defense:14,
+    speedMeters:6,remainingMoveMeters:2,actionAvailable:false,bonusActionAvailable:true,reactionAvailable:true,isHidden:false,color:'#aaa',effects:[]});
+  c.combat={active:true,round:2,currentTurnIndex:0,combatants:[member('leader',28),member('fallen',0)]};
+  c.pausedMapCombats={cave:{...c.combat,combatants:[member('guard',23)]}};
+  c.activeBoss={id:'boss-banner',tokenId:'leader',name:'Rei',hp:28,maxHp:35,active:true,color:'#aaa',title:'Rei'};
+  const own={...scope,tokenId:'leader'};
+  const armor=editCreatureStat(c,own,'defense',19,creatureStatPlan(c,own,'defense',19)!.stamp);
+  assert.deepEqual(armor.combat.combatants.map(b=>b.defense),[19,14]);
+  assert.equal(armor.compendium.monsters[0].defense,model.defense);
+  const plan=creatureStatPlan(armor,scope,'maxHp',20)!;
+  assert.deepEqual([plan.affected,plan.loss],[2,11]);
+  const next=editCreatureStat(armor,scope,'maxHp',20,plan.stamp);
+  assert.deepEqual(next.combat.combatants.map(b=>[b.hp,b.maxHp,b.defense]),[[20,20,19],[0,20,14]]);
+  assert.equal(next.pausedMapCombats?.cave.combatants[0].hp,20);
+  assert.equal(next.combat.combatants[0].remainingMoveMeters,2);
+  assert.deepEqual([next.activeBoss?.hp,next.activeBoss?.maxHp],[20,20]);
+  assert.equal(editCreatureStat(next,scope,'maxHp',20,plan.stamp),next);
+  armor.maps.find(m=>m.id===armor.activeMapId)!.tokens[0].hp=30;
+  assert.equal(editCreatureStat(armor,scope,'maxHp',20,plan.stamp),armor);
 });

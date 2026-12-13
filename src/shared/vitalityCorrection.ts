@@ -58,7 +58,7 @@ export function correctVitality(state: CampaignState, entryId: string, revision:
     combatLog: [...history.map(row => row.id === entryId ? { ...row, vitality: updated, actualDamage: heal ? undefined : effective } : row), correction].slice(-120),
     characters: state.characters.map(c => c.id === character?.id ? { ...c, hp, tempHp, ...(downed && {concentratingSpell:null,activeConditionIds:conditions(c.activeConditionIds)}), ...(waking && { deathSaves: { successes: 0, failures: 0 }, activeConditionIds: c.activeConditionIds.filter(id => id !== 'cond-inconsciente') }) } : c),
     maps: state.maps.map(map => ({ ...map, tokens: map.tokens.map(t => affectedTokens.has(t.id) ? { ...t, hp, ...(downed && {activeConditionIds:conditions(t.activeConditionIds)}), ...(waking && { activeConditionIds: t.activeConditionIds?.filter(id => id !== 'cond-inconsciente') }) } : t) })),
-    activeBoss: state.activeBoss && affectedTokens.has(state.activeBoss.id) ? { ...state.activeBoss, hp } : state.activeBoss,
+    activeBoss: state.activeBoss && affectedTokens.has(state.activeBoss.tokenId||state.activeBoss.id) ? { ...state.activeBoss, hp } : state.activeBoss,
     combat: syncCombat(state.combat),
     pausedMapCombats: state.pausedMapCombats && Object.fromEntries(
       Object.entries(state.pausedMapCombats).map(([id, combat]) => [id, syncCombat(combat)])
