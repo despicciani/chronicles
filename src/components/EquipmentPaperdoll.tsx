@@ -235,7 +235,7 @@ export const EquipmentPaperdoll: React.FC<EquipmentPaperdollProps> = ({
 
   for (const inv of character.inventory) {
     const item = definitions.get(inv.itemId);
-    if (!item) continue;
+    if (!item || item.type==='Carta' || item.type==='Consumível') continue;
     const slot = inv.equippedSlot || resolveItemEquipSlot(item);
     if (!slot) continue;
     const entries = choices.get(slot) || [];
@@ -383,14 +383,14 @@ export const EquipmentPaperdoll: React.FC<EquipmentPaperdollProps> = ({
             </> : <p>{SOCKETS.find(({slot}) => slot === selectedSlot)?.hint}</p>}
             {entries.length > 0 ? <div className="armory-picker">
               <label htmlFor={pickerId}>Equipar em {slotName}</label>
-              <select className="rpg-input" id={pickerId} value={current?.inv.id || ''} onChange={event => {
+              <select disabled={!canDragEquipment} className="rpg-input" id={pickerId} value={current?.inv.id || ''} onChange={event => {
                 const next = event.target.value || current?.inv.id;
                 if (next) onToggleEquip(next);
               }}>
                 <option value="">Sem equipamento</option>
                 {entries.map(({ inv, item: choice }) => <option key={inv.id} value={inv.id}>{choice.name}</option>)}
               </select>
-              {current && <button type="button" className="rpg-btn-secondary" onClick={() => onToggleEquip(current.inv.id)}
+              {current && <button disabled={!canDragEquipment} type="button" className="rpg-btn-secondary" onClick={() => onToggleEquip(current.inv.id)}
                 aria-label={'Desequipar ' + current.item.name}>Desequipar</button>}
             </div> : <p className="armory-empty">Nenhum item compatível no inventário.</p>}
           </section>

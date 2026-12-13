@@ -1,3 +1,5 @@
+import {changeEquipment} from '../shared/equipmentChange';
+import {GearComparison,GearToggle} from './GearComparison';
 import {DamageTypeOptions} from './DamageTypeOptions';
 import {RescueButton} from './Rescue';
 import {FateButton} from './Fate';
@@ -152,6 +154,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
     campaign.compendium.items[0]?.id || ''
   );
 
+  const [compareId,setCompareId]=useState<string|null>(null);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editingAbilityId, setEditingAbilityId] = useState<string | null>(null);
   const [editingCutInAbilityId, setEditingCutInAbilityId] = useState<string | null>(null);
@@ -406,37 +409,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
 
   const changeInventoryEquipment = (invId: string, destination?: EquipSlot) => {
     updateChar((c) => {
-      const targetInv = c.inventory.find((x) => x.id === invId);
-      if (!targetInv) return c;
-      const targetItem = campaign.compendium.items.find((i) => i.id === targetInv.itemId);
-      if (!targetItem) return c;
-      const targetSlot = targetInv.equippedSlot || resolveItemEquipSlot(targetItem);
-      if (!targetSlot) return c;
-      if (destination && (destination !== targetSlot || targetInv.equipped ||
-        targetItem.type === 'Consumível' || targetItem.type === 'Carta' || (role !== 'gm' && c.hp <= 0))) return c;
-
-      const willEquip = !targetInv.equipped;
-      return {
-        ...c,
-        inventory: c.inventory.map((x) => {
-          if (x.id === invId) {
-            return {
-              ...x,
-              equipped: willEquip,
-              equippedSlot: willEquip ? targetSlot : undefined,
-            };
-          }
-          if (willEquip && x.equipped) {
-            const otherItem = campaign.compendium.items.find((i) => i.id === x.itemId);
-            const otherSlot =
-              x.equippedSlot || (otherItem ? resolveItemEquipSlot(otherItem) : null);
-            if (otherSlot === targetSlot) {
-              return { ...x, equipped: false, equippedSlot: undefined };
-            }
-          }
-          return x;
-        }),
-      };
+      if(role!=='gm'&&c.hp<=0)return c;
+      return changeEquipment(c,campaign.compendium.items,invId,destination);
     });
   };
 
@@ -2746,7 +2720,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
               >
               {startItemDrag => (
 
-              <div className="armory-pack-list">
+              <><div className="armory-pack-list">
                 <div className="armory-pack-filters flex items-center gap-3 flex-wrap"><input className="rpg-input min-w-0 flex-1" type="search" placeholder="Nome, efeito ou dano" aria-label="Buscar na mochila" value={packQuery} onChange={e=>setPackQuery(e.target.value)}/>
                 <label className="inline-flex items-center gap-1"><input type="checkbox" checked={onlyEquipped} onChange={e=>setOnlyEquipped(e.target.checked)}/>Equipados</label>
                 {(packQuery || onlyEquipped || magicOnly || packCategory) && <button className="rpg-btn-ghost px-2" onClick={()=>{setPackQuery('');setOnlyEquipped(false);setMagicOnly(false);setPackCategory('');}}>Limpar filtros</button>}
@@ -2893,7 +2867,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                         ) : (
                           <button
                             disabled={role !== 'gm' && character.hp <= 0}
-                            onClick={() => changeInventoryEquipment(inv.id)}
+                            onClick={() => {changeInventoryEquipment(inv.id);setCompareId(null)}}
                             className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                               inv.equipped ? 'rpg-btn-primary' : 'rpg-card border'
                             }`}
@@ -2916,6 +2890,10 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                       </div>
                       </div>
 
+                      {itemSlot&&item.type!=='Carta'&&item.type!=='Consumível'&&<>
+                        <GearToggle open={compareId===inv.id} toggle={()=>setCompareId(prev=>prev===inv.id?null:inv.id)}/>
+
+                      </>}
                       {editingItemId === inv.id && (
                         <div className="pt-2.5 border-t border-white/10 space-y-2 text-[11px]">
                           {role === 'gm' && (
@@ -3091,6 +3069,9 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                   );
                 })}
               </div>
+              {compareId&&packEntries.some(e=>e.inv.id===compareId)&&<GearComparison key={compareId} hero={character} campaign={campaign} id={compareId}
+                close={()=>setCompareId(null)} equip={role==='gm'||character.hp>0?()=>{changeInventoryEquipment(compareId);setCompareId(null)}:undefined}/>}
+              </>
               )}
               </EquipmentPaperdoll>
             </div>

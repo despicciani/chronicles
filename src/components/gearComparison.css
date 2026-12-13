@@ -1,0 +1,17 @@
+.gear-comparison{padding:10px 13px;background:linear-gradient(115deg,#171718,#0e1419);border-block:1px solid #a8884b70;color:#dbd0c0;font-size:12px;line-height:1.6;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.gear-comparison>header{display:grid;grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr);gap:10px;padding-bottom:8px}
+.gear-comparison>header>svg{color:#b79558;margin-top:21px}
+.gear-comparison small{display:block;letter-spacing:.13em;text-transform:uppercase;color:#c5b494}
+.gear-comparison strong{display:block;color:#ffdfa1;font-family:var(--font-display,Georgia),serif;font-size:14px}
+.gear-comparison .gear-damage{color:#fff3e0;font-weight:600}
+.gear-comparison .gear-delta{display:flex;gap:12px;align-items:baseline;border-top:1px solid #a8884b30;padding:3px 0}
+.gear-comparison .gear-delta>span{margin-right:auto}
+.gear-comparison [data-gain=true]{color:#91dcbb}
+.gear-comparison [data-gain=false]{color:#ffa28c}
+.gear-comparison summary,.gear-toggle{cursor:pointer;color:#dfc18d}
+button.gear-toggle{display:inline-flex;gap:5px;align-items:center;font-size:12px;padding:2px 5px}
+button.gear-toggle:hover,button.gear-toggle[aria-expanded=true]{color:#fff0c2;text-decoration:underline;text-underline-offset:3px}
+
+.gear-comparison{margin-top:10px;scroll-margin-block:14px}
+.gear-comparison footer{display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-end;margin-top:9px}
+.gear-comparison footer button{cursor:pointer;padding:4px 9px;border-radius:5px}
