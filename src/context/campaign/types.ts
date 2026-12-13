@@ -154,6 +154,7 @@ export interface CampaignContextValue {
   cancelManualRoll: () => void;
   executeManualRoll: (chosenMode?: RollAdvantageMode, optionalDc?: number) => void;
   activeAmbientName: string | null;
+  listenToRoom:()=>void;
   activeThemeBanner: ThemeMusicBanner | null;
   pings: MapPing[];
   tokenSpeeches: Record<string, TokenSpeechEvent & {waiting:number}>;

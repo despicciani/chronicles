@@ -1,3 +1,4 @@
+import { RoomMusic } from '../src/shared/roomMusic';
 import {SignalReceipts} from '../src/shared/mapSignals';
 import {impactInitiative} from '../src/shared/impactInitiative';
 import {impactMap,originalToken,authorityKey} from '../src/shared/impactTarget';
@@ -185,6 +186,7 @@ const recentMoveAuthority = new Map<string, { mapId: string; x: number; y: numbe
 const deletedVaultHeroIds = new Set<string>();
 const lastSyncedVaultHash = new Map<string, string>();
 const gmHostSocketIds = new Set<string>();
+const roomMusic=new RoomMusic();
 let gmRoomOpen = false;
 let roomSession = '';
 function openRoom() {
@@ -321,6 +323,8 @@ function broadcastSkillCheck(): void {
 }
 
 function broadcastEphemeralReset(): void {
+  roomMusic.clear();
+  io.emit('music:resume',null);
   interlude.reset();
   io.emit('scene:view', null);
   activeSkillCheck = null;
@@ -1853,6 +1857,7 @@ io.on('connection', (socket) => {
     (info: Omit<ConnectedPlayerInfo, 'socketId'> & { inLobby?: boolean }) => {
       if (!info || !info.playerId) return;
       const isGmRole = info.role === 'gm' && (isLocalSocket || gmHostSocketIds.has(socket.id));
+      const before=connectedPlayers.get(socket.id);
       connectedPlayers.set(socket.id, {
         socketId: socket.id,
         playerId: info.playerId,
@@ -1865,6 +1870,7 @@ io.on('connection', (socket) => {
       });
       sendStage(socket.id,true);
       socket.emit('scene:view', interlude.view(info.playerId));
+      if(!info.inLobby && (!before||before.inLobby))socket.emit('music:resume',roomMusic.read());
       if (isGmRole && !info.inLobby) {
         for (const [id,cast] of paidSpellEffects) if (!io.sockets.sockets.has(cast.owner)) socket.emit('spell:ready',id);
         gmHostSocketIds.add(socket.id);
@@ -2001,6 +2007,7 @@ io.on('connection', (socket) => {
       gmDisconnectTimer = null;
     }
     gmRoomOpen = false;
+    roomMusic.clear();
     io.emit('room:closed', {
       reason: 'O Mestre saiu da mesa — a sala foi encerrada automaticamente.',
     });
@@ -4360,11 +4367,18 @@ io.on('connection', (socket) => {
   });
 
   // Character Theme Music
+  socket.on('music:listen',()=>{
+    const listener=connectedPlayers.get(socket.id);
+    if(listener&&!listener.inLobby)socket.emit('music:resume',roomMusic.read(),true);
+  });
+
   socket.on(
     'music:play-character-theme',
     (payload: { characterName: string; characterColor: string; title: string; url: string; transitionMs?: number }) => {
       if (!payload || !isSocketGm(socket.id)) return;
-      io.emit('music:theme-playing', payload);
+      const scoreId=crypto.randomUUID();
+      roomMusic.start(scoreId,{presetKey:'custom',name:'Tema: '+payload.characterName,customUrl:payload.url});
+      io.emit('music:theme-playing',{...payload,scoreId});
     }
   );
 
@@ -4436,7 +4450,14 @@ io.on('connection', (socket) => {
     }) => {
       if (!payload || !['sfx','ambient','stop-ambient'].includes(payload.action)) return;
       if (payload.action !== 'sfx' && !isSocketGm(socket.id)) return;
-      io.emit('sound:play', payload);
+      if(payload.action==='ambient'){
+        const scoreId=crypto.randomUUID();
+        roomMusic.start(scoreId,payload);
+        io.emit('sound:play',{...payload,scoreId});
+      }else{
+        if(payload.action==='stop-ambient')roomMusic.clear();
+        io.emit('sound:play', payload);
+      }
     }
   );
 
@@ -4591,6 +4612,7 @@ io.on('connection', (socket) => {
             Array.from(connectedPlayers.values()).some((p) => p.role === 'gm');
           if (!gmBack && gmRoomOpen) {
             gmRoomOpen = false;
+            roomMusic.clear();
             io.emit('room:closed', {
               reason: 'O Mestre desconectou — a sala foi encerrada automaticamente.',
             });

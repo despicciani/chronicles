@@ -49,3 +49,5 @@ import './partyFrame.test';
 import './notebook.test';
 import './groundSurface.test';
 import './terrainReaction.test';
+
+import './roomMusic.test';

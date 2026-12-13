@@ -1,3 +1,4 @@
+import { loopPosition } from '../shared/roomMusic';
 import { MusicBlend } from './musicBlend';
 import { renderAmbientScore } from './ambientScore';
 
@@ -65,8 +66,21 @@ class SoundEngine {
   private blend=new MusicBlend();
   private duckLevel=1;
   private musicError=false;
+  private presetOwner?:GainNode;
+  private presetClock?:()=>{currentTime:number;duration:number};
+  roomPosition(){
+    const {currentTime,duration}=this.presetClock?.()??this.getPlaybackSnapshot();
+    return {currentTime,duration};
+  }
   musicTransition(){return {...this.blend.status(),failed:this.musicError}}
-  private mixMusic(){this.blend.mix(this.muted?0:this.musicVolume*this.duckLevel,this.scenePlaying)}
+  private mixMusic(){
+    const volume=this.muted?0:this.musicVolume*this.duckLevel;
+    if(this.domainAudio){
+      this.domainAudio.muted=this.scenePlaying;
+      this.domainAudio.volume=volume;
+    }
+    this.blend.mix(volume,this.scenePlaying||this.domainPlaying);
+  }
   private activeAudioEl: HTMLAudioElement | null = null;
   private activeAudioUrl = '';
   private musicVolume = readVolume('chronicle_music_vol', 0.38);
@@ -85,7 +99,8 @@ class SoundEngine {
 
   private duckTimer: number | null = null;
   private duckRestoreTimer: number | null = null;
-  private preDomainMusicUrl: string | null = null;
+  private domainAudio?:HTMLAudioElement;
+  private domainPlaying=false;
   private onTrackEndedCb: (() => void) | null = null;
   private playlistTracks: Array<{ title: string; url: string }> = [];
   private playlistTrigger: ((track: { title: string; url: string }) => void) | null = null;
@@ -299,6 +314,7 @@ class SoundEngine {
   }
 
   stopAmbient() {
+    this.presetClock=undefined;
     this.blend.stop();
     this.musicError=false;
     this.activeAudioEl=null;
@@ -314,6 +330,7 @@ class SoundEngine {
   }
 
   private failedMusic(){
+    this.presetClock=undefined;
     this.activeAudioEl=null;
     this.activeAudioUrl='';
     this.musicError=true;
@@ -361,7 +378,7 @@ class SoundEngine {
     };
   }
 
-  playCustomUrl(url: string, loop: boolean, transitionMs=450) {
+  playCustomUrl(url: string, loop: boolean, transitionMs=450, elapsedMs=0) {
     if (!loop && this.muted) return;
     if (loop && this.activeAudioEl) this.activeAudioEl.onended=null;
     const audio = new Audio(url);
@@ -378,8 +395,15 @@ class SoundEngine {
         }
       }
     };
-    const ready=audio.play();
+    const requested=performance.now();
+    const ready=audio.play().then(()=>{
+      if(loop && elapsedMs>0 && this.activeAudioEl===audio && Number.isFinite(audio.duration)){
+        audio.currentTime=loopPosition(elapsedMs+performance.now()-requested,audio.duration);
+      }
+    });
     if(!loop){void ready.catch(()=>{});return}
+    this.presetClock=undefined;
+    this.presetOwner=undefined;
     this.activeAudioEl=audio;
     this.activeAudioUrl=url;
     this.musicError=false;
@@ -390,7 +414,9 @@ class SoundEngine {
     },transitionMs,ready,()=>this.failedMusic());
   }
 
-  playAmbientPreset(presetKey: string, transitionMs=450) {
+  playAmbientPreset(presetKey: string, transitionMs=450, elapsedMs=0) {
+    this.presetClock=undefined;
+    const requested=performance.now();
     if(this.activeAudioEl)this.activeAudioEl.onended=null;
     this.activeAudioEl=null;
     this.activeAudioUrl='';
@@ -400,6 +426,7 @@ class SoundEngine {
     const gain=ctx.createGain();
     gain.gain.value=0;
     gain.connect(ctx.destination);
+    this.presetOwner=gain;
     const sources: AudioBufferSourceNode[] = [];
     if (presetKey === 'rain') {
       const rain = ctx.createBufferSource();
@@ -417,6 +444,7 @@ class SoundEngine {
     let stopped = false;
     const stop = () => {
       stopped = true;
+      if(this.presetOwner===gain){this.presetClock=undefined;this.presetOwner=undefined}
       sources.forEach(source => { source.stop(); source.disconnect(); });
       gain.disconnect();
     };
@@ -430,7 +458,12 @@ class SoundEngine {
       player.buffer = buffer;
       player.loop = true;
       player.connect(gain);
-      player.start();
+      const offset=elapsedMs>0?loopPosition(elapsedMs+performance.now()-requested,buffer.duration):0;
+      const start=ctx.currentTime;
+      player.start(0,offset);
+      if(this.presetOwner===gain){
+        this.presetClock=()=>({currentTime:(offset+ctx.currentTime-start)%buffer.duration,duration:buffer.duration});
+      }
       sources.push(player);
     });
     this.blend.enter({
@@ -1218,20 +1251,34 @@ class SoundEngine {
     }, Math.max(400, durationMs - 680));
   }
 
+  // Keep the room's timeline running underneath a domain. Scene music has
+  // priority over both layers and a failed overlay leaves the room audible.
   pushDomainMusic(url: string) {
-    if (!url || !url.trim()) return;
-    if (this.preDomainMusicUrl === null && this.activeAudioUrl && this.activeAudioUrl !== url) {
-      this.preDomainMusicUrl = this.activeAudioUrl;
-    }
-    this.playCustomUrl(url, true);
+    if(!url.trim())return;
+    this.popDomainMusic();
+    const audio=this.domainAudio=new Audio(url);
+    audio.loop=true;
+    this.mixMusic();
+    audio.onplaying=()=>{
+      if(this.domainAudio!==audio)return;
+      this.domainPlaying=true;
+      this.mixMusic();
+    };
+    const fail=()=>{if(this.domainAudio===audio)this.popDomainMusic()};
+    audio.onerror=fail;
+    void audio.play().catch(fail);
   }
 
-  popDomainMusic() {
-    const prev = this.preDomainMusicUrl;
-    this.preDomainMusicUrl = null;
-    if (prev) {
-      this.playCustomUrl(prev, true);
-    }
+  popDomainMusic(){
+    const audio=this.domainAudio;
+    if(!audio)return;
+    this.domainAudio=undefined;
+    this.domainPlaying=false;
+    audio.onplaying=audio.onerror=null;
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    this.mixMusic();
   }
 
   /**

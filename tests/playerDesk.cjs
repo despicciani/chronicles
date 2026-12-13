@@ -35,8 +35,8 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.152').then(r=>r.ok).catch(()=>false),'server');
-  const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.153').then(r=>r.ok).catch(()=>false),'server');
+  const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
   const bridge = net.createServer(front => {
@@ -53,14 +53,14 @@ app.whenReady().then(async () => {
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {Socket} from 'socket.io-client'; const emit=Socket.prototype.emit;Socket.prototype.emit=function(event,...args){if(window.dropInspire&&event==='duel:inspire')args[2]=()=>{window.inspireAck=true};if(window.deferVital&&event==='campaign:patch'){window.deferVital=false;const saved=structuredClone(args);window.releaseVital=()=>emit.call(this,event,...saved);return this;}if(window.csTest)window.reactionSocket=this;if(window.dropSpellReply && event==='spell:take')args[1]=()=>{window.lostSpell=true};return emit.call(this,event,...args)};import {PlayerCharacterSetupModal} from './src/components/PlayerCharacterSetupModal'; import {LocalNotesArchive} from './src/components/LocalNotesArchive';import {PlayerActionHUD} from './src/components/PlayerActionHUD'; import {TopHeader} from './src/components/TopHeader';import {SessionLink} from './src/components/SessionLink'; import {StrikeAudience} from './src/components/StrikeAudience'; import {CombatDuelOverlay} from './src/components/CombatDuelOverlay'; import {Vigil} from './src/components/Vigil'; import {SaveClue} from './src/components/FieldBook'; import {LootChestModal} from './src/components/LootChestModal';import {CharacterSheetModal} from './src/components/CharacterSheetModal'; import {EntitySheetHost} from './src/components/EntitySheetModal'; import {openEntitySheet} from './src/services/entityWindows';window.sheet=openEntitySheet; import {CompendiumModal} from './src/components/CompendiumModal'; import {RightSidebar} from './src/components/RightSidebar'; import {DialogueStage} from './src/components/stage/DialogueStage';import {FocusControl,SpellReviewHost} from './src/components/FocusControl';import {CinematicOverlays} from './src/components/CinematicOverlays';import {FallPanel} from './src/components/FallPanel';import {CounterspellPanel} from './src/components/CounterspellPanel';import {PolyhedralDiceOverlay} from './src/components/PolyhedralDiceOverlay';import {InitiativeCeremonyOverlay} from './src/components/InitiativeCeremonyOverlay'; import {InitiativeBar} from './src/components/InitiativeBar'; import {MapVisitProvider} from './src/components/stage/MapVisit'; import {StageCanvas} from './src/components/StageCanvas';import {InspectEntityModal} from './src/components/InspectEntityModal';import {makeParcel,vaultStock} from './src/shared/parcel';window.vaultStock=vaultStock;window.makeParcel=makeParcel;window.fixture=campaignFixture; import {QuestLogModal} from './src/components/QuestLogModal';import {PlayerLevelUpNotice} from './src/components/PlayerLevelUpNotice';import {SoundDesk} from './src/components/SoundboardModal';import {soundEngine} from './src/utils/soundEngine';if(window.soundTest){window.soundEngine=soundEngine;window.played=[];const orig=soundEngine.playSfxPreset.bind(soundEngine);soundEngine.playSfxPreset=k=>{window.played.push(k);orig(k)}}function Probe(){const [mix,setMix]=React.useState(true);window.setMix=setMix;const [archive,showArchive]=React.useState(false);window.closeArchive=()=>showArchive(false);window.table=useCampaign();if(window.delayed){const hits=table.floatingVfx.filter(v=>v.tokenId==='t1'&&v.afterDuel);if(hits.length)window.delayed.push([hits.length,!!table.activeDuel,hits[0].id])}return !window.table.inLobby?React.createElement(React.Fragment,null,React.createElement(SpellReviewHost),React.createElement(LootChestModal),window.focusGM&&table.campaign.characters[0]&&React.createElement(FocusControl,{hero:table.campaign.characters[0],sheet:true}),window.healTest&&React.createElement(CinematicOverlays),window.soundTest&&React.createElement(SoundDesk,{open:mix,setOpen:setMix,blocked:mix}),window.fallTest&&React.createElement(FallPanel),window.csTest&&React.createElement(CounterspellPanel),window.csTest&&React.createElement(PolyhedralDiceOverlay),window.seatTest&&!window.table.myCharacter&&React.createElement(PlayerCharacterSetupModal),window.turnTest&&React.createElement(InitiativeBar),window.openingTest&&React.createElement(InitiativeCeremonyOverlay),window.rankTest&&React.createElement(PlayerLevelUpNotice),window.tryQuests&&React.createElement(QuestLogModal,{onClose:()=>{window.tryQuests=false}}),window.gmRoster&&React.createElement(TopHeader,{activeModal:null,setActiveModal:()=>{}}),React.createElement(SessionLink,{onChronicle:()=>window.opened=true}),React.createElement(StrikeAudience),React.createElement(DialogueStage),(window.table.myCharacter||window.watchMap)?React.createElement('div',{className:'table-interior'}, React.createElement('main',{className:'fixed inset-0 flex overflow-hidden'},React.createElement(StageCanvas)),window.inspectTest&&React.createElement(InspectEntityModal),React.createElement(PlayerActionHUD,{onOpenNotesArchive:()=>showArchive(true)}),archive&&React.createElement(LocalNotesArchive,{onClose:window.closeArchive}),React.createElement(CombatDuelOverlay,{}),React.createElement(Vigil,{}),window.gearTest&&React.createElement(CharacterSheetModal,{onClose:()=>{}}),window.testSheet&&React.createElement(EntitySheetHost),window.rollEditor&&React.createElement(CompendiumModal,{mode:'rules',onClose:()=>{}}),(window.chatTest||window.testCombat)&&React.createElement(RightSidebar,{open:window.chatTest||window.drawer,onOpen:()=>{window.drawer=true;table.setSecretRoll(true)}}),table.activeHandout&&React.createElement(SaveClue,{clue:table.activeHandout})):null):null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(MapVisitProvider,null,React.createElement(Probe))));",resolveDir:process.cwd()},jsx:'automatic',loader:{'.css':'empty'},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
-    await w.loadURL((reconnect && role==='player' ? 'http://127.0.0.1:'+bridge.address().port : url)+'/api/network-info');
+    await w.loadURL((reconnect && role==='player' && id!=='late-ear' ? 'http://127.0.0.1:'+bridge.address().port : url)+'/api/network-info');
     const run=code=>w.webContents.executeJavaScript(code).catch(error=>{throw new Error(code,{cause:error});});
     await run("localStorage.setItem('rpg_role',"+JSON.stringify(role)+"); localStorage.setItem('rpg_player_id',"+JSON.stringify(id)+")");
     w.webContents.setAudioMuted(true);
     w.webContents.on('console-message',(_,level,message)=>{if(level>=3)console.log(message)});
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
-    if(process.argv.includes('--foley')||process.argv.includes('--music-blend'))await run('window.soundTest=true;window.watchMap=true');
+    if(process.argv.includes('--music-return')||process.argv.includes('--foley')||process.argv.includes('--music-blend'))await run('window.soundTest=true;window.watchMap=true');
     if(!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
@@ -112,6 +112,66 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--music-return')){
+    const drop=async()=>{
+      offline=true;
+      for(const front of sockets)front.destroy();
+      await until(()=>run("!table.isConnected"),'listener disconnected');
+    };
+    const back=async()=>{
+      offline=false;
+      await until(()=>run('table.isConnected'), 'listener rejoined',18000);
+    };
+    const theme="table.playCharacterTheme({name:'Lyra',themeMusicUrl:'/audio/marcha-das-cinzas.wav'},0)";
+    await gm.run(theme);
+    await until(()=>run("table.activeAmbientName==='Tema: Lyra' && soundEngine.activeAudioEl.currentTime>.5"),'playing theme');
+    await run("window.first=soundEngine.activeAudioEl; soundEngine.togglePauseMusic();void 0");
+    await drop();await back();
+    await wait(450);
+    assert.ok(await run("first===soundEngine.activeAudioEl&&first.paused"),'same cue keeps local pause');
+    await gm.run("window.master=soundEngine.activeAudioEl;void 0");
+    await run("document.querySelector('.listener-score button').click()");
+    await until(()=>run("first!==soundEngine.activeAudioEl&&soundEngine.activeAudioEl?.currentTime>1.1"),'local resync');
+    assert.ok(await gm.run("master===soundEngine.activeAudioEl"),'no restart for GM');
+    const late=await open('player','late-ear');
+    await until(()=>late.run("table.activeAmbientName==='Tema: Lyra' && soundEngine.activeAudioEl.currentTime>1.4"),'late theme');
+    assert.ok(await late.run("!table.activeThemeBanner"),'no replayed hero announcement');
+    await drop();
+    await gm.run("table.triggerSound({action:'ambient',presetKey:'exploration',name:'Sob as Raízes',transitionMs:0});table.triggerSound({action:'sfx',presetKey:'coin',name:'Ouro'})");
+    await until(()=>late.run("played.includes('coin')"),'connected listener gets effect');
+    await back();
+    await until(()=>run("table.activeAmbientName==='Sob as Raízes' && !soundEngine.musicTransition().waiting && !soundEngine.musicTransition().failed"),'catch changed track');
+    assert.ok(await run("!played.includes('coin')"),'no replayed gold sound');
+    await until(()=>late.run("document.querySelector('.score-time progress')?.value>0"),'local score timeline');
+    await run("window.underlay=soundEngine.blend.active;soundEngine.pushDomainMusic('/audio/d20/rolls.wav')");
+    await until(()=>run("soundEngine.domainPlaying&&soundEngine.blend.covered"),'domain over a preset');
+    await run("soundEngine.popDomainMusic()");
+    assert.ok(await run("underlay===soundEngine.blend.active&&!soundEngine.blend.covered&&soundEngine.roomPosition().currentTime>0"),'domain leaves preset advancing');
+    await late.w.webContents.capturePage();await wait(420);
+    const b=await late.run("(()=>{const r=document.querySelector('.sound-desk').getBoundingClientRect();return {x:Math.floor(r.x),y:Math.floor(r.y),width:Math.ceil(r.width),height:Math.ceil(r.height)}})()");
+    fs.writeFileSync('release/previews/ouvinte153.png',(await late.w.webContents.capturePage(b)).toPNG());
+    await drop();
+    await gm.run("table.triggerSound({action:'stop-ambient',presetKey:'',name:''})");
+    await until(()=>late.run("!table.activeAmbientName"),'others stop');
+    await back();
+    await until(()=>run("!table.activeAmbientName&&!soundEngine.blend.active"),'discard stale audio');
+    await gm.run("table.triggerSound({action:'ambient',presetKey:'boss',name:'Marcha das Cinzas',transitionMs:0})");
+    await until(()=>run("table.activeAmbientName==='Marcha das Cinzas'"),'score active before leaving');
+    await late.run('table.setInLobby(true)');
+    await until(()=>late.run("table.inLobby&&!table.activeAmbientName&&!soundEngine.blend.active"),'listener returns to menu');
+    await gm.run(theme);
+    await until(()=>run("table.activeAmbientName==='Tema: Lyra'"),'remaining listener receives theme');
+    assert.ok(await late.run('!table.activeAmbientName&&!soundEngine.blend.active'),'no new room audio in lobby');
+    await late.run('table.setInLobby(false)');
+    await until(()=>late.run("table.activeAmbientName==='Tema: Lyra'"),'return from lobby');
+    await gm.run('table.setInLobby(true)');
+    await until(()=>run('table.inLobby&&!table.activeAmbientName&&!soundEngine.blend.active'),'room closed');
+    await gm.run('table.setInLobby(false)');
+    await late.run('table.setInLobby(false)');
+    await wait(550);
+    assert.ok(await late.run('!table.activeAmbientName&&!soundEngine.blend.active'),'no old music in new session');
+    console.log('PASS reconnect, local pause, manual sync, late join at offset, no duplicate fanfare or gold, changed music, silence, menu and fresh room');return;
+  }
   if(process.argv.includes('--music-blend')){
     const press=async selector=>{await gm.run("document.querySelector("+JSON.stringify(selector)+").click()");await wait(70)};
     const both=async(condition,label)=>until(async()=>await gm.run(condition)&&await run(condition),label,24000);

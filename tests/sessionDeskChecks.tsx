@@ -107,6 +107,19 @@ export async function checkSessionDesk(check: (ok: boolean, label: string) => vo
       check(audio[2].muted, 'a new table track remains silent during a scene');
       endScene();
       check(!audio[2].muted && starts===3, 'closing the scene restores the latest table track without restarting it');
+      soundEngine.pushDomainMusic('about:blank#domain');
+      audio[3].dispatchEvent(new Event('playing'));
+      check(audio[2].muted && audio[3].loop,'domain covers a running table track');
+      const closeScene=soundEngine.playScene('about:blank#scene',()=>{});
+      audio[4].dispatchEvent(new Event('playing'));
+      check(audio[3].muted && audio[2].muted,'scene takes priority over domain and room');
+      closeScene();
+      check(!audio[3].muted && audio[2].muted,'domain remains active when a scene ends');
+      soundEngine.setMuted(true);
+      check(audio[3].volume===0,'domain respects local mute');
+      soundEngine.setMuted(false);
+      soundEngine.popDomainMusic();
+      check(!audio[2].muted && audio[2].currentTime===0 && starts===5,'return to same audio element without a restart');
     } finally {
       soundEngine.stopAmbient();
       soundEngine.setMuted(muted);

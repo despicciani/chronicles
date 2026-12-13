@@ -175,6 +175,7 @@ import {
 } from '../shared/types';
 import { showSceneEffect, tokenCenter, type SceneEffect } from '../shared/sceneEffects';
 import { detectProjectileKind,resolveMapAttackVfx } from '../utils/projectileKind';
+import type { RoomScore } from '../shared/roomMusic';
 import { resolveAbilitySfxPreset, soundEngine } from '../utils/soundEngine';
 import type { FlyingTokenSnapshot } from './campaign/combat/types';
 import { useCombatLifecycle } from './campaign/combat/useCombatLifecycle';
@@ -311,7 +312,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const pendingCounterspellActionRef = useRef<(() => void) | null>(null);
   const resetLocalEphemeralStateRef = useRef<(() => void) | null>(null);
   const setInLobby = useCallback((nextInLobby: boolean) => {
-    if (nextInLobby) setRecovery(null);
+    if (nextInLobby) {
+      setRecovery(null);
+      roomScoreId.current=undefined;
+      soundEngine.stopAmbient();
+      soundEngine.popDomainMusic();
+      setActiveAmbientName(null);
+    }
     inLobbyRef.current = nextInLobby;
     const isGmOrHost = roleRef.current === 'gm' || isGmHostSessionRef.current;
     if (nextInLobby && isGmOrHost && socketRef.current?.connected) {
@@ -372,6 +379,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [recentRollToasts, setRecentRollToasts] = useState<RollLogEntry[]>([]);
   const [pendingManualRoll, setPendingManualRoll] = useState<PendingManualRoll | null>(null);
   const [activeAmbientName, setActiveAmbientName] = useState<string | null>(null);
+  const roomScoreId=useRef<string>();
+  const listenToRoom=useCallback(()=>{
+    if(socketRef.current?.connected&&!inLobbyRef.current)socketRef.current.emit('music:listen');
+  },[]);
   const receiveSound = useCallback((payload:Parameters<CampaignContextValue['triggerSound']>[0],url?:string)=>{
     if(payload.action==='stop-ambient'){
       soundEngine.fadeOutAndStop(payload.transitionMs??0,()=>setActiveAmbientName(null));
@@ -1533,10 +1544,29 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setHandouts(prev => prev.some(c => c.id === handout.id) ? prev : [...prev, handout]);
     });
 
+    socket.on('music:resume',(track:RoomScore|null,manual=false)=>{
+      if(!mounted||inLobbyRef.current)return;
+      if(!track){
+        roomScoreId.current=undefined;
+        soundEngine.stopAmbient();
+        setActiveAmbientName(null);
+        return;
+      }
+      if(!manual&&track.id===roomScoreId.current&&!soundEngine.musicTransition().failed)return;
+      roomScoreId.current=track.id;
+      setActiveAmbientName(track.name);
+      if(track.customUrl){
+        const url=track.customUrl.startsWith('/uploads/')&&serverUrlRef.current
+          ?serverUrlRef.current+track.customUrl:track.customUrl;
+        soundEngine.playCustomUrl(url,true,650,track.elapsedMs);
+      }else soundEngine.playAmbientPreset(track.presetKey,650,track.elapsedMs);
+    });
+
     socket.on(
       'sound:play',
-      (payload:Parameters<CampaignContextValue['triggerSound']>[0]) => {
-        if (!mounted) return;
+      (payload:Parameters<CampaignContextValue['triggerSound']>[0]&{scoreId?:string}) => {
+        if (!mounted||inLobbyRef.current) return;
+        if(payload.action!=='sfx')roomScoreId.current=payload.scoreId;
         const resolvedUrl =
           payload.customUrl && payload.customUrl.startsWith('/uploads/') && serverUrlRef.current
             ? `${serverUrlRef.current}${payload.customUrl}`
@@ -1548,8 +1578,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     socket.on(
       'music:theme-playing',
-      (payload: { characterName: string; characterColor: string; title: string; url: string; transitionMs?: number }) => {
-        if (!mounted) return;
+      (payload: { characterName: string; characterColor: string; title: string; url: string; transitionMs?: number; scoreId:string }) => {
+        if (!mounted||inLobbyRef.current) return;
+        roomScoreId.current=payload.scoreId;
         const resolvedUrl =
           payload.url.startsWith('/uploads/') && serverUrlRef.current
             ? `${serverUrlRef.current}${payload.url}`
@@ -1773,6 +1804,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setRecentRollToasts([]);
     combatStatsRef.current = {};
     prevFlyingTokensRef.current = new Map();
+    roomScoreId.current=undefined;
+    soundEngine.popDomainMusic();
     soundEngine.stopAmbient();
   }, []);
   resetLocalEphemeralStateRef.current = resetLocalEphemeralState;
@@ -11093,6 +11126,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         undoLastAction,
         sendHandout,
         triggerSound,
+        listenToRoom,
         playCharacterTheme,
         announceBoss,
         sendPing,sendRoute,confirmSignal,

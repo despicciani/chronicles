@@ -1,5 +1,5 @@
 import {
-  Star, Headphones, Pin, GripVertical, X, SlidersHorizontal, Radio,
+  RefreshCw, Star, Headphones, Pin, GripVertical, X, SlidersHorizontal, Radio,
   CloudRain,
   Coins,
   Compass,
@@ -105,15 +105,23 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose, rack 
   const {
     campaign,
     role,
-    activeAmbientName,
+    activeAmbientName, listenToRoom, isConnected,
     triggerSound:sendSound,
     updateCampaign,
     playCharacterTheme,
   } = useCampaignFields(
-    'campaign', 'role', 'activeAmbientName', 'triggerSound', 'updateCampaign',
+    'campaign', 'role', 'activeAmbientName','listenToRoom','isConnected', 'triggerSound', 'updateCampaign',
     'playCharacterTheme'
   );
 
+  const position=soundEngine.roomPosition();
+  const landscape=AMBIENTS.find(a=>a.name===activeAmbientName);
+  const [syncing,setSyncing]=useState(false);
+  useEffect(()=>{
+    if(!syncing)return;
+    const timer=window.setTimeout(()=>setSyncing(false),1200);
+    return ()=>window.clearTimeout(timer);
+  },[syncing]);
   const [transitionMs,setTransition]=useState(()=>{
     try {
       const stored=Number(localStorage.getItem('chronicles:music-transition')??1500);
@@ -248,12 +256,16 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose, rack 
       title="Mesa de Som & Trilha Sonora"
       icon={<Volume2 className="w-4 h-4" />}
       onClose={onClose}
-      size="xl"
+      size={role==="gm"?"xl":"lg"}
       bodyClassName="sound-desk p-4 sm:p-5 space-y-4 text-xs"
     >
       <section className="session-mixer" data-muted={muted} aria-label="Mesa de som ao vivo">
         <header><span className="music-signal" data-playing={!!activeAmbientName && !snap.isPaused && !blend.failed && !muted && musicVol > 0} aria-hidden="true"><i/><i/><i/><i/></span><div><small role="status">{blend.failed?'Falha ao carregar a trilha':blend.waiting?'Carregando trilha…':blend.ending?'Encerrando…':blend.progress<1?'Transição em curso':snap.isPaused?'Em pausa':'Trilha da mesa'}</small>
           <strong>{activeAmbientName || 'Sem trilha'}</strong></div>
+          {role==='gm' && activeAmbientName && isConnected &&
+            <button type="button" className="score-sync" title="Retomar a trilha da sala só neste dispositivo" disabled={syncing} onClick={()=>{listenToRoom();setSyncing(true)}}>
+              <RefreshCw size={14} className={syncing?'animate-spin':''}/> Ressincronizar
+            </button>}
           <button type="button" aria-pressed={muted} onClick={toggleMute} title="Silenciar ou reativar o som neste dispositivo">
             {muted ? <VolumeX size={16}/> : <Volume2 size={16}/>} {muted ? 'Silenciado' : 'Som local'}
           </button>
@@ -283,9 +295,24 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose, rack 
       </section>
       <div className="sound-chapters space-y-4">
           {role !== 'gm' ? (
-            <div className="text-center py-6" style={{ color: 'var(--text-secondary)' }}>
-              Apenas o Mestre controla as músicas e efeitos sonoros da mesa. Os três controles de volume ajustam o som no seu dispositivo.
-            </div>
+            <section className="listener-score" data-score={landscape?.key||'night'}>
+              <ScoreLandscape scene={landscape?.key||'night'}/>
+              <div>
+                <small><Headphones size={14}/> {isConnected?'Na mesa':'Reconectando…'}</small>
+                <h3 className="listener-title">{activeAmbientName||'Sem trilha'}</h3>
+                {activeAmbientName&&position.duration>0&&<div className="score-time">
+                  <span>{formatTime(position.currentTime)}</span>
+                  <progress aria-label="Posição local da trilha" max={position.duration} value={position.currentTime}/>
+                  <span>{formatTime(position.duration)}</span>
+                </div>}
+                <p>{!activeAmbientName?'Quando o mestre iniciar uma música, ela tocará aqui.':muted||musicVol===0?'O volume da música está desligado neste dispositivo.':blend.failed?'A faixa não carregou. Tente retomar a música da sala.':'Se a música travar, retome do ponto da sala. Só você ouvirá a mudança.'}</p>
+                {activeAmbientName&&<button type="button" disabled={!isConnected||syncing}
+                  onClick={()=>{listenToRoom();setSyncing(true)}}>
+                  <RefreshCw size={15} className={syncing?'animate-spin':''}/>{syncing?'Retomando…':'Retomar trilha'}
+                </button>}
+              </div>
+              <footer>Os três volumes são locais. O mestre escolhe a trilha e os efeitos da mesa.</footer>
+            </section>
           ) : (
             <>
               <ChapterLinks chapters={chapters.filter(ch => ch.id !== 'sound-users' || heroesWithThemes.length > 0)} />
