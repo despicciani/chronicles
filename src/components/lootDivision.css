@@ -1,0 +1,27 @@
+.loot-entry button.loot-assign,.loot-division button{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:6px 8px;color:#edd09c;cursor:pointer;font-size:13px;border-radius:6px 2px}
+.loot-entry button.loot-assign{border:1px solid #a589585e}
+.loot-division{width:min(94vw,570px);margin:auto;border:1px solid #977748;border-radius:18px 4px;max-height:90dvh;overflow:auto;padding:0;background:#191a1c;color:#dfd6c7;font:14px/1.45 var(--font-ui,sans-serif);box-shadow:0 22px 72px #000d}
+.loot-division::backdrop{background:#07090cbb;backdrop-filter:blur(4px)}
+.loot-division>header{padding:19px 22px 14px;background:linear-gradient(120deg,#403221,#18181a 80%);border-bottom:1px solid #76613e}
+.loot-division>header small{color:#d7b882;letter-spacing:.12em;text-transform:uppercase}
+.loot-division>header h2{font:600 23px var(--font-lore,Georgia);color:#fff0cd;overflow-wrap:anywhere}
+.loot-division>nav,.loot-division>footer,.loot-people>div,.loot-quantity{display:flex;align-items:center}
+.loot-division>nav,.loot-division>footer{justify-content:space-between;padding:10px 15px}
+.loot-people{max-height:44vh;overflow:auto}
+.loot-people>div{gap:8px;border-top:1px solid #62513266;padding:10px 16px}
+.loot-people>div[data-picked=true]{background:linear-gradient(95deg,#2b3936,#191b1d);box-shadow:inset 3px 0 #94bbaa}
+.loot-people>div>div:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.loot-people strong{font:600 16px var(--font-lore,Georgia);color:#fff0d6}
+.loot-people small{display:block;color:#bfb4a3}
+.loot-people .loot-risk,.loot-balance[data-error=true]{color:#ffab96}
+.loot-people>div>button:last-child{width:73px}
+.loot-quantity input{width:54px;color:#ffe8b9;text-align:center;padding:5px 1px;background:#0e1012;border:1px solid #736346;border-radius:5px}
+.loot-division button:disabled{opacity:.42;cursor:default}
+.loot-division button:not(.rpg-btn-primary):enabled:hover{background:#ccb48f18}
+.loot-division :focus-visible{outline:2px solid #efcb86}
+.loot-balance{padding:10px 20px;color:#a9dacc;background:#121719;border-block:1px solid #69563877}
+.loot-division button.rpg-btn-primary{color:#1c1409;padding:8px 13px}
+.loot-personal{border-top:1px solid #8c765955;padding-top:12px;overflow-wrap:anywhere;line-height:1.55}
+.loot-personal strong{display:block;color:#a8d8be;margin-bottom:4px}
+.loot-personal p{color:#efdbb5}
+@media(max-width:480px){.loot-people>div{flex-wrap:wrap;gap:4px}.loot-people>div>div:first-child{flex-basis:75%}}

@@ -3718,10 +3718,10 @@ io.on('connection', (socket) => {
   socket.on('loot:claim', (claim: LootClaim, reply: (ok: boolean) => void) => {
     if (!claim || typeof reply !== 'function') return;
     const player = connectedPlayers.get(socket.id);
-    if (!player || player.inLobby || !['split','item','gold'].includes(claim.kind)) return reply(false);
+    if (!player || player.inLobby || !['split','item','gold','assign'].includes(claim.kind)) return reply(false);
     if (!isSocketGm(socket.id) && (!player.characterId || !campaignState.characters.some(h=>
       h.id===player.characterId && h.ownerPlayerId===player.playerId))) return reply(false);
-    const next = claimLoot(campaignState, claim, player.characterId);
+    const next = claimLoot(campaignState, claim, player.characterId, isSocketGm(socket.id));
     if (next === campaignState) return reply(false);
     campaignState = next;
     broadcastCampaignUpdated();

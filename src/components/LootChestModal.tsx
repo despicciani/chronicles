@@ -1,6 +1,8 @@
 import { Archive, Check, Coins, FlaskConical, Gem, Mail, Minus, Package, Plus, Shield, Shirt, Sword, Trash2, Users, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
+import {LootDivision} from './LootDivision';
+import {personalLoot,evenShares} from '../shared/lootClaims';
 import {lootProblem} from '../shared/parcel';
 import { GearOffer } from './GearOffer';
 import { OrnateFrame } from './OrnateFrame';
@@ -39,6 +41,7 @@ export const LootChestModal: React.FC = () => {
 
   if (!chest || !chest.open) return null;
 
+  const received=personalLoot(chest,myCharacter?.id);
   if (role !== 'gm' && minimizedChestId === chest.id) {
     return (
       <button
@@ -48,7 +51,7 @@ export const LootChestModal: React.FC = () => {
         title="Reabrir Baú de Saque"
       >
         <Archive className="w-4 h-4" />
-        <span>Abrir {chest.title}</span>
+        <span>Abrir {chest.title}{received.length>0?' · Ver recebidos':''}</span>
       </button>
     );
   }
@@ -56,6 +59,7 @@ export const LootChestModal: React.FC = () => {
   const canClaim = role === 'player' && Boolean(myCharacter);
 
   const recipients = campaign.characters.filter(c => !chest.recipientIds || chest.recipientIds.includes(c.id));
+  const shares=evenShares(recipients.map(h=>h.id),chest.gold);
   const closeChest = () => updateCampaign(prev => prev.activeLootChest?.id === chest.id ? { ...prev, activeLootChest: { ...prev.activeLootChest, open: false } } : prev);
   const claimItem = (itemId: string) => claimChest({ chestId: chest.id, kind: 'item', itemId });
   const claimGold = (split: boolean) => claimChest({ chestId: chest.id, kind: split ? 'split' : 'gold' });
@@ -130,7 +134,7 @@ export const LootChestModal: React.FC = () => {
                     <details className="loot-shares">
                       <summary>Ver divisão do ouro</summary>
                       <ul>{campaign.characters.map((hero) => (
-                        <li key={hero.id}><label>{role === 'gm' && <input type="checkbox" checked={recipients.includes(hero)} onChange={() => toggleRecipient(hero.id)}/>} {hero.name}</label><strong>{recipients.includes(hero) ? Math.floor(chest.gold / recipients.length) + Number(recipients.indexOf(hero) < chest.gold % recipients.length) : 0} PO</strong></li>
+                        <li key={hero.id}><label>{role === 'gm' && <input type="checkbox" checked={recipients.includes(hero)} onChange={() => toggleRecipient(hero.id)}/>} {hero.name}</label><strong>{recipients.includes(hero) ? (shares.find(s=>s.heroId===hero.id)?.quantity??0) : 0} PO</strong></li>
                       ))}</ul>
                     </details>
                   )}
@@ -163,6 +167,10 @@ export const LootChestModal: React.FC = () => {
                   )}
                 </div>
               )}
+              {role==='player'&&received.length>0&&<section className="loot-personal" aria-live="polite">
+                <strong>Você recebeu</strong>
+                {received.map(row=><p key={row.itemId?'item-'+row.itemId:'gold'}>{row.quantity}{row.itemId?'× ':' '}{row.name}</p>)}
+              </section>}
             </div>
 
             {/* Items List */}
@@ -213,6 +221,7 @@ export const LootChestModal: React.FC = () => {
                             Pegar
                           </button>
                         ) : (
+                          role==='gm'&&def&&!problem?<LootDivision key={entry.quantity} chest={chest} entry={entry} item={def} campaign={campaign} claim={claimChest}/>:
                           <span className="text-[10px] opacity-65">Disponível</span>
                         )}
                         {role === 'gm' && (

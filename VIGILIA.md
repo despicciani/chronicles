@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 114 · Dividir o saque
+
+No **Baú de Saque**, o mestre pode usar **Distribuir** em cada lote. Ajuste a quantidade por herói, use a balança para comparar com a ficha e confirme. **Dividir igualmente** usa todos os heróis na ordem exibida e distribui as unidades que sobram começando pelo alto da lista. A seleção da divisão de ouro continua independente.
+
+O que não foi entregue fica disponível como um novo lote. Se alguém já recolheu o original, a distribuição é descartada inteira. Cada jogador vê seu total de itens e moedas ao reabrir o baú. A Crônica registra a divisão mesmo depois de fechar o baú.
+
 ## Vigília 113 · Comparar antes de pegar
 
 Use a balança no tesouro do mapa, no espólio ou no baú do grupo. No espólio, o mestre também pode escolher a ficha usada na comparação. A prévia é privada, mostra cargas e recarga e termina se outro jogador recolher a peça. A consulta funciona mesmo com o baú do grupo restrito ao mestre.

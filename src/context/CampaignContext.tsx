@@ -11170,7 +11170,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             if (ok) soundEngine.playSfxPreset('coin');
             else showTacticalAlert('Este espólio já foi recolhido ou está indisponível.');
           });
-          else if (roleRef.current === 'gm' && !serverUrlRef.current) updateCampaign(s => claimLoot(s, claim, myCharacter?.id));
+          else if (roleRef.current === 'gm' && !serverUrlRef.current) updateCampaign(s => claimLoot(s, claim, myCharacter?.id,true));
           else showTacticalAlert('Reconecte à mesa para recolher o espólio.');
         },
         claimTreasureMarker,

@@ -1721,7 +1721,15 @@ export interface SavedEncounter {
   entries: Array<{ monsterId: string; count: number }>;
 }
 
+export interface LootReceipt {
+  heroId:string;
+  name:string;
+  quantity:number;
+  itemId?:string;
+}
+
 export interface ActiveLootChest {
+  receipts?:LootReceipt[];
   id: string;
   title: string;
   gold: number;

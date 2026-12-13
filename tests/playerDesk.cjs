@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.113').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.114').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -2744,6 +2744,48 @@ app.whenReady().then(async () => {
     await gm.run("document.querySelector('[aria-label^=\"Rolar Luar\"]').click()");
     await until(()=>gm.run("table.pendingManualRoll?.formula==='1d8 + 4'"),'healing dice without attack');
     console.log('PASS exact NPC copy, individual condition, aiming without debit, INT bonus and healing without d20');return;
+  }
+  if(process.argv.includes('--loot-division')){
+    const peer=await open('player','friend');
+    await gm.run(`table.updateCampaign(c=>({...c,characters:c.characters.slice(0,2).map((h,i)=>({...h,gold:0,inventory:[],ownerPlayerId:i?'friend':'player'})),
+      activeLootChest:{id:'cache',open:true,title:'Cofre da Vigília',gold:11,items:[{id:'sun',itemId:'item-espada-longa',quantity:7}]}}))`);
+    const clickGM=async sel=>{await until(()=>gm.run('!!document.querySelector('+JSON.stringify(sel)+')'),sel);await gm.run('document.querySelector('+JSON.stringify(sel)+').click()');await wait(140)};
+    await until(()=>peer.run("!!table.myCharacter&&!!document.querySelector('.loot-entry')"),'second player');
+    await until(()=>run("!!document.querySelector('.loot-entry')"),'first player');
+    assert.equal(await run("!!document.querySelector('.loot-assign')"),false);
+    await click('[title^="Minimizar Baú"]');
+    await clickGM('.loot-assign');
+    await clickGM('.loot-division nav button');
+    const values="[...document.querySelectorAll('.loot-quantity input')].map(e=>e.value)";
+    assert.deepEqual(await gm.run(values),['4','3']);
+    await clickGM('.loot-quantity button');
+    assert.deepEqual(await gm.run(values),['3','3']);
+    await clickGM('.loot-people .gear-toggle');
+    await until(()=>gm.run("!!document.querySelector('.gear-offer[open]')"),'inspect while dividing');
+    await clickGM('.gear-offer footer button');
+    assert.deepEqual(await gm.run(values),['3','3']);
+    for(let i=0;i<3;i++){await gm.w.webContents.capturePage();await wait(280)}
+    fs.writeFileSync('release/previews/loot114.png',(await gm.w.webContents.capturePage()).toPNG());
+    await clickGM('.loot-division footer .rpg-btn-primary');
+    const counts="table.campaign.characters.map(h=>h.inventory.reduce((n,e)=>n+e.quantity,0))";
+    for(const cl of [player,peer,gm])await until(()=>cl.run("JSON.stringify("+counts+")==='[3,3]'"),'partial award');
+    assert.ok(await run("document.querySelector('[title^=\"Reabrir Baú\"]').innerText.includes('Ver recebidos')"));
+    await click('[title^="Reabrir Baú"]');
+    await clickGM('.loot-purse .rpg-btn-primary');
+    await until(()=>run("document.querySelector('.loot-personal').innerText.includes('6 PO')"),'odd coin');
+    assert.ok(await peer.run("document.querySelector('.loot-personal').innerText.includes('5 PO')"));
+    await clickGM('.loot-assign');
+    await clickGM('.loot-people>div>button:last-child');
+    await Promise.all([gm.run("document.querySelector('.loot-division footer .rpg-btn-primary').click()"),peer.run("document.querySelector('.loot-entry .rpg-btn-primary').click()")]);
+    for(const cl of [gm,peer,player]){
+      await until(()=>cl.run("table.campaign.activeLootChest.items.every(e=>e.claimedBy)"),'competing claims');
+      const quantities=await cl.run(counts);
+      assert.equal(quantities[0]+quantities[1],7);
+      assert.equal(await cl.run("table.campaign.combatLog.filter(e=>e.id.startsWith('loot-cache-')).length"),3);
+    }
+    assert.equal(await gm.run("!!document.querySelector('.loot-division[open]')"),false);
+    console.log('PASS private split, nested comparison, remainder, minimized receipt, odd gold, competing GM and player');
+    return;
   }
   if(process.argv.includes('--gear-offer')){
     const peer=await open('player','friend');
