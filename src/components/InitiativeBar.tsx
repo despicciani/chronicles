@@ -1,3 +1,5 @@
+import { advanceTimers } from '../shared/effectClock';
+import { EffectClock } from './EffectClock';
 import { groundSurface, surfaceFormula } from '../shared/groundSurface';
 import {useInitiativeTrace} from './stage/useInitiativeTrace';
 import {LocateTurn} from './stage/MapVisit';
@@ -200,22 +202,16 @@ export const InitiativeBar: React.FC = () => {
         // 1 Reação por Rodada: quando uma nova rodada começa, todos recuperam a Reação
         const baseCb = roundAdvanced ? { ...cb, reactionAvailable: true } : cb;
         if (direction === 1 && idx === nextIdx) {
-          const nextEffects = baseCb.effects
-            .map((ef) => ({ ...ef, remainingRounds: ef.remainingRounds - 1 }))
-            .filter((ef) => {
-              if (ef.remainingRounds <= 0) {
-                expiredLabels.push(`${ef.label} em ${baseCb.name}`);
-                if (ef.conditionId && (baseCb.tokenId || (baseCb.type === 'character' && baseCb.referenceId))) {
-                  expiredCondIdsToRemove.push({
-                    charId: baseCb.type === 'character' ? baseCb.referenceId : undefined,
-                    tokenId: baseCb.tokenId,
-                    condId: ef.conditionId,
-                  });
-                }
-                return false;
-              }
-              return true;
-            });
+          const {kept:nextEffects,ended}=advanceTimers(baseCb.effects);
+          for(const ef of ended){
+            expiredLabels.push(ef.label);
+            if(ef.conditionId && (baseCb.tokenId || (baseCb.type==='character' && baseCb.referenceId))){
+              expiredCondIdsToRemove.push({
+                charId:baseCb.type==='character'?baseCb.referenceId:undefined,
+                tokenId:baseCb.tokenId,condId:ef.conditionId,
+              });
+            }
+          }
           const removedSet = new Set(
             expiredCondIdsToRemove
               .filter(
@@ -376,6 +372,10 @@ export const InitiativeBar: React.FC = () => {
     }
 
     if (expiredLabels.length > 0 && resolvedActiveCombatant) {
+      const acting=resolvedActiveCombatant;
+      const token=activeMap?.tokens.find(t=>t.id===acting.tokenId);
+      const secret=acting.isHidden || !!token?.isHidden;
+      const name=isTokenNameHiddenFromPlayers(token,campaign)?'???':acting.name;
       sendRoll({
         rollerName: 'Rastreador',
         rollerRole: 'gm',
@@ -383,8 +383,8 @@ export const InitiativeBar: React.FC = () => {
         formula: 'Duração',
         individualRolls: [],
         total: 0,
-        isSecret: false,
-        details: `Terminou: ${expiredLabels.join(', ')}. Turno de ${resolvedActiveCombatant.name}.`,
+        isSecret: secret,
+        details: `Terminou: ${expiredLabels.join(', ')}. Turno de ${name}.`,
       });
     }
 
@@ -794,7 +794,9 @@ export const InitiativeBar: React.FC = () => {
     updateCampaign((prev) => {
       const targetCb = prev.combat.combatants.find((c) => c.id === combatantId);
       if (!targetCb) return prev;
-      const condId = opts.conditionId;
+      const condId = opts.effectId && targetCb.effects.some(e=>e.id!==opts.effectId && e.conditionId===opts.conditionId)
+        ? undefined : opts.conditionId;
+      if(opts.effectId && !targetCb.effects.some(e=>e.id===opts.effectId))return prev;
       return {
         ...prev,
         characters:
@@ -928,6 +930,8 @@ export const InitiativeBar: React.FC = () => {
             <Minimize2 className="w-3.5 h-3.5" />
           )}
         </button>
+
+        <EffectClock visible={visibleCombatants} displayName={displayName}/>
 
         {isMyTurn && (
           <button

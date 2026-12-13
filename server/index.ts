@@ -1,3 +1,4 @@
+import { advanceTimers } from '../src/shared/effectClock';
 import { validWave } from '../src/shared/surfaceWave';
 import { surfaceSummary, type SurfaceTrigger } from '../src/shared/groundSurface';
 import {heroSeat,matchingHero} from '../src/shared/heroSeat';
@@ -382,8 +383,8 @@ function preserveGmSecretsOnPlayerPatch(
       baseCb.type === 'character'
         ? (incoming.characters || []).find((c) => c.id === baseCb.referenceId)
         : undefined;
-    const effects = (baseCb.effects || []).map(e => ({ ...e, remainingRounds: e.remainingRounds - 1 }));
-    const removed = effects.filter(e => e.remainingRounds <= 0 && e.conditionId).map(e => e.conditionId!);
+    const {kept:effects,ended}=advanceTimers(baseCb.effects || []);
+    const removed=ended.flatMap(e=>e.conditionId?[e.conditionId]:[]);
     if (cb.tokenId && removed.length) expired.set(cb.tokenId, removed);
     const curCondIds = (
       baseCb.type === 'character'
@@ -395,7 +396,7 @@ function preserveGmSecretsOnPlayerPatch(
 
     let refreshed: Combatant = {
       ...baseCb,
-      effects: effects.filter(e => e.remainingRounds > 0),
+      effects,
       remainingMoveMeters: charForCb ? computeCharacterStats({ ...charForCb, activeConditionIds: curCondIds }, incoming).speed : baseCb.speedMeters ?? 9,
       actionsRemaining: maxActs,
       actionAvailable: maxActs > 0,

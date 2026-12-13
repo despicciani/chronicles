@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.70').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.71').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -59,6 +59,7 @@ app.whenReady().then(async () => {
     if(process.argv.includes('--ground')||process.argv.includes('--visit')||process.argv.includes('--cluster')||process.argv.includes('--turn-guard')||process.argv.includes('--outcomes'))await run('window.turnTest=true');
     if(reconnect && role==='gm')await run('window.gmRoster=true');
     if(process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--ranged')||process.argv.includes('--melee')||process.argv.includes('--area-scene')||process.argv.includes('--outcomes'))await run("window.testCombat=true;window.drawer=false");
+    if(process.argv.includes('--effect-clock'))await run('window.turnTest=true;window.watchMap=true');
     if(process.argv.includes('--focus-review')&&role==='gm')await run('window.focusGM=true');
     await run(result.outputFiles[0].text);
     await until(()=>run('Boolean(window.table?.isConnected)'),role+' connected');
@@ -798,6 +799,57 @@ app.whenReady().then(async () => {
     await until(()=>guest.run("table.myCharacter?.ownerPlayerId==='guest'"),'new owner');
     assert.equal(await guest.run("table.myCharacter.hp"),hp);
     console.log('PASS reserved hero, duplicate import, reconnect and approved transfer');return;
+  }
+  if(process.argv.includes('--effect-clock')){
+    await gm.run(`table.updateCampaign(c=>{
+      const blessing='cond-abencoado',poison='cond-envenenado';
+      const timer=(id,conditionId,remainingRounds)=>({id,label:conditionId,conditionId,remainingRounds});
+      const [a,b]=c.combat.combatants;
+      const secret={...b,type:'monster',referenceId:'mon-esqueleto',name:'Sentinela oculta',tokenId:'secret',id:'private',isHidden:true,effects:[timer('secret',blessing,1)]};
+      return {...c,characters:c.characters.map((h,i)=>i>1?h:{...h,activeConditionIds:i?[blessing]:[poison,'cond-inspirado']}),
+        compendium:{...c.compendium,conditions:c.compendium.conditions.map(d=>d.id===poison?{...d,tickEffect:{trigger:'end',mode:'damage',formula:'1d4'},endOfTurnSave:{skillId:c.compendium.skills[0].id,dc:14}}:d)},
+        maps:c.maps.map(m=>({...m,tokens:[...m.tokens,{...m.tokens[1],...secret,id:'secret',activeConditionIds:[blessing]}]})),
+        combat:{...c.combat,combatants:[{...a,effects:[timer('a',poison,3)]},{...b,effects:[timer('b',blessing,1)]},secret]}};
+    })`);
+    for(const c of [gm,player]){
+      await until(()=>c.run("!!document.querySelector('.clock-trigger b')"),'count');
+      await c.run("document.querySelector('.clock-trigger').click()");
+      await until(()=>c.run("!!document.querySelector('.effect-clock[open] li')"),'list');
+      assert.equal(await c.run("document.querySelector('.clock-trigger b').textContent"),c===gm?'2':'1');
+      assert.equal(await c.run("document.querySelector('.effect-clock').textContent.includes('Sentinela oculta')"),c===gm);
+    }
+    assert.equal(await run("document.querySelectorAll('.effect-clock form').length"),0);
+    assert.match(await run("document.querySelector('.effect-clock').textContent"),/1d4.*CD 14/);
+    await shot('relogio71');
+    await gm.w.webContents.capturePage();await wait(320);
+    const cap=await gm.w.webContents.capturePage();fs.writeFileSync('release/previews/relogio-mestre71.png',cap.toPNG());
+    await click('.clock-info button');
+    assert.equal(await run("document.querySelectorAll('.effect-clock li').length"),2);
+    await click('.clock-info button');
+    const act=async sel=>{await gm.run("document.querySelector("+JSON.stringify(sel)+").click()");await wait(90)};
+    const row='.effect-clock [data-clock-id=cb1] ';
+    await act(row+'[title^="Mais"]');
+    assert.equal(await run("table.campaign.combat.combatants[1].effects[0].remainingRounds"),1);
+    await act(row+'[type=submit]');
+    await until(()=>run("document.querySelector('[data-clock-id=cb1] b')?.textContent==='2 rodadas'"),'extended');
+    await act(row+'[title^="Retirar"]');
+    await until(()=>run("document.querySelector('[data-clock-id=cb1] b')?.textContent==='Sem contagem'"),'unlimited');
+    assert.ok(await run("table.campaign.characters[1].activeConditionIds.includes('cond-abencoado')"));
+    await act(row+'[type=submit]');
+    await until(()=>run("document.querySelector('.clock-trigger b')?.textContent==='1'"),'renewed');
+    await run("window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space',cancelable:true}));void 0");
+    assert.equal(await run("table.campaign.combat.currentTurnIndex"),0);
+    await click('.effect-clock header button');
+    await act('.effect-clock header button');
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,conditions:c.compendium.conditions.map(d=>({...d,tickEffect:undefined,endOfTurnSave:undefined}))}}))");
+    await until(()=>run("!table.campaign.compendium.conditions.find(d=>d.id==='cond-envenenado').tickEffect"),'quiet turn');
+    await act('button[title^="Próximo Turno"]');
+    await until(()=>run("!table.campaign.characters[1].activeConditionIds.includes('cond-abencoado')"),'natural expiry');
+    await act('button[title^="Próximo Turno"]');
+    await until(()=>gm.run("table.campaign.combat.currentTurnIndex===2&&table.campaign.combat.combatants[2].effects.length===0"),'private expiry');
+    await wait(400);
+    assert.ok(!await run("JSON.stringify(table.campaign.rollLog).includes('Sentinela oculta')"));
+    console.log('PASS natural and private expiry, hidden timer, owner filter, save and tick, draft, extend, untimed, restart and space guard');return;
   }
   if(process.argv.includes('--cast-focus')){
     await gm.run(`table.updateCampaign(c=>{

@@ -1,3 +1,4 @@
+import {advanceTimers,clockRows,setTimer} from '../src/shared/effectClock';
 import { changeFocus } from '../src/shared/focusChanges';
 import { prepareMapArrival } from '../src/shared/mapArrival';
 import { revealFogCellsAroundToken } from '../src/shared/mapLighting';
@@ -231,4 +232,29 @@ test('switching focus clears token-only links and paused turns without erasing u
   assert.deepEqual(after.maps[0].tokens[0].activeConditionIds,[]);
   assert.deepEqual(after.characters[0].activeConditionIds,[]);
   assert.deepEqual(hero.activeConditionIds,[id]);
+});
+
+test('expiring one of two clocks for the same condition does not end the surviving condition',()=>{
+  const first={id:'first',conditionId:'cond-abencoado',remainingRounds:1,label:'Bênção'};
+  const second={...first,id:'second',remainingRounds:2};
+  const after=advanceTimers([first,second]);
+  assert.deepEqual(after.ended,[]);
+  assert.deepEqual(after.kept,[{...second,remainingRounds:1}]);
+  assert.equal(advanceTimers(after.kept).ended[0].id,second.id);
+  assert.equal(second.remainingRounds,2);
+});
+
+test('clock keeps initiative ties in upcoming order and refuses edits based on an old duration',()=>{
+  const state=campaignFixture();
+  state.maps[0].tokens=['a','b'].map(id=>tokenFixture(id,{activeConditionIds:['cond-abencoado']}));
+  const {combatants}=buildCombatInitiative(state,undefined)!;
+  state.combat={active:true,round:1,currentTurnIndex:0,combatants};
+  for(const cb of combatants)cb.effects=[{id:cb.id,label:'Bênção',conditionId:'cond-abencoado',remainingRounds:2}];
+  const rows=clockRows(state,combatants);
+  assert.equal(rows[0].cb.id,combatants[1].id);
+  const edited=setTimer(state,rows[0],3,'new');
+  assert.equal(edited.combat.combatants[1].effects[0].remainingRounds,3);
+  assert.equal(setTimer(edited,rows[0],1,'old'),edited);
+  assert.equal(setTimer(state,rows[0],0,'bad'),state);
+  assert.equal(clockRows(state,[combatants[0]]).length,1);
 });

@@ -260,3 +260,39 @@ dialog.focus-review {
 
 .focus-review .cast-cost {display:flex;gap:10px;align-items:center;justify-content:center;color:#e2c58d;font-size:13px;margin-top:14px}
 .focus-review .cast-cost span {font-variant-numeric:tabular-nums;color:#9ed5ec}
+
+/* Relógio dos efeitos */
+.initiative-rail button.clock-trigger {
+  display:grid;place-items:center;position:relative;width:28px;height:28px;flex:none;
+  background:#171619;border:1px solid #665036;color:#d6bb88;border-radius:6px;cursor:pointer;
+}
+.initiative-rail button.clock-trigger:hover,.clock-trigger[data-urgent=true] {color:#ffe49a;border-color:#bd914d}
+.clock-trigger b {position:absolute;right:-5px;top:-6px;border-radius:9px;background:#e6bd78;color:#29180c;font:700 10px/15px var(--font-ui);min-width:15px;padding:0 3px}
+dialog.effect-clock {
+  margin:auto;position:fixed;inset:0;padding:0;width:min(500px,95vw);max-height:90vh;
+  color:#efe4cf;background:#14151b;border:1px solid #8a7148;border-radius:16px 5px;
+  box-shadow:0 18px 80px #000c;
+}
+.effect-clock::backdrop {background:#06060988}
+.effect-clock section {padding:18px 22px;background:radial-gradient(ellipse 90% 115px at top left,#48301f99,transparent)}
+.effect-clock :is(header,footer,form,button,li,.clock-info) {display:flex;align-items:center;gap:8px}
+.effect-clock header {color:#e1bd80}
+.effect-clock h2 {font:600 21px/1.3 var(--font-display,Georgia);flex:1;color:#f1e2c6}
+.effect-clock button,.effect-clock input {min-width:26px;height:26px;justify-content:center;padding:0 5px;border-radius:5px;border:1px solid #75604266;background:#211f23;color:#e8d6b7;cursor:pointer}
+.effect-clock button:hover:not(:disabled),.effect-clock button[aria-pressed=true] {border-color:#cca56b;background:#423122}
+.effect-clock button:disabled {opacity:.35;cursor:default}
+.effect-clock .clock-info,.effect-clock footer {color:#c4b59e;font-size:12px;margin-top:11px;justify-content:space-between}
+.effect-clock .clock-info button {white-space:nowrap}
+.effect-clock ol {max-height:55vh;overflow-y:auto;margin:14px 0 0;padding:0 5px 0 0;scrollbar-width:thin;scrollbar-color:#826e4b transparent}
+.effect-clock li {justify-content:space-between;border-top:1px solid #e0c59228;padding:12px 0;font-size:13px}
+.effect-clock li>div:first-child {min-width:0;overflow-wrap:anywhere}
+.effect-clock li :is(strong,small,span,b) {display:block}
+.effect-clock li span {color:#debf88}
+.effect-clock li small {font-size:11px;color:#b9b4c8}
+.effect-clock li b {font-size:12px;color:#b0c7d8;text-align:right;white-space:nowrap}
+.effect-clock li[data-urgent=true] b {color:#ffb087}
+.effect-clock form {gap:4px;margin-top:5px;justify-content:flex-end}
+.effect-clock input {width:44px;text-align:center;cursor:text;background:#0b0d13}
+.effect-clock button[type=submit]:enabled {background:#173e34;color:#a6f6cf;border-color:#539375}
+.effect-clock footer {border-top:1px solid #e0c59228;padding-top:12px;justify-content:center;flex-wrap:wrap}
+.effect-clock footer svg:last-of-type {margin-left:8px}
