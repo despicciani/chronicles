@@ -52,6 +52,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 171 · Recuperação da mesa e do caderno
+
+- A biblioteca sinaliza campanhas restauradas na abertura. Confira o último turno antes de reabrir a sala. O servidor preserva o arquivo ilegível com sufixo .damaged e usa a revisão .previous da mesma campanha. Excluir uma campanha também remove a revisão.
+- Se o Windows bloquear o arquivo, a mesa tenta salvar novamente antes de trocar de campanha. Uma falha persistente impede a troca.
+- Cada caderno mantém uma cópia local quando há espaço. Se o texto salvo ficar ilegível, use **Restaurar cópia local**. A restauração guarda o original danificado no mesmo perfil. A cópia acompanha as edições e exclusões, sem histórico de versões.
+- A proteção começa com novas gravações. Mantenha exportações externas para migrar entre computadores ou perfis.
+
 ## Vigília 170 · Heróis na defesa e retomada de rolagens
 
 A mesa online revela o acerto pelo servidor. Desconectar após a rolagem não prende a próxima etapa em “rolando”. Uma segunda tentativa de abrir um ataque com rolagem preserva o confronto atual.

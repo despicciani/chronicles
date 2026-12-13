@@ -1532,6 +1532,7 @@ export interface SavedHeroEntry {
 }
 
 export interface CampaignSummary {
+  recovered?: boolean;
   id: string;
   name: string;
   description: string;

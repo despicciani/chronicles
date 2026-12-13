@@ -1,3 +1,4 @@
+import './campaignFiles.test';
 import './fieldBookArchive.test';
 import './campRest.test';
 import './lootDivision.test';

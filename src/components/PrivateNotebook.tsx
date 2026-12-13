@@ -62,7 +62,8 @@ export function PrivateNotebook({notebook:{key,book,store},name,archive,close}:P
       <button onClick={close} title="Fechar caderno"><X/></button>
     </header>
     {book.problem&&<div className="book-warning" role="alert">
-      {book.problem==='unreadable'?<>O caderno não pôde ser lido. O original foi preservado.<button onClick={store.refresh}>Tentar ler</button></>:
+      {book.problem==='unreadable'?<>O caderno não pôde ser lido. O original foi preservado.<button onClick={store.refresh}>Tentar ler</button>
+        {book.copy&&<button onClick={()=>notify(store.restore()?'Caderno recuperado.':'Não foi possível restaurar. Confira o espaço disponível e tente ler novamente.')}><History/>Restaurar cópia local</button>}</>:
         book.problem==='changed'?<>Há outra versão salva. Suas alterações estão na memória.<button onClick={store.merge}>Juntar sem substituir</button></>:
         <>Falha ao salvar. Exporte uma cópia antes de sair.<button onClick={store.retry}>Tentar novamente</button></>}
     </div>}

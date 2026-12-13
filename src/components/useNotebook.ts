@@ -2,8 +2,10 @@ import {useMemo,useSyncExternalStore} from 'react';
 import {privateNotesPrefix} from '../shared/privateNotes';
 import {additions,newNote,parseNotes,type Note} from '../shared/notebook';
 
+import {readCopy,restoreNotebook,writeNotebook} from '../shared/notebookRecovery';
+
 type Problem='unreadable'|'quota'|'changed'|'';
-type Book={notes:Note[];active:string;problem:Problem;removed?:{note:Note;index:number;starter?:Note}};
+type Book={notes:Note[];active:string;problem:Problem;copy?:string|null;removed?:{note:Note;index:number;starter?:Note}};
 const books=new Map<string,ReturnType<typeof notebook>>();
 
 function notebook(key:string){
@@ -13,6 +15,7 @@ function notebook(key:string){
   function load():Book{
     if(!key)return {notes:[],active:'',problem:''};
     try{
+      raw=null;
       raw=localStorage.getItem(key);
       const notes=raw===null?[]:parseNotes(raw);
       if(!notes.length)notes.push(newNote());
@@ -22,7 +25,7 @@ function notebook(key:string){
         if(last&&notes.some(n=>n.id===last))active=last;
       }catch{/* The notebook works even without a session bookmark. */}
       return {notes,active,problem:''};
-    }catch{return {notes:[],active:'',problem:'unreadable'};}
+    }catch{return {notes:[],active:'',problem:'unreadable',copy:raw!==null?readCopy(localStorage,key):null};}
   }
   let book=load();
   function update(next:Book){
@@ -43,7 +46,7 @@ function notebook(key:string){
     try{
       if(localStorage.getItem(key)!==raw){update({...next,problem:'changed'});return;}
       const json=JSON.stringify(next.notes);
-      localStorage.setItem(key,json);
+      writeNotebook(localStorage,key,json);
       raw=json;update({...next,problem:''});
     }catch{update({...next,problem:'quota'});}
   }
@@ -84,6 +87,14 @@ function notebook(key:string){
           queueMicrotask(()=>{if(!listeners.size&&!book.problem&&!book.removed&&books.get(key)?.get()===book)books.delete(key);});
         }
       };
+    },
+    restore(){
+      if(book.problem!=='unreadable'||!book.copy)return false;
+      try{
+        const ok=restoreNotebook(localStorage,key,raw,book.copy);
+        refresh();
+        return ok;
+      }catch{return false;}
     },
     refresh,merge,append,retry:()=>save(book),
     select:(active:string)=>update({...book,active}),

@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.170').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.171').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -1867,6 +1867,9 @@ app.whenReady().then(async () => {
     await run("localStorage.setItem(noteKey,'malformed');window.dispatchEvent(new StorageEvent('storage',{key:noteKey}));void 0");
     await until(()=>run("!document.querySelector('.private-book textarea')&&!!document.querySelector('.book-warning')"),'unreadable book protected');
     assert.equal(await run('localStorage.getItem(noteKey)'),'malformed');
+    await click('.private-book .book-warning button:last-child');
+    await until(()=>run("document.querySelector('.private-book textarea')?.value.includes('nunca termina')"),'local restore from mirror');
+    assert.equal(await run("Object.keys(localStorage).some(k=>k.startsWith('chronicles.notebook.damaged.')&&localStorage.getItem(k)==='malformed')"),true);
     console.log('PASS notebook search, undo, archive copy, real file export, invalid file, deduplication, quota, concurrent merge, privacy and corrupt data');return;
   }
   if(process.argv.includes('--cues')){

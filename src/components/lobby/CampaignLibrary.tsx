@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, Clock3, Search, Trash2, Users, X } from 'lucide-react';
+import { History, ArrowRight, BookOpen, Clock3, Search, Trash2, Users, X } from 'lucide-react';
 import { useState } from 'react';
 import type { CampaignSummary } from '../../shared/types';
 
@@ -32,6 +32,9 @@ export function CampaignLibrary({ campaigns, coverFor, opening, onOpen, onDelete
         <div className="campaign-imprint">
           <p>Mestre · {campaign.gmName}</p>
           <h3>{campaign.name}</h3>
+          {campaign.recovered&&<p role="status" style={{color:'#f1c784',display:'flex',alignItems:'center',gap:6}}>
+            <History size={15}/> Cópia anterior recuperada. Confira o último turno.
+          </p>}
           {campaign.description && <p className="campaign-synopsis">{campaign.description}</p>}
           <div className="campaign-record">
             <span><Users size={14}/>{campaign.characterCount} {campaign.characterCount === 1 ? 'herói' : 'heróis'}</span>

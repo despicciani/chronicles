@@ -62,6 +62,7 @@ import type { GmTableCommand, VitalityRecord } from '../src/shared/types';
 import express from 'express';
 import http from 'node:http';
 import dgram from 'node:dgram';
+import {atomicWriteFile,recoverCampaignFiles,saveCampaignFile} from './campaignFiles';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import os from 'node:os';
@@ -168,6 +169,7 @@ function clearRollClaim() {
 }
 let counterspellClaimed: string | false = false;
 let liveCounterspell: CounterspellPrompt | null = null;
+let lastSaveFailed=false;
 let saveQueue: Promise<void> = Promise.resolve();
 let activeSkillCheck: SkillCheckRequest | null = null;
 const pendingSaveClaims = new Map<string, string>();
@@ -642,56 +644,12 @@ function getSavedHeroFilePath(id: string): string {
   return path.join(CHARACTERS_DIR, `${safeId}.json`);
 }
 
-/**
- * Windows-safe atomic file writer:
- * Writes to a unique sibling temp file, retries fs.rename on transient EPERM/EBUSY/EACCES
- * (e.g. Defender/indexer lock), and falls back to direct overwrite while cleaning up .tmp files.
- */
-async function atomicWriteFile(targetFile: string, content: string): Promise<void> {
-  const dir = path.dirname(targetFile);
-  await fs.mkdir(dir, { recursive: true });
-  const tmpFile = `${targetFile}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.tmp`;
-  await fs.writeFile(tmpFile, content, 'utf-8');
-
-  const retryDelays = [40, 90, 160, 240, 350, 500];
-  let lastErr: unknown = null;
-  for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
-    try {
-      await fs.rename(tmpFile, targetFile);
-      return;
-    } catch (err: unknown) {
-      lastErr = err;
-      const code = (err as NodeJS.ErrnoException)?.code;
-      if (code !== 'EPERM' && code !== 'EBUSY' && code !== 'EACCES') {
-        break;
-      }
-      if (attempt < retryDelays.length) {
-        await new Promise((r) => setTimeout(r, retryDelays[attempt]));
-      }
-    }
-  }
-
-  // Fallback on persistent Windows rename lock: write directly in-place and remove temp file
-  try {
-    await fs.writeFile(targetFile, content, 'utf-8');
-  } catch (directErr) {
-    await fs.unlink(tmpFile).catch(() => {});
-    throw directErr || lastErr;
-  }
-  await fs.unlink(tmpFile).catch(() => {});
-}
-
-async function cleanupOrphanTmpFiles(dir: string): Promise<void> {
-  try {
-    const files = await fs.readdir(dir);
-    for (const file of files) {
-      if (file.endsWith('.tmp')) {
-        await fs.unlink(path.join(dir, file)).catch(() => {});
-      }
-    }
-  } catch {
-    // ignore cleanup errors
-  }
+let restoredCampaigns=new Set<string>();
+function parseSavedCampaign(raw:string):CampaignState{
+  const data=JSON.parse(raw);
+  if(!data?.id||typeof data.id!=='string'||typeof data.name!=='string'||
+    !(Array.isArray(data.maps)||Array.isArray(data.characters)))throw Error('Formato de campanha inválido.');
+  return data;
 }
 
 function isExternalTunnelRequest(req: express.Request): boolean {
@@ -950,8 +908,9 @@ async function listSavedCampaigns(): Promise<CampaignSummary[]> {
     if (!file.endsWith('.json')) continue;
     try {
       const raw = await fs.readFile(path.join(CAMPAIGNS_DIR, file), 'utf-8');
-      const parsed = JSON.parse(raw) as CampaignState;
+      const parsed = parseSavedCampaign(raw);
       summaries.push({
+        recovered:restoredCampaigns.has(parsed.id)||undefined,
         id: parsed.id,
         name: parsed.name,
         description: parsed.description || '',
@@ -969,29 +928,34 @@ async function listSavedCampaigns(): Promise<CampaignSummary[]> {
   return summaries;
 }
 
+async function unusedStarter(){
+  const starter=createStarterCampaign();
+  const files=await fs.readdir(CAMPAIGNS_DIR);
+  if(files.some(name=>name.toLowerCase()===starter.id.toLowerCase()+'.json')){
+    starter.id='campanha-inicial-'+crypto.randomUUID();
+  }
+  return normalizeCampaign(starter);
+}
+
 async function ensureDataLoaded() {
   await fs.mkdir(CAMPAIGNS_DIR, { recursive: true });
   await fs.mkdir(CHARACTERS_DIR, { recursive: true });
   await fs.mkdir(UPLOADS_DIR, { recursive: true });
-  await cleanupOrphanTmpFiles(CAMPAIGNS_DIR);
-  await cleanupOrphanTmpFiles(CHARACTERS_DIR);
+  restoredCampaigns=await recoverCampaignFiles(CAMPAIGNS_DIR);
 
   // Migrate legacy single file if campaigns directory is empty
   const existingFiles = (await fs.readdir(CAMPAIGNS_DIR)).filter((f) => f.endsWith('.json'));
   if (existingFiles.length === 0) {
+    let legacy:CampaignState|undefined;
     try {
-      const legacyRaw = await fs.readFile(LEGACY_DATA_FILE, 'utf-8');
-      const legacyParsed = normalizeCampaign(JSON.parse(legacyRaw) as CampaignState);
-      campaignState = legacyParsed;
-      await persistState();
-      console.log(`[SERVER] Campanha migrada para ${getCampaignFilePath(campaignState.id)}`);
-      return;
-    } catch {
-      campaignState = normalizeCampaign(createStarterCampaign());
-      await persistState();
-      console.log(`[SERVER] Campanha inicial criada em ${getCampaignFilePath(campaignState.id)}`);
-      return;
+      const raw=await fs.readFile(LEGACY_DATA_FILE,'utf8');
+      legacy=normalizeCampaign(JSON.parse(raw) as CampaignState);
+    } catch(error) {
+      if((error as NodeJS.ErrnoException).code!=='ENOENT')console.error('[SERVER] Falha ao migrar campanha',error);
     }
+    campaignState=legacy??await unusedStarter();
+    await persistState();
+    return;
   }
 
   // Load last active campaign ID if saved
@@ -999,7 +963,7 @@ async function ensureDataLoaded() {
     const activeId = (await fs.readFile(ACTIVE_ID_FILE, 'utf-8')).trim();
     const targetFile = getCampaignFilePath(activeId);
     const raw = await fs.readFile(targetFile, 'utf-8');
-    campaignState = normalizeCampaign(JSON.parse(raw) as CampaignState);
+    campaignState = normalizeCampaign(parseSavedCampaign(raw));
     console.log(`[SERVER] Campanha ativa carregada: ${campaignState.name}`);
     return;
   } catch {
@@ -1007,7 +971,7 @@ async function ensureDataLoaded() {
     for (const file of existingFiles) {
       try {
         const raw = await fs.readFile(path.join(CAMPAIGNS_DIR, file), 'utf-8');
-        campaignState = normalizeCampaign(JSON.parse(raw) as CampaignState);
+        campaignState = normalizeCampaign(parseSavedCampaign(raw));
         await atomicWriteFile(ACTIVE_ID_FILE, campaignState.id);
         console.log(`[SERVER] Campanha carregada: ${campaignState.name}`);
         return;
@@ -1015,7 +979,7 @@ async function ensureDataLoaded() {
         // skip corrupted campaign file and try next
       }
     }
-    campaignState = normalizeCampaign(createStarterCampaign());
+    campaignState=await unusedStarter();
     await persistState();
     console.log(`[SERVER] Nenhuma campanha íntegra encontrada; campanha inicial criada.`);
   }
@@ -1041,7 +1005,7 @@ function persistState(): Promise<void> {
   const job = saveQueue
     .catch(() => {})
     .then(async () => {
-      await atomicWriteFile(targetFile, JSON.stringify(snapshot, null, 2));
+      await saveCampaignFile(targetFile, JSON.stringify(snapshot, null, 2));
       await atomicWriteFile(ACTIVE_ID_FILE, snapshot.id);
       try {
         const vaultSynced = await syncVaultLinkedCharactersToDisk(snapshot);
@@ -1053,7 +1017,8 @@ function persistState(): Promise<void> {
         // non-fatal vault sync error
       }
     });
-  saveQueue = job.catch((err) => {
+  saveQueue = job.then(()=>{lastSaveFailed=false;},(err) => {
+    lastSaveFailed=true;
     console.error('[SERVER] Erro ao persistir campanha:', err);
   });
   return job;
@@ -1074,7 +1039,8 @@ async function flushPendingPersist(): Promise<void> {
     debouncedPersistTimer = null;
     await persistState();
   } else {
-    await saveQueue.catch(() => {});
+    await saveQueue;
+    if(lastSaveFailed)await persistState();
   }
 }
 
@@ -1535,12 +1501,16 @@ app.post('/api/campaigns/load/:id', async (req, res) => {
     res.status(403).json({ error: 'Apenas o anfitrião local pode trocar de campanha.' });
     return;
   }
-  await flushPendingPersist().catch(() => {});
+  try{await flushPendingPersist();}
+  catch{
+    res.status(500).json({error:'Não foi possível salvar a mesa atual. Confira o espaço em disco antes de trocar de campanha.'});
+    return;
+  }
   let parsedCampaign: CampaignState;
   try {
     const file = getCampaignFilePath(req.params.id);
     const raw = await fs.readFile(file, 'utf-8');
-    parsedCampaign = normalizeCampaign(JSON.parse(raw) as CampaignState);
+    parsedCampaign = normalizeCampaign(parseSavedCampaign(raw));
   } catch (readErr) {
     console.error('[SERVER] Falha ao ler campanha:', req.params.id, readErr);
     res.status(404).json({ error: 'Campanha não encontrada ou arquivo corrompido.' });
@@ -1571,13 +1541,15 @@ app.delete('/api/campaigns/:id', async (req, res) => {
     const targetId = req.params.id;
     const file = getCampaignFilePath(targetId);
     await fs.unlink(file);
+    await fs.unlink(file+'.previous').catch(()=>{});
+    restoredCampaigns.delete(targetId);
     if (campaignState.id === targetId) {
       const remaining = await listSavedCampaigns();
       let loadedNext = false;
       for (const rem of remaining) {
         try {
           const raw = await fs.readFile(getCampaignFilePath(rem.id), 'utf-8');
-          campaignState = normalizeCampaign(JSON.parse(raw) as CampaignState);
+          campaignState = normalizeCampaign(parseSavedCampaign(raw));
           loadedNext = true;
           break;
         } catch {
@@ -1585,7 +1557,7 @@ app.delete('/api/campaigns/:id', async (req, res) => {
         }
       }
       if (!loadedNext) {
-        campaignState = normalizeCampaign(createStarterCampaign());
+        campaignState = await unusedStarter();
       }
       broadcastEphemeralReset();
       await persistState();
