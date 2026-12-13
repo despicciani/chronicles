@@ -3057,7 +3057,7 @@ export function resolveDamageWithAffinities(
   });
   if (!portions.length) return { finalAmount: base, affinity: 'normal' };
   const affinity: HitAffinity = portions.length === 1 ? portions[0].affinity :
-    { portions: portions.map(({ weight, affinity }) => ({ weight, affinity })) };
+    { portions };
   const labels = { normal: 'normal', immune: 'imune', resistant: 'resistente (½)', vulnerable: 'vulnerável (2×)' };
   const modifierLabel = portions.some(p => p.affinity !== 'normal') || portions.length > 1
     ? portions.map(p => p.type + ' · ' + labels[p.affinity]).join(' + ') : undefined;

@@ -1,3 +1,4 @@
+import {damageShares} from './damageAffinity';
 import type {CampaignState,CombatLogEntry,MapToken} from './types';
 
 export interface TargetOutcome {
@@ -41,7 +42,8 @@ export function concealHealth(token:MapToken|undefined,campaign:CampaignState,gm
 
 export function impactSummary(v:NonNullable<CombatLogEntry['vitality']>):NonNullable<CombatLogEntry['publicImpact']>{
   const portions=typeof v.affinity==='string'?[v.affinity]:v.affinity.portions.map(p=>p.affinity);
-  return {amount:v.amount,hpApplied:v.hpApplied,tempApplied:v.tempApplied,
+  const shares=typeof v.affinity==='object'&&portions.length>1?damageShares(v.amount,v.affinity.portions):undefined;
+  return {amount:v.amount,hpApplied:v.hpApplied,tempApplied:v.tempApplied,...(shares&&{shares}),
     affinity:portions.length&&portions.every(p=>p===portions[0])?portions[0]:'mixed'};
 }
 

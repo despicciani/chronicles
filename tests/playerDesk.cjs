@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.133').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.134').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -3076,7 +3076,12 @@ app.whenReady().then(async () => {
     await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,conditions:[...c.compendium.conditions.filter(d=>d.id!=='cond-escudo-arcano'),{id:'cond-escudo-arcano',name:'Escudo',modifiers:[{target:'defense',value:12}]}]},characters:c.characters.map((h,i)=>i===1?{...h,ownerPlayerId:'reactor',knownAbilityIds:[],customAbilities:[{id:'barrier',name:'Escudo Arcano',arcaneShieldReaction:true,actionType:'Reação',costMp:3},{id:'dodge',name:'Esquiva Sobrenatural',actionType:'Reação'}]}:h)}))");
     const other=await open('player','reactor');
     await until(()=>other.run("table.myCharacter?.mp===6 && table.myCharacter.customAbilities[0]?.id==='barrier'"),'defender ready');
-    await run("Math.random=()=>0.7;{const c=table.campaign,m=c.maps.find(m=>m.id===c.activeMapId),a=c.characters[0];table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Lâmina de Inverno',attackFormula:'1d20+6',damageFormula:'2d6+4',damageType:'Gelo',range:'1m',actionCost:'Padrão',costMp:0,diceSkin:'gold'},m.tokens[1]);}void 0");
+    const split=process.argv.includes('--split');
+    if(split){
+      await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,tempHp:1,damageResistances:['Gelo'],damageVulnerabilities:['Fogo']}:h)}))");
+      await until(()=>run("table.campaign.characters[1].tempHp===1"),'split defenses');
+    }
+    await run("Math.random=()=>0.7;{const c=table.campaign,m=c.maps.find(m=>m.id===c.activeMapId),a=c.characters[0];table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Lâmina de Inverno',attackFormula:'1d20+6',damageFormula:'2d6+4',damageType:'"+(split?'Gelo + Fogo':'Gelo')+"',range:'1m',actionCost:'Padrão',costMp:0,diceSkin:'gold'},m.tokens[1]);}void 0");
     await until(()=>run("table.activeDuel?.phase==='ready-attack'"),'ready');
     await run("table.rollDuelAttack()");
     await until(()=>other.run("document.querySelectorAll('.duel-defense button:enabled').length===3"),'both options');
@@ -3109,6 +3114,39 @@ app.whenReady().then(async () => {
         assert.equal(state[2],6);
         assert.equal(state[3],1);
         console.log('Dodge',state);
+      }
+      if(split){
+        const amount=await gm.run('table.activeDuel.damageTotal');
+        const ice=Math.round(amount/2),fire=amount-ice;
+        for(const user of [other,player]){
+          await until(()=>user.run("document.querySelectorAll('.damage-shares>div').length===2"),'element rows');
+          const parts=await user.run("Array.from(document.querySelectorAll('.damage-shares strong'),s=>Number(s.innerText))");
+          assert.deepEqual(parts,[Math.floor(ice/2),fire*2]);
+          assert.equal(await user.run("document.querySelector('.duel-net strong').innerText"),'−'+(parts[0]+parts[1]-1)+' PV');
+        }
+        const captureBreakdown=async (selector,name)=>{
+          await run("document.querySelector('"+selector+"').scrollIntoView({block:'center'})");
+          for(let i=0;i<6;i++){await w.webContents.capturePage();await wait(160)}
+          const rect=await run("(()=>{const b=document.querySelector('"+selector+"').getBoundingClientRect();return {x:Math.floor(b.left)-3,y:Math.floor(b.top)-3,width:Math.ceil(b.width)+6,height:Math.ceil(b.height)+6}})()");
+          assert.ok(await run("Array.from(document.querySelectorAll('.damage-shares')).every(b=>b.scrollWidth<=b.clientWidth+1)"));
+          fs.writeFileSync('release/previews/'+name+'.png',(await w.webContents.capturePage(rect)).toPNG());
+        };
+        await captureBreakdown('.duel-tray','partes134');
+        if(process.argv.includes('--history-split')){
+          await click('.duel-tray .duel-receipt button');
+          await until(()=>run("!table.activeDuel"),'concluded');
+        }
+        await run("window.chatTest=true;table.setSecretRoll(true)");
+        await until(()=>run("!!document.querySelector('details.duel-receipt')"),'history detail');
+        if(process.argv.includes('--history-split'))await wait(2400);
+        await run("document.querySelector('details.duel-receipt').closest('details.chronicle-event:not([open])')?.querySelector('summary').click()");
+        await click('details.duel-receipt summary');
+        await until(()=>run("!!document.querySelector('details.duel-receipt[open] .damage-shares strong')?.offsetWidth"),'open receipt');
+        if(process.argv.includes('--history-split'))await captureBreakdown('details.duel-receipt','conta134');
+        assert.deepEqual(await run("Array.from(document.querySelectorAll('details.duel-receipt .damage-shares strong'),s=>Number(s.innerText))"),[Math.floor(ice/2),fire*2]);
+        await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t1'?{...t,hideHpFromPlayers:true}:t)}))}))");
+        await until(()=>run("!document.querySelector('.damage-shares')"),'private damage');
+        console.log('PASS split damage and ward, history and privacy');return;
       }
       if(process.argv.includes('--impact-detail')){
         const net=await gm.run("table.campaign.combatLog.find(e=>e.eventId===table.activeDuel.id&&e.vitality).vitality");

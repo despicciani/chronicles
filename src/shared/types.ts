@@ -1683,7 +1683,7 @@ export interface CombatLogEntry {
   concentrationState?: 'pending' | 'held' | 'lost';
   actualDamage?: number;
   publicLoss?: {hp:number;ward:number};
-  publicImpact?: {amount:number;hpApplied:number;tempApplied:number;affinity:import('./damageAffinity').SingleAffinity|'mixed'};
+  publicImpact?: {amount:number;hpApplied:number;tempApplied:number;affinity:import('./damageAffinity').SingleAffinity|'mixed';shares?:import('./damageAffinity').DamageShare[]};
   eventTargets?: {tokenId: string; name: string}[];
   recovery?: { characterId: string; healerName?: string };
   saveResults?: Pick<TacticalSaveTargetEntry, 'tokenId' | 'name' | 'status' | 'total' | 'damageToApply' | 'applied'>[];

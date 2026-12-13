@@ -97,3 +97,34 @@ test('Excesso, imunidade e absorção total têm resultados distintos',()=>{
   assert.equal(update(0,-8,8).ward,8);
   assert.equal(update(0,-8,8).immune,false);
 });
+
+import {resolveDamageWithAffinities} from '../src/shared/rulesEngine';
+import {correctVitality} from '../src/shared/vitalityCorrection';
+import {campaignFixture,tokenFixture} from './fixtures';
+
+test('Parcelas preservam os tipos escolhidos, pesos e defesas do golpe ao corrigir na Crônica',()=>{
+  const state=campaignFixture();
+  const map=state.maps.find(m=>m.id===state.activeMapId)!;
+  map.tokens=[tokenFixture('target',{hp:12,maxHp:20,hideHpFromPlayers:false})];
+  const {affinity,finalAmount}=resolveDamageWithAffinities(8,'2 Gelo + Fogo ou Raio + Veneno',{
+    resistances:['Gelo'],vulnerabilities:['Raio'],immunities:['Veneno']});
+  assert.equal(finalAmount,6);
+  state.combatLog=[{...receipt,actualDamage:6,vitality:{...receipt.vitality!,mapId:map.id,tokenId:'target',
+    hpBefore:18,maxHpBefore:20,hpApplied:-6,tempBefore:0,tempApplied:0,affinity}}];
+  const revised=correctVitality(state,'fire',0,11);
+  const rows=playerHistory(revised)!;
+  const impact=duelImpact(strike,rows,false);
+  assert.deepEqual(impact.shares?.map(p=>[p.type,p.before,p.after]),[['Gelo',6,3],['Raio',2,4],['Veneno',3,0]]);
+  assert.equal(impact.hp,-7);
+  assert.equal(revised.maps.find(m=>m.id===map.id)!.tokens[0].hp,11);
+  assert.equal(duelImpact(strike,rows,true).shares,undefined);
+  map.tokens[0].hideHpFromPlayers=true;
+  assert.equal(playerHistory(state)![0].publicImpact,undefined);
+});
+
+test('Danos antigos sem nomes de elemento e afinidades iguais ainda fecham a conta',()=>{
+  const result=duelImpact(strike,[{...receipt,actualDamage:3,vitality:{...receipt.vitality!,affinity:{portions:[
+    {weight:3,affinity:'resistant'},{weight:5,affinity:'resistant'}]}}}],false);
+  assert.deepEqual(result.shares?.map(p=>[p.type,p.after]),[['Parte 1',1],['Parte 2',2]]);
+  assert.equal(duelImpact(strike,[receipt],false).shares,undefined);
+});

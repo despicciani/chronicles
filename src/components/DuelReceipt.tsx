@@ -1,6 +1,8 @@
 import {ChevronDown, Dices} from 'lucide-react';
 import type {CombatLogEntry} from '../shared/types';
 import {duelImpact} from '../shared/duelImpact';
+import {DamageShares} from './DamageShares';
+import {Fragment} from 'react';
 import './duelReceipt.css';
 
 export function DuelReceipt({row,title}:{row:CombatLogEntry;title:string}){
@@ -20,7 +22,10 @@ export function DuelReceipt({row,title}:{row:CombatLogEntry;title:string}){
       <div className="receipt-roll">{roll.formula}<b>= {roll.raw}</b></div>
       {!!roll.dice.length&&<ol aria-label="Dados da rolagem">{roll.dice.map((die,i)=>
         <li key={i} data-max={die.value===die.sides}>{die.value}<small>d{die.sides}</small></li>)}</ol>}
-      {steps.map(step=><div key={step.kind}>{step.label}<b>{step.value}</b></div>)}
+      {steps.map(step=><Fragment key={step.kind}>
+        {step.kind==='affinity'&&result.shares&&<DamageShares shares={result.shares}/>}
+        <div>{step.label}<b>{step.value}</b></div>
+      </Fragment>)}
       {hp!==undefined&&<div className="receipt-net">Variação de PV<b>{hp>0?'+':''}{hp} PV</b></div>}
     </div>
   </details>;

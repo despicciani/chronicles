@@ -19,18 +19,19 @@ export function duelImpact(d:ResultDuel,history:CombatLogEntry[]|undefined,conce
   const ward=Math.max(0,-receipt.tempApplied);
   const adjusted=heal?amount:row?.actualDamage??amount;
   const immune=!heal&&affinity==='immune';
-  steps.push({kind:'roll',label:heal?'Cura rolada':d.damageType||'Dano rolado',value:rolled??total});
+  const shares=!heal&&receipt.shares?.reduce((n,s)=>n+s.after,0)===adjusted?receipt.shares:undefined;
+  steps.push({kind:'roll',label:shares?'Dano rolado':heal?'Cura rolada':d.damageType||'Dano rolado',value:rolled??total});
   if(d.preDodgeTotal!==undefined)steps.push({kind:'dodge',label:'Após esquiva',value:total});
   if(amount!==total)steps.push({kind:'revision',label:'Ajuste na Crônica',value:amount});
-  if(!heal&&affinity!=='normal'){
-    const label={immune:'Imunidade',resistant:'Após resistência',vulnerable:'Após vulnerabilidade',mixed:'Após afinidades'}[affinity];
-    steps.push({kind:'affinity',label,value:adjusted});
+  if(!heal&&(shares||affinity!=='normal')){
+    const label={normal:'Soma das parcelas',immune:'Imunidade',resistant:'Após resistência',vulnerable:'Após vulnerabilidade',mixed:'Após afinidades'}[affinity];
+    steps.push({kind:'affinity',label:shares&&affinity!=='normal'?'Após defesas':label,value:adjusted});
   }
   if(ward)steps.push({kind:'ward',label:'PV temporários',value:-ward});
   const unused=adjusted-ward-Math.abs(hp);
   if(unused>0&&amount===total)
     steps.push({kind:'overflow',label:heal?'Cura excedente':'Dano excedente',value:unused});
-  return {steps,heal,rolled,hp,ward,immune};
+  return {steps,heal,rolled,hp,ward,immune,shares};
 }
 
 export function healingResult(log:RollLogEntry|null,c:CampaignState,gm:boolean){

@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 134 · Dano por tipo
+
+Golpes com vários tipos de dano mostram, na rolagem e na Crônica, a parcela de cada tipo antes e depois da defesa. A barra fina marca a parcela inicial e a colorida marca a efetiva. Passe o mouse para ler a conta. A soma vem antes da absorção por PV temporários.
+
+A correção da Crônica utiliza as proporções e as defesas registradas no momento do golpe. Registros antigos sem o nome dos elementos usam “Parte 1”, “Parte 2” e assim por diante. As parcelas ficam ocultas junto com os PV.
+
 ## Vigília 133 · Resultado do ataque
 
 O resultado compara ataque e CA e explica empates, margem, críticos e intervenções do Escudo Arcano. Os filetes se abrem e o símbolo muda quando a reação decide o golpe. A faixa respeita a preferência por movimento reduzido. Em telas baixas, o dado ocupa menos espaço desde a preparação.

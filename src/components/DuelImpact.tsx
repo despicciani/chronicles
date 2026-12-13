@@ -1,5 +1,6 @@
 import {Dices,Feather,Heart,HeartPulse,Shield,ShieldCheck,ScrollText,MinusCircle} from 'lucide-react';
 import type {duelImpact} from '../shared/duelImpact';
+import {DamageShares} from './DamageShares';
 import './duel-impact.css';
 
 const icons={roll:Dices,dodge:Feather,ward:Shield,affinity:ShieldCheck,revision:ScrollText,overflow:MinusCircle};
@@ -14,6 +15,7 @@ export function DuelImpact({impact}:{impact:ReturnType<typeof duelImpact>}){
     <dl>{steps.map(({kind,label,value})=>{
       const Icon=icons[kind];
       return <div data-step={kind} key={kind}>
+        {kind==='affinity'&&impact.shares&&<dt className="duel-parts"><DamageShares shares={impact.shares}/></dt>}
         <dt><Icon aria-hidden/>{label}</dt><dd>{value<0?'−'+Math.abs(value):value}</dd>
       </div>;
     })}</dl>
