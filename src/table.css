@@ -305,3 +305,25 @@ dialog.effect-clock {
 .chronicle-tick[data-phase=start] {color:#9acedb}
 .chronicle-tick[data-phase=end] svg {transform:rotate(180deg)}
 .chronicle-tick~.damage-account {margin-top:5px;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+
+.radar-filter,.radar-filter button,.radar-frame {display:flex;align-items:center;gap:6px}
+.radar-filter {padding:6px 4px 8px}
+.radar-filter button,.radar-frame {font:600 12px var(--font-ui);color:#d6c6a9;cursor:pointer}
+.radar-filter button {padding:4px 8px;border-radius:10px 3px;border:1px solid #99866457}
+.radar-filter svg {width:14px;height:14px}
+.radar-filter button[aria-pressed=true] {border-color:#c5a15c;color:#ffe2a1;background:#62492061}
+.radar-filter button:hover,.radar-frame:hover {background:#c9ab7621;color:#ffe3b2}
+.radar-frame {width:100%;padding:8px 9px;color:#f2d696;border-bottom:1px solid #76644470}
+.radar-frame small {margin-left:auto;font-size:11px;color:#baad98}
+.radar-atlas .radar-locate>span {min-width:0;flex:1}
+.radar-locate strong {overflow-wrap:anywhere}
+.radar-atlas .radar-locate>svg {margin-left:2px;flex-shrink:0}
+.radar-vital {font:600 11px var(--font-ui);font-variant-numeric:tabular-nums;color:#a7d7b8;white-space:nowrap;text-align:right;min-width:58px}
+.radar-vital[data-low=true] {color:#ffab97}
+.radar-vital i {display:block;background:#544b41;border-radius:2px;height:3px;margin-top:3px}
+.radar-vital i i {background:currentColor}
+
+.radar-options {position:sticky;top:0;z-index:2;background:#15171c}
+.radar-options .radar-search {position:static}
+.radar-atlas {scroll-padding-top:78px;overscroll-behavior:contain;scrollbar-width:thin}
+.radar-locate strong {font-size:14px}

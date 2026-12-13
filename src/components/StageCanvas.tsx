@@ -16,6 +16,7 @@ import { removeMap, renameMap } from '../shared/mapManagement';
 import { NpcSkillButton } from './NpcSkillButton';
 import { creatureAbility, npcMana, npcSkillManaCost } from '../shared/npcMana';
 import { SelectionFaces, TokenQuickActions } from './stage/TokenCommands';
+import {partyFrame} from './stage/partyFrame';
 import { HeroRadar, locateRadarHero } from './stage/HeroRadar';
 import { ReactionAim, ReactionHint } from './stage/ReactionAim';
 import { terrainReaction, tokenCells } from '../shared/terrainReaction';
@@ -2523,7 +2524,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   if(publicTurn&&activeTurnCombatant&&turnMiniature&&visibleTarget(turnMiniature)){
     visitTargets['turn:'+activeTurnCombatant.id]=turnMiniature.id;
   }
-  const {visitingToken,focusSignal,back:backFromSignal}=useMapVisit({mapId:activeMap.id,zoom,pan:cameraPan,move:setCameraPan,
+  const {visitingToken,focusSignal,back:backFromSignal}=useMapVisit({setZoom,mapId:activeMap.id,zoom,pan:cameraPan,move:setCameraPan,
     grid:gridRef,viewport:viewportRef,targets:visitTargets});
 
   // Only a miniature rendered for this viewer can move their camera.
@@ -4250,7 +4251,15 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                     </button>
                   </div>
 
-                  <HeroRadar heroes={campaign.characters} maps={campaign.maps} current={activeMap} players={connectedPlayers}
+                  <HeroRadar maxHp={hero=>computeCharacterStats(hero,campaign).maxHp} frame={tokens=>{
+                      const bounds=viewportRef.current?.getBoundingClientRect();
+                      if(!bounds)return;
+                      const shot=partyFrame(activeMap,tokens,bounds);
+                      if(!shot)return;
+                      setShowPlayerRadar(false);
+                      focusSignal(shot.pan,shot.zoom);
+                      if(shot.clipped)showTacticalAlert('O grupo ultrapassa a tela mesmo no zoom mínimo.');
+                    }} heroes={campaign.characters} maps={campaign.maps} current={activeMap} players={connectedPlayers}
                     follow={(campaign.settings.mapViewMode || 'follow-gm') === 'follow-gm'} focus={focusHeroInRadar} move={moveOrPlaceHeroOnMap}/>
                 </div>
               )}

@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 94 · Enquadrar o grupo
+
+No **Radar** do mestre, combine a busca com **Online** e **Até 50% de PV**. Use **Enquadrar grupo** para ver juntos os heróis listados no mapa atual. Os PV vêm da ficha. A câmera dos jogadores, o alvo selecionado e a posição dos tokens ficam como estavam.
+
+**Voltar à vista anterior** restaura o zoom e a posição da câmera. Arrastar o mapa ou alterar o zoom manualmente encerra a visita. Em mapas muito grandes, um aviso indica quando o grupo ultrapassa a tela no zoom mínimo.
+
 ## Vigília 93 · Distâncias nas trilhas
 
 Ao traçar uma rota, clique em uma parada para removê-la ou use **Inverter** para trocar ida e volta. O mapa mostra as distâncias que cabem entre as paradas. A diagonal vale uma casa e o terreno não altera a medida.

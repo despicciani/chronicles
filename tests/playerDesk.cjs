@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.93').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.94').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -62,7 +62,7 @@ app.whenReady().then(async () => {
     if(!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
-    if(process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
+    if(process.argv.includes('--radar')||process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
     if(process.argv.includes('--bookmarks')||process.argv.includes('--scene-cast'))await run('window.watchMap=true');
     if(process.argv.includes('--gm-attack')||process.argv.includes('--save-roster')||process.argv.includes('--cues'))await run('window.watchMap=true;window.csTest=true');
     if(process.argv.includes('--seats'))await run(role==='gm'?'window.watchMap=true':'window.seatTest=true');
@@ -109,6 +109,37 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--radar')){
+    await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,active:false},characters:c.characters.slice(0,2).map((h,i)=>({...h,hp:i?1:34,tokenMapId:c.activeMapId})),maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,gridWidth:44,tokens:m.tokens.map((t,i)=>i?{...t,hp:1,x:41,y:11}:t)})}))");
+    await until(()=>run("table.campaign.characters[1].hp===1 && document.querySelector('.battle-frame')!==null"),'radar sync');
+    const openRadar="document.querySelector('button[title^=\"Radar de Jogadores\"]').click()";
+    const camera="JSON.stringify([document.querySelector('.battle-frame').style.transform,document.querySelector('.battle-frame').offsetWidth])";
+    await wait(350);
+    const original=await gm.run(camera),other=await run(camera);
+    await gm.run(openRadar);
+    await until(()=>gm.run("document.querySelectorAll('.radar-vital').length===2"),'both heroes');
+    for(let i=0;i<3;i++){await gm.w.webContents.capturePage();await wait(150)}
+    fs.writeFileSync('release/previews/radar94.png',(await gm.w.webContents.capturePage()).toPNG());
+    const low="document.querySelector('.radar-filter button:last-child').click()";
+    await gm.run(low);
+    await until(()=>gm.run("document.querySelectorAll('.radar-entry').length===1 && !!document.querySelector('.radar-vital[data-low=true]')"),'low hp');
+    const online="document.querySelector('.radar-filter button:first-child').click()";
+    await gm.run(online);
+    await until(()=>gm.run("!!document.querySelector('.radar-atlas [role=status]')&&!document.querySelector('.radar-frame')"),'both filters');
+    await gm.run(low);await wait(100);
+    assert.equal(await gm.run("document.querySelectorAll('.radar-entry').length"),1);
+    await gm.run(online);await wait(100);
+    await gm.run("document.querySelector('.radar-frame').click()");
+    await until(()=>gm.run("!!document.querySelector('.signal-return') && !document.querySelector('.radar-atlas')"),'frame');
+    assert.notEqual(await gm.run(camera),original);
+    assert.equal(await gm.run("[...document.querySelectorAll('[data-voice-anchor]')].filter(n=>{const r=n.getBoundingClientRect();return r.left>60&&r.right<innerWidth-60&&r.top>70&&r.bottom<innerHeight-100}).length"),2);
+    assert.equal(await run(camera),other);
+    await gm.run("document.querySelector('.signal-return').click()");
+    await until(async()=>await gm.run(camera)===original,'restore zoom and pan');
+    assert.equal(await run(camera),other);
+    assert.deepEqual(await run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.map(t=>t.x)"),[2,41]);
+    console.log('PASS GM party framing, low HP filter, both tokens visible, local zoom and return');return;
+  }
   if(process.argv.includes('--correction-review')){
     for(const cl of [gm,player])await cl.run("window.watchMap=true;window.testCombat=true;window.drawer=true");
     await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===0?{...h,tempHp:3}:h)}))");

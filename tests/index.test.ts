@@ -36,6 +36,7 @@ import './rescue.test';
 
 import './tableSearch.test';
 import './mapRoute.test';
+import './partyFrame.test';
 import './notebook.test';
 import './groundSurface.test';
 import './terrainReaction.test';
