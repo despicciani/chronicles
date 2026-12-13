@@ -1,3 +1,4 @@
+import {BattleArchive} from './BattleArchive';
 import {DuelReceipt} from './DuelReceipt';
 import {tickLabel} from '../shared/turnTicks';
 import {Hourglass} from 'lucide-react';
@@ -600,6 +601,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                   </button>
                 ))}
               </div>
+              <BattleArchive reports={campaign.battleReports??[]}/>
               {role === 'gm' && combatEntries.length > 0 && (
                 <button
                   type="button"

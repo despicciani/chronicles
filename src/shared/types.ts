@@ -911,6 +911,7 @@ export interface Combatant {
 }
 
 export interface CombatState {
+  requestReport?: boolean;
   openingId?: string;
   /** Only in the acting player's view. Prevents starting the next visible hero too early. */
   privateSuccessor?: 'same-round'|'next-round';
@@ -1454,6 +1455,7 @@ export interface TacticalSaveTargetEntry {
 }
 
 export interface TacticalSavePrompt {
+  casterTokenId?:string;
   conditionSeries?: {index:number;steps:{id:string;name:string;dc:number}[]};
   offerLegendary?: boolean;
   strikeScene?: import('./strikeScenes').StrikeScene;
@@ -1585,6 +1587,7 @@ export interface QuestEntry {
 }
 
 export interface CombatMvpSummary {
+  endedAt?:string;
   id: string;
   rounds: number;
   totalDamageDealt: number;
@@ -1729,6 +1732,9 @@ export interface CampaignState {
   travelRevision?: number;
   /** Last server-applied hit, heal, rescue or death save included in this snapshot. */
   vitalityRevision?: number;
+  battleBooks?: Array<{mapId:string; scores:Array<{source:string;damage:number;healing:number;crits:number}>;
+    receipts:Array<{id:string;source:string;damage:number;healing:number}>}>;
+  battleReports?: CombatMvpSummary[];
   id: string;
   name: string;
   description: string;

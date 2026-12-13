@@ -51,3 +51,35 @@ test('the victory summary tallies defeats and chooses damage, healing and critic
   assert.equal(summary.topHealer?.name, 'C');
   assert.equal(summary.topCrits?.name, 'A');
 });
+
+import {creditImpact,finalizeReport} from '../server/battleRecord';
+import type {CombatLogEntry} from '../src/shared/types';
+
+test('shared battle report protects hidden names and only counts visible defeated enemies',()=>{
+  const state=campaignFixture();
+  state.maps[0].tokens=[tokenFixture('spy',{name:'Barão',hideNameFromPlayers:true}),
+    tokenFixture('secret',{isHidden:true,hp:0}),tokenFixture('ally',{faction:'ally',hp:0}),
+    tokenFixture('enemy',{faction:'enemy',hp:0})];
+  state.combat={active:true,currentTurnIndex:0,round:2,combatants:buildCombatInitiative(state,undefined)!.combatants};
+  const hit={id:'hit',category:'damage',vitality:{tokenId:'enemy',hpApplied:-4,tempApplied:-2}} as CombatLogEntry;
+  assert.equal(creditImpact(state,hit,{},false),state);
+  assert.equal(creditImpact(state,hit,{sourceTokenId:'secret'},false),state);
+  const credited=creditImpact(state,hit,{sourceTokenId:'spy'},true);
+  const summary=finalizeReport(credited);
+  assert.equal(summary.enemiesDefeated,1);
+  assert.equal(summary.totalDamageDealt,6);
+  assert.equal(summary.topCrits?.name,'???');
+  assert.ok(!JSON.stringify(summary).includes('Barão'));
+});
+
+test('a long fight keeps totals after older receipts roll off the Chronicle',()=>{
+  let state=campaignFixture();
+  state.maps[0].tokens=[tokenFixture('caster'),tokenFixture('target')];
+  state.combat={active:true,currentTurnIndex:0,round:20,combatants:buildCombatInitiative(state,undefined)!.combatants};
+  for(let i=0;i<140;i++){
+    const hit={id:String(i),category:'heal',vitality:{tokenId:'target',hpApplied:2,tempApplied:0}} as CombatLogEntry;
+    state=creditImpact(state,hit,{sourceTokenId:'caster'},false);
+  }
+  assert.equal(finalizeReport(state).totalHealingDone,280);
+  assert.equal(state.battleBooks?.[0].receipts.length,120);
+});

@@ -2439,6 +2439,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         applyConditionId?: string;
         conditionDurationRounds?: number;
         casterCharacterId?: string;
+        casterTokenId?: string;
         casterName?: string;
         requiresConcentration?: boolean;
         singleTargetOnly?: boolean;
@@ -3273,6 +3274,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         surfaceTrigger?: SurfaceTrigger;
         tick?: TickSource;
         eventId?: string;
+        sourceTokenId?:string; sourceCharacterId?:string;
         healerCharacterId?: string;
         killerName?: string;
         killerColor?: string;
@@ -3322,6 +3324,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           surfaceTrigger: options?.surfaceTrigger,
           tick:options?.tick,
           eventId: options?.eventId,
+          sourceTokenId:options?.sourceTokenId, sourceCharacterId:options?.sourceCharacterId,
           healerCharacterId: options?.healerCharacterId,
           killerName: resolvedKillerName,
           killerColor: resolvedKillerColor,
@@ -3881,7 +3884,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       damageType: string | undefined,
       actorName: string,
       actorColor: string,
-      explicitMapId?: string
+      explicitMapId?: string,
+      sourceTokenId?:string
     ) => {
       const curr = campaignRef.current;
       const activeMap =
@@ -3945,7 +3949,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               undefined,
               combo.bonusDamageType,
               combo.applyConditionId,
-              2, false, {eventId}
+              2, false, {eventId,sourceTokenId}
             );
           });
         }, 160);
@@ -6413,6 +6417,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   Boolean(choice.damageFormula),
                 applyConditionId: choice.applyConditionId,
                 conditionDurationRounds: finalDurRounds,
+                casterTokenId:choice.attackerTokenId,
                 casterCharacterId: char?.id,
                 casterName: choice.attackerName,
                 requiresConcentration: shouldSetConcentration,
@@ -6800,7 +6805,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 undefined,
                 'Cura',
                 choice.applyConditionId,
-                choice.conditionDurationRounds, false, {eventId:healEventId,healerCharacterId:choice.attackerCharacterId}
+                choice.conditionDurationRounds, false, {sourceTokenId:attackerToken?.id,eventId:healEventId,healerCharacterId:choice.attackerCharacterId}
               );
               triggerSlashVfx(defenderToken.id, 'heal');
             }, 80);
@@ -7219,7 +7224,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       duel.conditionDurationRounds,
       Boolean(duel.isCrit),
       {
-        eventId: duel.id, duelImpactId: duel.id,
+        sourceTokenId:duel.attackerTokenId,sourceCharacterId:duel.attackerCharacterId,eventId: duel.id, duelImpactId: duel.id,
         healerCharacterId: isHealing ? duel.attackerCharacterId : undefined,
         killerName: duel.attackerName,
         killerColor: duel.attackerColor,
@@ -7419,7 +7424,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 duel.damageType,
                 duel.attackerName,
                 duel.attackerColor,
-                curMap?.id
+                curMap?.id,duel.attackerTokenId
               );
             }, 240);
           }
@@ -7878,6 +7883,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       removeConditionOnPassId?: string;
       conditionDurationRounds?: number;
       casterCharacterId?: string;
+      casterTokenId?: string;
       casterName?: string;
       requiresConcentration?: boolean;
       singleTargetOnly?: boolean;
@@ -7975,6 +7981,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         applyConditionId: params.applyConditionId,
         removeConditionOnPassId: params.removeConditionOnPassId,
         conditionDurationRounds: params.conditionDurationRounds,
+        casterTokenId:params.casterTokenId,
         casterCharacterId: params.casterCharacterId,
         casterName: params.casterName,
         requiresConcentration: params.requiresConcentration,
@@ -8029,7 +8036,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             undefined,
             params.damageType,
             applyCond ? params.applyConditionId : undefined,
-            params.conditionDurationRounds, false, {eventId: prompt.id, duelImpactId: `save:${prompt.id}:${tokenId}`}
+            params.conditionDurationRounds, false, {sourceTokenId:prompt.casterTokenId,sourceCharacterId:prompt.casterCharacterId,eventId: prompt.id, duelImpactId: `save:${prompt.id}:${tokenId}`}
           );
           if (dmg > 0) triggerSlashVfx(tokenId, 'hit');
         });
@@ -8161,7 +8168,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               undefined,
               livePrompt.damageType,
               applyCond ? livePrompt.applyConditionId : undefined,
-              livePrompt.conditionDurationRounds, false, {eventId: livePrompt.id, duelImpactId: `save:${livePrompt.id}:${tokenId}`}
+              livePrompt.conditionDurationRounds, false, {sourceTokenId:livePrompt.casterTokenId,sourceCharacterId:livePrompt.casterCharacterId,eventId: livePrompt.id, duelImpactId: `save:${livePrompt.id}:${tokenId}`}
             );
             if (dmgToApply > 0) triggerSlashVfx(tokenId, 'hit');
           }
@@ -8330,7 +8337,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           undefined,
           prompt.damageType,
           applyCond ? prompt.applyConditionId : undefined,
-          prompt.conditionDurationRounds, false, {eventId: prompt.id, duelImpactId: `save:${prompt.id}:${t.tokenId}`}
+          prompt.conditionDurationRounds, false, {sourceTokenId:prompt.casterTokenId,sourceCharacterId:prompt.casterCharacterId,eventId: prompt.id, duelImpactId: `save:${prompt.id}:${t.tokenId}`}
         );
         if (dmgToApply > 0) triggerSlashVfx(t.tokenId, 'hit');
       }
@@ -8414,7 +8421,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           undefined,
           prompt.damageType,
           applyCond ? prompt.applyConditionId : undefined,
-          prompt.conditionDurationRounds, false, {eventId: prompt.id, duelImpactId: `save:${prompt.id}:${tokenId}`}
+          prompt.conditionDurationRounds, false, {sourceTokenId:prompt.casterTokenId,sourceCharacterId:prompt.casterCharacterId,eventId: prompt.id, duelImpactId: `save:${prompt.id}:${tokenId}`}
         );
         if (entry.damageToApply > 0) triggerSlashVfx(tokenId, 'hit');
         if (
@@ -8476,7 +8483,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           undefined,
           prompt.damageType,
           applyCond ? prompt.applyConditionId : undefined,
-          prompt.conditionDurationRounds, false, {eventId: prompt.id, duelImpactId: `save:${prompt.id}:${t.tokenId}`}
+          prompt.conditionDurationRounds, false, {sourceTokenId:prompt.casterTokenId,sourceCharacterId:prompt.casterCharacterId,eventId: prompt.id, duelImpactId: `save:${prompt.id}:${t.tokenId}`}
         );
         if (t.damageToApply > 0) triggerSlashVfx(t.tokenId, 'hit');
         if (applyCond) failedTracked.push(t);
@@ -8726,7 +8733,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 undefined,
                 livePrompt.damageType,
                 applyCond ? livePrompt.applyConditionId : undefined,
-                livePrompt.conditionDurationRounds, false, {eventId: livePrompt.id, duelImpactId: `save:${livePrompt.id}:${t.tokenId}`}
+                livePrompt.conditionDurationRounds, false, {sourceTokenId:livePrompt.casterTokenId,sourceCharacterId:livePrompt.casterCharacterId,eventId: livePrompt.id, duelImpactId: `save:${livePrompt.id}:${t.tokenId}`}
               );
               if (t.damageToApply > 0) triggerSlashVfx(t.tokenId, 'hit');
             }
@@ -9459,7 +9466,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                     choice.damageType,
                     choice.attackerName,
                     choice.attackerColor,
-                    activeMap.id
+                    activeMap.id,aoeCasterTok?.id
                   );
                 }, 220);
               }
@@ -9487,6 +9494,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   halfOnSuccess: choice.halfOnSuccess ?? matchingAbilityDef?.halfOnSuccess ?? true,
                   applyConditionId: choice.applyConditionId,
                   conditionDurationRounds: finalDurationRounds,
+                  casterTokenId:choice.attackerTokenId,
                   casterCharacterId: char?.id,
                   casterName: choice.attackerName,
                   requiresConcentration: shouldSetConcentration,
@@ -9526,7 +9534,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   choice.damageType,
                   choice.attackerName,
                   choice.attackerColor,
-                  activeMap.id
+                  activeMap.id,aoeCasterTok?.id
                 );
               }, 340);
             }
@@ -9599,7 +9607,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                       undefined,
                       choice.damageType,
                       choice.applyConditionId,
-                      finalDurationRounds, false, {eventId, healerCharacterId:isHeal ? choice.attackerCharacterId : undefined}
+                      finalDurationRounds, false, {eventId, sourceTokenId:aoeCasterTok?.id,sourceCharacterId:choice.attackerCharacterId,healerCharacterId:isHeal ? choice.attackerCharacterId : undefined}
                     );
                     triggerSlashVfx(tok.id, isHeal ? 'heal' : 'hit');
                   } else if (choice.applyConditionId) {

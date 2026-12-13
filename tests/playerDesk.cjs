@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.86').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.87').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -109,6 +109,33 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--report')){
+    for(const cl of [gm,player])await cl.run("window.watchMap=true;window.testCombat=true;window.drawer=true");
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,tempHp:2}:h)}))");
+    await until(()=>run("table.campaign.characters[1].tempHp===2"),'ward');
+    const hp=await run("table.campaign.characters[1].hp");
+    await run("table.applyDamage('t1',8,false,undefined,undefined,undefined,undefined,false,{sourceTokenId:'t0',eventId:'test-score'})");
+    await until(()=>gm.run("table.campaign.characters[1].hp==="+(hp-6)),'damage');
+    await gm.run("table.runGmCommand({kind:'correct',entryId:table.campaign.combatLog.find(e=>e.eventId==='test-score').id,revision:0,amount:5})");
+    await until(()=>run("table.campaign.characters[1].hp==="+(hp-3)),'corrected');
+    await run("table.applyDamage('t1',99,true,undefined,undefined,undefined,undefined,false,{sourceTokenId:'t1',eventId:'test-heal'})");
+    await until(()=>gm.run("table.campaign.characters[1].hp>="+hp),'capped heal');
+    const healed=await gm.run("table.campaign.characters[1].hp")-hp+3;
+    await gm.run("table.endCombatWithSummary()");
+    for(const cl of [gm,player]){
+      await until(()=>cl.run("table.activeMvpSummary?.id && table.campaign.battleReports?.[0]?.id===table.activeMvpSummary.id"),'report received');
+      assert.deepEqual(await cl.run("[table.activeMvpSummary.totalDamageDealt,table.activeMvpSummary.totalHealingDone,table.activeMvpSummary.participants.length]"),[5,healed,2]);
+      await cl.run("table.dismissMvpSummary()");
+      await until(()=>cl.run("!!document.querySelector('.archive-trophy')"),'archive');
+      await cl.run("document.querySelector('.archive-trophy').click()");
+      assert.equal(await cl.run("document.querySelector('.battle-archive[open]').innerText.includes('XP')"),false);
+    }
+    assert.equal(await run("table.campaign.battleBooks"),undefined);
+    for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(200)}
+    fs.writeFileSync('release/previews/report87.png',(await gm.w.webContents.capturePage()).toPNG());
+    console.log('PASS player impact, ward, correction, capped healing and read-only report on both clients');
+    return;
+  }
   if(process.argv.includes('--closing')){
     await gm.run(`window.turnTest=true;window.watchMap=true;table.updateCampaign(c=>({...c,
       characters:c.characters.map((h,i)=>({...h,activeConditionIds:[i?'cond-caido':'cond-abencoado']})),

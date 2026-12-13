@@ -919,7 +919,7 @@ button>.turn-phase-label {margin:0}
 .battle-folio {max-height:calc(100dvh - 32px);display:flex;flex-direction:column;padding:clamp(12px,2.5vw,23px);gap:12px}
 .battle-report {overflow:auto;min-height:0;scrollbar-width:thin}
 .battle-laurels {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:14px}
-.battle-laurels section {--ink:#cb9a87;display:grid;align-content:start;gap:4px;border-top:2px solid var(--ink);background:linear-gradient(130deg,#3d302a,#232326);padding:10px;min-width:0}
+.battle-laurels section {--ink:#cb9a87;display:grid;grid-template-rows:auto 1fr auto;align-content:start;gap:4px;border-top:2px solid var(--ink);background:linear-gradient(130deg,#3d302a,#232326);padding:10px;min-width:0}
 .battle-laurels [data-stat=healing] {--ink:#a3bda6;background:linear-gradient(130deg,#323930,#232326)}
 .battle-laurels [data-stat=crits] {--ink:#c8b07d;background:linear-gradient(130deg,#39342a,#232326)}
 .battle-laurels h3 {display:flex;align-items:center;gap:5px;color:var(--ink);font-size:12px}

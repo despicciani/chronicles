@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.86').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.87').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {planTravel} from './src/shared/partyTravel';window.planTravel=planTravel; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -278,6 +278,8 @@ app.whenReady().then(async () => {
   for (const client of [gm,player]) await until(()=>client.run("table.activeDuel?.defenderReactionDismissed"),'defender passes reaction');
   const duelId=await gm.run('table.activeDuel.id');
   const previousPv=await gm.run('table.campaign.characters[1].hp');
+  const scoreFor=token=>gm.run("(()=>{const c=table.campaign,s=c.battleBooks?.find(b=>b.mapId===c.activeMapId)?.scores.find(s=>s.source==='"+token+"');return [s?.damage??0,s?.crits??0]})()");
+  const [priorDamage,priorCrits]=await scoreFor('t0');
   await Promise.all([gm.run('table.rollDuelDamage()'),player.run('table.rollDuelDamage()')]);
   const impactCheck = "(()=>{const c=table.campaign, hits=c.combatLog.filter(e=>e.eventId==="+JSON.stringify(duelId)+" && e.category==='damage');return [hits.length,hits[0]?.vitality?.hpApplied ?? -hits[0]?.actualDamage,c.characters[1].hp,c.maps.flatMap(m=>m.tokens).find(t=>t.id==='t1').hp,c.rollLog.filter(r=>r.id===" + JSON.stringify('damage-roll-'+duelId) + ").length]})()";
   for (const client of [gm,player,second]) {
@@ -289,6 +291,10 @@ app.whenReady().then(async () => {
   await wait(800);
   for(const c of [gm,player,second])assert.equal(await c.run('table.pixelStrike'),null);
   assert.deepEqual(await gm.run(impactCheck),[1,-3,previousPv-3,previousPv-3,1]);
+  assert.deepEqual(await scoreFor('t0'),[priorDamage+3,priorCrits+1]);
+  assert.equal(await player.run("table.campaign.battleBooks"),undefined);
+  const [priorArea]=await scoreFor('t1');
+  console.log('PASS single credit for critical hit and private receipts');
   console.log('PASS simultaneous damage roll: one die result, one Chronicle entry, matching token and sheet HP before and after closing');
   await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,strikeLook:'stag'}:h),maps:c.maps.map(m=>({...m,fogEnabled:false,darknessEnabled:false}))}))");
   await until(()=>player.run("table.campaign.characters[1].strikeLook==='stag'"),'caster look saved');
@@ -301,7 +307,8 @@ app.whenReady().then(async () => {
   await until(()=>gm.run("table.activeSavePrompt?.targets[0].applied"),'save applied');
   await wait(300);
   for (const client of [gm,player,second]) assert.equal(await client.run('table.campaign.characters[0].hp'),beforeHp-3);
-  console.log('PASS concurrent GM and player saves deal damage once');
+  assert.equal((await scoreFor('t1'))[0],priorArea+3);
+  console.log('PASS concurrent GM and player saves deal damage and credit caster once');
   await gm.run("table.dismissSavePrompt();table.updateCampaign(c=>({...c,characters:c.characters.map(h=>({...h,mp:6})),combat:{...c.combat,combatants:c.combat.combatants.map(cb=>({...cb,actionAvailable:true,actionsRemaining:1}))}}))");
   for(const client of [gm,player,second]){
     await until(()=>client.run("table.pixelStrike?.kind==='frost' && table.pixelStrike.melee==='hammer' && !table.pixelStrike.ranged && table.pixelStrike.damage===3"),'shared area film');

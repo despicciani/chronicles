@@ -1,0 +1,11 @@
+.archive-trophy {padding:5px;color:#dbb577;cursor:pointer;margin-left:auto}
+.archive-trophy:hover {color:#ffe5a9}
+dialog.battle-archive {margin:auto;padding:0;width:min(630px,94vw);color:#e8ddc9;background:radial-gradient(ellipse at top,#41342566,transparent 70%),#141415;border:1px solid #ad8a58;border-radius:18px 4px;outline:1px solid #ad864850;outline-offset:-6px;box-shadow:0 22px 100px #000c}
+.battle-archive::backdrop {background:#07070bd1;backdrop-filter:blur(3px)}
+.battle-archive article {padding:22px;display:flex;flex-direction:column;gap:16px;max-height:85vh}
+.battle-archive header,.battle-date {display:flex;align-items:center;gap:10px;color:#d1ae77;flex-wrap:wrap}
+.battle-archive h2 {font:600 22px var(--font-display,Georgia);color:#fae3b9}
+.battle-archive header button {cursor:pointer;margin-left:auto}
+.battle-date {font-size:13px;justify-content:space-between}
+.battle-date select {cursor:pointer;min-width:0;max-width:100%;padding:6px;background:#141416;color:#e0d5c1;border:1px solid #8a7047;border-radius:4px}
+.battle-archive p {font-size:12px;color:#bdad96;line-height:1.5}

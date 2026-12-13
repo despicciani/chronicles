@@ -19,7 +19,7 @@ export function closingEffects(state:CampaignState){
 export function closeEncounter(state:CampaignState,expire:string[]=[]):CampaignState{
   if(!state.combat.active)return state;
   const selected=closingEffects(state).filter(row=>expire.includes(row.key));
-  const combat={active:false,round:1,currentTurnIndex:0,combatants:[]};
+  const combat={requestReport:true,active:false,round:1,currentTurnIndex:0,combatants:[]};
   if(!selected.length)return {...state,combat};
   const characters=state.characters.map(ch=>{
     const removed=selected.filter(r=>r.hero===ch.id);

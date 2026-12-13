@@ -253,6 +253,7 @@ export interface CampaignContextValue {
     removeConditionOnPassId?: string;
     conditionDurationRounds?: number;
     casterCharacterId?: string;
+    casterTokenId?: string;
     casterName?: string;
     requiresConcentration?: boolean;
     singleTargetOnly?: boolean;
@@ -477,7 +478,8 @@ export interface CampaignContextValue {
       surfaceTrigger?: SurfaceTrigger;
       tick?: import('../../shared/turnTicks').TickSource;
       eventId?: string;
-      healerCharacterId?: string;
+      sourceTokenId?:string; sourceCharacterId?:string;
+        healerCharacterId?: string;
       killerName?: string;
       killerColor?: string;
       killerPortraitUrl?: string;

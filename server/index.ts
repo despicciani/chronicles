@@ -1,3 +1,4 @@
+import {creditImpact,reviseCredit,finalizeReport} from './battleRecord';
 import { advanceTimers } from '../src/shared/effectClock';
 import { validWave } from '../src/shared/surfaceWave';
 import { tickReceipt, type TickSource } from '../src/shared/turnTicks';
@@ -219,6 +220,7 @@ function sanitizeCampaignForPlayer(
 
   return {
     ...state,
+    battleBooks: undefined,
     combatLog: playerHistory(state),
     pausedMapCombats: undefined,
     savedEncounters: [],
@@ -1907,6 +1909,7 @@ io.on('connection', (socket) => {
       } else if (cmd.kind === 'correct') {
         const before=campaignState;
         campaignState = correctVitality(before, cmd.entryId, cmd.revision, cmd.amount);
+        if(before!==campaignState)campaignState=reviseCredit(campaignState,cmd.entryId);
         const target=before.combatLog?.find(e=>e.id===cmd.entryId)?.vitality;
         const tokenId=target?.tokenId||target?.characterId;
         if(before!==campaignState&&tokenId){
@@ -2320,8 +2323,16 @@ io.on('connection', (socket) => {
         mergedChatLog = combinedChat.slice(-150);
       }
 
+      const report=priorCombat.active&&!finalNormalized.combat.active&&priorMap===finalNormalized.activeMapId&&
+        finalNormalized.combat.requestReport&&isSocketGm(socket.id)?finalizeReport(campaignState):undefined;
+      const battleReports=report?[report,...(campaignState.battleReports??[])].slice(0,8):campaignState.battleReports;
+      const battleBooks=campaignState.battleBooks?.filter(b=>b.mapId===finalNormalized.activeMapId
+        ? finalNormalized.combat.active && (priorMap!==b.mapId||priorCombat.active)
+        : finalNormalized.pausedMapCombats?.[b.mapId]?.active);
       campaignState = {
         ...finalNormalized,
+        combat:{...finalNormalized.combat,requestReport:undefined},
+        battleBooks, battleReports,
         vitalityRevision:campaignState.vitalityRevision,
         sceneMemories: campaignState.sceneMemories,
         storyClocks: campaignState.storyClocks?.filter(c=>finalNormalized.maps.some(m=>m.id===c.mapId)),
@@ -2343,11 +2354,12 @@ io.on('connection', (socket) => {
       const opened=campaignState.combat;
       const announce=opened.active&&opened.openingId&&opened.openingId!==priorCombat.openingId&&
         opened.round===1&&priorMap===campaignState.activeMapId&&(!priorCombat.active||isSocketGm(socket.id));
-      if (restoredAnyAuthoritative||announce) {
+      if (restoredAnyAuthoritative||announce||report) {
         broadcastCampaignUpdated();
       } else {
         broadcastCampaignUpdated(socket.id);
       }
+      if(report)io.emit('combat:mvp-summary',report);
       if(announce)io.emit('initiative:ceremony',{id:opened.openingId,mapId:campaignState.activeMapId});
       persistState().catch((err) => {
         console.error('[SERVER] Erro ao salvar em campaign:patch:', err);
@@ -2454,6 +2466,7 @@ io.on('connection', (socket) => {
   });
 
   const applyCombatDamage = (payload: {
+      sourceTokenId?:string; sourceCharacterId?:string;
       duelImpactId?: string;
       targetTokenId: string;
       amount: number;
@@ -2982,6 +2995,7 @@ io.on('connection', (socket) => {
           ? syncCampaignDerivedCharacterStats(nextRawState, prevCampaignSnapshot)
           : nextRawState;
 
+      campaignState=creditImpact(campaignState,newBg3Logs[0],payload,Boolean(duelRoll&&isCrit));
       // Remember the result even when it has no public log entry (hidden target or condition only).
       const authKey = foundToken?.id || targetTokenId;
       const wasRevivedNow = Boolean(isHeal && prevHpForLog <= 0 && nextHpForLog > 0);
@@ -3812,7 +3826,7 @@ io.on('connection', (socket) => {
       duel.autoCritOnHit?(duel.situationalModifiers?.includes('Crítico Automático (Alvo Paralisado adjacente)')?
         'Alvo paralisado adjacente':duel.situationalModifiers?.includes('Crítico Automático (Alvo Inconsciente adjacente)')?
         'Alvo inconsciente adjacente':'Crítico automático'):'Crítico';
-    applyCombatDamage({targetTokenId: duel.defenderTokenId, amount: total, isHeal: heal, damageType: duel.damageType,
+    applyCombatDamage({sourceTokenId:duel.attackerTokenId,sourceCharacterId:duel.attackerCharacterId,targetTokenId: duel.defenderTokenId, amount: total, isHeal: heal, damageType: duel.damageType,
       applyConditionId: duel.conditionDurationFormula ? undefined : duel.applyConditionId, conditionDurationRounds: duel.conditionDurationRounds,
       isCrit: duel.isCrit, eventId: id, duelImpactId: id, healerCharacterId: heal ? hero?.id : undefined,
       killerName: duel.attackerName, killerColor: duel.attackerColor, killerPortraitUrl: duel.attackerImageUrl}, {
@@ -4468,11 +4482,6 @@ io.on('connection', (socket) => {
   socket.on('vfx:projectile', (payload: unknown) => {
     if (!payload) return;
     io.emit('vfx:projectile', payload);
-  });
-
-  socket.on('combat:mvp-summary', (payload: unknown) => {
-    if (!isSocketGm(socket.id)) return;
-    io.emit('combat:mvp-summary', payload);
   });
 
   socket.on('disconnect', () => {

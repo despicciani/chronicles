@@ -123,9 +123,7 @@ export function useCombatLifecycle({
 
     updateCampaign(prev=>closeEncounter(prev,expire));
 
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('combat:mvp-summary', summary);
-    } else {
+    if (!socketRef.current?.connected) {
       setActiveMvpSummary(summary);
       soundEngine.playSfxPreset('levelup');
     }

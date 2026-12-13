@@ -22,7 +22,7 @@ export function BattleReport({ summary, displayName }: { summary: CombatMvpSumma
       {columns.map(c => <th scope="col" key={c.key} aria-sort={sort === c.key ? 'descending' : 'none'}>
         <button type="button" title={'Ordenar por ' + c.label.toLowerCase()} onClick={() => setSort(c.key)}>{c.label}{sort === c.key && ' ↓'}</button>
       </th>)}</tr></thead>
-      <tbody>{rows.map(p => <tr key={p.name}><th scope="row">{displayName(p.name)}</th>
+      <tbody>{rows.map((p,i) => <tr key={p.name+i}><th scope="row">{displayName(p.name)}</th>
         {columns.map(c => <td key={c.key} data-selected={sort === c.key}>{p[c.key]}</td>)}</tr>)}</tbody>
       <tfoot><tr><th scope="row">Total</th><td>{summary.totalDamageDealt}</td><td>{summary.totalHealingDone}</td>
         <td>{rows.reduce((count,p) => count + p.crits,0)}</td></tr></tfoot>
