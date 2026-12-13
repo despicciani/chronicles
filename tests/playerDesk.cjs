@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.98').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.99').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -73,7 +73,7 @@ app.whenReady().then(async () => {
     if(reconnect && role==='gm')await run('window.gmRoster=true');
     if(process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--ranged')||process.argv.includes('--melee')||process.argv.includes('--area-scene')||process.argv.includes('--outcomes'))await run("window.testCombat=true;window.drawer=false");
     if(process.argv.includes('--ticks'))await run('window.turnTest=true;window.testCombat=true;window.drawer=false;window.watchMap=true');
-    if(process.argv.includes('--end-saves')||process.argv.includes('--effect-clock'))await run('window.turnTest=true;window.watchMap=true');
+    if(process.argv.includes('--scene-clocks')||process.argv.includes('--end-saves')||process.argv.includes('--effect-clock'))await run('window.turnTest=true;window.watchMap=true');
     if(process.argv.includes('--focus-review')&&role==='gm')await run('window.focusGM=true');
     await run(result.outputFiles[0].text);
     await until(()=>run('Boolean(window.table?.isConnected)'),role+' connected');
@@ -114,7 +114,7 @@ app.whenReady().then(async () => {
     await until(()=>gm.run("!!document.querySelector('.v-clock header button[title^=Gerenciar]')"),'clock');
     const press=async selector=>{await gm.run("document.querySelector("+JSON.stringify(selector)+").click()");await wait(150)};
     await press('.v-clock header button[title^=Gerenciar]');
-    await press('.clock-desk form button:nth-child(2)');
+    await press('.clock-desk form button:nth-child(2)');await press('.clock-round input');
     await gm.run("(()=>{const el=document.querySelector('.clock-desk form input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'O portal se abre');el.dispatchEvent(new Event('input',{bubbles:true}))})()");
     await wait(150);await press('.clock-desk .v-gold');
     await until(()=>run("document.querySelectorAll('.v-clock .scene-meter').length===2 && table.campaign.storyClocks[1].tone==='goal'"),'goal');
@@ -127,7 +127,20 @@ app.whenReady().then(async () => {
     for(let i=0;i<3;i++)await press('.v-clock button[aria-label="Avançar A guarda chega"]');
     for(let i=0;i<5;i++)await press('.v-clock button[aria-label="Avançar O portal se abre"]');
     await until(()=>run("document.querySelector('.v-clock').textContent.includes('Falta uma etapa') && document.querySelector('.v-clock').textContent.includes('concretizou')"),'two outcomes');
-    await shot('clocks98');
+    await shot('clocks99');
+    const forward='button[title^="Próximo Turno"]';
+    await press(forward);
+    await until(()=>run("table.campaign.combat.currentTurnIndex===1"),'second actor');
+    assert.equal(await run("table.campaign.storyClocks[1].filled"),5);
+    await press(forward);
+    for(const client of [gm,player])await until(()=>client.run("table.campaign.combat.round===2&&table.campaign.storyClocks[1].filled===6"),'new round');
+    await press('.v-clock button[aria-label="Recuar O portal se abre"]');
+    await press('button[title="Turno Anterior"]');
+    await until(()=>run("table.campaign.combat.round===1"),'rewound');
+    await press(forward);
+    await until(()=>run("table.campaign.combat.round===2"),'revisited');
+    assert.equal(await run("table.campaign.storyClocks[1].filled"),5);
+    console.log('PASS automatic goal on round, sender confirmation, manual correction and no replay');
     await press('.v-clock header button[title^=Gerenciar]');
     await press('.clock-desk button[title^=Reiniciar]');
     await press('.clock-entry>div button:last-child');

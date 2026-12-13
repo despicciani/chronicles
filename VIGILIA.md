@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 99 · Ritmo de combate
+
+Em **Ctrl+K → Relógio de tensão**, marque **Avançar uma etapa a cada nova rodada neste mapa**. Para mudar um relógio existente, abra a pena e use as setas circulares. O indicador **Rodada** mostra quais são automáticos. O padrão continua manual.
+
+O primeiro avanço ocorre na passagem para a próxima rodada. Retornar a um turno visitado, trocar de mapa e abrir o combate preservam as etapas. Mesmo com o avanço automático, o mestre pode ajustar o progresso usando + e −.
+
 ## Vigília 98 · Relógios da cena
 
 Use **Ctrl+K → Relógio de tensão** para marcar até três acontecimentos no mesmo mapa. A ampulheta de cobre acompanha uma ameaça e a bandeira verde acompanha um objetivo. Cada marcador tem 4, 6, 8 ou 12 etapas. O mestre controla o avanço manualmente. Ao faltar uma etapa ou completar o relógio, a indicação muda para todos que estejam vendo o mapa.

@@ -28,7 +28,7 @@ import { npcMana, npcManaError } from '../src/shared/npcMana';
 import {criticalMultiplier,criticalThreshold} from '../src/shared/criticalDice';
 import { duelUnavailable } from '../src/shared/duelAvailability';
 import { removeTrackedEffectsFromState } from '../src/shared/trackedEffects';
-import {changeStoryClock} from '../src/shared/storyClock';
+import {changeStoryClock,roundClocks} from '../src/shared/storyClock';
 import {travelParty} from '../src/shared/partyTravel';
 import {deployGroup} from '../src/shared/encounter';
 import { addLateCombatants } from '../src/shared/lateCombatants';
@@ -2327,6 +2327,8 @@ io.on('connection', (socket) => {
         mergedChatLog = combinedChat.slice(-150);
       }
 
+      const clocks=roundClocks(campaignState,finalNormalized);
+      const clocksChanged=clocks!==campaignState.storyClocks;
       const report=priorCombat.active&&!finalNormalized.combat.active&&priorMap===finalNormalized.activeMapId&&
         finalNormalized.combat.requestReport&&isSocketGm(socket.id)?finalizeReport(campaignState):undefined;
       const battleReports=report?rememberBattle(report,campaignState.battleReports):campaignState.battleReports;
@@ -2339,7 +2341,7 @@ io.on('connection', (socket) => {
         battleBooks, battleReports,
         vitalityRevision:campaignState.vitalityRevision,
         sceneMemories: campaignState.sceneMemories,
-        storyClocks: campaignState.storyClocks?.filter(c=>finalNormalized.maps.some(m=>m.id===c.mapId)),
+        storyClocks: clocks?.filter(c=>finalNormalized.maps.some(m=>m.id===c.mapId)),
         skillChallenges: campaignState.skillChallenges,
         rollLog: mergedRollLog,
         combatLog: mergedCombatLog,
@@ -2358,7 +2360,7 @@ io.on('connection', (socket) => {
       const opened=campaignState.combat;
       const announce=opened.active&&opened.openingId&&opened.openingId!==priorCombat.openingId&&
         opened.round===1&&priorMap===campaignState.activeMapId&&(!priorCombat.active||isSocketGm(socket.id));
-      if (restoredAnyAuthoritative||announce||report) {
+      if (restoredAnyAuthoritative||announce||report||clocksChanged) {
         broadcastCampaignUpdated();
       } else {
         broadcastCampaignUpdated(socket.id);

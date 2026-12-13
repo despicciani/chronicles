@@ -30,3 +30,9 @@
 .clock-desk button[aria-pressed=true]{border-color:#d0aa68;background:#513c2699;color:#fff0cd}
 .clock-desk .v-gold{margin-left:auto}
 .clock-desk [role=alert],.scene-meter [role=alert]{color:#ffad95}
+
+.scene-meter .clock-auto,.clock-desk form .clock-round {display:flex;align-items:center;gap:4px}
+.clock-desk form .clock-round {gap:8px;font-size:14px;cursor:pointer}
+.clock-round input {width:16px;height:16px;accent-color:#edc88b}
+.clock-desk .scene-meter .clock-auto {display:none}
+@media(max-width:620px){.clock-entry{flex-wrap:wrap;gap:8px}.clock-entry .scene-meter{flex-basis:100%}}

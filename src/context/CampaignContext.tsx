@@ -27,7 +27,7 @@ import { findHelpRecipient, resolveJump } from '../shared/combatManeuvers';
 import {signalLifetime,type SignalReceipt} from '../shared/mapSignals';
 import {impactInitiative} from '../shared/impactInitiative';
 import {impactMap} from '../shared/impactTarget';
-import {changeStoryClock} from '../shared/storyClock';
+import {changeStoryClock,roundClocks} from '../shared/storyClock';
 import {editBattle} from '../shared/battleArchive';
 import {payBattle} from '../shared/battleRewards';
 import { applyXp, eligibleForPartyReward } from '../shared/partyRewards';
@@ -1788,10 +1788,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const updatedRaw = local === prev ? change : { ...change, combat: prev.combat };
 
       pushUndoSnapshot(prev);
-      const { next, announcements: lateJoinAnnouncements } = addLateCombatants(
+      const { next:updated, announcements: lateJoinAnnouncements } = addLateCombatants(
         prev, syncCampaignDerivedCharacterStats(switchCombatMap(prev, updatedRaw), prev)
       );
 
+      const next=!socketRef.current&&!serverUrlRef.current&&prev.storyClocks===updated.storyClocks
+        ? {...updated,storyClocks:roundClocks(prev,updated)} : updated;
       // Synchronous ref update + pure React state commit (StrictMode-safe: zero side effects inside setCampaign!)
       campaignRef.current = next;
       setCampaign(next);

@@ -1,5 +1,5 @@
 import {useRef,useState} from 'react';
-import {Check,ChevronDown,Feather,Flag,Hourglass,Minus,Plus,RotateCcw,Trash2,X} from 'lucide-react';
+import {Repeat2,Check,ChevronDown,Feather,Flag,Hourglass,Minus,Plus,RotateCcw,Trash2,X} from 'lucide-react';
 import {useCampaignFields} from '../../context/campaign/useCampaign';
 import {maxSceneClocks,type ClockCommand} from '../../shared/storyClock';
 import type {StoryClock,TacticalMap} from '../../shared/types';
@@ -30,6 +30,7 @@ function Meter({clock,gm}:{clock:StoryClock;gm:boolean}){
     <div>
       <Icon size={16} aria-label={goal?'Objetivo':'Ameaça'}/>
       <strong>{clock.title}</strong>
+      {clock.automatic&&<small className='clock-auto' title='Avança a cada nova rodada'><Repeat2 size={14}/> Rodada</small>}
       <small>{clock.filled}/{clock.steps}</small>
       {gm&&<>
         <button aria-label={'Recuar '+clock.title} disabled={busy||!clock.filled} onClick={()=>tick(-1)}><Minus/></button>
@@ -62,6 +63,7 @@ export function ClockHud({clocks,gm,manage}:{clocks:StoryClock[];gm:boolean;mana
 
 export function ClockDesk({map,clocks,close}:{map:TacticalMap;clocks:StoryClock[];close:()=>void}){
   const [title,name]=useState('');
+  const [automatic,auto]=useState(false);
   const [steps,size]=useState(6);
   const [tone,setTone]=useState<'danger'|'goal'>('danger');
   const [confirm,ask]=useState<{clock:StoryClock;delta:'reset'|'remove'}>();
@@ -78,6 +80,8 @@ export function ClockDesk({map,clocks,close}:{map:TacticalMap;clocks:StoryClock[
             await send({kind:'tick',id:clock.id,revision:confirm.clock.revision??0,delta:confirm.delta});ask(undefined);
           }}>{confirm.delta==='reset'?'Zerar etapas':'Retirar da cena'}</button>
         </div>:<div>
+          <button disabled={busy} title={'Avançar por rodada · '+clock.title} aria-pressed={!!clock.automatic}
+            onClick={()=>send({kind:'tick',id:clock.id,revision:clock.revision??0,delta:clock.automatic?'manual':'auto'})}><Repeat2/></button>
           <button disabled={!clock.filled||busy} title={'Reiniciar '+clock.title} onClick={()=>ask({clock,delta:'reset'})}><RotateCcw/></button>
           <button disabled={busy} title={'Retirar '+clock.title} onClick={()=>ask({clock,delta:'remove'})}><Trash2/></button>
         </div>}
@@ -85,7 +89,7 @@ export function ClockDesk({map,clocks,close}:{map:TacticalMap;clocks:StoryClock[
       {error&&<span role="alert">{error}</span>}
       {clocks.length<maxSceneClocks&&<form onSubmit={async e=>{
         e.preventDefault();
-        if(title.trim()&&await send({kind:'clock',mapId:map.id,title,steps,tone}))close();
+        if(title.trim()&&await send({kind:'clock',mapId:map.id,title,steps,tone,automatic}))close();
       }}>
         <div>
           <button type="button" aria-pressed={tone==='danger'} onClick={()=>setTone('danger')}><Hourglass/>Ameaça</button>
@@ -93,6 +97,8 @@ export function ClockDesk({map,clocks,close}:{map:TacticalMap;clocks:StoryClock[
         </div>
         <label>O que acontece ao completar?<input required maxLength={48} value={title} onChange={e=>name(e.target.value)}
           placeholder={tone==='goal'?'O portal se abre':'A guarda chega ao portão'}/></label>
+        <label className="clock-round"><input type="checkbox" checked={automatic} onChange={e=>auto(e.target.checked)}/>
+          Avançar uma etapa a cada nova rodada neste mapa</label>
         <div>Etapas {[4,6,8,12].map(n=><button type="button" key={n} aria-pressed={steps===n} onClick={()=>size(n)}>{n}</button>)}
           <button className="v-gold" disabled={busy||!title.trim()}>Mostrar no mapa</button>
         </div>
