@@ -5413,8 +5413,18 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return true;
   }, [updateCampaign, pushCombatLog, spendNpcMana]);
 
+  // All three targeting paths share the same reaction window. A second cast
+  // must not replace the pending spell or spend its resources again.
+  const awaitingCounterspell = useCallback(() => {
+    const prompt=counterspellPromptRef.current;
+    if(!prompt || prompt.resolved)return false;
+    showTacticalAlertRef.current?.('Aguarde a decisão de Contramágica antes de iniciar outro ataque.');
+    return true;
+  },[]);
+
   const startCombatDuel = useCallback(
     (choice: PendingAttackChoice, defenderToken: MapToken, paid?: {mapId:string; rounds?:number}) => {
+      if(!paid && awaitingCounterspell())return;
       const currCampaign = campaignRef.current;
       if (choice.opportunityId) {
         const first=opportunityQueueRef.current[0];
@@ -9118,6 +9128,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
       const skipCost = Boolean(options?.skipCostAndEconomy);
+      if(!skipCost && awaitingCounterspell())return;
       const curr = campaignRef.current;
       const viewedIdForAoe = resolveViewedMapId(
         curr,
@@ -9937,6 +9948,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const executeTeleportAbility = useCallback(
     async (choice: PendingAttackChoice, targetX: number, targetY: number, paidMapId?:string) => {
+      if(!paidMapId && awaitingCounterspell())return;
       const curr = campaignRef.current;
       const viewedIdForTp = resolveViewedMapId(
         curr,

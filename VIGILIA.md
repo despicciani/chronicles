@@ -52,6 +52,11 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 48 · Magias em espera
+
+- Ao conjurar, o jogador vê o nome da magia enquanto a mesa decide sobre a Contramágica, inclusive em magias sem teste de acerto.
+- Se a magia de acerto automático passar, o servidor abre o duelo já pago mesmo que a janela do conjurador feche. A retomada preserva a reação de Escudo.
+
 ## Vigília 47 · Controles do mapa e escolha do herói
 
 - Mapa, zoom e Meu herói acompanham o centro da barra de ações. Quando falta espaço, os controles sobem para uma linha própria. Passe o mouse sobre o nome abreviado para ler o nome completo.

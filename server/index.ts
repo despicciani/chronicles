@@ -12,7 +12,7 @@ import { deathSaveCheck,deathRoll } from '../src/shared/deathSaveCheck';
 import { collectTreasure } from '../src/shared/collectTreasure';
 import { expireTokenConditions } from '../src/shared/flight';
 import {counterspellBlock} from '../src/shared/counterspell';
-import {decideDefense,type DefenseChoice} from '../src/shared/duelDefense';
+import {applyDuelEffects,decideDefense,type DefenseChoice} from '../src/shared/duelDefense';
 import {landWithFeather} from '../src/shared/featherFall';
 import { npcMana, npcManaError } from '../src/shared/npcMana';
 import { duelUnavailable } from '../src/shared/duelAvailability';
@@ -3874,9 +3874,29 @@ io.on('connection', (socket) => {
   const updateCounterspell = (prompt: CounterspellPrompt | null) => {
     if (prompt && prompt.id !== liveCounterspell?.id) spellOwner = socket.id;
     if (liveCounterspell?.paidEffect && !liveCounterspell.resolved && (!prompt || (prompt.id === liveCounterspell.id && prompt.resolved && !prompt.resolved.countered))) {
-      paidSpellEffects.set(liveCounterspell.id,{owner:spellOwner,effect:liveCounterspell.paidEffect});
-      const recipients = io.sockets.sockets.has(spellOwner) ? [spellOwner] : gmHostSocketIds;
-      for (const sid of recipients) io.to(sid).emit('spell:ready',liveCounterspell.id);
+      const {id,paidEffect}=liveCounterspell;
+      if (paidEffect.kind==='duel') {
+        // This duel was already paid for. Publish it directly so losing the caster's
+        // socket between spell:take and duel:show cannot consume the continuation.
+        const duel=paidEffect.duel;
+        if (duel.id && duel.phase==='attack-result' && !appliedDuelImpacts.has(duel.id) && liveDuel?.id!==duel.id) {
+          if (duel.hitSuccess && !duel.pendingShieldEffects) {
+            const next=applyDuelEffects(campaignState,duel);
+            if(next!==campaignState){
+              campaignState=next;
+              broadcastCampaignUpdated();
+            }
+          }
+          duelClaimed=false;
+          pendingImpact=undefined;
+          liveDuel=duel;
+          io.emit('duel:updated',duel);
+        }
+      } else {
+        paidSpellEffects.set(id,{owner:spellOwner,effect:paidEffect});
+        const recipients = io.sockets.sockets.has(spellOwner) ? [spellOwner] : gmHostSocketIds;
+        for (const sid of recipients) io.to(sid).emit('spell:ready',id);
+      }
     }
     if (prompt?.id !== liveCounterspell?.id) counterspellClaimed = false;
     if (liveCounterspell?.duelId === liveDuel?.id && liveDuel?.deferredCostCommitted && (!prompt || prompt.resolved)) duelClaimed = false;

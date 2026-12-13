@@ -115,7 +115,7 @@ export function useCounterspell({
       const estimatedLevel =
         costMp <= 2 ? 1 : costMp <= 3 ? 2 : costMp <= 4 ? 3 : Math.min(9, Math.ceil(costMp / 2) + 1);
       const id = crypto.randomUUID?.() || 'cs-' + Date.now() + '-' + Math.random().toString(36).slice(2);
-      originalPaidEffect.current = params.paidEffect && onProceedIfNotCountered ? {id,run:onProceedIfNotCountered} : null;
+      originalPaidEffect.current = params.paidEffect && params.paidEffect.kind!=='duel' && onProceedIfNotCountered ? {id,run:onProceedIfNotCountered} : null;
       emitCounterspellPrompt({
         id,
         casterName,

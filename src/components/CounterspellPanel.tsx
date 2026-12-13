@@ -32,7 +32,9 @@ export function CounterspellPanel(){
   }
   const choices=p.reactors.filter(r=>gm||!!myCharacter && r.characterId===myCharacter.id);
   if(!choices.length){
-    if(!activeDuel||activeDuel.id!==p.duelId)return null;
+    const ownCast=myCharacter && campaign.maps.some(m=>m.tokens.some(t=>
+      t.id===p.casterTokenId && t.type==='character' && t.referenceId===myCharacter.id));
+    if(!ownCast && (!activeDuel||activeDuel.id!==p.duelId))return null;
     return <aside className="cs-notice" role="status"><Hourglass/><span>{spell} · Aguardando Contramágica</span></aside>;
   }
   const automatic=p.spellLevel<=3;
