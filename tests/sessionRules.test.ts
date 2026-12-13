@@ -280,3 +280,24 @@ test('Resistência Lendária considera o dano já corrigido e recusa uma prévia
   assert.equal(result.prompt.targets[0].legendarySuccess,true);
   assert.equal(resolveLegendaryResistance(result.state,prompt,boss.id,plan.stamp),undefined);
 });
+
+import {inspireSave} from '../src/shared/saveInspiration';
+test('Inspiração na salvaguarda preserva outros alvos e recusa uma decisão da tentativa anterior',()=>{
+  const c=campaignFixture();
+  const h=c.characters[0];
+  h.inspirationPoints=2;
+  const p:TacticalSavePrompt={id:'prova',kind:'aoe',title:'Cinzas',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:16,
+    targets:[0,1].map(i=>({tokenId:'t'+i,characterId:c.characters[i].id,name:'Herói',type:'character',color:'',
+      status:'failed',total:10,d20:7,damageToApply:5,applied:false}))};
+  const first=inspireSave(c,p,'t0',0)!;
+  assert.equal(first.campaign.characters[0].inspirationPoints,1);
+  assert.equal(first.prompt.targets[1],p.targets[1]);
+  assert.equal(inspireSave(first.campaign,first.prompt,'t0',0),undefined);
+  const failed={...p,targets:[{...p.targets[0],inspirationHistory:[10],total:8},p.targets[1]]};
+  assert.equal(inspireSave(first.campaign,failed,'t0',0),undefined);
+  const second=inspireSave(first.campaign,failed,'t0',1)!;
+  assert.deepEqual(second.prompt.targets[0].inspirationHistory,[10,8]);
+  assert.equal(second.campaign.characters[0].inspirationPoints,0);
+  assert.equal(inspireSave(second.campaign,failed,'t0',1),undefined);
+  assert.equal(h.inspirationPoints,2);
+});

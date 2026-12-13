@@ -1435,6 +1435,7 @@ export interface CardRewardNotification {
 
 export interface TacticalSaveTargetEntry {
   legendarySuccess?:boolean;
+  inspirationHistory?:number[];
   extraDice?: { formula: string; value: number }[];
   tokenId: string;
   characterId?: string;
@@ -1687,7 +1688,7 @@ export interface CombatLogEntry {
   publicImpact?: {amount:number;hpApplied:number;tempApplied:number;affinity:import('./damageAffinity').SingleAffinity|'mixed';shares?:import('./damageAffinity').DamageShare[]};
   eventTargets?: {tokenId: string; name: string}[];
   recovery?: { characterId: string; healerName?: string };
-  saveResults?: Pick<TacticalSaveTargetEntry, 'legendarySuccess' | 'tokenId' | 'name' | 'status' | 'total' | 'damageToApply' | 'applied'>[];
+  saveResults?: Pick<TacticalSaveTargetEntry, 'inspirationHistory' | 'legendarySuccess' | 'tokenId' | 'name' | 'status' | 'total' | 'damageToApply' | 'applied'>[];
   duelRoll?: {
     title:string; natural?:number; attack?:number; critical?:string; multiplier?:number;
     formula:string; dice:Pick<RolledDieVisual,'sides'|'value'>[]; raw:number;

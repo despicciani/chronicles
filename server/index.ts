@@ -36,6 +36,7 @@ import { TABLE_VERSION, compatibleVersion } from '../src/shared/version';
 import {validRoute,routeVisible} from '../src/shared/mapRoute';
 import {computeDarknessLitCells} from '../src/shared/mapLighting';
 import {resolveViewedMapId} from '../src/shared/rulesEngine';
+import {inspireSave} from '../src/shared/saveInspiration';
 import { resolveLegendaryResistance, saveController } from '../src/shared/tacticalSaves';
 import { mergeEditedValue, mergeSheetChanges } from '../src/shared/sheetPatch';
 import { preserveNewCombatants, switchCombatMap, type CombatPatchBase } from '../src/shared/mapCombat';
@@ -4233,9 +4234,38 @@ io.on('connection', (socket) => {
     broadcastCampaignUpdated();
     schedulePersistState(100);
   };
+  socket.on('save-prompt:choice', (request,reply)=>{
+    if(typeof reply!=='function')return;
+    const prompt=tacticalSaveQueue.current;
+    if(!prompt||prompt.id!==request?.promptId)return reply(false);
+    const t=prompt.targets.find(x=>x.tokenId===request.tokenId);
+    if(!t?.characterId||t.status!=='failed'||t.applied||request.attempt!==(t.inspirationHistory?.length??0))return reply(false);
+    if(!isSocketGm(socket.id)&&connectedPlayers.get(socket.id)?.characterId!==t.characterId)return reply(false);
+    const key=prompt.id+'/'+t.tokenId;
+    if(pendingSaveClaims.has(key))return reply(false);
+    if(request.choice==='accept'){
+      // Hold this target until the normal damage/condition update arrives.
+      pendingSaveClaims.set(key,socket.id);
+      // Release an abandoned decision without unlocking a later attempt.
+      setTimeout(()=>{
+        const live=tacticalSaveQueue.current;
+        if(pendingSaveClaims.get(key)===socket.id&&live?.id===prompt.id&&
+          live.targets.find(row=>row.tokenId===t.tokenId)===t)pendingSaveClaims.delete(key);
+      },12000).unref();
+      return reply(true);
+    }
+    if(request.choice!=='reroll')return reply(false);
+    const result=inspireSave(campaignState,prompt,t.tokenId,request.attempt);
+    if(!result)return reply(false);
+    campaignState=result.campaign;
+    const next=tacticalSaveQueue.update(result.prompt,{changedTargets:[t.tokenId]},showSaveStrike,recordSaveResults);
+    io.emit('save-prompt:updated',next);
+    reply(true);
+  });
+
   socket.on('save-prompt:legendary', (request, ack) => {
     const prompt = tacticalSaveQueue.current;
-    const result = isSocketGm(socket.id) && prompt && prompt.id === request?.promptId && typeof request.stamp==='string'
+    const result = isSocketGm(socket.id) && prompt && prompt.id === request?.promptId && !pendingSaveClaims.has(prompt.id+'/'+request.tokenId) && typeof request.stamp==='string'
       ? resolveLegendaryResistance(campaignState, prompt, request.tokenId,request.stamp) : undefined;
     if (result) {
       campaignState = syncCampaignDerivedCharacterStats(result.state, campaignState);

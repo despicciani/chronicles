@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.136').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.137').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -1631,6 +1631,57 @@ app.whenReady().then(async () => {
     assert.equal((await saveBox())[0],start[0]+40);
     assert.equal((await box())[0],original[0]);
     console.log('PASS old offsets, mouse drag, Escape, resize, restore, keyboard, double click, Ctrl+K and animated saves');return;
+  }
+  if(process.argv.includes('--inspire')){
+    await gm.run("window.watchMap=true;table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,inspirationPoints:2})}))");
+    await until(()=>run("table.myCharacter.inspirationPoints===2"),'points');
+    await gm.run("Math.random=()=>0.15;table.startTacticalSavePrompt({kind:'aoe',title:'Círculo das Cinzas',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:20,damageType:'Fogo',damageFormula:'8',halfOnSuccess:true,tokens:[table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[0]]});void 0");
+    await until(()=>gm.run("table.activeSavePrompt?.targets[0].status==='pending'"),'open save');
+    await gm.run("table.rollAllPendingSaveTargets();void 0");
+    for(const client of [gm,player])await until(()=>client.run("!!document.querySelector('.inspire-choice')"),'choice');
+    const before=await run('table.myCharacter.hp');
+    const decide=(client,retry)=>client.run("document.querySelector('.inspire-choice button:"+(retry?'last':'first')+"-child')?.click()");
+    if(process.argv.includes('--return-save'))await decide(player,true);
+    else await Promise.all([decide(gm,true),decide(player,true)]);
+    await until(async()=>await gm.run("!!table.pendingManualRoll")||await run("!!table.pendingManualRoll"),'one roll');
+    const caster=await gm.run("!!table.pendingManualRoll")?gm:player;
+    await wait(200);
+    assert.equal(await (caster===gm?player:gm).run("!!table.pendingManualRoll"),false);
+    if(process.argv.includes('--return-save')){
+      w.destroy();
+      const back=await open('player');
+      await until(()=>back.run("table.myCharacter?.inspirationPoints===1&&table.activeSavePrompt?.targets[0].status==='pending'"),'retry on reconnect');
+      await back.run("table.rollSavePromptTarget('t0')");
+      await until(()=>back.run("!!table.pendingManualRoll"),'resume roll');
+      await back.run("Math.random=()=>.99;table.executeManualRoll('normal');void 0");
+      for(const user of [gm,back]){
+        await until(()=>user.run("table.activeSavePrompt?.targets[0].status==='passed'&&table.campaign.characters[0].hp==="+(before-4)),'half damage');
+        assert.equal(await user.run("table.campaign.characters[0].inspirationPoints"),1);
+      }
+      console.log('PASS reconnect after payment, new save without extra cost');return;
+    }
+    await caster.run("Math.random=()=>.21;table.executeManualRoll('normal');void 0");
+    for(const client of [gm,player]){
+      await until(()=>client.run("!!document.querySelector('.inspire-choice')"),'second choice');
+      assert.equal(await client.run("table.campaign.characters[0].inspirationPoints"),1);
+      assert.equal(await client.run("table.campaign.characters[0].hp"),before);
+      assert.equal(await client.run("table.activeSavePrompt.targets[0].inspirationHistory.length"),1);
+      await until(()=>client.run("table.campaign.combatLog.some(r=>r.saveResults?.some(t=>t.inspirationHistory?.length===1&&t.total!==undefined))"),'attempt history');
+    }
+    for(let i=0;i<5;i++){await w.webContents.capturePage();await wait(180)}
+    const rect=await run("(()=>{const r=document.querySelector('.save-chamber').getBoundingClientRect();return {x:Math.floor(r.left)-8,y:Math.floor(r.top)-8,width:Math.ceil(r.width)+16,height:Math.ceil(r.height)+16}})()");
+    fs.writeFileSync('release/previews/inspira137.png',(await w.webContents.capturePage(rect)).toPNG());
+    await Promise.all([decide(gm,false),decide(player,process.argv.includes('--race'))]);
+    await until(()=>run("table.activeSavePrompt.targets[0].status==='pending'||table.activeSavePrompt.targets[0].applied"),'choice settled');
+    await wait(400);
+    for(const client of [gm,player]){
+      const retry=await client.run("table.activeSavePrompt.targets[0].status==='pending'");
+      assert.equal(await client.run('table.campaign.characters[0].hp'),retry?before:before-8);
+      assert.equal(await client.run('table.campaign.characters[0].inspirationPoints'),retry?0:1);
+      assert.equal(await client.run("table.campaign.combatLog.filter(r=>r.id.startsWith('inspire-')).length"),retry?2:1);
+      console.log(retry?'retry':'accept');
+    }
+    console.log('PASS one roll per point, history and concurrent decisions');return;
   }
   if(process.argv.includes('--legend')){
     await gm.run("window.watchMap=true;table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t1'?{...t,isBoss:true,legendaryResistancesRemaining:2,legendaryResistancesMax:2}:t)}))}))");

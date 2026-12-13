@@ -129,8 +129,6 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     spendHeroInspiration,
     useChargedItemAbility,
     useConsumable,
-    rerollSaveWithInspiration,
-    acceptFailedSaveTarget,
     quickRollFormula,
     spendNpcMana,
     sendPlayerRequest,
@@ -174,8 +172,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     'campaign', 'role', 'myCharacter', 'viewedMapId', 'activeCharacterId', 'setActiveCharacterId',
     'targetTokenId', 'setTargetTokenId', 'rollCharacterAction', 'awardXp', 'pushCombatLog',
     'toggleHeroInspiration', 'adjustHeroInspiration', 'spendHeroInspiration',
-    'useChargedItemAbility', 'useConsumable', 'rerollSaveWithInspiration',
-    'acceptFailedSaveTarget', 'spendNpcMana', 'quickRollFormula', 'sendPlayerRequest', 'pendingRequests',
+    'useChargedItemAbility', 'useConsumable', 'spendNpcMana', 'quickRollFormula', 'sendPlayerRequest', 'pendingRequests',
     'resolvePlayerRequest', 'requestToast', 'advantageMode', 'setAdvantageMode', 'updateCampaign',
     'deleteCharacter', 'rollDeathSave', 'assistDeathSave', 'gmResolveDeathSave',
     'activeSecretPassage', 'dismissSecretPassage', 'moveTokensToMap',
@@ -985,35 +982,6 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       ) : (
                         <div className="text-right">
                           <SaveVerdict prompt={activeSavePrompt} target={t} receipt={receipt}/>
-                          {t.status === 'failed' &&
-                            !t.applied &&
-                            t.characterId &&
-                            (role === 'gm' || myCharacter?.id === t.characterId) &&
-                            (() => {
-                              const saveHero = campaign.characters.find((c) => c.id === t.characterId);
-                              const inspPts = getHeroInspirationPoints(saveHero);
-                              if (!saveHero || inspPts <= 0) return null;
-                              return (
-                                <div className="mt-1 flex items-center justify-end gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => rerollSaveWithInspiration(t.tokenId)}
-                                    className="px-2 py-0.5 rounded bg-amber-950/90 border border-amber-400/70 text-[9px] font-display font-bold text-amber-200 hover:bg-amber-900 cursor-pointer"
-                                    title="Gasta 1 Ponto de Inspiração Heroica para re-rolar esta salvaguarda!"
-                                  >
-                                    ★ Re-rolar ({inspPts}/3)
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => acceptFailedSaveTarget(t.tokenId)}
-                                    className="px-2 py-0.5 rounded bg-black/50 border border-white/20 text-[9px] font-display font-semibold text-slate-200 hover:border-red-400/60 cursor-pointer"
-                                    title="Aceitar o resultado da falha sem gastar Inspiração"
-                                  >
-                                    Aceitar
-                                  </button>
-                                </div>
-                              );
-                            })()}
                         </div>
                       )}
                     </div>

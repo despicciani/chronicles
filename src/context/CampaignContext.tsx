@@ -34,6 +34,7 @@ import {editBattle} from '../shared/battleArchive';
 import {payBattle} from '../shared/battleRewards';
 import { applyXp, eligibleForPartyReward } from '../shared/partyRewards';
 import { applyDuelEffects, decideDefense, defenseOptions, type DefenseChoice } from '../shared/duelDefense';
+import {inspireSave} from '../shared/saveInspiration';
 import { tokenSaveBonus, saveController, findShield, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../shared/tacticalSaves';
 import {itemCharges} from '../shared/rulesEngine';
 import {consumableAccess,consumableEffect,consumptionProblem} from '../shared/consumables';
@@ -8301,12 +8302,38 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     soundEngine.playSfxPreset('dice');
   }, [applyDamage, emitSavePromptState, getTokenSaveBonus, setCharacterConcentration, triggerSlashVfx, updateCampaign]);
 
+  const saveChoice=useCallback(async(prompt:TacticalSavePrompt,entry:TacticalSaveTargetEntry,choice:'accept'|'reroll')=>{
+    const socket=socketRef.current;
+    const {tokenId}=entry;
+    const attempt=entry.inspirationHistory?.length??0;
+    if(!socket){
+      if(choice==='accept')return true;
+      const result=inspireSave(campaignRef.current,prompt,tokenId,attempt);
+      if(!result)return false;
+      updateCampaign(()=>result.campaign);
+      emitSavePromptState(result.prompt);
+      return true;
+    }
+    if(!socket.connected){
+      showTacticalAlert('Aguarde a reconexão para decidir.');
+      return false;
+    }
+    return new Promise<boolean>(resolve=>socket.timeout(8000).emit('save-prompt:choice',
+      {promptId:prompt.id,tokenId,choice,attempt},(err:Error|null,ok:boolean)=>{
+        if(err)showTacticalAlert('Confirmação pendente. Confira o teste antes de repetir.');
+        resolve(!err&&ok);
+      }));
+  },[emitSavePromptState,showTacticalAlert,updateCampaign]);
+
   const acceptFailedSaveTarget = useCallback(
-    (tokenId: string) => {
+    async (tokenId: string) => {
       const prompt = activeSavePromptRef.current;
       if (!prompt) return;
       const entry = prompt.targets.find((t) => t.tokenId === tokenId);
       if (!entry || entry.status !== 'failed' || entry.applied) return;
+      if(!await saveChoice(prompt,entry,'accept'))return;
+      const live=activeSavePromptRef.current;
+      if(live?.id!==prompt.id)return;
 
       const applyCond = Boolean(prompt.applyConditionId);
       if (prompt.kind === 'concentration' && entry.characterId) {
@@ -8357,13 +8384,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       emitSavePromptState({
-        ...prompt,
-        targets: prompt.targets.map((t) =>
+        ...live,
+        targets: live.targets.map((t) =>
           t.tokenId === tokenId ? { ...t, applied: true } : t
         ),
       });
     },
-    [applyDamage, emitSavePromptState, setCharacterConcentration, triggerSlashVfx, updateCampaign]
+    [applyDamage, emitSavePromptState, setCharacterConcentration, triggerSlashVfx, updateCampaign,saveChoice,recordCombatStat]
   );
 
   const applySavePromptDamages = useCallback(() => {
@@ -10220,30 +10247,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }, 60);
   }, [emitDuelState, rollDuelAttack, spendHeroInspiration]);
 
-  const rerollSaveWithInspiration = useCallback(
-    (tokenId: string) => {
-      const prompt = activeSavePromptRef.current;
-      if (!prompt) return;
-      const entry = prompt.targets.find((t) => t.tokenId === tokenId);
-      if (!entry || entry.status !== 'failed' || entry.applied || !entry.characterId) return;
-      const ch = campaignRef.current.characters.find((c) => c.id === entry.characterId);
-      if (!ch || getHeroInspirationPoints(ch) <= 0) return;
-      spendHeroInspiration(ch.id, 'reroll');
-      const resetPrompt: TacticalSavePrompt = {
-        ...prompt,
-        targets: prompt.targets.map((t) =>
-          t.tokenId === tokenId
-            ? { ...t, status: 'pending', d20: undefined, total: undefined, applied: false }
-            : t
-        ),
-      };
-      emitSavePromptState(resetPrompt);
-      window.setTimeout(() => {
-        if (activeSavePromptRef.current?.id === prompt.id) rollSavePromptTarget(tokenId);
-      }, 60);
-    },
-    [emitSavePromptState, rollSavePromptTarget, spendHeroInspiration]
-  );
+  const rerollSaveWithInspiration = useCallback(async(tokenId:string)=>{
+    const prompt=activeSavePromptRef.current;
+    const entry=prompt?.targets.find(t=>t.tokenId===tokenId);
+    if(!prompt||!entry||!await saveChoice(prompt,entry,'reroll'))return;
+    soundEngine.playSfxPreset('spell');
+    if(activeSavePromptRef.current?.id===prompt.id)rollSavePromptTarget(tokenId);
+  },[saveChoice,rollSavePromptTarget]);
 
   const chooseDefense=useCallback((choice:DefenseChoice)=>{
     const duel=activeDuelRef.current;

@@ -705,6 +705,9 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                               save.status === 'pending' ? 'Aguardando teste' : save.status === 'passed'
                                 ? <><ShieldCheck size={14}/> {save.legendarySuccess?'Resistência Lendária':entry.conditionVerdict==='ended'?'Passou · condição encerrada':'Passou'}</>
                                 : <><ShieldX size={14}/> {entry.conditionVerdict==='kept'?'Falhou · condição mantida':entry.conditionVerdict==='choice'?'Falhou · aguardando decisão':'Falhou'}</>}{save.total !== undefined && ' · ' + save.total}</span>}
+                            {!!save?.inspirationHistory?.length&&<small className="save-inspiration-choice">
+                              Inspiração · {save.inspirationHistory.join(' → ')} → {save.total??'…'}
+                            </small>}
                             <div className="chronicle-impact" data-linked={!!concentration && calculated!==undefined}>
                             {!hideHealth&&(hp!==undefined?<div className="chronicle-vitals">
                               <span><Heart size={12}/>{hp?'−'+hp+' PV':'Sem perda de PV'}</span>

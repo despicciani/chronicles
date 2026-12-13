@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 137 · Inspiração nas salvaguardas
+
+O painel mostra o custo de repetir, o que acontece ao aceitar a falha e os totais das tentativas anteriores. A Crônica preserva a sequência. A mesa valida o ponto e a tentativa em conjunto e decide entre aceitar ou repetir uma única vez por alvo e tentativa.
+
 ## Vigília 136 · Resistência Lendária
 
 Abra a coroa depois de uma falha para conferir a previsão de PV, proteção e condições. Voltar preserva a carga. Se o resultado mudar enquanto o painel estiver aberto, a previsão precisa ser revista. O servidor confere os dados novamente e usa o registro corrigido do dano. A Crônica identifica sucessos lendários e preserva o total do dado.

@@ -1,0 +1,18 @@
+.inspire-choice{margin:0 3px;padding:9px 12px 10px;border:1px solid #8c6e46;border-top:none;
+  background:linear-gradient(100deg,#231c16 10%,#201c21e8 54%,#1d1926be),url('/vignettes/relic.svg') right center/auto 100% no-repeat;
+  border-radius:0 0 14px 3px;color:#f2ce88}
+.inspire-choice>div,.inspire-choice footer,.inspire-choice span,.inspire-choice button{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.inspire-choice span{gap:3px;color:#f4c575}
+.inspire-choice strong{font:600 17px/1.1 Alegreya,Georgia,serif}
+.inspire-choice small{font-size:12px;margin-left:auto;color:#f6e5c4}
+.inspire-choice p{margin:5px 0;color:#e7ceba;font-size:12px}
+.inspire-choice footer{justify-content:flex-end;margin-top:7px}
+.inspire-choice button{padding:5px 11px;border-radius:9px 2px;font:600 14px Alegreya,Georgia,serif;cursor:pointer}
+.inspire-choice button:first-child{color:#e1cdb5;border:1px solid #886c4b;background:#151419}
+.inspire-choice button:first-child:hover{border-color:#d8ad6e}
+@media(prefers-reduced-motion:no-preference){
+ .inspire-choice{animation:inspire-unseal .22s ease-out}
+ .inspire-choice [data-spend=true]{animation:inspire-star 1.15s ease-in-out 2}
+ @keyframes inspire-unseal{from{opacity:.2;transform:translateY(-4px)}}
+ @keyframes inspire-star{50%{filter:drop-shadow(0 0 4px #ffbc53);color:#fff0b5;transform:scale(1.18)}}
+}
