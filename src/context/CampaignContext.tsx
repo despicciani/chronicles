@@ -31,7 +31,8 @@ import {rangedAttack} from '../shared/attackRange';
 import { duelProjectile, completedStrike, weaponAccess, weaponAttackFormula } from '../shared/weaponRules';
 import {crossPassage,type Crossing} from '../shared/passage';
 import { compatibleVersion, TABLE_VERSION, versionMessage } from '../shared/version';
-import { findHelpRecipient, resolveJump } from '../shared/combatManeuvers';
+import {aidChoice,giveAid,spendAid,type AidChoice} from '../shared/aid';
+import { resolveJump } from '../shared/combatManeuvers';
 import {signalLifetime,type SignalReceipt} from '../shared/mapSignals';
 import {impactInitiative} from '../shared/impactInitiative';
 import {impactMap} from '../shared/impactTarget';
@@ -593,7 +594,16 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const dismissMvpSummary = useCallback(() => setActiveMvpSummary(null), []);
   const combatStatsRef = useRef<CombatStats>({});
   const [mapBannerName, setMapBannerName] = useState<string | null>(null);
+  const [pendingAid,setPendingAid]=useState<AidChoice|null>(null);
+  const cancelAid=useCallback(()=>setPendingAid(null),[]);
   const [preparedAttack, setPendingAttackChoice] = useState<PendingAttackChoice | null>(null);
+  useEffect(()=>{
+    if(!pendingAid)return;
+    const m=campaign.maps.find(m=>m.id===pendingAid.mapId);
+    const t=m?.tokens.find(t=>t.id===pendingAid.helperId);
+    if(!m||!t||!campaign.combat.active||m.id!==campaign.activeMapId||preparedAttack||inLobby||
+      aidChoice(campaign,m.id,t).stamp!==pendingAid.stamp)setPendingAid(null);
+  },[campaign,pendingAid,preparedAttack,inLobby]);
   // A GM can edit the filter while the player is still aiming. Freeze it only on confirmation.
   const pendingAttackChoice = useMemo(()=>{
     if(!preparedAttack?.aoeShape || preparedAttack.isWeaponAttack)return preparedAttack;
@@ -4835,12 +4845,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return;
         }
 
-        const maneuverActorKind: 'hero' | 'monster' | 'npc' = char
-          ? 'hero'
-          : myTok?.type === 'npc'
-            ? 'npc'
-            : 'monster';
-
         if (maneuver === 'hide') {
           if(!myTok||!activeMap)return showTacticalAlert('Escolha um token no mapa.');
           const {reason}=hidingPlace(curr,activeMap,myTok);
@@ -4875,22 +4879,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
 
         if (maneuver === 'help') {
-          const ally = activeMap && myTok && findHelpRecipient(curr, activeMap, myTok, roleRef.current === 'gm');
-          if (!activeMap || !ally) {
-            showTacticalAlert('Ajudar exige um aliado vivo e adjacente no mapa.');
-            return;
-          }
-          updateCampaign(prev => ({
-            ...prev,
-            maps: prev.maps.map(m => m.id !== activeMap.id ? m : { ...m,
-              tokens: m.tokens.map(t => t.id === ally.id ? { ...t, helpedNextAttack: true } : t) }),
-            combat: { ...prev.combat, combatants: prev.combat.combatants.map(cb =>
-              cb.id === targetCb.id ? consumeCombatantEconomy(cb, 'Padrão') : cb) },
-          }));
-          pushCombatLog({ category: 'system', actorName: targetCb.name, actorKind: maneuverActorKind,
-            actorColor: targetCb.color, targetName: ally.name, targetKind: ally.type === 'character' ? 'hero' : ally.type === 'npc' ? 'npc' : 'monster',
-            summary: 'concedeu vantagem no próximo ataque com Ajudar para' });
-          showTacticalAlert(ally.name + ' recebeu vantagem no próximo ataque.');
+          if(!activeMap||!myTok)return showTacticalAlert('Escolha um combatente no mapa.');
+          setPendingAttackChoice(null);
+          setTargetTokenId(null);
+          setPendingAid(aidChoice(curr,activeMap.id,myTok));
           return;
         }
 
@@ -5119,8 +5111,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                       tokens: m.tokens.map((t) =>
                         t.id === attackerToken.id
                           ? {
-                              ...revealStealth(t),
-                              helpedNextAttack: hasAttackRoll ? undefined : t.helpedNextAttack,
+                              ...revealStealth(hasAttackRoll?spendAid(t,cost.aidRevision):t),
                               activeConditionIds: (t.activeConditionIds || []).filter(
                                 (cid) => cid !== 'cond-invisivel'
                               ),
@@ -6689,7 +6680,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         rangedStrike: tacticalMods.isRangedAttack,
         strikeScene: choice.strikeScene ?? matchingAbilityDef?.strikeScene,
         weaponItemId: choice.weaponItemId,
-        cost: { mapId: activeMap?.id, combatantId: attackerCb?.id, abilityId: matchingAbilityDef?.id,
+        cost: { aidRevision:attackerToken?.helpedNextAttack?(attackerToken.aidRevision??0):undefined,
+          mapId: activeMap?.id, combatantId: attackerCb?.id, abilityId: matchingAbilityDef?.id,
           effectsToClear: conflict.effectsToClear, trackedEntry, clearOverride: Boolean(tacticalMods.gmOverrideUsed),
           openedTurn: combat.active ? combat.round + '/' + combat.combatants[combat.currentTurnIndex]?.id : 'idle',
           offensive: !isSelfTarget && !isHealingAction, spell: Boolean(isSpellAction) },
@@ -10813,6 +10805,21 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         sendHandout,
         triggerSound,
         listenToRoom,
+        pendingAid,cancelAid,
+        confirmAid:async q=>{
+          const socket=socketRef.current;
+          if(!socket){
+            try{
+              const next=giveAid(campaignRef.current,q,role==='gm'?undefined:myCharacter?.id||'',newEventId('aid'));
+              updateCampaign(()=>next);
+              return '';
+            }catch(e){return (e as Error).message;}
+          }
+          if(!socket.connected)return 'Aguarde a reconexão.';
+          return new Promise<string>(resolve=>socket.timeout(6000).emit('aid:give',q,(error:Error|null,message:string)=>{
+            resolve(error?'Sem confirmação. Confira o aliado.':message);
+          }));
+        },
         chooseLight:async q=>{
           const socket=socketRef.current;
           if(!socket){

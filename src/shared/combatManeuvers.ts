@@ -1,23 +1,40 @@
-import { areTokensAllied, consumeCombatantEconomy, evaluateLineOfSightAndCover, getToken3DDistance, validateTeleportDestination } from './rulesEngine';
+import {computeDarknessLitCells} from './mapLighting';
+import { getConditionVisualTransform, areTokensAllied, consumeCombatantEconomy, evaluateLineOfSightAndCover, getToken3DDistance, validateTeleportDestination } from './rulesEngine';
 import type { CampaignState, ConditionDef, MapToken, TacticalMap } from './types';
 
 export const jumpRangeMeters = 3;
 
-export function findHelpRecipient(campaign: CampaignState, map: TacticalMap, helper: MapToken, isGm: boolean) {
-  const meters = campaign.settings.gridSquareMeters || 1.5;
-  let nearest: MapToken | undefined;
-  let nearestDistance = Infinity;
-  for (const token of map.tokens) {
-    if (token.id === helper.id || (!isGm && token.isHidden) || !areTokensAllied(helper, token, campaign.npcs)) continue;
-    const hero = token.type === 'character' && campaign.characters.find(c => c.id === token.referenceId);
-    if (hero && helper.type === 'character' && hero.id === helper.referenceId) continue;
-    if ((hero ? hero.hp : token.hp) <= 0) continue;
-    const distance = getToken3DDistance(helper, token, meters).squares3D;
-    if (distance > 1 || distance >= nearestDistance || evaluateLineOfSightAndCover(map, helper, token, false).blockedByWall) continue;
-    nearest = token;
-    nearestDistance = distance;
-  }
-  return nearest;
+export function helpRecipients(c:CampaignState,map:TacticalMap,helper:MapToken,gm:boolean){
+  const meters=c.settings.gridSquareMeters||1.5;
+  const viewer=helper.type==='character'?helper.referenceId:helper.controlledByCharacterId;
+  const fog=!gm&&map.fogEnabled?new Set(map.revealedCells||[]):null;
+  const lit=!gm&&map.darknessEnabled?computeDarknessLitCells(map,meters,c,'player',viewer):null;
+  const size=(t:MapToken)=>{
+    const h=t.type==='character'?c.characters.find(ch=>ch.id===t.referenceId):undefined;
+    return getConditionVisualTransform(h?.activeConditionIds||t.activeConditionIds,c).size??t.size??1;
+  };
+  const from={...helper,size:size(helper)};
+  return map.tokens.flatMap(token=>{
+    if(token.id===helper.id||!areTokensAllied(helper,token,c.npcs))return [];
+    if(!gm&&token.isHidden&&(!viewer||!token.visibleToCharacterIds?.includes(viewer)))return [];
+    const hero=token.type==='character'?c.characters.find(ch=>ch.id===token.referenceId):undefined;
+    if((hero?.hp??token.hp)<=0||hero&&helper.type==='character'&&hero.id===helper.referenceId)return [];
+    const to={...token,size:size(token)};
+    if(!gm&&!(viewer&&token.controlledByCharacterId===viewer)&&![fog,lit].every(cells=>{
+      if(!cells)return true;
+      for(let x=0;x<to.size;x++)for(let y=0;y<to.size;y++){
+        if(cells.has((Math.floor(to.x)+x)+','+(Math.floor(to.y)+y)))return true;
+      }
+      return false;
+    }))return [];
+    const distance=getToken3DDistance(from,to,meters);
+    if(distance.squares3D>1||evaluateLineOfSightAndCover(map,from,to,false).blockedByWall)return [];
+    return [{token,distance:distance.meters3D,hero}];
+  }).sort((a,b)=>a.distance-b.distance);
+}
+
+export function findHelpRecipient(c:CampaignState,map:TacticalMap,helper:MapToken,gm:boolean){
+  return helpRecipients(c,map,helper,gm)[0]?.token;
 }
 
 export function preventsOpportunity(id: string, conditions: ConditionDef[]) {

@@ -2,6 +2,7 @@ import { syncCampaignDerivedCharacterStats } from '../src/shared/rulesEngine';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildCombatInitiative } from '../src/shared/combatInitiative';
+import {aidChoice,giveAid,preserveAid,spendAid} from '../src/shared/aid';
 import { checkJump, findHelpRecipient, leavesThreatenedReach, preventsOpportunity, resolveJump } from '../src/shared/combatManeuvers';
 import { evaluateTacticalAttackModifiers, parseHeroPayloadFromJson } from '../src/shared/rulesEngine';
 import { campaignFixture, tokenFixture } from './fixtures';
@@ -119,4 +120,34 @@ test('a landing token finds a free ground footprint and preserves the occupant',
   assert.equal(landed[0].elevationMeters,0);
   assert.notDeepEqual([landed[0].x,landed[0].y],[2,2]);
   assert.deepEqual([landed[1].x,landed[1].y],[2,2]);
+});
+
+test('Ajudar usa o aliado escolhido uma vez e protege o gasto e a vantagem',()=>{
+  const {campaign:c,map,mover}=encounter();
+  map.tokens.push(tokenFixture('first',{x:3}),tokenFixture('chosen',{x:3,y:3}));
+  const q={...aidChoice(c,map.id,mover),allyId:'chosen',revision:0};
+  assert.throws(()=>giveAid(c,q,'other','a'));
+  const next=giveAid(c,q,undefined,'help');
+  assert.throws(()=>giveAid(next,q,undefined,'repeat'));
+  const kept=preserveAid(next,c);
+  const [,first,chosen]=kept.maps.find(m=>m.id===map.id)!.tokens;
+  assert.equal(first.helpedNextAttack,undefined);
+  assert.equal(chosen.helpedNextAttack,true);
+  assert.equal(kept.combat.combatants[0].actionsRemaining,0);
+  assert.equal(spendAid(chosen,undefined),chosen);
+  const spent=spendAid(chosen,1);
+  assert.equal(spent.helpedNextAttack,undefined);
+  const after={...kept,maps:kept.maps.map(m=>({...m,tokens:m.tokens.map(t=>t===chosen?spent:t)}))};
+  assert.equal(preserveAid(after,next).maps.find(m=>m.id===map.id)!.tokens[2].aidRevision,2);
+});
+test('Ajudar rejeita aliado já apoiado, distante, caído a zero ou fora de vista',()=>{
+  const {campaign:c,map,mover}=encounter();
+  const q={...aidChoice(c,map.id,mover),allyId:'second',revision:0};
+  for(const patch of [{helpedNextAttack:true},{x:6},{hp:0},{elevationMeters:6}]){
+    map.tokens=[mover,tokenFixture('second',{x:3,...patch})];
+    assert.throws(()=>giveAid(c,q,undefined,'help'));
+  }
+  map.fogEnabled=true;map.revealedCells=['2,2'];
+  map.tokens=[mover,tokenFixture('second',{x:3})];
+  assert.equal(findHelpRecipient(c,map,mover,false),undefined);
 });

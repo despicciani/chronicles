@@ -7,6 +7,7 @@ import './stage/map-labels.css';
 import {DeploymentLayer} from './stage/DeploymentLayer';
 import {useNameplates} from './stage/useNameplates';
 import {revealStealth} from '../shared/stealth';
+import {AidMark,useAidPicker} from './stage/AidPicker';
 import {StealthWatch,VeilBreak} from './stage/StealthWatch';
 import {CarriedAura,LightSelector,LightShortcut} from './stage/CarriedLight';
 import {LampAura,LampGlyph,MapLamp,LampInfo} from './stage/MapLamp';
@@ -316,6 +317,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     campaign.maps.find((m) => m.id === campaign.activeMapId) ||
     campaign.maps[0];
 
+  const aid=useAidPicker(activeMap,!!(pendingAttackChoice||activeDuel||pendingManualRoll||activeSavePrompt));
   const {outcomes,manual:reviewing}=useOutcomeReview(
     [campaign.id,activeMap?.id,role,myCharacter?.id].join('/'),activeSavePrompt,
     !!activeDuel||!!pendingManualRoll,campaign.combatLog
@@ -1442,6 +1444,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
 
   const handleGridMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!activeMap) return;
+    if(aid&&e.button===0)return;
     setSelectedTemplateId(null);
     setSelectedTokenId(null);
     setSelectedMarkerId(null);
@@ -4329,6 +4332,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         </div>
       </div>
 
+      {aid?.panel}
       {pendingAttackChoice && <TargetingGuide
         reaction={reaction && <ReactionHint combo={reaction.combo} count={reactionIds.size}/>}
         terrain={landingSurface && <SurfaceHint kind={landingSurface} config={activeMap.surfaceConfig} teleport={!landing?.jumping}/>}
@@ -4893,6 +4897,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                 onDrop={handleGridDrop}
                 onContextMenu={(e) => {
                   e.preventDefault();
+                  if(aid)aid.cancel();
                   if (pendingAttackChoice) setPendingAttackChoice(null);
                   if (secretMarkerKind) setSecretMarkerKind(null);
                 }}
@@ -6192,6 +6197,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   }
                   onMouseDown={(e) => {
                     e.stopPropagation();
+                    if(aid)return;
                     // Right click is handled once, in onContextMenu.
                     if (e.button !== 0) return;
                     if (pendingAttackChoice) {
@@ -6301,7 +6307,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                     if (
                       e.button === 0 &&
                       tool === 'select' &&
-                      !suppressReleaseSelection.current &&
+                      !aid && !suppressReleaseSelection.current &&
                       !didDragTokenRef.current &&
                       !pendingAttackChoice &&
                       !(role === 'player' && e.shiftKey)
@@ -6337,6 +6343,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   onContextMenu={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
+                    if(aid){aid.cancel();return;}
                     if (pendingAttackChoice) {
                       setPendingAttackChoice(null);
                       return;
@@ -6376,6 +6383,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   }`}
                   ref={isCurrentTurn ? turnTokenRef : undefined}
                   data-voice-anchor={tok.id}
+                  onClick={aid?e=>{e.stopPropagation();void aid.choose(tok);}:undefined}
                   data-visiting={visitingToken===tok.id?'yes':undefined}
                   data-own-hero={role==='player'&&myCharacter&&tok.type==='character'&&tok.referenceId===myCharacter.id?'yes':undefined}
                   data-reaction-target={reactionIds.has(tok.id) && landing?.token.id!==tok.id ? 'true' : undefined}
@@ -6701,6 +6709,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   {effectiveCondIds.includes('cond-caido') && <span className="token-prone-mark" aria-label="Caído"/>}
                   {(role==='gm'||tok.type==='character'&&tok.referenceId===myCharacter?.id)&&
                     <VeilBreak key={activeMap.id+tok.id} hidden={tok.stealthTotal!=null}/>}
+                  {aid?.ring(tok)}
+                  {tok.helpedNextAttack&&(role==='gm'||isOwnControlledTok||myCharacter&&tok.type==='character'&&!tok.isHidden)&&<AidMark/>}
                   <FlightMark key={activeMap.id} elevated={(tok.elevationMeters||0)>0} prone={effectiveCondIds.includes('cond-caido')}/>
 
                   {outcome&&<OutcomeMark value={outcome} conceal={hideHealth} manual={reviewing} size={tokPx}/>}

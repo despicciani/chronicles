@@ -155,6 +155,9 @@ export interface CampaignContextValue {
   executeManualRoll: (chosenMode?: RollAdvantageMode, optionalDc?: number) => void;
   activeAmbientName: string | null;
   listenToRoom:()=>void;
+  pendingAid:import('../../shared/aid').AidChoice|null;
+  cancelAid:()=>void;
+  confirmAid:(q:import('../../shared/aid').AidRequest)=>Promise<string>;
   chooseLight:(q:import('../../shared/carriedLight').LightChoice)=>Promise<string>;
   checkFloor:(path:import('../../shared/traps').FloorPath)=>boolean;
   disarmTrap:(q:import('../../shared/traps').TrapCheck)=>Promise<import('../../shared/traps').TrapResult>;

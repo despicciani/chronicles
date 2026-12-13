@@ -600,6 +600,7 @@ export interface Character {
 
 export interface MapToken {
   helpedNextAttack?: boolean;
+  aidRevision?: number;
   id: string;
   name: string;
   type: 'character' | 'monster' | 'npc';
@@ -879,6 +880,7 @@ export interface ActiveCombatEffect {
 }
 
 export interface Combatant {
+  lastAidId?: string;
   id: string;
   tokenId?: string;
   referenceId?: string;
@@ -1042,6 +1044,7 @@ export interface DuelCost {
   effectsToClear: ActiveTrackedAbilityEffect[];
   trackedEntry: ActiveTrackedAbilityEffect | null;
   clearOverride: boolean;
+  aidRevision?: number;
   offensive: boolean;
   spell: boolean;
 }

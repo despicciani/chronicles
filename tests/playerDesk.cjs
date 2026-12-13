@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.162').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.163').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -60,9 +60,9 @@ app.whenReady().then(async () => {
     w.webContents.on('console-message',(_,level,message)=>{if(level>=3)console.log(message)});
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
-    if(process.argv.includes('--stealth')||process.argv.includes('--carried')||process.argv.includes('--lamp')||process.argv.includes('--findings')||process.argv.includes('--traps')||process.argv.includes('--passage')||process.argv.includes('--cache')||process.argv.includes('--doors'))await run('window.watchMap=true');
+    if(process.argv.includes('--aid')||process.argv.includes('--stealth')||process.argv.includes('--carried')||process.argv.includes('--lamp')||process.argv.includes('--findings')||process.argv.includes('--traps')||process.argv.includes('--passage')||process.argv.includes('--cache')||process.argv.includes('--doors'))await run('window.watchMap=true');
     if(process.argv.includes('--music-return')||process.argv.includes('--foley')||process.argv.includes('--music-blend'))await run('window.soundTest=true;window.watchMap=true');
-    if(!process.argv.includes('--stealth')&&!process.argv.includes('--carried')&&!process.argv.includes('--lamp')&&!process.argv.includes('--findings')&&!process.argv.includes('--traps')&&!process.argv.includes('--passage')&&!process.argv.includes('--cache')&&!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
+    if(!process.argv.includes('--aid')&&!process.argv.includes('--stealth')&&!process.argv.includes('--carried')&&!process.argv.includes('--lamp')&&!process.argv.includes('--findings')&&!process.argv.includes('--traps')&&!process.argv.includes('--passage')&&!process.argv.includes('--cache')&&!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
     if(process.argv.includes('--entrance')||process.argv.includes('--scene-clocks')||process.argv.includes('--radar')||process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
@@ -113,6 +113,65 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--aid')){
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,ownerPlayerId:'ally'}:h),maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,darknessEnabled:false,fogEnabled:false,tokens:[m.tokens[0],{...m.tokens[1],faction:'ally'},...['Guarda de prata','Vigia do norte','Oculto'].map((name,i)=>({...m.tokens[1],referenceId:'mon-esqueleto',type:'monster',name,id:'guard'+i,x:2+2*(i%2),y:i===2?1:3,hp:10,faction:i===1?'enemy':'ally',isHidden:i===2}))]})}))");
+    const witness=await open('player','ally');
+    const tokens="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens";
+    const helper="table.campaign.combat.combatants.find(b=>b.tokenId==='t0')";
+    const ally=tokens+".find(t=>t.id==='t1')";
+    await until(()=>witness.run("!!table.myCharacter&&!!document.querySelector('.map-miniature')"),'ally connected');
+    const aid="table.performCombatManeuver('help','t0');void 0";
+    await run(aid);
+    await until(()=>run("document.querySelectorAll('.v-aid-roster button').length===2"),'two visible allies');
+    assert.equal(await run("document.querySelectorAll('.v-aid-ring').length"),2);
+    await click('.v-aid header button');
+    assert.equal(await gm.run(helper+".actionsRemaining"),1);
+    await Promise.all([run(aid),gm.run(aid)]);
+    await until(()=>gm.run("!!document.querySelector('[data-ally=t1]')"),'GM aid');
+    await wait(500);
+    for(let i=0;i<4;i++){w.webContents.invalidate();await w.webContents.capturePage();await wait(160)}
+    const b=await run("(()=>{const b=document.querySelector('.v-aid').getBoundingClientRect();return {x:Math.max(0,Math.floor(b.left)-10),y:Math.max(0,Math.floor(b.top)-10),width:Math.ceil(b.width)+20,height:Math.ceil(b.height)+20}})()");
+    fs.writeFileSync('release/previews/ajuda163.png',(await w.webContents.capturePage()).crop(b).toPNG());
+    const chooseToken="for(const type of ['mousedown','mouseup','click'])document.querySelector('[data-voice-anchor=t1]').dispatchEvent(new MouseEvent(type,{bubbles:true,button:0}));void 0";
+    await Promise.all([run(chooseToken),gm.run("document.querySelector('[data-ally=t1]').click()")]);
+    for(const fn of [gm.run,run,witness.run]){
+      await until(()=>fn(ally+".helpedNextAttack&&"+helper+".actionsRemaining===0&&!!document.querySelector('.v-aid-mark')"),'grant shared');
+      assert.equal(await fn("table.campaign.combatLog.filter(e=>e.summary?.includes('concedeu vantagem')).length"),1);
+    }
+    await until(()=>witness.run("!!document.querySelector('.v-aid-notice')"),'personal HUD');
+    assert.ok(!await run("!!document.querySelector('.v-aid-notice')"));
+    await gm.run("window.preStrike=structuredClone("+ally+");table.updateCampaign(c=>({...c,combat:{...c.combat,currentTurnIndex:c.combat.combatants.findIndex(b=>b.tokenId==='t1')}}))");
+    await until(()=>witness.run("table.campaign.combat.combatants[table.campaign.combat.currentTurnIndex].tokenId==='t1'"),'ally turn');
+    const attack="{const c=table.campaign,a=table.myCharacter,m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t1',attackerName:a.name,attackerColor:'#fff',actionTitle:'Corte',attackFormula:'1d20+5',damageFormula:'1d6',damageType:'Cortante',range:'Corpo a Corpo (1,5m)',actionCost:'Padrão',costMp:0,diceSkin:'gold'},m.tokens.find(t=>t.id==='guard1'))};void 0";
+    for(const cancel of [true,false]){
+      await witness.run(attack);
+      await until(()=>witness.run("table.activeDuel?.phase==='ready-attack'"),'attack');
+      assert.match(await witness.run("JSON.stringify(table.activeDuel.situationalModifiers)"),/Ajudar/);
+      if(cancel){
+        await witness.run("table.dismissDuel()");
+        await until(()=>gm.run('!table.activeDuel'),'dismiss');
+        assert.ok(await run(ally+'.helpedNextAttack'));
+        await wait(250);
+      }else await witness.run("table.rollDuelAttack()");
+    }
+    for(const fn of [gm.run,run,witness.run])await until(()=>fn(ally+".aidRevision===2&&!document.querySelector('.v-aid-mark')"),'aid spent');
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===0?{...h,gold:1551}:h),maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,tokens:m.tokens.map(t=>t.id==='t1'?window.preStrike:t)})}))");
+    for(const fn of [gm.run,run,witness.run])await until(()=>fn("table.campaign.characters[0].gold===1551&&"+ally+".aidRevision===2&&!document.querySelector('.v-aid-notice')"),'stale edit');
+    await gm.run("table.dismissDuel()");
+    await until(()=>run("!table.activeDuel"),'close attack');
+    await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,round:2,currentTurnIndex:c.combat.combatants.findIndex(b=>b.tokenId==='t0'),combatants:c.combat.combatants.map(b=>({...b,actionsRemaining:1,actionAvailable:true}))}}))");
+    await until(()=>run("table.campaign.combat.round===2"),'next round');
+    await run(aid);
+    await until(()=>run("!!document.querySelector('[data-ally=guard0]')"),'non-default choice');
+    await run("document.querySelector('[data-voice-anchor=guard0]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,button:2}))");
+    await until(()=>run("!table.pendingAid"),'right click');
+    assert.equal(await gm.run(helper+".actionsRemaining"),1);
+    await run(aid);
+    await click('[data-ally=guard0]');
+    await until(()=>gm.run(tokens+".some(t=>t.id==='guard0'&&t.helpedNextAttack)"),'non-default ally gets help');
+    assert.ok(!await run(ally+".helpedNextAttack"));
+    console.log('PASS aid choice, visibility, GM race, two players, HUD, cancel, one attack, stale sheet, right click and NPC');return;
+  }
   if(process.argv.includes('--stealth')){
     await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,fogEnabled:false,darknessEnabled:true,terrainCells:{'2,3':'cover'},tokens:[m.tokens[0],...['Vigia do norte','Lobo cinzento'].map((name,i)=>({...m.tokens[1],type:'monster',name,id:'t'+(1+i),x:6+i,y:3+i,hp:10,activeConditionIds:[],isHidden:false}))]})}))");
     await until(()=>run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).darknessEnabled"),'shadow');

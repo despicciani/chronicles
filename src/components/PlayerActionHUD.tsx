@@ -32,7 +32,7 @@ import {
   Clapperboard,
   Coffee,
   Crosshair,
-  Crown,
+  Crown, HandHelping,
   Dices,
   Eye,
   EyeOff,
@@ -3243,6 +3243,10 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
 
           {hero.hp>0&&<RescueDock campaign={campaign} hero={hero} assist={assistDeathSave}/>}
 
+          {activeMap?.tokens.some(t=>t.type==='character'&&t.referenceId===hero.id&&t.helpedNextAttack)&&
+            <div className="v-aid-notice" role="status" title="A vantagem de Ajudar pode ser anulada por desvantagem.">
+              <HandHelping size={17}/> Ajuda · Vantagem no próximo ataque
+            </div>}
           {/* GM Next-Attack Advantage/Disadvantage Banner */}
           {hero.nextAttackRollOverride && (
             <div
@@ -3804,8 +3808,8 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 {
                   id: 'help' as const,
                   label: 'Ajudar',
-                  sub: 'Ação • +Vant',
-                  icon: <Heart className="w-3.5 h-3.5 text-[#86d9a8]" />,
+                  sub: 'Ação • Aliado',
+                  icon: <HandHelping className="w-3.5 h-3.5 text-[#86d9a8]" />,
                   disabled: !canManeuverTurn || heroCombatant?.actionAvailable === false,
                 },
                 {
@@ -3836,7 +3840,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                 key: `maneuver-${m.id}`, title: m.label, category: 'maneuvers', icon: m.icon,
                 economy: m.id==='release-grapple'||m.id==='action-surge'?'Livre':
                   m.id==='jump'||m.id==='shove'||(isRogueCunning&&['dash','disengage','hide'].includes(m.id))?'Bônus':'Padrão',
-                subtitle: m.sub, tooltip: m.sub, disabled: m.disabled, selected: false,
+                subtitle: m.sub, tooltip: m.id==='help'?'Escolha um aliado adjacente para dar vantagem no próximo ataque.':m.sub, disabled: m.disabled, selected: false,
                 weapon:m.id==='grapple', surge:m.id==='action-surge',
                 blocked:!canManeuverTurn || (m.id==='ready' && !!heroCombatant?.readyAction),
                 reason: m.disabled ? (!canManeuverTurn ? 'Disponível no seu turno' : 'Indisponível neste turno') : undefined,
