@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 155 · Saque no mapa
+
+Abra um baú e clique no ouro ou em um item para escolher a quantidade. **Pegar tudo** recolhe o conteúdo restante. A balança compara equipamentos antes da retirada. O baú permanece no mapa até o último saque. Se dois heróis tentarem retirar a mesma pilha, o segundo confere a nova quantidade antes de tentar de novo. Pilhas diferentes podem ser recolhidas ao mesmo tempo. O mestre pode buscar itens por nome ou categoria, inserir lotes e ajustar o estoque. O recibo de tesouro reservado fica no histórico do mestre e o jogador recebe sua própria confirmação.
+
 ## Vigília 154 · Portas da masmorra
 
 Clique na porta para ver o estado, a distância e, se trancada, o bônus, a chance de sucesso e o custo da Ladinagem. Em combate, arrombar consome uma ação mesmo na falha. Abrir e fechar uma porta destrancada continua livre no seu turno. O mestre controla o estado e a CD. Libere o vão antes de fechar, inclusive se houver uma criatura grande. Abrir uma porta oculta revela a passagem. A Percepção de um herói revela para ele os marcadores que atingem a CD no seu mapa. Os painéis de marcadores se posicionam ao lado do alvo e mantêm tamanho de leitura ao mudar o zoom.

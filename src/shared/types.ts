@@ -710,6 +710,7 @@ export interface GmMapMarker {
   lightEnabled?: boolean;
   lootItems?: Array<{ itemId: string; quantity: number }>;
   lootGold?: number;
+  stockRevision?:number;
   trapDc?: number;
   trapSaveSkillId?: string;
   trapDamageFormula?: string;

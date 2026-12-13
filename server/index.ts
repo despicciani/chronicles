@@ -22,7 +22,7 @@ import { completedStrike, areaStrike, saveStrike } from '../src/shared/weaponRul
 import { completeQuest } from '../src/shared/partyRewards';
 import {resolveRescue,type RescuePlan} from '../src/shared/rescue';
 import { deathSaveCheck,deathRoll } from '../src/shared/deathSaveCheck';
-import { collectTreasure } from '../src/shared/collectTreasure';
+import {takeTreasure,preserveTreasure,type TreasureReply,type TreasureChoice} from '../src/shared/collectTreasure';
 import { expireTokenConditions } from '../src/shared/flight';
 import {counterspellBlock} from '../src/shared/counterspell';
 import {applyDuelEffects,decideDefense,type DefenseChoice} from '../src/shared/duelDefense';
@@ -2088,10 +2088,7 @@ io.on('connection', (socket) => {
       const sheetsDiffer = Boolean(mergedSheets && JSON.stringify(mergedSheets) !== JSON.stringify(nextState.characters));
       if (mergedSheets) nextState = { ...nextState, characters: mergedSheets };
       if (staleLoot) {
-        nextState = { ...nextState, maps: nextState.maps.map(map => {
-          const live = campaignState.maps.find(m => m.id === map.id);
-          return live ? { ...map, gmMarkers: map.gmMarkers?.filter(marker => !((marker.lootGold || marker.lootItems?.length) && !live.gmMarkers?.some(m => m.id === marker.id))) } : map;
-        }) };
+        nextState = {...nextState,maps:preserveTreasure(campaignState,nextState)};
         // Keep the processed claim while still applying concurrent movement, HP and turn updates.
         nextState = { ...nextState, activeLootChest: campaignState.activeLootChest, lootRevision: campaignState.lootRevision,
           characters: nextState.characters.map(hero => {
@@ -2322,10 +2319,11 @@ io.on('connection', (socket) => {
       // Preserve rolls sent via roll:send (unless GM explicitly cleared rollLog to [])
       // Put finalNormalized.rollLog FIRST so newest client rolls and updated flags (applied: true) win!
       let mergedRollLog = finalNormalized.rollLog;
-      if (finalNormalized.rollLog.length > 0 && prevRolls.length > 0) {
+      if ((finalNormalized.rollLog.length > 0 || staleLoot) && prevRolls.length > 0) {
         const seen = new Set<string>();
         const combined: RollLogEntry[] = [];
-        for (const r of [...finalNormalized.rollLog, ...prevRolls]) {
+        const receipts=staleLoot?prevRolls.filter(entry=>entry.id?.startsWith('treasure-')&&!finalNormalized.rollLog.some(e=>e.id===entry.id)):[];
+        for (const r of [...receipts,...finalNormalized.rollLog,...prevRolls]) {
           if (!r?.id || seen.has(r.id)) continue;
           seen.add(r.id);
           combined.push(!r.applied && prevRolls.some(prev => prev.id === r.id && prev.applied) ? { ...r, applied: true } : r);
@@ -3783,16 +3781,24 @@ io.on('connection', (socket) => {
     reply(result);
   });
 
-  socket.on('treasure:collect', (mapId: string, markerId: string, heroId: string, reply: (ok: boolean) => void) => {
-    if (typeof reply !== 'function') return;
-    const gm = isSocketGm(socket.id);
-    if (!gm && connectedPlayers.get(socket.id)?.characterId !== heroId) return reply(false);
-    const next = collectTreasure(campaignState, mapId, markerId, heroId, gm);
-    if (next === campaignState) return reply(false);
-    campaignState = next;
-    broadcastCampaignUpdated();
-    void persistState().catch(console.error);
-    reply(true);
+  socket.on('treasure:collect',(mapId:string,markerId:string,heroId:string,choice:TreasureChoice,reply:(r:TreasureReply)=>void)=>{
+    if(typeof reply!=='function')return;
+    const gm=isSocketGm(socket.id),player=connectedPlayers.get(socket.id);
+    if(!player||player.inLobby||(!gm&&(player.characterId!==heroId||
+      !campaignState.characters.some(h=>h.id===heroId&&h.ownerPlayerId===player.playerId))))
+      return reply({error:'Escolha um herói nesta sala.'});
+    const outcome=takeTreasure(campaignState,mapId,markerId,heroId,gm,choice);
+    if(outcome.state!==campaignState){
+      campaignState=outcome.state;
+      broadcastCampaignUpdated();
+      if(outcome.receipt){
+        for(const [id,client] of io.sockets.sockets){
+          if(!outcome.receipt.isSecret||isSocketGm(id))client.emit('roll:new',outcome.receipt);
+        }
+      }
+      void persistState().catch(console.error);
+    }
+    reply(outcome.reply);
   });
   socket.on('duel:inspire',(id:string,attempt:number,reply:(ok:boolean)=>void)=>{
     if(typeof reply!=='function')return;

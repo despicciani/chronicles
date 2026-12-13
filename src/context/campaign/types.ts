@@ -409,7 +409,7 @@ export interface CampaignContextValue {
   useBossLegendaryResistance: (tokenId:string,stamp:string) => Promise<boolean>;
   sendParcel: (parcel: import('../../shared/parcel').Parcel) => Promise<void>;
   claimChest: (claim: import('../../shared/lootClaims').LootClaim) => void;
-  claimTreasureMarker: (markerId: string) => void;
+  claimTreasureMarker: (markerId:string,choice?:import('../../shared/collectTreasure').TreasureChoice)=>Promise<import('../../shared/collectTreasure').TreasureReply>;
   sendRoll: (entry: Omit<RollLogEntry, 'id' | 'timestamp'>) => void;
   quickRollFormula: (
     title: string,

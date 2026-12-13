@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.154').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.155').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -60,9 +60,9 @@ app.whenReady().then(async () => {
     w.webContents.on('console-message',(_,level,message)=>{if(level>=3)console.log(message)});
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
-    if(process.argv.includes('--doors'))await run('window.watchMap=true');
+    if(process.argv.includes('--cache')||process.argv.includes('--doors'))await run('window.watchMap=true');
     if(process.argv.includes('--music-return')||process.argv.includes('--foley')||process.argv.includes('--music-blend'))await run('window.soundTest=true;window.watchMap=true');
-    if(!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
+    if(!process.argv.includes('--cache')&&!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
     if(process.argv.includes('--entrance')||process.argv.includes('--scene-clocks')||process.argv.includes('--radar')||process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
@@ -113,6 +113,57 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--cache')){
+    await gm.run("table.updateCampaign(c=>{const [a,b]=c.characters;const item=c.compendium.items.find(i=>i.type==='Consumível')||c.compendium.items[1];return {...c,characters:c.characters.map(h=>h.id===b.id?{...h,ownerPlayerId:'second'}:h),maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,fogEnabled:false,darknessEnabled:false,gmMarkers:[{id:'stash',kind:'chest',title:'Cofre das marés',x:3,y:3,revealed:true,lootGold:42,lootItems:[{itemId:item.id,quantity:5},{itemId:'item-machado-guerra',quantity:1}]},{id:'private',kind:'chest',title:'Bolsa dos exilados',x:1,y:3,visibleToCharacterIds:[a.id],revealed:false,lootGold:7}]})}})");
+    const second=await open('player','second');
+    const marker="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).gmMarkers.find(d=>d.id==='stash')";
+    await until(()=>second.run("!!table.myCharacter&&!!document.querySelector('[data-map-chest=stash]')"),'second adventurer');
+    const press=async(c,selector)=>{await c.run("document.querySelector("+JSON.stringify(selector)+").click()");await wait(160)};
+    const snap=async(c,name)=>{
+      await c.w.webContents.capturePage();await wait(300);
+      const b=await c.run("(()=>{const r=document.querySelector('.marker-panel').getBoundingClientRect();return {x:Math.floor(r.x)-80,y:Math.floor(r.y)-5,width:Math.ceil(r.width)+86,height:Math.ceil(r.height)+10}})()");
+      for(let i=0;i<4;i++){c.w.webContents.invalidate();await c.w.webContents.capturePage();await wait(160)}
+      const img=await c.w.webContents.capturePage();
+      fs.writeFileSync('release/previews/'+name+'-full.png',img.toPNG());
+      fs.writeFileSync('release/previews/'+name+'.png',img.crop(b).toPNG());
+    };
+    for(const c of [gm,player])await c.run("document.querySelector('[data-map-chest=stash]').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))");
+    await press(player,'.cache-row:nth-child(2) .cache-line');
+    await press(player,'.cache-qty button:nth-of-type(2)');
+    await snap(player,'saque155');
+    await gm.run("(()=>{const input=document.querySelector('.cache-catalog input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'poção');input.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await snap(gm,'oferta155');
+    const item=await run(marker+'.lootItems[0].itemId');
+    const units="table.myCharacter.inventory.filter(i=>i.itemId==="+JSON.stringify(item)+").reduce((a,i)=>a+i.quantity,0)";
+    const n=await run(units);
+    const take=(c,id,itemId,expected,quantity)=>c.run('table.claimTreasureMarker('+JSON.stringify(id)+','+JSON.stringify({kind:'take',itemId,expected,quantity})+')');
+    await gm.run("window.deferVital=true;table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,notes:'Saque em curso'})}))");
+    await until(()=>gm.run("typeof window.releaseVital==='function'"),'hold concurrent sheet edit');
+    const [_,coins]=await Promise.all([press(player,'.cache-take'),take(second,'stash',null,42,10)]);
+    assert.ok(coins.message,JSON.stringify(coins));
+    await until(()=>gm.run(marker+".lootGold===32&&"+marker+".lootItems[0].quantity===3"),'two independent stacks');
+    await gm.run("window.releaseVital();void 0");
+    await until(()=>run("table.myCharacter.notes==='Saque em curso'"),'delayed sheet arrived');
+    assert.equal(await run(units),n+2);
+    assert.ok(await run(marker+".lootGold===32&&"+marker+".lootItems[0].quantity===3"));
+    assert.equal(await run("table.campaign.rollLog.filter(r=>r.title.includes('Cofre das marés')).length"),2);
+    const replies=await Promise.all([player,second].map(c=>take(c,'stash','item-machado-guerra',1,1)));
+    assert.equal(replies.filter(x=>x.message).length,1,JSON.stringify(replies));
+    assert.ok((await take(player,'private',null,7,7)).empty);
+    await until(()=>gm.run("table.campaign.rollLog.some(e=>e.isSecret&&e.title.includes('Bolsa dos exilados'))"),'GM private receipt');
+    assert.ok(await second.run("!table.campaign.rollLog.some(e=>e.title.includes('Bolsa dos exilados'))"));
+    await press(gm,'.cache-catalog button');
+    await until(()=>run(marker+".lootItems.find(i=>i.itemId==="+JSON.stringify(item)+")?.quantity===4"),'GM adds one potion');
+    await press(gm,'.cache-line');
+    await press(gm,'.cache-qty button:nth-of-type(2)');
+    await press(gm,'.cache-take');
+    await until(()=>run(marker+".lootGold===33"),'GM adjusted gold');
+    assert.ok(await second.run("!table.campaign.rollLog.some(e=>e.title.includes('Bolsa dos exilados'))"));
+    await press(player,'.cache-all');
+    await until(()=>gm.run("!("+marker+")"),'empty marker removed');
+    assert.equal(await run(units),n+6);
+    console.log('PASS partial stack, simultaneous gold, last axe claimed once, private receipt and all remaining items');return;
+  }
   if(process.argv.includes('--doors')){
     await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,fogEnabled:false,darknessEnabled:false,gmMarkers:[{id:'d',kind:'door',title:'Portão da vigília',doorState:'locked',lockDc:13,x:2,y:3,revealed:true},{id:'secret',kind:'door',title:'Câmara oculta',doorState:'locked',perceptionDc:15,x:1,y:2,revealed:false}]})}))");
     const marker="document.querySelector('[data-map-door=d]')";

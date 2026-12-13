@@ -99,7 +99,7 @@ import { useCampaignFields } from '../context/campaign/useCampaign';
 import {MarkerPanel} from './MarkerPanel';
 import {MapDoor,DoorGlyph} from './MapDoor';
 import {doorNames} from '../shared/door';
-import { GearOffer } from './GearOffer';
+import {MapTreasure,ChestGlyph} from './MapTreasure';
 import { openConfirmDialog, openTextPrompt } from '../services/dialogs';
 import { openEntitySheet, openInspectEntity } from '../services/entityWindows';
 import {
@@ -252,7 +252,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     deleteCharacter,
     assistDeathSave,
     gmResolveDeathSave,
-    claimTreasureMarker,
+
     resolveAssetUrl,
     showTacticalAlert,
     opportunityPrompt,
@@ -292,7 +292,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     'emitPointerMove', 'emitPointerHide', 'floatingVfx', 'slashVfx', 'projectileVfx',
     'screenShakeActive', 'pendingAttackChoice', 'setPendingAttackChoice', 'startCombatDuel',
     'castAoEAbility', 'executeCombatJump', 'executeTeleportAbility', 'applyDamage', 'triggerSlashVfx', 'pushCombatLog',
-    'deleteCharacter', 'assistDeathSave', 'gmResolveDeathSave', 'claimTreasureMarker',
+    'deleteCharacter', 'assistDeathSave', 'gmResolveDeathSave',
     'resolveAssetUrl', 'showTacticalAlert', 'opportunityPrompt', 'triggerOpportunityPrompt',
     'enqueueOpportunityPrompts', 'performCombatManeuver', 'activeDuel', 'activeSavePrompt', 'pendingManualRoll', 'advantageMode',
     'setCharacterNextAttackOverride', 'triggerTrapOnToken', 'triggerSecretPassage',
@@ -450,9 +450,6 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   const turnAim = React.useCallback((step: number) => {
     setAimAngle(angle => (angle + step + 360) % 360);
   }, []);
-  const [treasureDraftItemId, setTreasureDraftItemId] = useState(
-    campaign.compendium.items[0]?.id || ''
-  );
   const [pointerTrails, setPointerTrails] = useState<
     Array<{
       id: string;
@@ -472,13 +469,6 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       setSpawnMonsterId(mons[0].id);
     }
   }, [campaign.compendium.monsters, spawnMonsterId]);
-
-  useEffect(() => {
-    const items = campaign.compendium.items;
-    if (items.length > 0 && !items.some((i) => i.id === treasureDraftItemId)) {
-      setTreasureDraftItemId(items[0].id);
-    }
-  }, [campaign.compendium.items, treasureDraftItemId]);
 
   const removeTokensFromMapAndCombat = (
     prev: CampaignState,
@@ -8377,6 +8367,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
               return (
                 <div
                   key={marker.id}
+                  data-map-chest={marker.kind==='chest'?marker.id:undefined}
                   data-map-door={marker.kind==='door'?marker.id:undefined}
                   onMouseDown={!hasTokenOnMarker ? handleMarkerMouseDown : undefined}
                   style={{
@@ -8415,29 +8406,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       className={marker.kind==='door'?'w-[92%] h-[92%]':hasTokenOnMarker ? 'w-3.5 h-3.5' : 'w-4/6 h-4/6'}
                       fill="none"
                     >
-                      {marker.kind === 'chest' && (
-                        <>
-                          <rect
-                            x="3"
-                            y="7"
-                            width="18"
-                            height="12"
-                            rx="2"
-                            fill="#451a03"
-                            stroke="#fbbf24"
-                            strokeWidth="1.8"
-                          />
-                          <path d="M3 11.5H21" stroke="#fbbf24" strokeWidth="1.6" />
-                          <rect
-                            x="10.5"
-                            y="9.5"
-                            width="3"
-                            height="4"
-                            rx="0.8"
-                            fill="#fde047"
-                          />
-                        </>
-                      )}
+                      {marker.kind==='chest'&&<ChestGlyph open={isSelected}/>}
                       {marker.kind === 'item' && (
                         <polygon
                           points="12,2 20,9 12,22 4,9"
@@ -8537,36 +8506,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                       {marker.kind !== 'door' &&
                         marker.kind !== 'light' &&
                         (hasLoot ? (
-                          <div className="space-y-1 text-[11px]">
-                            {(marker.lootGold ?? 0) > 0 && (
-                              <div className="text-[#e8c683] font-mono-dice font-bold">
-                                {marker.lootGold} PO
-                              </div>
-                            )}
-                            {(marker.lootItems || []).map((li,index) => {
-                              const itemDef = campaign.compendium.items.find(
-                                (it) => it.id === li.itemId
-                              );
-                              return (
-                                <div key={JSON.stringify([marker.id,li.itemId,index])} className="flex items-center justify-between">
-                                  <span className="truncate">{itemDef?.name || 'Item'}</span>
-                                  {itemDef&&myCharacter&&<GearOffer hero={myCharacter} campaign={campaign} item={itemDef} compact/>}
-                                  <span className="font-mono-dice text-[#74c997]">x{li.quantity}</span>
-                                </div>
-                              );
-                            })}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                claimTreasureMarker(marker.id);
-                                setSelectedMarkerId(null);
-                              }}
-                              className="w-full rpg-btn-primary px-3 py-1.5 rounded text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer mt-1"
-                            >
-                              <Sparkles className="w-3.5 h-3.5" />
-                              <span>Pegar Tesouro</span>
-                            </button>
-                          </div>
+                          <MapTreasure marker={marker} map={activeMap} onEmpty={()=>setSelectedMarkerId(null)}/>
                         ) : marker.description ? (
                           <div className="text-[11px] font-lore leading-relaxed text-[#ece4d5]">
                             {marker.description}
@@ -8589,7 +8529,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                     <MarkerPanel gm>
                       <div className="flex items-center justify-between border-b pb-1" style={{ borderColor: 'var(--border-subtle)' }}>
                         <span className="text-[10px] font-display font-bold uppercase tracking-wider text-amber-300">
-                          {marker.kind==='door'?'Porta do mapa':'Segredo / Tesouro do Mestre'}
+                          {marker.kind==='door'?'Porta do mapa':marker.kind==='chest'?'Baú do mapa':marker.kind==='item'?'Item do mapa':'Segredo do mestre'}
                         </span>
                         <button
                           onClick={() => setSelectedMarkerId(null)}
@@ -8851,112 +8791,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         );
                       })()}
 
-                      {(marker.kind === 'chest' || marker.kind === 'item') && (
-                        <div className="space-y-1.5 p-2 rounded bg-black/35 border border-amber-500/30">
-                          <div className="flex items-center justify-between text-[10px] font-display font-bold text-amber-300">
-                            <span>Conteúdo do Tesouro</span>
-                            <label className="flex items-center gap-1 font-mono-dice">
-                              <span>PO:</span>
-                              <input
-                                type="number"
-                                min={0}
-                                value={marker.lootGold ?? 0}
-                                onChange={(e) => {
-                                  const goldVal = Math.max(0, Number(e.target.value) || 0);
-                                  updateActiveMap((m) => ({
-                                    ...m,
-                                    gmMarkers: (m.gmMarkers || []).map((gm) =>
-                                      gm.id === marker.id ? { ...gm, lootGold: goldVal } : gm
-                                    ),
-                                  }));
-                                }}
-                                className="rpg-input w-14 text-[11px] px-1 py-0.5 text-center"
-                              />
-                            </label>
-                          </div>
-
-                          {(marker.lootItems || []).length > 0 && (
-                            <div className="space-y-1 max-h-20 overflow-y-auto">
-                              {(marker.lootItems || []).map((li) => {
-                                const itDef = campaign.compendium.items.find(
-                                  (it) => it.id === li.itemId
-                                );
-                                return (
-                                  <div
-                                    key={li.itemId}
-                                    className="flex items-center justify-between gap-1 text-[10px] bg-black/30 px-1.5 py-0.5 rounded"
-                                  >
-                                    <span className="truncate">
-                                      {li.quantity}x {itDef?.name || li.itemId}
-                                    </span>
-                                    <button
-                                      onClick={() =>
-                                        updateActiveMap((m) => ({
-                                          ...m,
-                                          gmMarkers: (m.gmMarkers || []).map((gm) =>
-                                            gm.id === marker.id
-                                              ? {
-                                                  ...gm,
-                                                  lootItems: (gm.lootItems || []).filter(
-                                                    (x) => x.itemId !== li.itemId
-                                                  ),
-                                                }
-                                              : gm
-                                          ),
-                                        }))
-                                      }
-                                      className="text-red-400 hover:text-red-200 cursor-pointer"
-                                    >
-                                      ✕
-                                    </button>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-
-                          <div className="flex items-center gap-1">
-                            <select
-                              value={treasureDraftItemId}
-                              onChange={(e) => setTreasureDraftItemId(e.target.value)}
-                              className="rpg-input flex-1 text-[10px] py-1"
-                            >
-                              {campaign.compendium.items.map((it) => (
-                                <option key={it.id} value={it.id}>
-                                  {it.name}
-                                </option>
-                              ))}
-                            </select>
-                            <button
-                              onClick={() => {
-                                if (!treasureDraftItemId) return;
-                                updateActiveMap((m) => ({
-                                  ...m,
-                                  gmMarkers: (m.gmMarkers || []).map((gm) => {
-                                    if (gm.id !== marker.id) return gm;
-                                    const list = [...(gm.lootItems || [])];
-                                    const idx = list.findIndex(
-                                      (x) => x.itemId === treasureDraftItemId
-                                    );
-                                    if (idx >= 0) {
-                                      list[idx] = {
-                                        ...list[idx],
-                                        quantity: list[idx].quantity + 1,
-                                      };
-                                    } else {
-                                      list.push({ itemId: treasureDraftItemId, quantity: 1 });
-                                    }
-                                    return { ...gm, lootItems: list };
-                                  }),
-                                }));
-                              }}
-                              className="rpg-btn-primary px-2 py-1 rounded text-[10px] font-bold cursor-pointer shrink-0"
-                            >
-                              + Item
-                            </button>
-                          </div>
-                        </div>
-                      )}
+                      {(marker.kind==='chest'||marker.kind==='item')&&
+                        <MapTreasure marker={marker} map={activeMap} onEmpty={()=>setSelectedMarkerId(null)}/>}
 
                       {/* Map Light Point Controls (GM) */}
                       {marker.kind === 'light' && (

@@ -6,9 +6,9 @@ import {areaStrike,saveStrike} from '../shared/weaponRules';
 import {useStrikeReels} from './campaign/useStrikeReels';
 import { npcMana, npcManaError } from '../shared/npcMana';
 import {resolveCamp} from '../shared/campRest';
-import {lootProblem} from '../shared/parcel';
+
 import {operateDoor,type DoorResult} from '../shared/door';
-import { collectTreasure } from '../shared/collectTreasure';
+import {takeTreasure,treasureContents,type TreasureReply} from '../shared/collectTreasure';
 import { duelUnavailable } from '../shared/duelAvailability';
 import { claimLoot, type LootClaim } from '../shared/lootClaims';
 import {matchingHero} from '../shared/heroSeat';
@@ -7595,105 +7595,35 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [emitSavePromptState, playSyncedAbilitySfx, updateCampaign]
   );
 
-  const claimTreasureMarker = useCallback(
-    (markerId: string) => {
-      const camp = campaignRef.current;
-      const activeMap =
-        camp.maps.find((m) => (m.gmMarkers || []).some((gm) => gm.id === markerId)) ||
-        camp.maps.find((m) => m.id === camp.activeMapId);
-      if (!activeMap) return;
-      const marker = (activeMap.gmMarkers || []).find((gm) => gm.id === markerId);
-      if (!marker) return;
-
-      const char =
-        roleRef.current === 'player'
-          ? camp.characters.find((c) => c.ownerPlayerId === myPlayerId) ||
-            camp.characters.find((c) => c.id === activeCharRef.current)
-          : camp.characters.find((c) => c.id === activeCharRef.current) || camp.characters[0];
-
-      const isSpottedByChar = Boolean(char && marker.visibleToCharacterIds?.includes(char.id));
-      if (!marker.revealed && roleRef.current !== 'gm' && !isSpottedByChar) return;
-
-      if (!char) {
-        showTacticalAlert('Nenhum herói selecionado para pegar o tesouro.');
-        return;
-      }
-      if (char.hp <= 0) {
-        showTacticalAlert(`${char.name} está caído (0 PV) e não pode pegar o tesouro!`);
-        return;
-      }
-
-      const heroTok = activeMap.tokens.find(
-        (t) => t.type === 'character' && t.referenceId === char.id
-      );
-      if (heroTok && roleRef.current !== 'gm') {
-        const sqMeters = camp.settings.gridSquareMeters || 1.5;
-        const dist = getGridSpanDistance(
-          heroTok.x,
-          heroTok.y,
-          heroTok.size,
-          marker.x,
-          marker.y,
-          1,
-          sqMeters
-        );
-        if (dist.squares > 1) {
-          showTacticalAlert(
-            `Aproxime-se de "${marker.title}" (${dist.meters}m — fique a até 1,5m para pegar o tesouro).`
-          );
-          return;
-        }
-      }
-
-      const lootItems = marker.lootItems || [];
-      const lootGold = Math.max(0, marker.lootGold || 0);
-      if (lootItems.length === 0 && lootGold === 0) {
-        showTacticalAlert(`"${marker.title}" já está vazio.`);
-        return;
-      }
-
-      const problem=lootItems.map(li=>lootProblem(camp.compendium.items.find(i=>i.id===li.itemId),li.quantity)).find(Boolean);
-      if(problem){
-        showTacticalAlert(problem+'. Peça ao mestre para revisar o tesouro. Nada foi recolhido.');
-        return;
-      }
-      const logCollection = () => {
-      soundEngine.playSfxPreset('heal');
-      const itemLabels = lootItems
-        .map((li) => {
-          const def = camp.compendium.items.find((i) => i.id === li.itemId);
-          return `${li.quantity}x ${def?.name || 'Item'}`;
-        })
-        .concat(lootGold > 0 ? [`${lootGold} PO`] : []);
-
-      sendRoll({
-        rollerName: char.name,
-        rollerRole: roleRef.current,
-        rollerColor: char.playerColor || char.tokenColor,
-        diceSkin: char.diceSkin || 'gold',
-        title: `Tesouro Coletado: ${marker.title}`,
-        formula: 'Saque',
-        individualRolls: [],
-        total: lootGold,
-        isSecret: false,
-        details: `${char.name} pegou: ${itemLabels.join(', ')}.`,
-      });
-      };
-      const socket = socketRef.current;
-      if (socket) {
-        if (!socket.connected) { showTacticalAlert('Aguarde a reconexão.'); return; }
-        socket.emit('treasure:collect', activeMap.id, markerId, char.id, (ok: boolean) => {
-          if (ok) logCollection();
-          else showTacticalAlert('Tesouro indisponível. Confira o mapa e a distância do herói.');
+  const claimTreasureMarker = useCallback<CampaignContextValue['claimTreasureMarker']>(async(markerId,choice)=>{
+    const camp=campaignRef.current;
+    const gm=roleRef.current==='gm';
+    const hero=gm?camp.characters.find(c=>c.id===activeCharRef.current)??camp.characters[0]:camp.characters.find(c=>c.ownerPlayerId===myPlayerId);
+    const mapId=resolveViewedMapId(camp,roleRef.current,hero?.id);
+    const marker=camp.maps.find(m=>m.id===mapId)?.gmMarkers?.find(d=>d.id===markerId);
+    if(!marker)return {error:'Tesouro indisponível.'};
+    const cmd=choice??{kind:'all',contents:treasureContents(marker)};
+    const socket=socketRef.current;
+    const heroId=hero?.id??'';
+    let result:TreasureReply;
+    if(socket){
+      if(!socket.connected)return {error:'Aguarde a reconexão.'};
+      result=await new Promise<TreasureReply>(resolve=>{
+        socket.timeout(6000).emit('treasure:collect',mapId,markerId,heroId,cmd,(error:Error|null,response:TreasureReply)=>{
+          resolve(error?{error:'Sem confirmação. Confira sua mochila antes de tentar de novo.'}:response);
         });
-        return;
-      }
-      const next = collectTreasure(camp, activeMap.id, markerId, char.id, roleRef.current === 'gm');
-      if (next !== camp) { updateCampaign(() => next); logCollection(); }
-
-    },
-    [myPlayerId, sendRoll, showTacticalAlert, updateCampaign]
-  );
+      });
+    }else{
+      const answer=takeTreasure(camp,mapId,markerId,heroId,gm,cmd);
+      if(answer.state!==camp)updateCampaign(()=>answer.state);
+      result=answer.reply;
+    }
+    if(result.message){
+      soundEngine.playSfxPreset('coin');
+      showTacticalAlert('Na mochila · '+result.message);
+    }
+    return result;
+  },[myPlayerId,showTacticalAlert,updateCampaign]);
 
   // Sync visible chat history from campaign.chatLog (strictly hiding other players' private whispers)
   useEffect(() => {

@@ -52,3 +52,4 @@ import './terrainReaction.test';
 
 import './roomMusic.test';
 import './door.test';
+import './mapTreasure.test';
