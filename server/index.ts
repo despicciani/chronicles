@@ -21,6 +21,9 @@ import {travelParty} from '../src/shared/partyTravel';
 import {deployGroup} from '../src/shared/encounter';
 import { addLateCombatants } from '../src/shared/lateCombatants';
 import { TABLE_VERSION, compatibleVersion } from '../src/shared/version';
+import {validRoute,routeVisible} from '../src/shared/mapRoute';
+import {computeDarknessLitCells} from '../src/shared/mapLighting';
+import {resolveViewedMapId} from '../src/shared/rulesEngine';
 import { resolveLegendaryResistance, saveController } from '../src/shared/tacticalSaves';
 import { mergeEditedValue, mergeSheetChanges } from '../src/shared/sheetPatch';
 import { preserveNewCombatants, switchCombatMap, type CombatPatchBase } from '../src/shared/mapCombat';
@@ -4298,6 +4301,27 @@ io.on('connection', (socket) => {
       io.emit('sound:play', payload);
     }
   );
+
+  socket.on('map:route',(mapId:string,points:unknown,ack:(count:number)=>void)=>{
+    if(typeof ack!=='function')return;
+    const map=campaignState.maps.find(m=>m.id===mapId);
+    if(!isSocketGm(socket.id)||!map||map.id!==campaignState.activeMapId||!validRoute(map,points))return ack(-1);
+    const fog=map.fogEnabled?new Set(map.revealedCells):null;
+    if(!routeVisible(points,fog,null))return ack(-1);
+    const route=points.map(({x,y})=>({x,y}));
+    const message={...route[route.length-1],route,mapId,color:'#fcd28e',signal:'route',sender:campaignState.gmName||'Mestre'};
+    const delivered=new Set<string>();
+    socket.emit('map:ping',message);
+    for(const [sid,user] of connectedPlayers){
+      if(sid===socket.id||user.inLobby||user.role!=='player'||isSocketGm(sid))continue;
+      if(resolveViewedMapId(campaignState,'player',user.characterId)!==mapId)continue;
+      const lit=map.darknessEnabled?computeDarknessLitCells(map,campaignState.settings.gridSquareMeters||1.5,campaignState,'player',user.characterId):null;
+      if(!routeVisible(route,fog,lit))continue;
+      io.to(sid).emit('map:ping',message);
+      delivered.add(user.playerId);
+    }
+    ack(delivered.size);
+  });
 
   socket.on('map:ping', (payload: { mapId:string; x:number; y:number; color:string; signal?:string }) => {
     const player=connectedPlayers.get(socket.id);

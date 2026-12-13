@@ -35,3 +35,4 @@ import './deathSave.test';
 import './rescue.test';
 
 import './tableSearch.test';
+import './mapRoute.test';

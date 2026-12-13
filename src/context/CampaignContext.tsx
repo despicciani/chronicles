@@ -12,6 +12,7 @@ import { validDiceFormula } from '../shared/rulesEngine';
 import {impactOf, type Impact} from '../shared/impact';
 import {changeStage,type StageChange} from '../shared/spotlight';
 import {useVoices} from './campaign/useVoices';
+import {routeLifetime,type Waypoint} from '../shared/mapRoute';
 import {counterspellBlock} from '../shared/counterspell';
 import {useImpacts} from './campaign/useImpacts';
 import { duelProjectile, completedStrike, weaponAccess, weaponAttackFormula } from '../shared/weaponRules';
@@ -244,6 +245,12 @@ function getOrCreatePlayerId(): string {
   const fresh = `plr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   localStorage.setItem('rpg_player_id', fresh);
   return fresh;
+}
+
+function appendPing(previous:MapPing[],next:MapPing){
+  const remaining=previous.filter(p=>!next.route||!p.route);
+  if(remaining.length>=8)remaining.splice(remaining.findIndex(p=>!p.route),1);
+  return [...remaining,next];
 }
 
 export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -1540,10 +1547,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     socket.on('map:ping', (payload: Omit<MapPing, 'id'>) => {
       if (!mounted) return;
       const id = `ping-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      setPings((prev) => [...prev.slice(-7), { ...payload, id }]);
+      setPings(prev=>appendPing(prev,{...payload,id}));
       window.setTimeout(() => {
         setPings((prev) => prev.filter((p) => p.id !== id));
-      }, payload.signal ? 5500 : 1250);
+      }, payload.route ? routeLifetime : payload.signal ? 5500 : 1250);
     });
 
     socket.on('token:speech', (payload: TokenSpeechEvent) => {
@@ -4126,6 +4133,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, []);
 
+  const sendRoute=useCallback(async(mapId:string,points:Waypoint[])=>{
+    const socket=socketRef.current;
+    if(roleRef.current!=='gm'||!socket?.connected)return -1;
+    try{return await socket.timeout(4000).emitWithAck('map:route',mapId,points) as number;}
+    catch{return -1;}
+  },[]);
+
   const sendPing = useCallback(
     (mapId: string, x: number, y: number, color: string, signal?:MapPing['signal']) => {
       const ownChar =
@@ -4141,7 +4155,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         socketRef.current.emit('map:ping', { mapId, x, y, color, sender, signal });
       } else {
         const id = `ping-${Date.now()}`;
-        setPings((prev) => [...prev.slice(-7), { id, mapId, x, y, color, sender, signal }]);
+        setPings((prev) => appendPing(prev,{ id, mapId, x, y, color, sender, signal }));
         window.setTimeout(() => {
           setPings((prev) => prev.filter((p) => p.id !== id));
         }, signal ? 5500 : 1250);
@@ -11391,7 +11405,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         triggerSound,
         playCharacterTheme,
         announceBoss,
-        sendPing,
+        sendPing,sendRoute,
         resetCampaign,
         importCampaign,
       }}

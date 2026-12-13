@@ -10,15 +10,15 @@ const signals = {
 };
 export type SignalPoint={mapId:string;x:number;y:number;left:number;top:number;color:string};
 type Kind=keyof typeof signals;
-export function SignalMenu({point,send,close}:{point:SignalPoint;send:(kind?:Kind)=>void;close:()=>void}){
+export function SignalMenu({point,send,close,route}:{point:SignalPoint;route?:()=>void;send:(kind?:Kind)=>void;close:()=>void}){
   const ref=useRef<HTMLDialogElement>(null);
   useEffect(()=>{ref.current?.showModal();},[]);
   return <dialog ref={ref} data-modal-overlay="true" className="v-signals" aria-label="Sinais do grupo"
-    style={{left:Math.max(12,Math.min(innerWidth-282,point.left-135)),top:Math.max(12,Math.min(innerHeight-248,point.top-118))}}
+    style={{left:Math.max(12,Math.min(innerWidth-282,point.left-135)),top:Math.max(12,Math.min(innerHeight-(route?305:248),point.top-118))}}
     onCancel={close} onKeyDown={e=>{
       e.stopPropagation();
       const kind=(Object.keys(signals) as Kind[])[Number(e.key)-1];
-      if(kind)send(kind);
+      if(kind)send(kind);else if(e.key==='5')route?.();
     }} onClick={e=>{if(e.currentTarget===e.target)close();}}>
     <section>
       <div className="v-line"><MapPin/>Sinalizar · {point.x+1}, {point.y+1}<button aria-label="Fechar" onClick={close}><X/></button></div>
@@ -27,6 +27,7 @@ export function SignalMenu({point,send,close}:{point:SignalPoint;send:(kind?:Kin
         return <button key={kind} onClick={()=>send(kind)} style={{color}}><Icon/>{label}<kbd>{i+1}</kbd></button>;
       })}</div>
       <button className="v-simple" onClick={()=>send()}>Marcar ponto <kbd>Shift + clique</kbd></button>
+      {route&&<button className="route-start" onClick={route}><Footprints size={15}/>Traçar rota <kbd>5</kbd></button>}
     </section>
   </dialog>;
 }

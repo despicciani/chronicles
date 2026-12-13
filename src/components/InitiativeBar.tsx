@@ -105,7 +105,7 @@ export const InitiativeBar: React.FC = () => {
     if (!combat.active || combat.combatants.length === 0) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (document.querySelector('[data-modal-overlay="true"], [data-prompt-dialog="true"], dialog[open], [data-settings-menu], [data-inspect-modal="true"]')) return;
+      if (document.querySelector('[data-modal-overlay="true"], [data-prompt-dialog="true"], dialog[open], [data-settings-menu], [data-inspect-modal="true"], .route-tools')) return;
       const el = e.target as HTMLElement | null;
       const tag = el?.tagName;
       if (

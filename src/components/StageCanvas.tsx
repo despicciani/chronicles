@@ -77,6 +77,8 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { QuickTest } from './stage/QuickTest';
+import {maxStops,routeVisible,validRoute,type Waypoint} from '../shared/mapRoute';
+import {RouteGuide,RouteToolbar} from './stage/MapRoute';
 import { SignalMenu, SignalBadge, SignalLocator, type SignalPoint } from './stage/Signals';
 import { SceneCues } from './SceneCues';
 import { useCampaignFields } from '../context/campaign/useCampaign';
@@ -204,7 +206,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
     setTargetTokenId,
     updateCampaign,
     rollCharacterAction,
-    sendPing,
+    sendPing,sendRoute,
     pings,
     tokenSpeeches,
     emitTokenSpeech,
@@ -265,7 +267,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   } = useCampaignFields(
     'campaign', 'role', 'myCharacter', 'viewedMapId', 'myPlayerColor', 'myPlayerName',
     'activeCharacterId', 'setActiveCharacterId', 'targetTokenId', 'setTargetTokenId',
-    'updateCampaign', 'rollCharacterAction', 'sendPing', 'pings', 'tokenSpeeches',
+    'updateCampaign', 'rollCharacterAction', 'sendPing', 'sendRoute', 'pings', 'tokenSpeeches',
     'emitTokenSpeech', 'tempDrawings', 'emitTempDrawing', 'clearMapDrawings', 'activePointers',
     'emitPointerMove', 'emitPointerHide', 'floatingVfx', 'slashVfx', 'projectileVfx',
     'screenShakeActive', 'pendingAttackChoice', 'setPendingAttackChoice', 'startCombatDuel',
@@ -302,6 +304,11 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   const [point,setPoint]=useState<SignalPoint>();
   useEffect(()=>setPoint(undefined),[viewedMapId]);
   const [tool, setTool] = useState<StageTool>('select');
+  const [draft,setDraft]=useState<{mapId:string;points:Waypoint[]}>();
+  const route=role==='gm'&&tool==='ping'&&!pendingAttackChoice&&draft?.mapId===activeMap?.id?draft:undefined;
+  useEffect(()=>{if(!route&&draft)setDraft(undefined);},[route,draft]);
+  const routeFog=useMemo(()=>activeMap?.fogEnabled?new Set(activeMap.revealedCells):null,[activeMap?.fogEnabled,activeMap?.revealedCells]);
+  const cancelRoute=()=>{setDraft(undefined);setTool('select');};
   const [gmDrawerTab, setGmDrawerTab] = useState<
     'aoe' | 'terrain' | 'secrets' | 'monsters-map' | null
   >(null);
@@ -2710,6 +2717,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       ? 'weather-mist'
       : '';
 
+  const mapPings=pings.filter(p=>p.mapId===activeMap.id&&(!p.route||
+    (validRoute(activeMap,p.route)&&routeVisible(p.route,routeFog,role==='gm'?null:darknessLitCells))));
   const mapPointers = Object.values(activePointers).filter(
     (p) => p.active && p.mapId === activeMap.id
   );
@@ -2721,11 +2730,18 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
 
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0 relative overflow-hidden">
-      {point && point.mapId===activeMap.id && <SignalMenu point={point} close={()=>setPoint(undefined)} send={kind=>{
+      {route&&<RouteToolbar points={route.points} blocked={!routeVisible(route.points,routeFog,null)}
+        cancel={cancelRoute} undo={()=>setDraft(d=>d&&d.points.length>1?{...d,points:d.points.slice(0,-1)}:d)}
+        share={()=>sendRoute(route.mapId,route.points)} finish={count=>{
+          cancelRoute();
+          showTacticalAlert(count?('Rota enviada · '+count+(count===1?' jogador':' jogadores')):'Nenhum jogador com visão de toda a rota neste mapa.');
+        }}/>}
+      {point && point.mapId===activeMap.id && <SignalMenu point={point}
+        route={role==='gm'?()=>{setDraft({mapId:point.mapId,points:[{x:point.x,y:point.y}]});setPoint(undefined);}:undefined} close={()=>setPoint(undefined)} send={kind=>{
         sendPing(point.mapId,point.x,point.y,point.color,kind);
         setPoint(undefined);setTool('select');
       }}/>}
-      {pings.filter(p=>p.mapId===activeMap.id).slice(-1).map(p=><SignalLocator key={p.id} ping={p} cell={cellPx}
+      {mapPings.slice(-1).map(p=><SignalLocator key={p.id} ping={p} cell={cellPx}
         pan={cameraPan} width={totalW} height={totalH} focus={()=>setCameraPan({x:totalW/2-(p.x+.5)*cellPx,y:totalH/2-(p.y+.5)*cellPx})}/>)}
       {/* Subtle atmospheric tabletop edge vignette framing the full-bleed map */}
       <div
@@ -4852,6 +4868,17 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
           >
               <div
                 ref={gridRef}
+                data-route-grid={!!route}
+                onMouseDownCapture={route?e=>{
+                  if(e.button!==0)return;
+                  e.preventDefault();e.stopPropagation();
+                  if(document.querySelector('.route-tools[aria-busy=true]'))return;
+                  const {gx:x,gy:y}=getCellFromEvent(e);
+                  setDraft(d=>{
+                    if(!d||d.points.length>=maxStops||d.points.some(p=>p.x===x&&p.y===y))return d;
+                    return {...d,points:[...d.points,{x,y}]};
+                  });
+                }:undefined}
                 onMouseDown={handleGridMouseDown}
                 onMouseMove={handleGridMouseMove}
                 onMouseUp={handleGridMouseUp}
@@ -10197,8 +10224,9 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
             )}
 
             {/* Map Pings (Single crisp pulse + sender badge) */}
-            {pings
-              .filter((p) => p.mapId === activeMap.id)
+            {route&&<RouteGuide draft points={route.points} cell={cellPx} blocked={!routeVisible(route.points,routeFog,null)}/>}
+            {mapPings.filter(p=>p.route).map(p=><RouteGuide key={p.id} points={p.route!} cell={cellPx}/>)}
+            {mapPings.filter(p=>!p.route)
               .map((p) => (
                 <React.Fragment key={p.id}>
                   <div

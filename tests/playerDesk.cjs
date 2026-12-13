@@ -12,8 +12,8 @@ app.setPath('userData', path.join(temp, 'profile'));
 app.disableHardwareAcceleration();
 app.on('window-all-closed', () => {});
 const wait = ms => new Promise(r => setTimeout(r, ms));
-async function until(fn, label) {
-  for (let i = 0; i < 120; i++) { if (await fn()) return; await wait(60); }
+async function until(fn, label, timeout=7200) {
+  for (let i = 0; i < timeout/60; i++) { if (await fn()) return; await wait(60); }
   throw Error('Timeout: ' + label);
 }
 let server;
@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.54').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.55').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -49,6 +49,7 @@ app.whenReady().then(async () => {
     if(!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
+    if(process.argv.includes('--route'))await run('window.watchMap=true');
     if(process.argv.includes('--bookmarks'))await run('window.watchMap=true');
     if(process.argv.includes('--save-roster'))await run('window.watchMap=true;window.csTest=true');
     if(process.argv.includes('--seats'))await run(role==='gm'?'window.watchMap=true':'window.seatTest=true');
@@ -120,6 +121,40 @@ app.whenReady().then(async () => {
     assert.deepEqual(await run("[table.myCharacter.hp,table.campaign.combat.combatants[0].reactionAvailable]"),[hp,false]);
     console.log('PASS two falls, competing rescues, stale manual roll, one log and payment, 24m self rescue');
     return;
+  }
+  if(process.argv.includes('--route')){
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,fogEnabled:false,darknessEnabled:false}))}))");
+    const press=async (sel,client=gm)=>{await until(()=>client.run("!!document.querySelector("+JSON.stringify(sel)+")"),sel);await client.run("document.querySelector("+JSON.stringify(sel)+").click()");await wait(120)};
+    const mark=async (x,y,client=gm)=>{
+      await client.run(`(()=>{const el=document.querySelector('[data-route-grid]'),r=el.getBoundingClientRect(),m=table.campaign.maps.find(m=>m.id===table.campaign.activeMapId);el.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,clientX:r.left+(${x}+.5)*r.width/m.gridWidth,clientY:r.top+(${y}+.5)*r.height/m.gridHeight}))})()`);
+      await wait(100);
+    };
+    const markTool='[data-tool-label="Marcar"]';
+    await press(markTool,player);await mark(8,6,player);
+    assert.equal(await run("!!document.querySelector('.route-start')"),false);
+    await click('.v-signals [aria-label=Fechar]');
+    const state="JSON.stringify([table.campaign.maps.map(m=>[m.drawings,m.tokens.map(t=>[t.x,t.y]),m.revealedCells]),table.campaign.combat])";
+    const before=await run(state);
+    await press(markTool);await mark(7,6);await press('.route-start');
+    await mark(10,6);await mark(13,8);await mark(14,8);
+    await press('.route-tools button[title^=Remover]');
+    assert.equal(await gm.run("document.querySelectorAll('.map-route g').length"),3);
+    assert.equal(await run("table.pings.length"),0);
+    await gm.run("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));void 0");
+    await until(()=>run("document.querySelectorAll('.map-route g').length===3"),'shared guide');
+    assert.equal(await run(state),before);
+    await w.webContents.capturePage();await wait(150);
+    const box=await run("(()=>{const r=document.querySelector('.map-route polyline').getBoundingClientRect();return {x:Math.floor(r.left)-38,y:Math.floor(r.top)-52,width:Math.ceil(r.width)+76,height:Math.ceil(r.height)+104}})()");
+    fs.writeFileSync('release/previews/rota55.png',(await w.webContents.capturePage(box)).toPNG());
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,fogEnabled:true,revealedCells:['7,6','10,6','13,8']}))}))");
+    await until(()=>run("!document.querySelector('.map-route')"),'fog hides route immediately');
+    assert.equal(await gm.run("table.sendRoute(table.campaign.activeMapId,[{x:7,y:6},{x:10,y:6}])"),-1);
+    await press(markTool);await mark(7,6);await press('.route-start');await mark(10,6);
+    assert.ok(await gm.run("document.querySelector('.route-tools button[title^=Mostrar]').disabled"));
+    await gm.run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));void 0");
+    await until(()=>gm.run("!document.querySelector('.route-tools')"),'cancelled');
+    await until(()=>run("!table.pings.some(p=>p.route)"),'route expired',18000);
+    console.log('PASS GM route, private draft, undo, fog crossing, cancel, expiry and no movement');return;
   }
   if(process.argv.includes('--rule-desk')){
     const spell='Bola de Fogo';

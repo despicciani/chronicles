@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 55 · Trilhas do mestre
+
+Em **Marcar**, clique na primeira casa e escolha **Traçar rota** (5). Marque até 12 pontos distintos. Backspace desfaz o último ponto, Esc cancela e Enter mostra o caminho por 12 segundos. Só recebe quem vê todo o percurso no mesmo mapa. O mestre escolhe os trechos à mão. A trilha não calcula obstáculos, não desloca peças e não consome movimento.
+
 ## Vigília 54 · Referências no mapa
 
 - No Ctrl+K, abra uma regra e escolha **Manter no mapa**. O painel é local e arrastável. Abra mais de uma referência para alternar entre elas pelas abas. O X fecha somente a aba atual.
