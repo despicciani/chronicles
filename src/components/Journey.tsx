@@ -2,7 +2,7 @@ import { JourneyIndex,JourneyTabs } from './JourneyIndex';
 import { chapterScenes,type Chapter } from '../utils/journeyLinks';
 import { JourneyLinks } from './JourneyLinks';
 import { Recap } from './Recap';
-import { FollowQuest } from './FieldBook';
+import { FollowQuest, QuestRibbon } from './QuestTrail';
 import { useState, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, BookOpen, Bookmark, Check, Circle, Compass, Undo2, X } from 'lucide-react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
@@ -118,7 +118,7 @@ export function Journey({close,initial,objective,recap}:{recap?:boolean;close:()
           <strong><Compass/>Missões em andamento</strong>
           {quests.map(q=><details key={q.id} ref={q.id===objective?target:undefined}>
             <summary>{q.title} {q.objectives?.length>0&&<small>{q.objectives.filter(o=>o.completed).length}/{q.objectives.length}</small>}</summary>
-            <p>{q.description}</p><FollowQuest quest={q}/>
+            <QuestRibbon quest={q}/><p>{q.description}</p><FollowQuest quest={q}/>
             {q.objectives?.map(o=><p className="v-line" key={o.id}>{o.completed?<Check/>:<Circle/>}{o.text}</p>)}
           </details>)}
         </section>}

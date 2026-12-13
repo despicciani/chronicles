@@ -41,3 +41,9 @@ test('clue pins round-trip, merge once on the same image and reject invalid posi
   const other={evidence:[{...row,clue:{...row.clue,imageUrl:'/uploads/other.png'}}]};
   assert.deepEqual(restoreBook(other,copy,true),other);
 });
+
+test('quest step belongs to the imported tracker and never overrides the current one',()=>{
+  const saved=decodeBook(encodeBook(owner,{...original,objective:'tower'}),owner);
+  assert.equal(restoreBook({evidence:[]},saved,false).objective,'tower');
+  assert.equal(restoreBook({...original,objective:'bell'},saved,true).objective,'bell');
+});

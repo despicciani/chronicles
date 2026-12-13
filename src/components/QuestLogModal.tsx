@@ -1,4 +1,5 @@
-import { FollowQuest } from './FieldBook';
+import {QuestStep} from './QuestStep';
+import { FollowQuest, QuestRibbon } from './QuestTrail';
 import { eligibleForPartyReward } from '../shared/partyRewards';
 import {
   CheckCircle2,
@@ -37,7 +38,7 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
   const [newObjText, setNewObjText] = useState('');
 
   const [query,setQuery] = useState('');
-  const filtered = quests.filter(q => q.status === tab && searchText(q.title + ' ' + (q.giver || '')).includes(searchText(query)));
+  const filtered = quests.filter(q => q.status === tab && searchText([q.title,q.giver,q.description,...(q.objectives||[]).map(o=>o.text)].join(' ')).includes(searchText(query)));
   const selected =
     filtered.find((q) => q.id === selectedId) ||
     filtered[0] ||
@@ -115,14 +116,16 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
     setSelectedId(quest.id);
   };
 
+  function changeSteps(apply:(steps:QuestEntry['objectives'])=>QuestEntry['objectives']){
+    if(!selected||role!=='gm')return;
+    updateCampaign(prev=>({...prev,questLog:(prev.questLog||[]).map(q=>
+      q.id===selected.id?{...q,objectives:apply(q.objectives||[])}:q)}));
+  }
+
   const handleAddObjective = () => {
     if (!selected || !newObjText.trim()) return;
-    patchQuest(selected.id, {
-      objectives: [
-        ...selected.objectives,
-        { id: `obj-${Date.now()}`, text: newObjText.trim(), completed: false },
-      ],
-    });
+    const fresh={id:'obj-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),text:newObjText.trim(),completed:false};
+    changeSteps(rows=>[...rows,fresh]);
     setNewObjText('');
   };
 
@@ -175,13 +178,13 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
       </div>
 
       {tab === 'challenges' ? <SkillChallengePanel onRequest={onClose}/> : (
-      <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[260px_1fr] overflow-hidden">
+      <div className="quest-spread flex-1 min-h-0 grid grid-cols-1 md:grid-cols-[260px_1fr] overflow-hidden">
             {/* Quest List */}
             <div
               className="book-entries border-r overflow-y-auto p-3 space-y-2"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
-              <input type="search" aria-label="Buscar missão" placeholder="Buscar missão ou contratante" className="book-search rpg-input" value={query} onChange={e => setQuery(e.target.value)} />
+              <input type="search" aria-label="Buscar missão" placeholder="Missão, contratante ou objetivo" className="book-search rpg-input" value={query} onChange={e => setQuery(e.target.value)} />
               {filtered.length === 0 ? (
                 <div className="text-center py-10 px-3 space-y-2 opacity-65">
                   <ScrollText className="w-8 h-8 mx-auto text-amber-400/60" />
@@ -260,6 +263,7 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
                 </div>
               ) : (
                 <>
+                  <QuestRibbon quest={selected}/>
                   {/* Title & Category */}
                   <div className="space-y-2">
                     {role === 'gm' ? (
@@ -344,52 +348,9 @@ export const QuestLogModal: React.FC<QuestLogModalProps> = ({ onClose }) => {
                       {selected.objectives.length})
                     </div>
                     <div className="space-y-1.5">
-                      {selected.objectives.map((obj) => (
-                        <div
-                          key={obj.id}
-                          className="rpg-card rounded-md px-3 py-2 flex items-center justify-between gap-2 text-xs"
-                        >
-                          <label
-                            className={`flex items-center gap-2 flex-1 ${
-                              role === 'gm' ? 'cursor-pointer' : ''
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              disabled={role !== 'gm'}
-                              checked={obj.completed}
-                              onChange={(e) =>
-                                patchQuest(selected.id, {
-                                  objectives: selected.objectives.map((o) =>
-                                    o.id === obj.id ? { ...o, completed: e.target.checked } : o
-                                  ),
-                                })
-                              }
-                              className="accent-amber-400"
-                            />
-                            <span
-                              className={
-                                obj.completed ? 'line-through opacity-55 text-emerald-300' : ''
-                              }
-                            >
-                              {obj.text}
-                            </span>
-                          </label>
-                          {role === 'gm' && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                patchQuest(selected.id, {
-                                  objectives: selected.objectives.filter((o) => o.id !== obj.id),
-                                })
-                              }
-                              className="text-red-400/70 hover:text-red-300 cursor-pointer"
-                              title="Remover objetivo"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
+                      {selected.objectives.map((obj,i) => (
+                        <QuestStep key={obj.id} step={obj} first={i===0} last={i===selected.objectives.length-1}
+                          gm={role==='gm'} change={changeSteps}/>
                       ))}
                     </div>
 

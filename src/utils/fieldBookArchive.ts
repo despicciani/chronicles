@@ -2,7 +2,7 @@ import type {HandoutPayload} from '../shared/types';
 
 export type CluePin={x:number;y:number;label:string};
 export type Evidence={pins?:CluePin[];place?:string;clue:HandoutPayload;note:string;quest?:string;saved:number};
-export type PersonalBook={evidence:Evidence[];tracking?:string};
+export type PersonalBook={evidence:Evidence[];tracking?:string;objective?:string};
 export type BookOwner={campaign:string;hero:string|null;role:string};
 export const fileLimit=12*1024*1024;
 const format='chronicles.fieldbook.1';
@@ -66,7 +66,7 @@ export function decodeBook(text:string,owner:BookOwner){
       clue:{id:c.id,title:c.title,text:optional(c.text),sentAt:c.sentAt,imageUrl,presentation:c.presentation,
         recipientCharacterIds:recipients,targetPlayerName:optional(c.targetPlayerName)}};
   });
-  return {evidence,tracking:optional(book.tracking),omitted};
+  return {evidence,tracking:optional(book.tracking),objective:optional(book.objective),omitted};
 }
 
 export function samePin(a:CluePin,b:CluePin){
@@ -101,5 +101,5 @@ export function restoreBook(current:PersonalBook,incoming:PersonalBook,append:bo
     return {...row,note:[row.note,note].filter(Boolean).join('\n\n'),
       ...(pins.length?{pins:[...row.pins||[],...pins]}:{})};
   });
-  return {...current,...(!current.tracking&&incoming.tracking?{tracking:incoming.tracking}:{}),evidence:[...fresh,...existing]};
+  return {...current,...(!current.tracking&&incoming.tracking?{tracking:incoming.tracking,objective:incoming.objective}:{}),evidence:[...fresh,...existing]};
 }

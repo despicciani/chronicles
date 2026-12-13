@@ -1,6 +1,6 @@
 import {useMemo, useState, useSyncExternalStore} from 'react';
-import {FolderSync,MapPin,Quote,BookMarked, Check, Compass, Feather, LockKeyhole, Search, Trash2, X} from 'lucide-react';
-import type {HandoutPayload,QuestEntry} from '../shared/types';
+import {FolderSync,MapPin,Quote,BookMarked, Check, Feather, LockKeyhole, Search, Trash2, X} from 'lucide-react';
+import type {HandoutPayload} from '../shared/types';
 import {useCampaignFields} from '../context/campaign/useCampaign';
 import {searchText} from '../utils/searchText';
 import {ClueArtifact} from './ClueArtifact';
@@ -14,7 +14,7 @@ function subscribe(render:()=>void) {
   window.addEventListener('storage',render);
   return ()=>{window.removeEventListener(event,render);window.removeEventListener('storage',render);};
 }
-function useBook(enabled=true){
+export function useBook(enabled=true){
   const {campaign,role,myPlayerId,myCharacter}=useCampaignFields('campaign','role','myPlayerId','myCharacter');
   const key='vigilia-fieldbook-'+JSON.stringify([campaign.id,role,myPlayerId,role==='gm'?null:myCharacter?.id]);
   const [error,setError]=useState('');
@@ -58,34 +58,6 @@ export function SaveClue({clue}:{clue:HandoutPayload}){
     {error&&<small role="alert">{error}</small>}
   </div>;
 }
-export function FollowQuest({quest}:{quest:QuestEntry}){
-  const {book,save,error}=useBook();
-  const tracked=book.tracking===quest.id;
-  return <div><button type="button" className="v-book-button" aria-pressed={tracked}
-    onClick={()=>save(prev=>({...prev,tracking:tracked?undefined:quest.id}))}>
-    <Compass/>{tracked?'Deixar de acompanhar':'Acompanhar no mapa'}
-  </button>{error&&<small>{error}</small>}</div>;
-}
-export function QuestCompass({open}:{open:(id:string)=>void}){
-  const {campaign}=useCampaignFields('campaign');
-  const {book,save,error}=useBook();
-  const quest=campaign.questLog?.find(q=>q.id===book.tracking&&q.status==='active');
-  const [folded,fold]=useState(false);
-  if(!quest||campaign.combat.active)return null;
-  const objectives=quest.objectives||[];
-  const next=objectives.find(o=>!o.completed);
-  const linked=book.evidence.filter(e=>e.quest===quest.id).length;
-  return <aside className="v-follow">
-    <div><button title={folded?'Expandir objetivo':'Recolher objetivo'} onClick={()=>fold(!folded)}><Compass/>{quest.title}</button>
-      <button aria-label="Deixar de acompanhar" onClick={()=>save(prev=>({...prev,tracking:undefined}))}><X/></button></div>
-    {!folded&&<button className="v-step" onClick={()=>open(quest.id)} title="Ver diário da jornada">
-      <span>{next?.text||(objectives.length?'Objetivos concluídos':quest.description)}</span>
-      <small>{objectives.length?objectives.filter(o=>o.completed).length+'/'+objectives.length+' objetivos':'Ver missão'}{linked>0?' · '+linked+(linked===1?' pista':' pistas'):''}</small>
-    </button>}
-    {error&&<small>{error}</small>}
-  </aside>;
-}
-
 export function FieldBook({close,initial}:{close:()=>void;initial?:string}){
   const {campaign,resolveAssetUrl}=useCampaignFields('campaign','resolveAssetUrl');
   const {book,save,error,key,owner,name}=useBook();

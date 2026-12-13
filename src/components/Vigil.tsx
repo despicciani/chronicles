@@ -11,7 +11,8 @@ import { searchText } from '../utils/searchText';
 import type { ActiveModalType } from './TopHeader';
 import { volumes } from './GrimoireNavigation';
 import { Director, LiveScene } from './Interlude';
-import { FieldBook, QuestCompass } from './FieldBook';
+import { FieldBook } from './FieldBook';
+import {QuestCompass} from './QuestTrail';
 
 import { StrikeGallery } from './StrikeGallery';
 import {openDeployment} from '../services/deployment';
