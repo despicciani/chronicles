@@ -24,7 +24,7 @@ app.whenReady().then(async () => {
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHRONICLES_DIST_DIR:path.resolve('dist'),PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:dataDir}});
   server.stderr.pipe(process.stderr);
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.171').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.172').then(r=>r.ok).catch(()=>false),'server');
 
   const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{backgroundThrottling:false,...(legacy?{preload:path.resolve('electron/legacy-preload.cjs')}:{})}});
   if(legacy)require('../electron/legacy-library.cjs').installLibrary(require('electron').ipcMain,w,url,temp);
@@ -51,6 +51,73 @@ app.whenReady().then(async () => {
   await w.webContents.insertCSS('.v-live,.v-ballot i {animation:none!important}');
   await click('button[data-role=master]');
   await until(()=>run("!!document.querySelector('.campaign-volume-actions button')"),'starter campaign with heroes');
+  if(process.argv.includes('--save-close')){
+    const post=(route,data)=>fetch(url+'/api/'+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+    const id=fs.readFileSync(path.join(dataDir,'active-campaign.txt'),'utf8').trim();
+    const file=path.join(dataDir,'campaigns',id+'.json');
+    const before=fs.readFileSync(file,'utf8');
+    const updated={...JSON.parse(before),name:'O último turno'};
+    fs.renameSync(file+'.previous',file+'.held');
+    fs.mkdirSync(file+'.previous');
+    assert.equal((await post('campaign/update',updated)).status,500);
+    await until(()=>run("!!document.querySelector('.save-warning button')"),'failed save banner');
+    await wait(550);
+    await w.webContents.capturePage();
+    assert.ok(await run("(()=>{const button=document.querySelector('.save-warning button');const r=button.getBoundingClientRect();return button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()"));
+    const warning=await run("(()=>{const r=document.querySelector('.save-warning').getBoundingClientRect();return {x:Math.floor(r.left-10),y:Math.floor(r.top-10),width:Math.ceil(r.width+20),height:Math.ceil(r.height+18)}})()");
+    fs.writeFileSync('release/previews/save-warning.png',(await w.webContents.capturePage(warning)).toPNG());
+    let asked=false,approved=false;
+    const statuses=[];
+    const close=require('../electron/close-session.cjs')({
+      async save(){
+        const response=await post('internal-shutdown');
+        statuses.push(response.status);
+        return response.ok;
+      },
+      ask(){asked=true;return 1;},
+      quit(){approved=true;w.close();}
+    });
+    w.on('close',close);
+    w.close();
+    await until(()=>asked,'cancel closing after failed write');
+    assert.equal(w.isDestroyed(),false);
+    assert.deepEqual(statuses,[503]);
+    assert.equal(fs.readFileSync(file,'utf8'),before);
+    assert.ok((await fetch(url+'/api/health')).ok);
+    await click('.save-warning button');
+    await until(()=>run("document.querySelector('.save-warning strong')?.innerText.includes('pendente')"),'retry while blocked');
+    fs.rmdirSync(file+'.previous');
+    fs.renameSync(file+'.held',file+'.previous');
+    await click('.save-warning button');
+    await until(()=>run("!document.querySelector('.save-warning')"),'retry accepted');
+    assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).name,updated.name);
+    const exit=new Promise(resolve=>server.once('exit',resolve));
+    // A final write has reached Express but is still receiving its request body.
+    const finalName='O retorno à fortaleza';
+    const body=Buffer.from(JSON.stringify({...updated,name:finalName}));
+    const upload=require('node:http').request(url+'/api/campaign/update',{
+      method:'POST',headers:{'content-type':'application/json','content-length':body.length}
+    });
+    const received=new Promise((resolve,reject)=>{
+      upload.once('error',reject);
+      upload.once('response',res=>{res.resume();resolve(res.statusCode);});
+    });
+    await new Promise(resolve=>upload.write(body.subarray(0,128),resolve));
+    await wait(150);
+    const closed=new Promise(resolve=>w.once('closed',resolve));
+    w.close();
+    await wait(180);
+    assert.equal(approved,false);
+    upload.end(body.subarray(128));
+    assert.equal(await received,200);
+    await until(()=>approved,'closing after durable retry');
+    await closed;
+    assert.deepEqual(statuses,[503,200]);
+    assert.equal(await exit,0);
+    assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).name,finalName);
+    console.log('PASS disk busy, banner, rejected close, retry, durable last turn and clean exit');
+    return;
+  }
   if(legacy){
     const root=path.join(temp,'Chronicles','data');
     const catalog=path.join(root,'campaigns');
@@ -122,7 +189,7 @@ app.whenReady().then(async () => {
   await wait(2800);
 
   if(process.argv.includes('--compact')){w.setContentSize(1024,640);await wait(300);}
-  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.171').then(r=>r.json());
+  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.172').then(r=>r.json());
   const beforeWave=await snapshot();
   if(process.argv.includes('--look')){
     await click('.v-open');
@@ -421,7 +488,7 @@ app.whenReady().then(async () => {
   const resultMap=waveMap(await snapshot());
   assert.equal(resultMap.tokens.length,originalCount+4);
   assert.equal(resultMap.tokens.filter(t=>t.id.startsWith('wave-')&&t.isHidden).length,4);
-  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.171&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
+  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.172&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
   console.log('PASS preview, move one, save, reopen and deploy four hidden reinforcements');
   await run("window.dispatchEvent(new Event('vigilia:deploy'))");
   await click('.v-rank-reveal');

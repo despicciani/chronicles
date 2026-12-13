@@ -52,6 +52,14 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 172 · O último turno
+
+Se a gravação da campanha falhar, um aviso aparece no computador que hospeda a mesa. Verifique o espaço em disco e o acesso à pasta de dados. Use **Tentar salvar** para gravar as últimas alterações sem sair da sessão. Uma gravação bem-sucedida também remove o aviso automaticamente.
+
+Ao fechar, a Vigília aguarda a confirmação do servidor local. Se ela falhar, você pode tentar de novo, voltar à mesa ou sair sem confirmação. A última opção pode descartar alterações. Quando a gravação falha, o servidor mantém o túnel aberto para sua mesa continuar. Uma atualização também deixa de encerrar à força um servidor anterior que não confirmou a gravação.
+
+A confirmação cobre os dados da campanha recebidos pelo servidor. Ela não recupera comandos ainda sem conexão, campos em edição ou alterações perdidas por uma queda de energia.
+
 ## Vigília 171 · Recuperação da mesa e do caderno
 
 - A biblioteca sinaliza campanhas restauradas na abertura. Confira o último turno antes de reabrir a sala. O servidor preserva o arquivo ilegível com sufixo .damaged e usa a revisão .previous da mesma campanha. Excluir uma campanha também remove a revisão.

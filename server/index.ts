@@ -170,6 +170,12 @@ function clearRollClaim() {
 let counterspellClaimed: string | false = false;
 let liveCounterspell: CounterspellPrompt | null = null;
 let lastSaveFailed=false;
+const localMonitors=new Set<string>();
+function reportSave(failed:boolean){
+  if(lastSaveFailed===failed)return;
+  lastSaveFailed=failed;
+  for(const id of localMonitors)io.to(id).emit('storage:failed',failed);
+}
 let saveQueue: Promise<void> = Promise.resolve();
 let activeSkillCheck: SkillCheckRequest | null = null;
 const pendingSaveClaims = new Map<string, string>();
@@ -1017,8 +1023,8 @@ function persistState(): Promise<void> {
         // non-fatal vault sync error
       }
     });
-  saveQueue = job.then(()=>{lastSaveFailed=false;},(err) => {
-    lastSaveFailed=true;
+  saveQueue = job.then(()=>reportSave(false),(err) => {
+    reportSave(true);
     console.error('[SERVER] Erro ao persistir campanha:', err);
   });
   return job;
@@ -1044,7 +1050,17 @@ async function flushPendingPersist(): Promise<void> {
   }
 }
 
+let closing=false;
+let sealed=false;
+let apiWrites=0;
 const app = express();
+app.use((req,res,next)=>{
+  if(['GET','HEAD','OPTIONS'].includes(req.method)||req.path==='/api/internal-shutdown')return next();
+  if(sealed){res.status(503).json({error:'A mesa está encerrando.'});return;}
+  apiWrites++;
+  res.once('close',()=>{apiWrites--;});
+  next();
+});
 app.use(cors());
 app.use(express.json({ limit: '80mb' }));
 app.use(
@@ -1084,19 +1100,37 @@ app.get('/api/health', (_req, res) => {
 
 // Loopback-only graceful shutdown so Electron portable upgrades never stay stuck on a stale backend
 app.post('/api/internal-shutdown', async (req, res) => {
-  const remoteIp = String(req.socket.remoteAddress || '');
-  const isLoopback =
-    remoteIp === '127.0.0.1' || remoteIp === '::1' || remoteIp === '::ffff:127.0.0.1';
-  if (!isLoopback || isExternalTunnelRequest(req)) {
-    res.status(403).json({ error: 'Forbidden' });
+  if (!isLoopbackRequest(req)||req.headers.origin||req.headers['sec-fetch-site']) {
+    res.sendStatus(403);
     return;
   }
+  if(closing){res.sendStatus(409);return;}
+  closing=true;
   try {
-    stopPublicTunnel();
-    await flushPendingPersist();
-  } catch {
-    // ignore shutdown flush errors
+    // A player may finish a turn while the first disk write is in flight.
+    const deadline=Date.now()+15000;
+    for(;;){
+      if(res.destroyed||Date.now()>deadline){
+        if(!res.destroyed)res.sendStatus(409);
+        return;
+      }
+      if(apiWrites){await new Promise(done=>setTimeout(done,50));continue;}
+      const pending=saveQueue;
+      await flushPendingPersist();
+      if(res.destroyed)return;
+      if(pending!==saveQueue||debouncedPersistTimer||apiWrites)continue;
+      if(lastSaveFailed)throw Error('Gravação pendente');
+      sealed=true;
+      break;
+    }
+  } catch(error) {
+    console.error('[SERVER] Encerramento cancelado',error);
+    res.status(503).json({error:'Não foi possível gravar a mesa.'});
+    return;
+  } finally {
+    closing=sealed;
   }
+  stopPublicTunnel();
   res.json({ ok: true });
   setTimeout(() => {
     server.close(() => process.exit(0));
@@ -1252,9 +1286,10 @@ app.post('/api/tunnel/stop', (req, res) => {
 
 const shutdownGracefullyOnSignal = () => {
   stopPublicTunnel();
-  flushPendingPersist()
-    .catch(() => {})
-    .finally(() => process.exit(0));
+  flushPendingPersist().then(()=>process.exit(0),error=>{
+    console.error('[SERVER] Falha ao salvar antes de encerrar',error);
+    process.exit(1);
+  });
 };
 process.on('SIGINT', shutdownGracefullyOnSignal);
 process.on('SIGTERM', shutdownGracefullyOnSignal);
@@ -1817,6 +1852,20 @@ io.on('connection', (socket) => {
   const isLocalSocket =
     !socket.handshake.headers['cf-connecting-ip'] &&
     (remoteAddr === '127.0.0.1' || remoteAddr === '::1' || remoteAddr === '::ffff:127.0.0.1');
+  if(sealed){socket.disconnect(true);return;}
+  socket.use((_,next)=>sealed?socket.disconnect(true):next());
+  if(isLocalSocket){
+    localMonitors.add(socket.id);
+    socket.once('disconnect',()=>localMonitors.delete(socket.id));
+    socket.emit('storage:failed',lastSaveFailed);
+    socket.on('storage:retry',async reply=>{
+      if(typeof reply!=='function')return;
+      try{
+        if(lastSaveFailed)await flushPendingPersist();
+        reply(!lastSaveFailed);
+      }catch{reply(false);}
+    });
+  }
   socket.emit(
     'campaign:updated',
     sanitizeCampaignForSocket(campaignState, socket.id)

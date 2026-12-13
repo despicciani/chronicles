@@ -105,6 +105,7 @@ export interface CampaignContextValue {
   setInLobby: (v: boolean) => void;
   loading: boolean;
   isConnected: boolean;
+  retrySave?:()=>Promise<boolean>;
   recovery: import('../../shared/sessionRecovery').Recovery | null;
   dismissRecovery: () => void;
   leaveLink: () => void;

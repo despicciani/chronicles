@@ -331,6 +331,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setInLobbyState(nextInLobby);
   }, []);
   const [loading, setLoading] = useState(true);
+  const [saveFailed,setSaveFailed]=useState(false);
   const [isConnected, setIsConnected] = useState(false);
   const [connectedClients, setConnectedClients] = useState(1);
   const [connectedPlayers, setConnectedPlayers] = useState<ConnectedPlayerInfo[]>([]);
@@ -970,6 +971,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
     const socket = base ? io(base, socketOpts) : io(socketOpts);
     socketRef.current = socket;
+    setSaveFailed(false);
+    if(!base)socket.on('storage:failed',failed=>{if(mounted)setSaveFailed(failed===true);});
     setSceneView(null);
     socket.on('scene:view', view => { if (mounted) setSceneView(view); });
 
@@ -10326,6 +10329,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setInLobby,
         loading,
         isConnected,
+        retrySave:saveFailed?()=>new Promise<boolean>(resolve=>{
+          const socket=socketRef.current;
+          if(!socket?.connected){resolve(false);return;}
+          socket.timeout(16000).emit('storage:retry',(error:Error|null,ok:boolean)=>resolve(!error&&ok));
+        }):undefined,
         recovery,
         dismissRecovery: () => setRecovery(prev => prev?.phase === 'back' ? null : prev),
         leaveLink: () => {

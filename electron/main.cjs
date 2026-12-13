@@ -60,7 +60,7 @@ function requestStaleServerShutdown() {
   return new Promise((resolve) => {
     const req = http.request(
       `http://127.0.0.1:${SERVER_PORT}/api/internal-shutdown`,
-      { method: 'POST', timeout: 5000 },
+      { method: 'POST', timeout: 22000 },
       (res) => {
         res.resume();
         resolve(res.statusCode === 200);
@@ -109,22 +109,11 @@ async function startBackendServer() {
     }
     // Existing port 31371 belongs to an older portable build — replace it cleanly!
     const askedGraceful = await requestStaleServerShutdown();
-    let freed = askedGraceful ? await waitForPortFree(20) : false;
-    if (!freed && existing.pid && process.platform === 'win32') {
-      try {
-        spawnSync('taskkill', ['/pid', String(existing.pid), '/T', '/F'], {
-          windowsHide: true,
-          timeout: 3000,
-        });
-      } catch {
-        // ignore
-      }
-      freed = await waitForPortFree(15);
-    }
+    const freed = askedGraceful && await waitForPortFree(25);
     if (!freed) {
       dialog.showErrorBox(
         'Chronicles — Servidor anterior ainda ativo',
-        'Uma instância anterior do Chronicles ainda está ativa na porta 31371 e não pôde ser encerrada automaticamente. Feche todas as janelas anteriores do Chronicles e tente novamente.'
+        'O servidor anterior ainda está ativo. Confira se há espaço em disco e se a mesa foi salva antes de abrir outra versão.'
       );
       return false;
     }
@@ -190,7 +179,7 @@ async function startBackendServer() {
 }
 
 function stopBackendServer() {
-  if (!serverProc || !serverProc.pid) return;
+  if (!serverProc || !serverProc.pid || serverProc.exitCode!==null || serverProc.signalCode!==null) return;
   const pid = serverProc.pid;
   serverProc = null;
   try {
@@ -256,42 +245,41 @@ async function createDesktopWindow() {
     return { action: 'deny' };
   });
 
+  mainWindow.on('close',gracefulQuit);
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
 }
 
-let isQuittingCleanly = false;
-
-async function gracefulQuit() {
-  if (isQuittingCleanly) return;
-  isQuittingCleanly = true;
-  if (serverProc) {
-    try {
-      const ok = await requestStaleServerShutdown();
-      if (ok) {
-        // Give the server up to ~1.2s to flush and close cleanly before force-killing
-        await waitForPortFree(10);
-      }
-    } catch {
-      // ignore
-    }
-    stopBackendServer();
-  }
-  app.quit();
-}
+const gracefulQuit=require('./close-session.cjs')({
+  async save(){
+    if(!serverProc||serverProc.exitCode!==null)return true;
+    mainWindow?.setProgressBar(2);
+    try{
+      if(!await requestStaleServerShutdown())return false;
+      await waitForPortFree(12);
+      return true;
+    }finally{mainWindow?.setProgressBar(-1);}
+  },
+  async ask(){
+    const options={
+      type:'warning',title:'Chronicles · Gravação pendente',
+      message:'O servidor não confirmou a última gravação.',
+      detail:'Confira o espaço em disco e o acesso à pasta de dados. Se sair agora, as últimas alterações podem ser perdidas.',
+      buttons:['Tentar salvar de novo','Voltar à mesa','Sair sem confirmação'],
+      defaultId:0,cancelId:1,noLink:true
+    };
+    const answer=mainWindow?await dialog.showMessageBox(mainWindow,options):await dialog.showMessageBox(options);
+    return answer.response;
+  },
+  quit(){stopBackendServer();app.quit();}
+});
 
 if (gotLock) {
   app.whenReady().then(createDesktopWindow);
 
+  app.on('before-quit',gracefulQuit);
   app.on('window-all-closed', () => {
     void gracefulQuit();
-  });
-
-  app.on('before-quit', (e) => {
-    if (!isQuittingCleanly) {
-      e.preventDefault();
-      void gracefulQuit();
-    }
   });
 }

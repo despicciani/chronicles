@@ -5,6 +5,7 @@ import { Eye, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { CharacterSheetModal } from './components/CharacterSheetModal';
 import { CinematicOverlays } from './components/CinematicOverlays';
+import {SaveWarning} from './components/SaveWarning';
 import { SessionLink } from './components/SessionLink';
 import { StrikeAudience } from './components/StrikeAudience';
 import { CombatDuelOverlay } from './components/CombatDuelOverlay';
@@ -275,6 +276,7 @@ export function App() {
       <EntitySheetHost />
       <PromptDialogHost />
       <SpellReviewHost />
+      <SaveWarning />
     </CampaignProvider>
   );
 }
