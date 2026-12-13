@@ -1,3 +1,4 @@
+import {rememberBattle} from '../../../shared/battleArchive';
 import {withRewards} from '../../../shared/battleRewards';
 import {closeEncounter} from '../../../shared/combatClosure';
 import {eventId} from '../../../utils/eventId';
@@ -125,7 +126,7 @@ export function useCombatLifecycle({
     const local=!socketRef.current;
     updateCampaign(prev=>{
       const closed=closeEncounter(prev,expire);
-      return local?{...closed,battleReports:[summary,...(prev.battleReports??[])].slice(0,8)}:closed;
+      return local?{...closed,battleReports:rememberBattle(summary,prev.battleReports)}:closed;
     });
 
     if (!socketRef.current?.connected) {

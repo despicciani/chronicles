@@ -25,6 +25,7 @@ export function payBattle(state:CampaignState,cmd:BattlePayment):CampaignState{
   const report=state.battleReports?.find(r=>r.id===cmd.reportId);
   if(!report?.reward)throw Error('Este combate não está disponível para entrega de XP.');
   if(report.reward.paid)return state;
+  if(report.reward.skipXp)throw Error('Este encontro foi marcado sem XP. Reabra a entrega na Crônica.');
   if(!Array.isArray(cmd.heroIds))throw Error('Escolha os heróis.');
   const plan=battlePreview(state,report,cmd.heroIds,cmd.amount);
   if(!plan.valid||plan.stamp!==cmd.preview)throw Error('A lista ou os valores mudaram. Revise a entrega.');

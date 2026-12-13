@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.88').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.89').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -134,6 +134,26 @@ app.whenReady().then(async () => {
     for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(200)}
     fs.writeFileSync('release/previews/report87.png',(await gm.w.webContents.capturePage()).toPNG());
     assert.equal(await run("table.campaign.battleReports[0].reward"),undefined);
+    const tap=selector=>gm.run("document.querySelector('"+selector+"').click()");
+    const fillArchive=(cl,selector,value)=>cl.run("(()=>{const el=document.querySelector('"+selector+"');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,"+JSON.stringify(value)+");el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await tap('.archive-heading button');
+    await fillArchive(gm,'.archive-page form input','A Vigília do Rei Oco');
+    await tap('.archive-page form button');
+    await until(()=>run("document.querySelector('.archive-heading h3')?.innerText==='A Vigília do Rei Oco'"),'title shared');
+    await tap('.archive-heading button:last-child');
+    await until(()=>run("table.campaign.battleReports[0].pinned"),'pin shared');
+    await tap('.skip-reward');
+    await until(()=>gm.run("!document.querySelector('.battle-pay') && table.campaign.battleReports[0].reward.skipXp"),'no XP');
+    assert.equal(await run("!!document.querySelector('.skip-reward')"),false);
+    await tap('.skip-reward');
+    await until(()=>gm.run("!!document.querySelector('.battle-pay')"),'reopen XP');
+    await fillArchive(player,'.archive-layout input','outro');
+    assert.equal(await run("!!document.querySelector('.archive-empty')"),true);
+    await fillArchive(player,'.archive-layout input','vigilia rei');
+    await until(()=>run("!!document.querySelector('.archive-heading')"),'accent insensitive');
+    await tap('.archive-tabs button:last-child');
+    for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(200)}
+    fs.writeFileSync('release/previews/archive89.png',(await gm.w.webContents.capturePage()).toPNG());
     const before=await run("table.campaign.characters.map(h=>h.xp||0)");
     await gm.run("document.querySelector('.battle-archive .battle-pay').click()");
 

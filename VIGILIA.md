@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 89 · Arquivo de combates
+
+Na Crônica, o troféu abre uma lista pesquisável por título ou participante. O mestre pode nomear e fixar combates para o grupo. A lista conserva os oito mais recentes, todos os fixados e os que aguardam XP. O filtro de pendências e as opções de entrega são exclusivos do mestre.
+
+Marcar sem XP retira a pendência sem alterar as fichas. A entrega pode ser reaberta enquanto o registro existir. Fixe um combate antigo antes de encerrar outro encontro para mantê-lo após resolver o XP.
+
 ## Vigília 88 · Experiência do combate
 
 O mestre pode conferir o XP e o nível de cada herói antes da entrega. Todos os heróis vivos são selecionados inicialmente, inclusive com 0 PV. Há atalhos para os participantes da iniciativa e para limpar a seleção.

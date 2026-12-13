@@ -24,6 +24,7 @@ import { duelProjectile, completedStrike, weaponAccess, weaponAttackFormula } fr
 import { prepareMapArrival } from '../shared/mapArrival';
 import { compatibleVersion, TABLE_VERSION, versionMessage } from '../shared/version';
 import { findHelpRecipient, resolveJump } from '../shared/combatManeuvers';
+import {editBattle} from '../shared/battleArchive';
 import {payBattle} from '../shared/battleRewards';
 import { applyXp, eligibleForPartyReward } from '../shared/partyRewards';
 import { applyDuelEffects, decideDefense, defenseOptions, type DefenseChoice } from '../shared/duelDefense';
@@ -11017,6 +11018,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             } else if (command.kind === 'challenge' && !serverUrlRef.current) {
               applyChallengeCommand(campaignRef.current, command);
               updateCampaign(prev => applyChallengeCommand(prev, command));
+            } else if(command.kind==='battle-archive'&&!socket&&!serverUrlRef.current){
+              updateCampaign(prev=>editBattle(prev,command));
             } else if(command.kind==='battle-xp'&&!socket&&!serverUrlRef.current){
               updateCampaign(prev=>payBattle(prev,command));
             } else if (command.kind === 'quest-complete' && !serverUrlRef.current) {
@@ -11025,7 +11028,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               updateCampaign(prev => correctVitality(prev, command.entryId, command.revision, command.amount));
             } else throw new Error('A sala está desconectada.');
           } catch (error) {
-            if(command.kind==='battle-xp'||command.kind==='deploy'||command.kind==='travel'||command.kind==='vault-balance'||command.kind==='vault-access')throw error;
+            if(command.kind==='battle-archive'||command.kind==='battle-xp'||command.kind==='deploy'||command.kind==='travel'||command.kind==='vault-balance'||command.kind==='vault-access')throw error;
             await openAlertDialog(error instanceof Error ? error.message : 'Verifique a conexão e o histórico.', 'Comando da mesa');
           }
         },

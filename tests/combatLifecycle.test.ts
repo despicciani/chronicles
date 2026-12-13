@@ -126,3 +126,47 @@ test('changed previews, duplicate recipients, expired reports and legacy reports
   state.battleReports=[];
   assert.throws(()=>payBattle(state,cmd));
 });
+
+import {editBattle,rememberBattle,pendingReward,matchesReport} from '../src/shared/battleArchive';
+
+test('eight recent reports plus older pins and pending awards survive a long campaign',()=>{
+  const state=campaignFixture();
+  const make=(id:string)=>({...buildCombatMvpSummary(state.combat,{}),id});
+  const pending=withRewards(state,make('old'));
+  const pinned={...make('pin'),pinned:true};
+  let history:NonNullable<typeof state.battleReports>=[pending,pinned,make('legacy')];
+  for(let i=1;i<=25;i++)history=rememberBattle(make(String(i)),history);
+  assert.deepEqual(history.map(r=>r.id),['25','24','23','22','21','20','19','18','old','pin']);
+  state.battleReports=history;
+  const plan=battlePreview(state,pending,[state.characters[0].id],50);
+  const paid=payBattle(state,{kind:'battle-xp',heroIds:[state.characters[0].id],amount:50,reportId:'old',preview:plan.stamp});
+  assert.ok(paid.battleReports?.some(r=>r.id==='old'&&r.reward?.paid));
+  const after=rememberBattle(make('26'),paid.battleReports);
+  assert.equal(after.length,9);
+  assert.equal(after.at(-1)?.id,'pin');
+  assert.equal(after.some(r=>r.id==='old'),false);
+});
+
+test('skip XP is reversible and blocks stale payments, titles and repeated edits',()=>{
+  const state=campaignFixture();
+  const report=withRewards(state,buildCombatMvpSummary(state.combat,{}));
+  state.battleReports=[report];
+  const heroIds=[state.characters[0].id];
+  const payment:BattlePayment={kind:'battle-xp',heroIds,amount:25,reportId:report.id,
+    preview:battlePreview(state,report,heroIds,25).stamp};
+  const base={kind:'battle-archive' as const,reportId:report.id,revision:0};
+  const skipped=editBattle(state,{...base,edit:{skipXp:true}});
+  assert.equal(pendingReward(skipped.battleReports![0]),false);
+  assert.throws(()=>payBattle(skipped,payment));
+  assert.throws(()=>editBattle(skipped,{...base,edit:{title:'stale'}}));
+  const open=editBattle(skipped,{...base,revision:1,edit:{skipXp:false}});
+  const paid=payBattle(open,payment);
+  assert.throws(()=>editBattle(paid,{...base,revision:2,edit:{skipXp:true}}));
+  const named=editBattle(paid,{...base,revision:2,edit:{title:'  Vigília   do Rei Oco '}});
+  const saved=named.battleReports![0];
+  assert.equal(saved.title,'Vigília do Rei Oco');
+  assert.equal(matchesReport(saved,'rei vigilia'),true);
+  assert.equal(matchesReport(saved,state.characters[0].name),true);
+  assert.equal(matchesReport(saved,'outra batalha'),false);
+  assert.equal(payBattle(named,payment),named);
+});

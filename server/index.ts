@@ -1,3 +1,4 @@
+import {editBattle,rememberBattle} from '../src/shared/battleArchive';
 import {payBattle} from '../src/shared/battleRewards';
 import {creditImpact,reviseCredit,finalizeReport} from './battleRecord';
 import { advanceTimers } from '../src/shared/effectClock';
@@ -1907,6 +1908,8 @@ io.on('connection', (socket) => {
           activeSkillCheck = null;
           broadcastSkillCheck();
         }
+      } else if (cmd.kind === 'battle-archive') {
+        campaignState=editBattle(campaignState,cmd);
       } else if (cmd.kind === 'battle-xp') {
         campaignState=payBattle(campaignState,cmd);
       } else if (cmd.kind === 'quest-complete') {
@@ -2330,7 +2333,7 @@ io.on('connection', (socket) => {
 
       const report=priorCombat.active&&!finalNormalized.combat.active&&priorMap===finalNormalized.activeMapId&&
         finalNormalized.combat.requestReport&&isSocketGm(socket.id)?finalizeReport(campaignState):undefined;
-      const battleReports=report?[report,...(campaignState.battleReports??[])].slice(0,8):campaignState.battleReports;
+      const battleReports=report?rememberBattle(report,campaignState.battleReports):campaignState.battleReports;
       const battleBooks=campaignState.battleBooks?.filter(b=>b.mapId===finalNormalized.activeMapId
         ? finalNormalized.combat.active && (priorMap!==b.mapId||priorCombat.active)
         : finalNormalized.pausedMapCombats?.[b.mapId]?.active);

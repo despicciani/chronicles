@@ -5,7 +5,7 @@ import {useCampaignFields} from '../context/campaign/useCampaign';
 import {battlePreview} from '../shared/battleRewards';
 import './battleRewards.css';
 
-export function BattleRewards({id}:{id:string}){
+export function BattleRewards({id,onPaid}:{id:string;onPaid?:()=>void}){
   const {role,campaign,runGmCommand}=useCampaignFields('role','campaign','runGmCommand');
   const report=campaign.battleReports?.find(r=>r.id===id);
   const dialog=useRef<HTMLDialogElement>(null);
@@ -13,7 +13,7 @@ export function BattleRewards({id}:{id:string}){
   const [ids,pick]=useState<string[]>([]);
   const [error,warn]=useState('');
   const [busy,wait]=useState(false);
-  if(!report?.reward)return null;
+  if(!report?.reward||report.reward.skipXp)return null;
   const {paid,participants}=report.reward;
   if(paid)return <details className="battle-paid">
     <summary><Check size={14}/> +{paid.amount} XP por herói · {paid.recipients.length} {paid.recipients.length===1?'entrega':'entregas'}</summary>
@@ -30,6 +30,7 @@ export function BattleRewards({id}:{id:string}){
     wait(true);warn('');
     try{
       await runGmCommand({kind:'battle-xp',reportId:id,heroIds:ids,amount:n,preview:stamp});
+      onPaid?.();
       dialog.current?.close();
     }catch(e){warn(e instanceof Error?e.message:'Confira a conexão e a Crônica antes de tentar novamente.')}
     finally{wait(false)}
