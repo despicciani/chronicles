@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.126').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.127').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -3289,6 +3289,54 @@ app.whenReady().then(async () => {
       await filter('Cartas');
       assert.deepEqual(await list(),['Carta de Lyria']);
       assert.doesNotMatch(await run("document.querySelector('.satchel-row').innerText"),/Anel|Equipar/);
+      if(process.argv.includes('--desk')){
+        await gm.run("window.watchMap=true;window.rollEditor=true;table.updateCampaign(c=>({...c,compendium:{...c.compendium,items:c.compendium.items.map(i=>i.id==='mail'?{...i,letterText:'O sino toca à meia-noite.'}:i)}}))");
+        const press=async (selector,name)=>{
+          const target="[...document.querySelectorAll("+JSON.stringify(selector)+")].find(e=>e.textContent.includes("+JSON.stringify(name)+"))";
+          await until(()=>gm.run("!!"+target),name);
+          await gm.run(target+'.click()');await wait(160);
+        };
+        const desk=name=>press('.letter-desk button',name);
+        await press('.book-tabs button','Itens & Armas');
+        await press('[aria-label="Carta de Lyria"]','Carta de Lyria');
+        await press('button','Editar entrada');
+        await desk('Criar rascunho');
+        const write=message=>gm.run("(()=>{const el=document.querySelector('.letter-desk textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,"+JSON.stringify(message)+");el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+        const story='Ragnar,\n\nO sino da capela rachou. Quando ouvir a primeira badalada, saia pela passagem atrás do altar. A segunda é uma armadilha.\n\n— Lyria';
+        await write(story);
+        await gm.run("document.querySelector('.letter-desk').scrollIntoView({block:'center'})");
+        for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(190)}
+        const rect=await gm.run("(()=>{const b=document.querySelector('.letter-desk').getBoundingClientRect();return {x:Math.floor(b.x)-5,y:Math.floor(b.y)-5,width:Math.ceil(b.width)+10,height:Math.ceil(b.height)+10}})()");
+        fs.writeFileSync('release/previews/desk127.png',(await gm.w.webContents.capturePage(rect)).toPNG());
+        assert.ok(await gm.run("document.querySelector('.desk-info').textContent.includes(table.campaign.characters[0].name)"));
+        await desk('Ver como jogador');
+        assert.equal(await gm.run("document.querySelector('.missive article').textContent"),story);
+        assert.equal(await run("!!document.querySelector('.missive')"),false);
+        await click('.satchel-row button[title^="Abrir e ler"]');
+        const read=()=>run("document.querySelector('.missive article').textContent");
+        assert.equal(await read(),'O sino toca à meia-noite.');
+        await press('.missive button','Voltar à escrita');
+        await press('.editor-pages nav button','Equipamento');
+        await press('.editor-pages nav button','Identidade');
+        assert.equal(await gm.run("document.querySelector('.letter-desk textarea').value"),story);
+        await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,items:c.compendium.items.map(i=>i.id==='mail'?{...i,letterText:'Texto novo',valueGold:12}:i)}}))");
+        await until(async()=>(await read())==='Texto novo','updated letter');
+        assert.ok(await gm.run("document.querySelector('.desk-apply').disabled"));
+        await desk('Ler versão atual');
+        assert.equal(await gm.run("document.querySelector('.missive article').textContent"),'Texto novo');
+        await press('.missive button','Voltar à escrita');
+        await desk('Manter meu rascunho');
+        await desk('Aplicar a todas');
+        await until(async()=>(await read())===story,'applied to player');
+        assert.equal(await run("table.campaign.compendium.items.find(i=>i.id==='mail').valueGold"),12);
+        await desk('Criar rascunho');await write('Descartar esta versão');
+        await desk('Descartar');await desk('Descartar rascunho');
+        assert.equal(await gm.run("document.querySelector('.letter-desk textarea').value"),story);
+        await write('Edição direta');
+        await until(async()=>(await read())==='Edição direta','direct edit');
+        assert.deepEqual(await gm.run(inventory),snap);
+        console.log('PASS GM draft, private preview, current holders, remount, conflict, apply, discard and live editing');return;
+      }
       if(process.argv.includes('--letter')){
         const readLetter='.satchel-row button[title^="Abrir e ler"]';
         await click(readLetter);

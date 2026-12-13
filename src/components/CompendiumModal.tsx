@@ -72,6 +72,7 @@ import { FileUploadButton } from './FileUploadButton';
 import { CampaignRulePages } from './compendium/CampaignRulePages';
 import { CreateEntry } from './compendium/CreateEntry';
 import {AbilityRollPreview} from './compendium/AbilityRollPreview';
+import { LetterDesk } from './compendium/LetterDesk';
 import { EditorPage, EditorPages } from './compendium/EditorPages';
 import { EntryPage } from './compendium/EntryPage';
 import { GrimoireModal } from './GrimoireModal';
@@ -2532,21 +2533,15 @@ export const CompendiumModal: React.FC<CompendiumModalProps> = ({
                           {(inventoryCategory(item)==='Arma'||item.attackFormula)&&<AttackRangeField range={item.range}
                             name={item.name} disabled={!canEdit} change={range=>patch({range})}/>}
                           {inventoryCategory(item)==='Arma' && <ItemWeaponFields item={item} compendium={campaign.compendium} disabled={!canEdit} addFamily={addWeaponFamily} change={weapon=>patch({weapon})}/>}
-                          {item.type === 'Carta' && role === 'gm' && (
-                            <div className="p-3 rounded-lg bg-amber-950/25 border border-amber-500/40 space-y-1.5">
-                              <label className="block text-[11px] font-display font-bold text-amber-300">
-                                📜 Conteúdo da Carta / Pergaminho (Lido apenas pelo dono do item)
-                              </label>
-                              <textarea
-                                disabled={!canEdit}
-                                rows={5}
-                                value={item.letterText || ''}
-                                onChange={(e) => patch({ letterText: e.target.value })}
-                                placeholder="Escreva o conteúdo secreto desta carta, diário, mapa ou bilhete..."
-                                className="rpg-input w-full leading-relaxed font-lore"
-                              />
-                            </div>
-                          )}
+                          {item.type === 'Carta' && canEdit && <LetterDesk
+                            key={JSON.stringify([campaign.id,item.id])} campaign={campaign} item={item}
+                            src={item.imageUrl?resolveAssetUrl(item.imageUrl):undefined}
+                            write={(base,text)=>updateCampaign(prev=>{
+                              const entry=prev.compendium.items.find(i=>i.id===item.id);
+                              if(prev.id!==campaign.id||entry?.type!=='Carta'||(entry.letterText??'')!==base)return prev;
+                              return {...prev,compendium:{...prev.compendium,items:prev.compendium.items.map(i=>
+                                i===entry?{...i,letterText:text}:i)}};
+                            })}/>}
                         </EditorPage>
                         <EditorPage title="Equipamento" icon={Swords}>
                           <div className="grid grid-cols-2 gap-2.5">

@@ -23,8 +23,12 @@ function searchable(body:string){
   return {folded,offsets};
 }
 
-type Props={title:string;text:string;src?:string;bookmark:string;close:()=>void};
-export function LetterReader({title,text,src,bookmark,close}:Props){
+export function letterBody(text?:string,description?:string){
+  return text?.trim()?text:description||'Pergaminho em branco.';
+}
+
+type Props={preview?:boolean;title:string;text:string;src?:string;bookmark:string;close:()=>void};
+export function LetterReader({title,text,src,bookmark,close,preview}:Props){
   const dialog=useRef<HTMLDialogElement>(null);
   const sheet=useRef<HTMLDivElement>(null);
   const search=useRef<HTMLInputElement>(null);
@@ -81,7 +85,7 @@ export function LetterReader({title,text,src,bookmark,close}:Props){
     }}>
     <header>
       <i aria-hidden="true"><Feather/></i>
-      <div><small><LockKeyhole size={12}/> Leitura privada</small><h2>{title}</h2></div>
+      <div><small><LockKeyhole size={12}/> {preview?'Prévia do mestre':'Leitura privada'}</small><h2>{title}</h2></div>
       <button type="button" aria-label="Fechar carta" onClick={close}><X/></button>
     </header>
     <nav aria-label="Leitura da carta">
@@ -113,7 +117,7 @@ export function LetterReader({title,text,src,bookmark,close}:Props){
       </Fragment>)}{body.slice(hits.length?hits[hits.length-1].end:0)}</article>
       <div className="missive-end" aria-hidden="true">✦</div>
     </div>
-    <footer><button type="button" onClick={close}><Mail/>Guardar carta</button></footer>
+    <footer><button type="button" onClick={close}><Mail/>{preview?'Voltar à escrita':'Guardar carta'}</button></footer>
     {zoom&&src&&<ClueLens title={title} src={src} close={()=>inspect(false)}/>}
   </dialog>,document.body);
 }

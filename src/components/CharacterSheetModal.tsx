@@ -45,7 +45,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import {LetterReader} from './LetterReader';
+import {LetterReader,letterBody} from './LetterReader';
 import {ClassPath} from './ClassPath';
 import React, { useRef, useState } from 'react';
 import { FocusControl } from './FocusControl';
@@ -3557,7 +3557,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
       {letter&&mail&&<LetterReader key={mail.id} title={letter.name}
         bookmark={JSON.stringify([campaign.id,role,character.id,mail.id,letter.id])}
         src={letter.imageUrl?resolveAssetUrl(letter.imageUrl):undefined}
-        text={letter.letterText?.trim()?letter.letterText:letter.description||'Pergaminho em branco.'}
+        text={letterBody(letter.letterText,letter.description)}
         close={()=>setOpenLetter(null)}/>}
     </div>
   );

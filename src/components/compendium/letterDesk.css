@@ -1,0 +1,46 @@
+.letter-desk{
+  grid-column:1/-1;background:#181519;border:1px solid #846745;
+  border-radius:16px 4px 16px 4px;overflow:hidden;color:#e2d5bf;
+  box-shadow:inset 0 0 0 3px #100d0e;min-width:0
+}
+.letter-desk :is(header,footer,button,.desk-info,.desk-info span){display:flex;align-items:center;gap:7px}
+.letter-desk header{
+  flex-wrap:wrap;gap:10px;padding:10px 14px;min-height:71px;border-bottom:1px solid #946237;
+  background:linear-gradient(90deg,#271b19 9%,#211719ca 39%,#1c141729 66%,#191517bf),url('/vignettes/ink.svg') 64% 50%/auto 100% no-repeat;
+  image-rendering:pixelated
+}
+.letter-desk header>div{margin-right:auto;text-shadow:0 1px 3px #000}
+.letter-desk header>svg{width:26px;height:26px;color:#d7ac6f}
+.letter-desk h5{font:600 19px/1.2 Alegreya,serif;color:#f6daa4}
+.letter-desk :is(button,span) svg{width:15px;height:15px;flex:none}
+.letter-desk button{
+  cursor:pointer;font:600 14px Alegreya,serif;color:#efd3a1;
+  background:#211b1c;border:1px solid #775b38;padding:5px 10px;border-radius:9px 3px;min-height:32px
+}
+.letter-desk button:enabled:hover{background:#463020;color:#ffe2ad}
+.letter-desk button:disabled{opacity:.53;cursor:default}
+.letter-desk button.desk-apply{background:#603025;border-color:#b06853;color:#ffe3bd}
+.letter-desk textarea{
+  display:block;width:100%;min-height:130px;max-height:55vh;resize:vertical;
+  font:400 17px/26px Alegreya,Georgia,serif;color:#efe2ca;padding:10px 16px;
+  background:repeating-linear-gradient(transparent 0 25px,#a58a6021 25px 26px) 0 8px local,#19181b;
+  border:0;border-bottom:1px solid #79614188
+}
+.letter-desk[data-draft=true] textarea{background-color:#171c22;color:#e1ebef}
+.letter-desk[data-draft=true] h5{color:#b8d8e9}
+.letter-desk :focus-visible{outline:1px solid #d7b876;outline-offset:-2px}
+.letter-desk .desk-info,.letter-desk footer,.letter-desk aside{flex-wrap:wrap;padding:8px 12px}
+.letter-desk .desk-info{justify-content:space-between;color:#ceb791}
+.letter-desk .desk-info span{overflow-wrap:anywhere;min-width:0}
+.letter-desk footer{padding-top:3px;padding-bottom:12px}
+.letter-desk footer button:first-child{margin-right:auto}
+.letter-desk>p{margin:0 12px 8px;color:#eed2a6}
+.letter-desk aside{display:flex;gap:6px;background:#37211dde;color:#f3ceac;margin-bottom:7px}
+.letter-desk aside p{flex-basis:100%}
+@media(prefers-reduced-motion:no-preference){
+  .letter-desk header>svg{animation:desk-writing .6s ease-out;transform-origin:10% 90%}
+  .letter-desk textarea{transition:background-color .25s}
+  .letter-desk aside,.letter-desk footer button{animation:desk-appear .22s ease-out}
+}
+@keyframes desk-writing{0%{rotate:-24deg;opacity:.2}55%{rotate:9deg}}
+@keyframes desk-appear{from{opacity:0;translate:0 -4px}}
