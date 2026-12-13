@@ -212,3 +212,12 @@ test('Os cinco disparos param no aro ou no escudo e passam por fora ao errar um 
     }
   }finally{if(!old)Reflect.deleteProperty(globalThis,'Path2D');}
 });
+
+test('Loucura e palavras com cura no meio não disparam cura por engano',()=>{
+  for(const title of ['Loucura','Loucura de Hadar','Maldição'])assert.equal(detectProjectileKind({title}),'curse');
+  assert.equal(detectProjectileKind({title:'Sombra Escura'}),'necrotic');
+  assert.equal(detectProjectileKind({title:'Loucura',damageType:'Psíquico'}),'curse');
+  for(const title of ['Cura','Curar ferimentos','Palavra curativa','Curas','Mãos curadoras']){
+    assert.equal(detectProjectileKind({title}),'heal');
+  }
+});

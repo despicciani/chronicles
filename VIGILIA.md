@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 168 · Seis sinais de magia
+
+No mapa, acompanhe as folhas da cura, as asas douradas da bênção, as bolhas do veneno e o cristal da magia arcana. O olho da maldição se abre acima da vítima. Na magia necrótica, sombras em forma de meia-lua se fecham ao redor do retrato. Os seis efeitos têm trajetórias retas e desenhos diferentes em voo e no impacto.
+
+A escolha automática de animação agora reconhece Loucura e Maldição. Nomes como Sombra Escura deixam de acionar cura por conterem a sequência de letras “cura”. Efeitos definidos manualmente continuam tendo prioridade.
+
 ## Vigília 167 · Disparos no mapa
 
 A ponta da flecha para no aro do retrato e a haste vibra por um instante. Virotes, lanças, adagas arremessadas e tiros têm silhuetas, rastros e impactos próprios. O rastro se desfaz ao tocar o alvo. Em ataques imbuídos de fogo, gelo e raio, a explosão elemental continua centrada no alvo.

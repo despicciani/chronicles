@@ -1,7 +1,8 @@
-import type { MapProjectileVfx, ProjectileVfxKind } from '../../shared/types';
+import type { MapProjectileVfx } from '../../shared/types';
 import { elementalBurst, metalImpact, spellFlight, light } from './combatLight';
 import {meleeBurst,meleeMotion,recoveryTime} from './meleeMotion';
 import {shotBurst,shotMotion} from './shotMotion';
+import {motifFlight,motifImpact} from './spellMotifs';
 import { drawSupportImpact } from './drawSupportImpact';
 export interface ActiveAnim {
   proj: MapProjectileVfx;
@@ -11,24 +12,10 @@ export interface ActiveAnim {
   seed: number;
 }
 
-const KIND_PALETTE: Record<
-  ProjectileVfxKind,
-  { core: string; glow: string; trail: string; accent: string }
-> = {
-  fireball: { core: '#fff7ed', glow: '#f97316', trail: '#dc2626', accent: '#fde047' },
-  lightning: { core: '#f8fafc', glow: '#38bdf8', trail: '#6366f1', accent: '#bae6fd' },
-  frost: { core: '#f0fdfa', glow: '#67e8f9', trail: '#0284c7', accent: '#e0f2fe' },
-  arcane: { core: '#faf5ff', glow: '#c084fc', trail: '#7c3aed', accent: '#e879f9' },
-  heal: { core: '#ecfdf5', glow: '#34d399', trail: '#059669', accent: '#fde68a' },
-  blessing: { core: '#fefce8', glow: '#fde047', trail: '#d97706', accent: '#fffbeb' },
-  curse: { core: '#fdf2f8', glow: '#a855f7', trail: '#4c1d95', accent: '#ec4899' },
-  arrow: { core: '#fef3c7', glow: '#f59e0b', trail: '#b45309', accent: '#ffffff' },
-  slash: { core: '#fef2f2', glow: '#f87171', trail: '#dc2626', accent: '#fde047' },
-  radiant: { core: '#fffbeb', glow: '#facc15', trail: '#f59e0b', accent: '#ffffff' },
-  necrotic: { core: '#e9d5ff', glow: '#7e22ce', trail: '#1e1b4b', accent: '#c084fc' },
-  poison: { core: '#ecfccb', glow: '#84cc16', trail: '#15803d', accent: '#4ade80' },
-  blood: { core: '#ffe4e6', glow: '#e11d48', trail: '#7f1d1d', accent: '#fb7185' },
-  thunder: { core: '#f0f9ff', glow: '#60a5fa', trail: '#1d4ed8', accent: '#e0f2fe' },
+const beams={
+  lightning:{core:'#f8fafc',glow:'#38bdf8',accent:'#bae6fd'},
+  radiant:{core:'#fffbeb',glow:'#facc15',accent:'#ffffff'},
+  thunder:{core:'#f0f9ff',glow:'#60a5fa',accent:'#e0f2fe'}
 };
 
 function drawGuard(ctx: CanvasRenderingContext2D, opacity: number) {
@@ -123,7 +110,7 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
   const { proj: strike, flightMs, impactMs, seed } = anim;
   const proj = elapsed >= flightMs && strike.impactKind && !strike.outcome
     ? { ...strike, kind: strike.impactKind } : strike;
-  const pal = KIND_PALETTE[proj.kind] || KIND_PALETTE.arcane;
+
   const x1 = proj.fromX * cellPx;
   const y1 = proj.fromY * cellPx;
   const incoming = Math.atan2(proj.toY - proj.fromY, proj.toX - proj.fromX);
@@ -191,6 +178,7 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
     const cy = y1 + dy * t;
 
     if (proj.kind === 'lightning') {
+      const pal=beams.lightning;
       // Double-forked branching lightning bolt!
       const segs = Math.max(5,Math.min(40,Math.ceil(Math.hypot(dx,dy)/cellPx*4)));
       const perpX = -Math.sin(angle);
@@ -232,6 +220,7 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
         ctx.stroke();
       });
     } else if (proj.kind === 'radiant') {
+      const pal=beams.radiant;
       // Descending Golden Pillar of Light from the heavens!
       const pillarW = (proj.isCrit ? 0.95 : 0.68) * cellPx * (0.4 + 0.6 * t);
       const topY = Math.max(0, y2 - cellPx * 4.5);
@@ -255,6 +244,7 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
       ctx.quadraticCurveTo(.08,.23,-.56,0);ctx.fill();
       ctx.fillStyle='#fff1c8';ctx.fillRect(-.18,-.024,.21,.036);
     } else if (proj.kind === 'thunder') {
+      const pal=beams.thunder;
       // Expanding triple sonic rings from caster toward target
       for (let ring = 0; ring < 3; ring++) {
         const rt = Math.max(0, t - ring * 0.16);
@@ -278,48 +268,10 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
       ctx.scale(size,size);
       spellFlight(ctx,proj.kind==='fireball',elapsed,seed,Math.hypot(dx,dy)*flight/size);
     } else {
-      const tailT = Math.max(0, t - 0.38);
-      const tx = x1 + dx * tailT;
-      const ty = y1 + dy * tailT;
-      const trailGrad = ctx.createLinearGradient(tx, ty, cx, cy);
-      trailGrad.addColorStop(0, 'rgba(0,0,0,0)');
-      trailGrad.addColorStop(0.5, pal.trail);
-      trailGrad.addColorStop(1, pal.glow);
-
-      ctx.beginPath();
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(cx, cy);
-      ctx.strokeStyle = trailGrad;
-      ctx.lineWidth = cellPx*(proj.isCrit?.14:.08);
-      ctx.lineCap = 'round';
-      ctx.shadowColor = pal.glow;
-      ctx.shadowBlur = 20;
-      ctx.stroke();
-
-      // Spiral / ember trail particles
-      const pCount = 6;
-      for (let s = 0; s < pCount; s++) {
-        const st = Math.max(0, t - s * 0.045);
-        const wobble = proj.kind === 'necrotic' || proj.kind === 'heal' ? 11 : 7.5;
-        const px = x1 + dx * st + Math.sin(elapsed * 0.035 + s * 2.8 + seed) * wobble;
-        const py = y1 + dy * st + Math.cos(elapsed * 0.03 + s * 2.3 + seed) * wobble;
-        ctx.beginPath();
-        ctx.arc(px, py, Math.max(1.5, 4.5 - s * 0.45), 0, Math.PI * 2);
-        ctx.fillStyle = s % 2 === 0 ? pal.accent : pal.glow;
-        ctx.fill();
-      }
-
-      // Bright multi-layered core orb
-      const orbR = cellPx*(proj.isCrit?.14:.09);
-      const orbGrad = ctx.createRadialGradient(cx, cy, 1, cx, cy, orbR * 2.4);
-      orbGrad.addColorStop(0, pal.core);
-      orbGrad.addColorStop(0.4, pal.glow);
-      orbGrad.addColorStop(0.75, pal.trail);
-      orbGrad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.beginPath();
-      ctx.arc(cx, cy, orbR * 2.4, 0, Math.PI * 2);
-      ctx.fillStyle = orbGrad;
-      ctx.fill();
+      ctx.translate(cx,cy);ctx.rotate(angle);
+      const size=cellPx*(proj.isCrit?1.24:1);
+      ctx.scale(size,size);
+      motifFlight(ctx,proj.kind==='slash'||proj.kind==='arrow'?'arcane':proj.kind,elapsed,seed,Math.hypot(dx,dy)*t/size,angle);
     }
   } else if(melee&&proj.kind==='slash'&&proj.outcome!=='miss'){
     ctx.translate(x2,y2);ctx.rotate(incoming);
@@ -339,6 +291,11 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
       ctx.scale(cellPx,cellPx);
       metalImpact(ctx,progress,seed,true);
     }
+  } else if(proj.kind==='curse'||proj.kind==='necrotic'||proj.kind==='arcane'){
+    ctx.translate(proj.toX*cellPx,proj.toY*cellPx);
+    const size=targetPx*(proj.isCrit?1.15:1);
+    ctx.scale(size,size);
+    motifImpact(ctx,proj.kind,(elapsed-flightMs)/impactMs);
   } else if (proj.kind === 'heal' || proj.kind === 'blessing' || proj.kind === 'poison') {
     drawSupportImpact(ctx, proj.kind, proj.toX*cellPx, proj.toY*cellPx, targetPx, incoming, (elapsed - flightMs) / impactMs, !!proj.isCrit);
   } else if (proj.kind === 'fireball' || proj.kind === 'frost' || proj.kind === 'lightning') {
@@ -352,11 +309,12 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
     const size=cellPx*(proj.isCrit?1.45:1);
     ctx.scale(size,size);
     metalImpact(ctx,(elapsed-flightMs)/impactMs,seed,false);
-  } else {
+  } else if(proj.kind==='radiant'||proj.kind==='thunder'){
+    const pal=beams[proj.kind];
     const t=(elapsed-flightMs)/impactMs;
     const fade=1-t;
     const scale=cellPx*(proj.isCrit?1.36:1);
-    const dark=proj.kind==='curse'||proj.kind==='necrotic';
+
     ctx.translate(proj.toX*cellPx,proj.toY*cellPx);
     ctx.scale(scale,scale);
     light(ctx,0,0,.86,pal.glow,fade**2);
@@ -380,17 +338,6 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
         ctx.fillStyle=i%2?pal.accent:pal.core;
         ctx.beginPath();ctx.moveTo(x,y-.85*fade);ctx.lineTo(x+.025,y);
         ctx.lineTo(x,y+.16);ctx.lineTo(x-.025,y);ctx.fill();
-      }
-    }else{
-      const radius=dark?.38+.53*fade**3:.34+.44*(1-fade**3);
-      drawRuneRing(ctx,0,0,radius,(dark?-1:1)*t*.78,pal.accent,.017);
-      if(dark)ctx.globalCompositeOperation='source-over';
-      for(let i=0;i<9;i++){
-        ctx.rotate(2.4);
-        ctx.fillStyle=i%2?pal.core:pal.glow;
-        ctx.beginPath();
-        ctx.moveTo(radius-.13,0);ctx.lineTo(radius,.037);
-        ctx.lineTo(radius+.17,0);ctx.lineTo(radius,-.037);ctx.fill();
       }
     }
   }

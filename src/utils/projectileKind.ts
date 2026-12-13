@@ -17,7 +17,7 @@ export function detectProjectileKind(params: {
     .replace(/[\u0300-\u036f]/g, '');
   const range = (params.range || '').toLowerCase();
 
-  if (dt === 'cura' || title.includes('cura')) return 'heal';
+  if (dt === 'cura' || /\bcura(?:s|r|ndo|tiv[ao]s?|dor(?:a|es|as)?)?\b/.test(title)) return 'heal';
   if (
     title.includes('demon') ||
     title.includes('sangue') ||
@@ -51,7 +51,7 @@ export function detectProjectileKind(params: {
   if (dt.includes('necrot') || dt.includes('sombri') || dt.includes('trevas') || title.includes('sombra') || title.includes('necrot')) {
     return 'necrotic';
   }
-  if (dt.includes('psiquic')) {
+  if (dt.includes('psiquic') || /\b(maldicao|maldicoes|amaldicoar|loucura)\b/.test(title)) {
     return 'curse';
   }
   if (!dt && params.applyConditionId) {

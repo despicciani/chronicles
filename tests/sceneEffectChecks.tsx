@@ -4,6 +4,7 @@ import { CampaignBindingsProvider } from '../src/context/campaign/useCampaign';
 import type { CampaignContextValue } from '../src/context/campaign/types';
 import {ProjectileVfxCanvas} from '../src/components/ProjectileVfxCanvas';
 import { SceneEffectLayer } from '../src/components/stage/SceneEffectLayer';
+import {paintProjectile,projectileAnimation} from '../src/components/stage/projectileFrames';
 import { drawSupportImpact } from '../src/components/stage/drawSupportImpact';
 import { showSceneEffect, tokenCenter, type SceneEffect } from '../src/shared/sceneEffects';
 import { campaignFixture, tokenFixture } from './fixtures';
@@ -22,6 +23,20 @@ export async function checkSceneEffects(check: (value: boolean, label: string) =
   });
   check(silhouettes.every(mask => mask.includes('1')) && new Set(silhouettes).size === 3,
     'healing, blessing and poison produce distinct visible impact silhouettes');
+  const spells=['blessing','heal','curse','arcane','poison','necrotic'] as const;
+  for(const time of [225,520]){
+    const masks=spells.map(kind=>{
+      const event=projectileAnimation({kind,id:'spell',mapId:'arena',fromX:.25,fromY:1,toX:1.25,toY:1,flightMs:360},0);
+      ctx.clearRect(0,0,100,100);
+      paintProjectile(ctx,event,time,48);
+      const pixels=ctx.getImageData(0,0,100,100).data;
+      return Array.from(pixels.filter((_,i)=>i%4===3)).map(v=>v>110?'1':'0').join('');
+    });
+    check(masks.every(mask=>mask.includes('1'))&&new Set(masks).size===spells.length,
+      'six distinct spell silhouettes without color at '+time+' ms');
+    check(ctx.globalAlpha===1&&ctx.globalCompositeOperation==='source-over'&&ctx.getTransform().isIdentity,
+      'casting restores the surface at '+time+' ms');
+  }
   const host = document.createElement('div');
   document.body.appendChild(host);
   const root = createRoot(host);
