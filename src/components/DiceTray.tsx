@@ -1,6 +1,7 @@
 import {PolyhedronShape} from './PolyhedralDiceOverlay';
-import {useMemo,useState,useEffect} from 'react';
-import {Bookmark,ChartColumn,Check,Dices,Eye,EyeOff,Feather,Pin,Trash2,X} from 'lucide-react';
+import {useMemo,useState,useEffect,useImperativeHandle,useRef,type Ref} from 'react';
+import type {RollLogEntry} from "../shared/types";
+import {Undo2,Bookmark,ChartColumn,Check,Dices,Eye,EyeOff,Feather,Pin,Trash2,X} from 'lucide-react';
 import {useCampaignFields} from '../context/campaign/useCampaign';
 import {computeCharacterStats,resolveFormulaVariablesToRaw,validDiceFormula} from '../shared/rulesEngine';
 import {forecast,oddsText} from '../shared/rollForecast';
@@ -21,7 +22,8 @@ function read(key:string):Recipe[]{
 }
 
 export type TrayDraft={key:string;formula:string;dc:string;source:string};
-export function DiceTray({storageKey,draft}:{storageKey:string;draft:{current:TrayDraft|undefined}}){
+export type LoadRoll=(entry:RollLogEntry)=>void;
+export function DiceTray({storageKey,draft,loader}:{loader:Ref<LoadRoll>;storageKey:string;draft:{current:TrayDraft|undefined}}){
   const previous=draft.current?.key===storageKey?draft.current:undefined;
   const {campaign,myCharacter,activeCharacterId,role,advantageMode,setAdvantageMode,
     secretRoll,setSecretRoll,quickRollFormula}=useCampaignFields('campaign','myCharacter','activeCharacterId','role',
@@ -72,10 +74,28 @@ export function DiceTray({storageKey,draft}:{storageKey:string;draft:{current:Tr
     if(gm&&r.secret)setSecretRoll(true);
     edit(undefined);show(false);confirm('');warn('');
   }
+  const root=useRef<HTMLDivElement>(null);
+  const [backup,remember]=useState<Recipe & {editing?:string}>();
+  useImperativeHandle(loader,()=>entry=>{
+    if(!validDiceFormula(entry.formula)||(!gm&&entry.isSecret))return;
+    const cd=entry.checkPassed!==undefined&&/^\d{1,3}$/.test(String(entry.difficulty))?String(entry.difficulty):'';
+    remember({formula,dc,secret,title,editing});
+    load({formula:entry.formula,dc:cd,secret:entry.isSecret,title:''});
+    requestAnimationFrame(()=>{
+      const el=root.current;
+      if(el){el.scrollTop=0;el.querySelector<HTMLInputElement>('form input')?.focus({preventScroll:true})}
+    });
+  });
   function launch(label:string,raw:string){
+    remember(undefined);
     quickRollFormula(label,raw,undefined,undefined,undefined,dc===''?undefined:Number(dc),undefined,{characterId:char?.id});
   }
-  return <div className="v-tray" data-secret={secret}>
+  return <div ref={root} className="v-tray" data-secret={secret}>
+    {backup&&<div className="tray-return">
+      <span role="status">Fórmula do histórico<small>Revise os bônus antes de rolar.</small></span>
+      <button type="button" title={'Restaurar '+backup.formula} onClick={()=>{load(backup);edit(backup.editing);name(backup.title);remember(undefined)}}><Undo2/>Desfazer</button>
+      <button type="button" aria-label="Manter fórmula" onClick={()=>remember(undefined)}><X/></button>
+    </div>}
     <div className="v-tray-modes" role="group" aria-label="Modo do primeiro d20 individual">
       {modes.map(([mode,label])=><button type="button" key={mode} aria-pressed={advantageMode===mode}
         onClick={()=>setAdvantageMode(mode)}>{label}</button>)}
@@ -90,7 +110,7 @@ export function DiceTray({storageKey,draft}:{storageKey:string;draft:{current:Tr
     </div>
     {!!pins.length&&<div className="v-pins" aria-label="Fórmulas fixadas">
       {pins.map(r=><button key={r.title} type="button" aria-pressed={active===r} title={r.title+' · '+r.formula+(r.dc?' · CD '+r.dc:'')+(secret||r.secret?' · Só mestre':' · Pública')}
-        onClick={()=>load(r)}>{r.secret||secret?<EyeOff/>:<Pin/>}<span>{r.title}</span></button>)}
+        onClick={()=>{remember(undefined);load(r)}}>{r.secret||secret?<EyeOff/>:<Pin/>}<span>{r.title}</span></button>)}
     </div>}
     <div className="dice-keyring">
       {[4,6,8,10,12,20,100].map(s=><button key={s} type="button" className="v-tray-die" aria-label={'Rolar d'+s}
@@ -130,9 +150,9 @@ export function DiceTray({storageKey,draft}:{storageKey:string;draft:{current:Tr
         {remove===r.title?<><span>Retirar {r.title}?</span>
           <button onClick={()=>confirm('')}>Voltar</button>
           <button onClick={()=>persist(recipes.filter(f=>f!==r))}>Retirar</button></>:
-          <><button onClick={()=>load(r)}>{r.secret&&<EyeOff/>}<span>{r.title}<small>{r.formula}{r.dc&&' · CD '+r.dc}</small></span></button>
+          <><button onClick={()=>{remember(undefined);load(r)}}>{r.secret&&<EyeOff/>}<span>{r.title}<small>{r.formula}{r.dc&&' · CD '+r.dc}</small></span></button>
           <button type="button" aria-pressed={!!r.pinned} title={r.pinned?'Desafixar fórmula':'Fixar fórmula'} onClick={()=>pin(r)}><Pin/></button>
-          <button title="Editar fórmula" onClick={()=>{load(r);edit(r.title);name(r.title);}}><Feather/></button>
+          <button title="Editar fórmula" onClick={()=>{remember(undefined);load(r);edit(r.title);name(r.title);}}><Feather/></button>
           <button title="Retirar fórmula" onClick={()=>confirm(r.title)}><Trash2/></button></>}
       </div>)}
     </section>}

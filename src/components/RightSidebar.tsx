@@ -42,7 +42,7 @@ import { searchText } from '../utils/searchText';
 import { maskHiddenNameForRole, maskHiddenNamesInText, } from '../shared/rulesEngine';
 import { CombatLogEntry } from '../shared/types';
 import {RollArchive,RollFaces} from './RollArchive';
-import { DiceTray, type TrayDraft } from './DiceTray';
+import { type TrayDraft } from './DiceTray';
 import { OrnateFrame } from './OrnateFrame';
 
 interface RightSidebarProps {
@@ -752,8 +752,8 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
         {/* TAB 2: DICE TRAY & ROLL HISTORY */}
         {activeTab === 'dice' && (
           <RollArchive key={trayKey} campaign={campaign} role={role}
-            tray={<DiceTray key={trayKey} storageKey={trayKey} draft={trayDraft}/>}>
-            {visibleLogs=><>
+            storageKey={trayKey} draft={trayDraft}>
+            {(visibleLogs,reuse)=><>
               {visibleLogs.map((entry) => {
                 const isHeal = entry.damageType?.toLowerCase() === 'cura';
                 return (
@@ -895,7 +895,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                       );
                     })()}
 
-                    <RollFaces entry={entry} title={maskHiddenNamesInText(entry.title,role,campaign)}/>
+                    <RollFaces reuse={reuse} entry={entry} title={maskHiddenNamesInText(entry.title,role,campaign)}/>
                     {entry.damageTotal &&
                       entry.damageTotal > 0 &&
                       entry.targetTokenId &&

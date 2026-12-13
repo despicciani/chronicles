@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.140').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.141').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -1655,10 +1655,35 @@ app.whenReady().then(async () => {
     assert.equal(await run("document.querySelectorAll('.archive-pool [data-discarded=true]').length"),1);
     for(let i=0;i<5;i++){await w.webContents.capturePage();await wait(160)}
     const rect=await run("(()=>{const r=document.querySelector('.session-chronicle').getBoundingClientRect();return {x:Math.floor(r.left),y:Math.floor(r.top),width:Math.ceil(r.width),height:Math.ceil(r.height)}})()");
-    fs.writeFileSync('release/previews/archive140.png',(await w.webContents.capturePage(rect)).toPNG());
+    fs.writeFileSync('release/previews/archive141.png',(await w.webContents.capturePage(rect)).toPNG());
     await hit(player,'.archive-controls button');
     assert.equal(await run("document.querySelector('.v-tray form input').value"),'2d6 + 4');
-    console.log('PASS archive, privacy, draft and discarded dice');return;
+    await hit(player,'.archive-controls button');
+    await hit(player,'.archive-faces button');
+    const count=await run('table.campaign.rollLog.length');
+    await hit(player,'.archive-use');
+    assert.equal(await run("document.querySelector('.v-tray form input').value"),'1d20 + 3');
+    assert.equal(await run("document.querySelector('.v-dice-config input').value"),'14');
+    for(let i=0;i<5;i++){await w.webContents.capturePage();await wait(160)}
+    fs.writeFileSync('release/previews/reuse141.png',(await w.webContents.capturePage(rect)).toPNG());
+    await hit(player,'.tray-return button');
+    assert.equal(await run("document.querySelector('.v-tray form input').value"),'2d6 + 4');
+    assert.equal(await run("document.querySelector('.v-dice-config input').value"),'');
+    assert.equal(await run('table.campaign.rollLog.length'),count);
+    await hit(player,'[aria-label="Guardar fórmula"]');
+    await type('.v-dice-save input','Minha rolagem');
+    await hit(player,'.archive-controls button');
+    await hit(player,'.archive-faces button');
+    await hit(player,'.archive-use');
+    await hit(player,'.tray-return button');
+    assert.equal(await run("document.querySelector('.v-dice-save input').value"),'Minha rolagem');
+    await gm.run('table.setSecretRoll(false)');
+    await hit(gm,'.archive-faces button');
+    await hit(gm,'.archive-use');
+    assert.equal(await gm.run("table.secretRoll"),true);
+    await hit(gm,'.tray-return button');
+    assert.equal(await gm.run("table.secretRoll"),true);
+    console.log('PASS archive, privacy, draft, discarded dice, reuse and undo');return;
   }
   if(process.argv.includes('--odds')){
     await gm.run("window.chatTest=true;window.watchMap=true;table.setSecretRoll(true)");

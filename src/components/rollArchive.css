@@ -16,8 +16,8 @@
 .archive-entry .font-mono-dice.text-\[10px\]{max-width:48%;overflow-wrap:anywhere}
 .archive-empty{display:grid;justify-items:center;gap:9px;padding:18px 0;color:#d6c4ab;font-size:13px}
 .archive-faces button{width:100%;padding:6px 0 1px;margin-top:6px;border-top:1px solid #b896582e;color:#d8bf95;font-size:12px}
-.archive-faces button svg:last-child{margin-left:auto}
-.archive-faces button[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.archive-faces>button svg:last-child{margin-left:auto}
+.archive-faces>button[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
 .archive-faces button:hover,.archive-controls button:hover{color:#ffe6ba}
 .archive-faces section{padding:9px 6px;margin-top:6px;border-radius:10px 3px;background:radial-gradient(ellipse at top,#333634,#121417);box-shadow:inset 0 0 0 1px #98744270}
 .archive-entry .font-extrabold{white-space:nowrap}
@@ -42,3 +42,11 @@
  .archive-faces button svg:last-child{transition:transform .2s}
  @keyframes archive-cast{from{transform:translateY(-4px) rotate(-7deg);opacity:0}}
 }
+
+.archive-faces .archive-use{justify-content:center;padding:7px 4px;background:linear-gradient(90deg,transparent,#56402478,transparent);border-block:1px solid #98744266;color:#f1d59f;font-weight:600}
+.archive-faces .archive-use:hover{background-color:#8c683b36}
+.tray-return{display:flex;align-items:center;gap:6px;padding:6px 4px 6px 9px;color:#f2d49d;background:linear-gradient(110deg,#50391f85,transparent);border-left:2px solid #ce9b53}
+.tray-return span{flex:1;font:600 15px Alegreya,Georgia,serif}
+.tray-return small{display:block;font:11px var(--font-ui);color:#c7b79f}
+.tray-return button{padding:5px 3px;font-size:12px}
+@media(prefers-reduced-motion:no-preference){.tray-return{animation:archive-open .23s ease-out}}
