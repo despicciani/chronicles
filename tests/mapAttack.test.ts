@@ -130,3 +130,30 @@ test('NPC e monstro seguem alcance editado da arma e habilidade mesmo com cópia
     assert.equal(buildPendingAttackFromMonsterAttack({token,campaign,attack}).range,'1,5m');
   }
 });
+
+test('Machado e punho atingem o aro, sem atravessar o centro nem deixar transformação no próximo efeito',()=>{
+  const old=Object.getOwnPropertyDescriptor(globalThis,'Path2D');
+  if(!old)Object.defineProperty(globalThis,'Path2D',{value:class{},configurable:true});
+  try{
+    for(const melee of ['axe','fist'] as const)for(const outcome of [undefined,'miss','block'] as const){
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[-1,-1]]){
+        const anim=projectileAnimation({id:'teste',mapId:'p',fromX:4,fromY:4,toX:4+dx,toY:4+dy,kind:'slash',
+          targetSize:1,flightMs:360,melee,outcome},0);
+        for(const t of [30,180,340,360,418,580,anim.flightMs+anim.impactMs-1]){
+          let depth=0;
+          const positions:number[][]=[];
+          const pen=new Proxy({save:()=>depth++,restore:()=>depth--,translate:(x:number,y:number)=>positions.push([x,y])},{
+            get(target,key){return Reflect.get(target,key)??(()=>({addColorStop(){}}));}
+          });
+          paintProjectile(pen as unknown as CanvasRenderingContext2D,anim,t,48);
+          assert.equal(depth,0);
+          if(t===360){
+            const [x,y]=positions[0];
+            const radius=Math.hypot(x/48-4-dx,y/48-4-dy);
+            assert.ok(Math.abs(radius-(outcome==='miss'?.72:outcome==='block'?.45:.36))<.001);
+          }
+        }
+      }
+    }
+  }finally{if(!old)Reflect.deleteProperty(globalThis,'Path2D');}
+});

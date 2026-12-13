@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 165 · Machado e punho
+
+- No mapa, o machado ganha cabo inclinado, gume de prata, reflexo em movimento e um impacto que solta fagulhas. O punho usa uma manopla articulada, com arrancada curta, compressão e duas ondas de ar.
+- Os golpes acertam perto do aro do alvo e recuam após o contato. O bloqueio devolve o golpe e o erro passa ao lado. Os efeitos elementais continuam no acerto.
+- Para rever em câmera lenta, abra **Ctrl+K → Teatro de golpes**, escolha o ensaio no mapa e arraste a barra do tempo.
+
 ## Vigília 164 · Empurrar
 
 - Passe o mouse sobre um alvo adjacente para ver a direção e o destino. Clique para fixar, confira o terreno e use **Rolar Atletismo**. Esc cancela sem custo.

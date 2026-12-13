@@ -1,5 +1,6 @@
 import type { MapProjectileVfx, ProjectileVfxKind } from '../../shared/types';
 import { elementalBurst, metalImpact, spellFlight, light } from './combatLight';
+import {heavyFigure,heavyImpact} from './heavyContact';
 import { meleeFigure, shotFigure } from './strikeSilhouettes';
 import { drawSupportImpact } from './drawSupportImpact';
 export interface ActiveAnim {
@@ -129,7 +130,9 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
   const side = seed % 2 ? 1 : -1;
   const targetPx = (proj.targetSize || 1) * cellPx;
   const miss = proj.outcome === 'miss' ? side * targetPx * 0.72 : 0;
-  const stop = proj.outcome === 'block' ? targetPx * 0.45 : 0;
+  const heavy=strike.kind==='slash'&&(strike.melee==='axe'||strike.melee==='fist')?strike.melee:undefined;
+  const stop = proj.outcome === 'block' ? targetPx * 0.45 :
+    heavy&&!proj.outcome?targetPx*.36:0;
   const x2 = proj.toX * cellPx - Math.sin(incoming) * miss - Math.cos(incoming) * stop;
   const y2 = proj.toY * cellPx + Math.cos(incoming) * miss - Math.sin(incoming) * stop;
   const dx = x2 - x1;
@@ -151,9 +154,16 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
   }
 
   // Keep the same silhouette through contact, a glancing miss and a rebound.
-  const recovery=strike.outcome?impactMs:180;
+  const recovery=heavy?Math.min(impactMs,strike.outcome==='block'?290:225):strike.outcome?impactMs:180;
   const after=Math.max(0,(elapsed-flightMs)/recovery);
-  if (strike.kind==='slash' && after<1) {
+  if(heavy&&after<1){
+    ctx.save();
+    ctx.translate(x2,y2);ctx.rotate(incoming);ctx.scale(cellPx,cellPx);
+    heavyFigure(ctx,heavy,Math.min(1,Math.max(0,elapsed/flightMs)),after,incoming,
+      strike.outcome==='block',strike.outcome==='miss');
+    ctx.restore();
+    if(elapsed<flightMs){ctx.restore();return;}
+  }else if (strike.kind==='slash' && after<1) {
     const flight=Math.min(1,Math.max(0,elapsed/flightMs));
     const blocked=strike.outcome==='block';
     const tip=strike.outcome==='miss' ? -1.1+1.45*flight+.83*after :
@@ -329,6 +339,11 @@ export function paintProjectile(ctx: CanvasRenderingContext2D, anim: ActiveAnim,
       ctx.fillStyle = orbGrad;
       ctx.fill();
     }
+  } else if(heavy&&proj.kind==='slash'&&proj.outcome!=='miss'){
+    ctx.translate(x2,y2);ctx.rotate(incoming);
+    const size=cellPx*(proj.isCrit?1.32:1);
+    ctx.scale(size,size);
+    heavyImpact(ctx,heavy,(elapsed-flightMs)/impactMs,seed,proj.outcome==='block');
   } else if (proj.outcome) {
     if (proj.outcome === 'block') {
       const progress = (elapsed - flightMs) / impactMs;
