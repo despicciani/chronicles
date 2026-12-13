@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.102').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.103').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -147,6 +147,18 @@ app.whenReady().then(async () => {
     await click('.voice-recall>button');
     await until(()=>run("document.querySelectorAll('.voice-recall li').length===2"),'recent lines');
     await shot('voices102');
+    await click('.voice-recall li:first-child [title^="Guardar fala"]');
+    await click('.voice-recall .recall-saved');
+    await until(()=>run("document.querySelector('.clue-voice')?.textContent.includes('A saída fica atrás do altar.')"),'saved voice');
+    await click('.clue-quotes');
+    await run("(()=>{const el=document.querySelector('.v-evidence textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,'Levar uma tocha e procurar marcas na pedra.');el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+    await wait(180);await shot('quote103');
+    for(const [query,count] of [['taverna',0],['cripta',1],['saida',1]]){
+      await run("(()=>{const el=document.querySelector('.v-pages aside input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,"+JSON.stringify(query)+");el.dispatchEvent(new Event('input',{bubbles:true}))})()");
+      await until(()=>run("document.querySelectorAll('.v-pages nav button').length==="+count),'clue search '+query);
+    }
+    await click('.v-journey header button');
+    await click('.voice-recall>button');
     const search=async value=>{
       await run("(()=>{const el=document.querySelector('.voice-recall input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,"+JSON.stringify(value)+");el.dispatchEvent(new Event('input',{bubbles:true}))})()");await wait(130)
     };
@@ -164,11 +176,22 @@ app.whenReady().then(async () => {
     assert.equal(await run("document.querySelectorAll('.voice-recall li').length"),2);
     await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id.startsWith('wave-')?{...t,hideNameFromPlayers:true}:t)}))}))");
     await until(()=>run("document.querySelector('.voice-recall li:last-child strong')?.textContent==='???'"),'mask historical name');
+    await click('.voice-recall li:last-child [title^="Guardar fala"]');
+    await click('.voice-recall li:last-child .recall-saved');
+    await until(()=>run("document.querySelector('.clue-voice figcaption')?.textContent.includes('???')"),'masked quote');
+    await click('.v-journey header button');await click('.voice-recall>button');
     await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id.startsWith('wave-')?{...t,isHidden:true}:t)}))}))");
     await until(()=>run("document.querySelectorAll('.voice-recall li').length===1"),'hidden speaker');
     await click('.voice-recall footer button');await click('.voice-recall footer button:last-child');
     assert.equal(await run("!!document.querySelector('.voice-recall')"),false);
     assert.ok(await gm.run("!!document.querySelector('.voice-recall')"));
+    const evidence="JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith('vigilia-fieldbook-')))||'{}').evidence||[]";
+    const saved=await run(evidence);
+    assert.equal(saved.length,2);
+    assert.ok(!JSON.stringify(saved).includes('Esqueleto'));
+    assert.ok(saved[1].note.includes('tocha'));
+    assert.equal((await gm.run(evidence)).length,0);
+    console.log('PASS private quotes, masked identity, note survives clearing recent speech');
     console.log('PASS local speech recall, masking, fog-safe locate, search, expiry, return and clear');
     console.log('PASS hidden wave, private saved line, second speaker, postponement and double click');return;
   }

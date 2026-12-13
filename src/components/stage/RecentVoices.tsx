@@ -1,5 +1,6 @@
 import {useLayoutEffect,useEffect,useRef,useState} from 'react';
-import {MessagesSquare,MapPin,Search,X} from 'lucide-react';
+import {useVoiceBookmarks} from '../FieldBook';
+import {BookMarked,BookmarkPlus,MessagesSquare,MapPin,Search,X} from 'lucide-react';
 import {searchText} from '../../utils/searchText';
 import type {MapToken,TokenSpeechEvent} from '../../shared/types';
 import {recentSpeech,voiceHistoryLimit} from '../../shared/speech';
@@ -7,6 +8,7 @@ import './recent-voices.css';
 
 type Row=Pick<TokenSpeechEvent,'id'|'tokenId'|'speakerName'|'text'|'createdAt'> & {source:string};
 type Props={
+  place:string;
   lines:TokenSpeechEvent[];
   resolve:(id:string)=>{token:MapToken;masked:boolean}|undefined;
   visit:(token:MapToken)=>void;
@@ -14,9 +16,10 @@ type Props={
 const identity=(t:MapToken)=>JSON.stringify([t.type,t.referenceId]);
 const time=new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit'});
 
-export function RecentVoices({lines,resolve,visit}:Props){
+export function RecentVoices({lines,resolve,visit,place}:Props){
   const [rows,setRows]=useState<Row[]>([]);
   const [open,toggle]=useState(false);
+  const bookmarks=useVoiceBookmarks(open);
   const [query,find]=useState('');
   const [confirm,ask]=useState(false);
   const root=useRef<HTMLDivElement>(null);
@@ -70,7 +73,7 @@ export function RecentVoices({lines,resolve,visit}:Props){
     if(!lookup.has(row.tokenId))lookup.set(row.tokenId,resolve(row.tokenId));
     const who=lookup.get(row.tokenId);
     if(!who||row.source!==identity(who.token))return [];
-    return [{...row,token:who.token,speakerName:who.masked?'???':row.speakerName}];
+    return [{...row,bookmark:'voice-'+row.id,token:who.token,speakerName:who.masked?'???':row.speakerName}];
   });
   if(!visible.length&&!open)return null;
   const needle=searchText(query);
@@ -83,10 +86,19 @@ export function RecentVoices({lines,resolve,visit}:Props){
       <label><Search size={14}/><input autoFocus type="search" placeholder="Buscar personagem ou fala" aria-label="Buscar personagem ou fala" value={query} onChange={e=>find(e.target.value)}/></label>
       <ol>{matches.map(line=><li key={line.id}>
         <div><strong>{line.speakerName}</strong><time>{time.format(line.createdAt)}</time>
-          <button title={'Localizar '+line.speakerName} onClick={()=>{visit(line.token);close()}}><MapPin size={14}/></button></div>
+          <button title={'Localizar '+line.speakerName} onClick={()=>{visit(line.token);close()}}><MapPin size={14}/></button>
+          {bookmarks.stored.has(line.bookmark)?
+            <button className="recall-saved" title="Abrir em Minhas pistas" onClick={()=>{
+              close();window.dispatchEvent(new CustomEvent('vigilia:inspect-clue',{detail:line.bookmark}));
+            }}><BookMarked size={15}/></button>:
+            <button title="Guardar fala nas minhas pistas" onClick={()=>bookmarks.keep(line.bookmark,line.speakerName,line.text||'',place,line.createdAt)}>
+              <BookmarkPlus size={15}/>
+            </button>}
+        </div>
         <p>{line.text}</p>
       </li>)}</ol>
       {!matches.length&&<p role="status">{needle?'Nenhuma fala encontrada.':'Nenhuma fala visível.'}</p>}
+      {bookmarks.error&&<p role="alert">{bookmarks.error}</p>}
       <footer>{confirm?<><button onClick={()=>ask(false)}>Cancelar</button>
         <button onClick={()=>{setRows([]);close()}}>Limpar só para mim</button></>:<>
         <span>Últimas {voiceHistoryLimit} falas · Só neste mapa</span><button disabled={!rows.length} onClick={()=>ask(true)}>Limpar</button></>}</footer>

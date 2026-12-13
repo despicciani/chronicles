@@ -4282,7 +4282,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         </div>
 
         <div className="rpg-rail rounded-md h-8 px-1 flex items-center gap-0.5">
-          <RecentVoices key={JSON.stringify([campaign.id,activeMap.id,role,myCharacter?.id])} lines={visibleVoices}
+          <RecentVoices place={activeMap.name} key={JSON.stringify([campaign.id,activeMap.id,role,myCharacter?.id])} lines={visibleVoices}
             resolve={id=>{
               const token=activeMap.tokens.find(t=>t.id===id);
               if(!token||!visibleTarget(token))return;

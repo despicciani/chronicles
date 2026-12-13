@@ -1,11 +1,11 @@
-import {useState, useSyncExternalStore} from 'react';
-import {BookMarked, Check, Compass, Feather, LockKeyhole, Search, Trash2, X} from 'lucide-react';
+import {useMemo, useState, useSyncExternalStore} from 'react';
+import {MapPin,Quote,BookMarked, Check, Compass, Feather, LockKeyhole, Search, Trash2, X} from 'lucide-react';
 import type {HandoutPayload,QuestEntry} from '../shared/types';
 import {useCampaignFields} from '../context/campaign/useCampaign';
 import {searchText} from '../utils/searchText';
 import {ClueArtifact} from './ClueArtifact';
 
-type Evidence={clue:HandoutPayload;note:string;quest?:string;saved:number};
+type Evidence={place?:string;clue:HandoutPayload;note:string;quest?:string;saved:number};
 type PersonalBook={evidence:Evidence[];tracking?:string};
 const event='vigilia:fieldbook';
 function subscribe(render:()=>void) {
@@ -13,18 +13,19 @@ function subscribe(render:()=>void) {
   window.addEventListener('storage',render);
   return ()=>{window.removeEventListener(event,render);window.removeEventListener('storage',render);};
 }
-function useBook(){
+function useBook(enabled=true){
   const {campaign,role,myPlayerId,myCharacter}=useCampaignFields('campaign','role','myPlayerId','myCharacter');
   const key='vigilia-fieldbook-'+JSON.stringify([campaign.id,role,myPlayerId,role==='gm'?null:myCharacter?.id]);
   const [error,setError]=useState('');
-  const raw=useSyncExternalStore(subscribe,()=>{try{return localStorage.getItem(key);}catch{return null;}});
+  const raw=useSyncExternalStore(subscribe,()=>{if(!enabled)return null;try{return localStorage.getItem(key);}catch{return null;}});
   const read=(value:string|null):PersonalBook=>{
     const result=value?JSON.parse(value):{evidence:[]};
     if(!Array.isArray(result.evidence))throw Error('invalid');
     return result;
   };
-  let book:PersonalBook;
-  try {book=read(raw);} catch {book={evidence:[]};}
+  const book=useMemo<PersonalBook>(()=>{
+    try {return read(raw);} catch {return {evidence:[]};}
+  },[raw]);
   function save(change:(previous:PersonalBook)=>PersonalBook) {
     try {
       localStorage.setItem(key,JSON.stringify(change(read(localStorage.getItem(key)))));
@@ -34,6 +35,16 @@ function useBook(){
     } catch {setError('Não foi possível salvar no dispositivo. Confira o espaço disponível.');return false;}
   }
   return {book,save,error};
+}
+
+export function useVoiceBookmarks(enabled:boolean){
+  const {book,save,error}=useBook(enabled);
+  function keep(id:string,who:string,text:string,place:string,createdAt:number){
+    const clue={id,title:who,text,sentAt:new Date(createdAt).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
+    return save(prev=>prev.evidence.some(e=>e.clue.id===id)?prev:
+      {...prev,evidence:[{clue,place,note:'',saved:createdAt},...prev.evidence]});
+  }
+  return {stored:new Set(book.evidence.map(e=>e.clue.id)),keep,error};
 }
 
 export function SaveClue({clue}:{clue:HandoutPayload}){
@@ -74,15 +85,16 @@ export function QuestCompass({open}:{open:(id:string)=>void}){
   </aside>;
 }
 
-export function FieldBook({close}:{close:()=>void}){
+export function FieldBook({close,initial}:{close:()=>void;initial?:string}){
   const {campaign,resolveAssetUrl}=useCampaignFields('campaign','resolveAssetUrl');
   const {book,save,error}=useBook();
   const [term,search]=useState('');
-  const [id,select]=useState('');
+  const [id,select]=useState(initial||'');
+  const [voices,onlyVoices]=useState(false);
   const [quest,filter]=useState('');
   const [discard,confirm]=useState('');
   const quests=campaign.questLog||[];
-  const rows=book.evidence.filter(e=>(!quest||e.quest===quest)&&searchText([e.clue.title,e.clue.text].join(' ')).includes(searchText(term)));
+  const rows=book.evidence.filter(e=>(!voices||e.place)&&(!quest||e.quest===quest)&&searchText([e.clue.title,e.clue.text,e.place].join(' ')).includes(searchText(term)));
   const row=rows.find(e=>e.clue.id===id)||rows[0];
   const item=row?.clue;
   const update=(patch:Partial<Evidence>)=>save(prev=>({...prev,evidence:prev.evidence.map(e=>e.clue.id===item.id?{...e,...patch}:e)}));
@@ -90,19 +102,24 @@ export function FieldBook({close}:{close:()=>void}){
     <header><BookMarked/>Minhas pistas<button aria-label="Fechar" onClick={close}><X/></button></header>
     <div className="v-pages">
       <aside>
-        <label className="v-line"><Search/><input aria-label="Buscar pista" placeholder="Título ou texto da pista" value={term} onChange={e=>search(e.target.value)}/></label>
+        <label className="v-line"><Search/><input aria-label="Buscar pista" placeholder="Nome, lugar ou texto" value={term} onChange={e=>search(e.target.value)}/></label>
         <select aria-label="Filtrar por missão" value={quest} onChange={e=>filter(e.target.value)}>
           <option value="">Todas as missões</option>
           {quests.map(q=><option key={q.id} value={q.id}>{q.title}</option>)}
         </select>
+        {(voices||book.evidence.some(e=>e.place))&&<button type="button" className="clue-quotes" aria-pressed={voices} onClick={()=>onlyVoices(!voices)}><Quote/>Só falas guardadas</button>}
         <small>Somente neste computador · {rows.length}</small>
         <nav>{rows.map(e=><button key={e.clue.id} aria-current={item?.id===e.clue.id} onClick={()=>{select(e.clue.id);confirm('');}}>
-          {e.clue.recipientCharacterIds?.length||e.clue.targetPlayerName?<LockKeyhole/>:<Feather/>}
-          <span>{e.clue.title||'Pista sem título'}<small>{new Date(e.saved).toLocaleDateString('pt-BR')} · {e.clue.sentAt}</small></span>
+          {e.place?<Quote/>:e.clue.recipientCharacterIds?.length||e.clue.targetPlayerName?<LockKeyhole/>:<Feather/>}
+          <span>{e.clue.title||'Pista sem título'}{e.place&&<small>{e.clue.text?.slice(0,56)}{(e.clue.text?.length??0)>56?'…':''}</small>}<small>{new Date(e.saved).toLocaleDateString('pt-BR')} · {e.clue.sentAt}</small></span>
         </button>)}</nav>
       </aside>
       <article key={item?.id} className="v-evidence">
-        {item?<><ClueArtifact {...item} imageUrl={resolveAssetUrl(item.imageUrl)}/>
+        {item?<>{row.place?<figure className="clue-voice">
+            <figcaption><Quote/> {item.title}</figcaption>
+            <blockquote>{item.text}</blockquote>
+            <div><MapPin/>{row.place} · {new Date(row.saved).toLocaleDateString('pt-BR')} · {item.sentAt}</div>
+          </figure>:<ClueArtifact {...item} imageUrl={resolveAssetUrl(item.imageUrl)}/>}
           <label>Missão relacionada<select value={row.quest||''} onChange={e=>update({quest:e.target.value})}>
             <option value="">Sem vínculo</option>
             {quests.map(q=><option value={q.id} key={q.id}>{q.title}</option>)}

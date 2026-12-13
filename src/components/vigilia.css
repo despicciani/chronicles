@@ -518,3 +518,10 @@
   .reaction-rim {animation:reaction-trace 1.8s linear infinite}
   @keyframes reaction-trace {to{stroke-dashoffset:-18}}
 }
+
+.v-dialog .clue-quotes[aria-pressed=true]{border-color:#89b9a4;color:#a3d9c2;background:#1d322d}
+.clue-voice {padding:20px 22px;border-block:1px solid #aa8a5566;background:linear-gradient(120deg,#6146373b,#15161844);overflow-wrap:anywhere}
+.clue-voice figcaption,.clue-voice>div{display:flex;align-items:center;gap:8px}
+.clue-voice figcaption{font:600 19px var(--font-display);color:#eed19b}
+.clue-voice blockquote{font:italic 21px/1.45 Georgia,serif;white-space:pre-wrap;margin:18px 0 20px;color:#f4e7cd}
+.clue-voice>div {font:13px var(--font-ui);color:#c8b898}

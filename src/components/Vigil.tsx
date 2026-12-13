@@ -33,6 +33,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
   const {campaign,role,myPlayerId,activeCharacterId,myCharacter,strikeReels,sceneView,updateCampaign,viewedMapId,quickRollFormula,showTacticalAlert} =
     useCampaignFields('campaign','role','myPlayerId','activeCharacterId','myCharacter','strikeReels','sceneView','updateCampaign','viewedMapId','quickRollFormula','showTacticalAlert');
   const [objective,setObjective]=useState<string>();
+  const [clue,setClue]=useState<string>();
   const [memory,setMemory]=useState<string>();
   const [mode,setMode] = useState<'index'|'director'|'clock'|'journey'|'evidence'|'gallery'|'recap'|null>(null);
   const [focus,setFocus] = useState(false);
@@ -101,7 +102,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
   },[role,myCharacter?.id,viewedMapId]);
   function close() {
     dialog.current?.close();
-    setMode(null);
+    setClue(undefined);setMode(null);
     setTrail([]);
     setQuery('');
     setPage(undefined);
@@ -138,11 +139,16 @@ export function Vigil({open, chronicle, blocked}: Props) {
         setMode('index');
       }
     };
+    function inspect(event:Event){
+      if(blocked||mode||sceneView||document.querySelector('dialog[open]'))return;
+      setClue((event as CustomEvent<string>).detail);setMode('evidence');
+    }
+    window.addEventListener('vigilia:inspect-clue',inspect);
     const summon=()=>{ if (!blocked) setMode('index'); };
     window.addEventListener('keydown',keydown,true);
     window.addEventListener('vigilia:open',summon);
-    return ()=>{window.removeEventListener('keydown',keydown,true);window.removeEventListener('vigilia:open',summon);};
-  },[mode,blocked,focus,page,trail]);
+    return ()=>{window.removeEventListener('keydown',keydown,true);window.removeEventListener('vigilia:open',summon);window.removeEventListener('vigilia:inspect-clue',inspect);};
+  },[mode,blocked,focus,page,trail,sceneView]);
   useEffect(()=>{
     document.body.classList.toggle('v-focus',focus);
     return ()=>document.body.classList.remove('v-focus');
@@ -234,7 +240,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
     {sceneView && <LiveScene key={sceneView.id} scene={sceneView}/>}
     {mode && <dialog ref={dialog} data-modal-overlay="true" onKeyDown={e=>e.stopPropagation()} className="v-dialog" aria-label="Vigília" onCancel={close}
       onClick={event=>{if(event.target===dialog.current)close();}}>
-      {mode==='recap'&&gm?<Journey recap close={close}/>:mode==='gallery'?<StrikeGallery close={close} map={map} recent={strikeReels}/>:mode==='evidence'?<FieldBook close={close}/>:mode==='journey'?<Journey objective={objective} close={close} initial={memory}/> : mode==='clock' && map && gm ? <ClockDesk key={map.id} map={map} clocks={clocks} close={close}/> : mode==='director' && gm ? <Director close={close}/> :
+      {mode==='recap'&&gm?<Journey recap close={close}/>:mode==='gallery'?<StrikeGallery close={close} map={map} recent={strikeReels}/>:mode==='evidence'?<FieldBook close={close} initial={clue}/>:mode==='journey'?<Journey objective={objective} close={close} initial={memory}/> : mode==='clock' && map && gm ? <ClockDesk key={map.id} map={map} clocks={clocks} close={close}/> : mode==='director' && gm ? <Director close={close}/> :
         <section className="v-index">
           {ruleId ? <RuleReference key={ruleId} id={ruleId} rules={rules} back={back} close={close}
             depth={trail.length} visit={next=>setTrail(stack=>next===page?.rule?[]:stack.includes(next)?stack.slice(0,stack.indexOf(next)+1):[...stack,next])}

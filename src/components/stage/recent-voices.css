@@ -13,3 +13,6 @@
 .voice-recall p{margin:2px 0 6px;white-space:pre-wrap;font:15px/1.35 Georgia,serif}
 .voice-recall :is(footer,time){font-size:11px;color:#beaf98}
 .voice-recall footer{justify-content:space-between;padding-top:6px}
+
+.voice-recall .recall-saved{color:#99d6bf;background:#30615038;border-radius:50%}
+.voice-recall [role=alert]{color:#f7b19e}
