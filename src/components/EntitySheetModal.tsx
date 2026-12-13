@@ -1,3 +1,4 @@
+import {CreatureConditions} from './CreatureConditions';
 import {CreatureStatInput,CreatureVitals,NpcManaField} from './CreatureVitals';
 import {DamageTypeOptions} from './DamageTypeOptions';
 import {AttackRangeField} from './AttackRangeField';
@@ -439,6 +440,7 @@ export const EntitySheetHost: React.FC = () => {
                 {target.tokenId && (origin
                   ? <CreatureVitals key={origin.id} token={origin} scope={target} baseDefense={monster?.defense??npc?.defense??11}/>
                   : <p role="status">Este token saiu do mapa. A ficha geral continua disponível.</p>)}
+                {origin && target.tokenId && canEdit && <CreatureConditions key={campaign.activeMapId+origin.id} token={origin}/>}
                 <div className="creature-model-heading"><strong>Ficha geral</strong>
                   <span>Nome, atributos, PV máximos e CA valem para todas as cópias.{npc?' A mana é compartilhada.':''}</span>
                 </div>
@@ -730,7 +732,7 @@ export const EntitySheetHost: React.FC = () => {
                 </div>
 
                 {/* Active Conditions on Map Token(s) for NPCs & Monsters */}
-                {(() => {
+                {(!target.tokenId || !canEdit) && (() => {
                   const activeMap =
                     campaign.maps.find((m) => m.id === campaign.activeMapId) || campaign.maps[0];
                   const matchingTokens = (activeMap?.tokens || []).filter(

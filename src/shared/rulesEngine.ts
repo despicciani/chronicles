@@ -1390,14 +1390,9 @@ export function syncCampaignDerivedCharacterStats(
         )
       : nextCharacters;
 
-  const allNextTokensById = new Map<string, MapToken>();
-  nextMaps.forEach((m) => {
-    (m.tokens || []).forEach((t) => allNextTokensById.set(t.id, t));
-  });
-  const allPrevTokensById = new Map<string, MapToken>();
-  (prevCamp?.maps || []).forEach((m) => {
-    (m.tokens || []).forEach((t) => allPrevTokensById.set(t.id, t));
-  });
+  // Combat belongs to the active map. A copied map may reuse token IDs.
+  const allNextTokensById = new Map(nextMaps.find(m=>m.id===camp.activeMapId)?.tokens?.map(t=>[t.id,t]));
+  const allPrevTokensById = new Map(prevCamp?.maps?.find(m=>m.id===prevCamp.activeMapId)?.tokens?.map(t=>[t.id,t]));
   const condByNormalizedName = new Map<string, string>();
   (camp.compendium.conditions || []).forEach((cd) => {
     condByNormalizedName.set(cd.name.trim().toLowerCase(), cd.id);

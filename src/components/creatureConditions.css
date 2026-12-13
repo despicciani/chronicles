@@ -1,0 +1,18 @@
+.creature-conditions {border-block:1px solid #91714970;padding:6px 14px;background:linear-gradient(95deg,#282220aa,#141515);color:#dac9ae;font-size:12px}
+.creature-conditions summary {cursor:pointer;padding:6px 0;color:#ecd3a6;font:600 15px var(--font-display,Georgia)}
+.creature-conditions summary span {float:right;font:12px var(--font-body,Georgia);color:#ccb28a}
+.cc-picker,.cc-active,.cc-options,.cc-clock,.cc-picker label,.creature-conditions button {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cc-active {padding:5px 0;border-bottom:1px solid #a681502f}
+.cc-active strong {font-size:14px;color:#f1dfbc;margin-right:auto}
+.creature-conditions button,.cc-picker label {border:1px solid transparent;padding:5px 8px;border-radius:5px}
+.creature-conditions button {cursor:pointer;color:#e1c99e}
+.creature-conditions .cc-end {color:#eca899}
+.cc-clock {font-variant-numeric:tabular-nums;color:#aed3d1}
+.cc-clock button,.cc-options button,.cc-picker label {border-color:#a186592e;background:#0a0c0d70}
+.creature-conditions button:is(:hover,:focus-visible,[aria-pressed=true]):enabled {border-color:#b59860;background:#a37a3833;color:#fff0c9}
+.creature-conditions button:disabled {opacity:.4;cursor:default}
+.cc-picker label:first-child {flex:1;min-width:135px;flex-wrap:nowrap}
+.cc-picker input {background:none;border:0;color:#f0e4cd;min-width:0;width:100%;padding:2px}
+.cc-picker input[type=number] {width:52px}
+.creature-conditions p {color:#b5ac9f;margin:7px 0}
+.cc-options {max-height:155px;overflow:auto;padding-bottom:5px}

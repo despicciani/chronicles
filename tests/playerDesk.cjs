@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.84').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.85').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -2214,9 +2214,29 @@ app.whenReady().then(async () => {
     await gm.run("document.querySelector('.token-adjust button:nth-of-type(2)').click()");
     await until(()=>run(pair+"[1].hp==="+initial[1]),'healing exact copy');
     console.log('PASS HP drafts, clipping warning, AC, damage log and healing scoped to exact NPC');
+    await gm.run("document.querySelector('.creature-conditions summary').click()");
     await gm.run(ctrl('Caído')+'.click()');
     for(const client of [gm,player])await until(()=>client.run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.filter(t=>t.referenceId==='seer'&&t.activeConditionIds.includes('cond-caido')).map(t=>t.id).join()==='seer2'"),'condition scoped to seer2');
+    const cc=label=>gm.run("[...document.querySelectorAll('.creature-conditions button')].find(b=>b.ariaLabel==='"+label+"').click()");
+    await cc('Encerrar Caído');
+    await gm.run("table.startCombatFromMap({forceReroll:true})");
+    await until(()=>gm.run("!!document.querySelector('.cc-picker input[type=number]')"),'seer initiative');
+    await field('Duração em rodadas',2);
     await gm.run(ctrl('Caído')+'.click()');
+    const timer="table.campaign.combat.combatants.find(c=>c.tokenId==='seer2')?.effects.find(e=>e.conditionId==='cond-caido')?.remainingRounds";
+    await until(()=>run(timer+"===2"),'two rounds');
+    await cc('Estender Caído');
+    await until(()=>run(timer+"===3"),'extended duration');
+    assert.equal(await run(pair+"[0].activeConditionIds.includes('cond-caido')"),false);
+    await gm.run("document.querySelector('.creature-conditions').scrollIntoView({block:'center'})");
+    for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(230)}
+    fs.writeFileSync('release/previews/conditions85.png',(await gm.w.webContents.capturePage()).toPNG());
+    await cc('Tirar prazo de Caído');
+    await until(()=>run(timer+"===undefined && "+pair+"[1].activeConditionIds.includes('cond-caido')"),'permanent condition');
+    await cc('Encerrar Caído');
+    await until(()=>run(pair+"[1].activeConditionIds.length===0"),'condition removed');
+    await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,active:false}}))");
+    console.log('PASS individual condition duration, extension, permanent and removal');
     await gm.run(ctrl('Ataques & Poderes')+'.click()');
     await until(()=>gm.run("!!document.querySelector('.repertoire-actions')"),'repertoire');
     for(let i=0;i<4;i++){await gm.w.webContents.capturePage();await wait(230)}
