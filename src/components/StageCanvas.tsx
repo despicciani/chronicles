@@ -17,6 +17,8 @@ import { NpcSkillButton } from './NpcSkillButton';
 import { creatureAbility, npcMana, npcSkillManaCost } from '../shared/npcMana';
 import { SelectionFaces, TokenQuickActions } from './stage/TokenCommands';
 import { HeroRadar, locateRadarHero } from './stage/HeroRadar';
+import { ReactionAim, ReactionHint } from './stage/ReactionAim';
+import { terrainReaction, tokenCells } from '../shared/terrainReaction';
 import { groundSurface, surfaceFormula } from '../shared/groundSurface';
 import { SurfaceLayer, SurfaceHint } from './stage/SurfaceLayer';
 import { LandingAim, previewLanding } from './stage/LandingAim';
@@ -124,7 +126,7 @@ import {
   getMonsterWoundStatus,
   getToken3DDistance,
   getTokenFaction,
-  areaPlacement, getCastAreaTargets,
+  areaPlacement, getCastAreaTargets, getSpellAreaCells,
   templateLineWidth,
   areTokensAllied,
   getTokenPassivePerception,
@@ -2458,6 +2460,15 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   const areaTargets = new Map<string, string>();
   const exposed = new Map<string, string>();
   let blockedArea = '';
+  let reaction:ReturnType<typeof terrainReaction>;
+  const canReact = !aimingHeal && pendingAttackChoice?.damageType &&
+    (pendingAttackChoice.createsSurface || activeMap.elementalSurfaces);
+  const reactionIds = new Set<string>();
+  function warnAlly(t:MapToken) {
+    if (!caster || (caster.id!==t.id && !areTokensAllied(caster,t,campaign.npcs))) return;
+    const self = role === 'player' && t.type === 'character' && myCharacter?.id === t.referenceId;
+    exposed.set(t.id, self ? 'Você' : maskHiddenNameForRole(t.name, role, campaign, t.id));
+  }
   if (pendingAttackChoice?.aoeShape && aoeAimPos) {
     const {radiusSquares:radius} = castAreaSize(pendingAttackChoice, sqMeters);
     // A combined spell resolves after the caster has moved, even for a blast at departure.
@@ -2476,11 +2487,29 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       const relation = caster && (caster.id === t.id || areTokensAllied(caster, t, campaign.npcs)) ? 'ally'
         : caster && isTokenHostileTo(caster, t, campaign.npcs) ? 'enemy' : 'neutral';
       areaTargets.set(t.id, relation);
-      if (damaging && relation === 'ally') {
-        const self = role === 'player' && t.type === 'character' && myCharacter?.id === t.referenceId;
-        exposed.set(t.id, self ? 'Você' : maskHiddenNameForRole(t.name, role, campaign, t.id));
+      if (damaging && relation === 'ally') warnAlly(t);
+    }
+    if (!blockedArea && canReact) {
+      const seeds = getSpellAreaCells(areaMap, pendingAttackChoice.aoeShape, aoeAimPos.x, aoeAimPos.y,
+        radius, areaAngle, effectiveTerrainForDarkness, effectiveWallMetaForDarkness);
+      reaction = terrainReaction(areaMap, seeds, pendingAttackChoice.damageType, surfaceVisible, pendingAttackChoice.createsSurface);
+    }
+  } else if (canReact && caster && pendingAttackChoice?.damageFormula && !choosingDestination &&
+             !pendingAttackChoice.aoeShape && hoveredTokenId && caster.id!==hoveredTokenId) {
+    const target = activeMap.tokens.find(t => t.id===hoveredTokenId);
+    if (target && visibleTarget(target)) {
+      const reach = duelReach(caster,target,pendingAttackChoice,sqMeters);
+      const ranged = rangedAttack(pendingAttackChoice.range,pendingAttackChoice.actionTitle,
+        reach.distance.squares3D,!!pendingAttackChoice.opportunityId);
+      if (reach.within && !evaluateLineOfSightAndCover(activeMap,caster,target,ranged).blockedByWall) {
+        reaction = terrainReaction(activeMap,tokenCells(target),pendingAttackChoice.damageType,surfaceVisible);
       }
     }
+  }
+  for (const token of reaction?.tokens || []) {
+    if (!visibleTarget(token)) continue;
+    reactionIds.add(token.id);
+    warnAlly(token);
   }
   const aimNames = pendingAttackChoice && !choosingDestination ? activeMap.tokens.filter(t => {
     if (pendingAttackChoice.aoeShape) return areaTargets.has(t.id);
@@ -4342,6 +4371,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       </div>
 
       {pendingAttackChoice && <TargetingGuide
+        reaction={reaction && <ReactionHint combo={reaction.combo} count={reactionIds.size}/>}
         terrain={landingSurface && <SurfaceHint kind={landingSurface} config={activeMap.surfaceConfig} teleport={!landing?.jumping}/>}
         landing={landing} placed={!!aimPoint} angle={aimAngle} action={pendingAttackChoice} squareMeters={sqMeters} targets={aimNames} relations={[...areaTargets.values()]} exposed={[...exposed.values()]} blocked={blockedArea}
         icon={aimingAbility && <AbilityIcon ability={aimingAbility} resolveAssetUrl={resolveAssetUrl} size={26}/>}
@@ -4995,6 +5025,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   />
                 )}
 
+                {reaction && <ReactionAim combo={reaction.combo} unit={cellPx}/>}
                 <SurfaceLayer cells={activeMap.elementalSurfaces} unit={cellPx}
                   fog={revealedFogSet} lit={role === 'gm' ? null : darknessLitCells}/>
 
@@ -6458,6 +6489,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   data-voice-anchor={tok.id}
                   data-visiting={visitingToken===tok.id?'yes':undefined}
                   data-own-hero={role==='player'&&myCharacter&&tok.type==='character'&&tok.referenceId===myCharacter.id?'yes':undefined}
+                  data-reaction-target={reactionIds.has(tok.id) && landing?.token.id!==tok.id ? 'true' : undefined}
                   data-area-target={areaTargets.get(tok.id)}
                   data-aiming={Boolean(pendingAttackChoice && !isOutOfPendingRange && (!pendingAtkToken || pendingAtkToken.id !== tok.id))}
                   className={`map-miniature absolute flex flex-col items-center justify-center ${

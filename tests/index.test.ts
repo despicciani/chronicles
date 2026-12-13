@@ -38,3 +38,4 @@ import './tableSearch.test';
 import './mapRoute.test';
 import './notebook.test';
 import './groundSurface.test';
+import './terrainReaction.test';

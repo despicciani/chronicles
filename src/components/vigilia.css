@@ -515,3 +515,16 @@
   @keyframes ground-shimmer {from{opacity:.35}to{opacity:.93}}
 }
 .trail-cost small {display:block;margin-top:2px;font:11px var(--font-ui);color:#e1cfb6}
+
+.reaction-hint {display:flex;align-items:flex-start;gap:6px;border-top:1px solid #a18e7255;
+  padding-top:5px;margin:5px 0;font:12px/1.35 var(--font-ui)}
+.reaction-hint svg {flex:none}
+.targeting-guide .reaction-hint small {display:block;color:#ddd1bb;font-size:11px}
+.map-miniature[data-reaction-target=true]::before {
+  content:''; position:absolute; inset:-8%; border-radius:50%; pointer-events:none;
+  border:2px dashed #ffe8af; box-shadow:0 0 7px #f3b747aa;
+}
+@media(prefers-reduced-motion:no-preference){
+  .reaction-rim {animation:reaction-trace 1.8s linear infinite}
+  @keyframes reaction-trace {to{stroke-dashoffset:-18}}
+}

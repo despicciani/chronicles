@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 67 · Reações do terreno
+
+Ao apontar uma magia de área ou um ataque elemental, o traçado mostra por onde a reação pode se espalhar. A mira separa os alvos diretos dos que estão no chão conectado e avisa sobre aliados em risco, mesmo quando a magia poupa aliados. A previsão usa só casas visíveis e para na névoa. O resultado considera o terreno e as posições no momento da reação.
+
+Na Crônica, abra a reação para conferir o dano de cada criatura. O mestre pode corrigir os valores individuais.
+
 ## Vigília 66 · Terreno elemental
 
 - Fogo, gelo, ácido e água têm padrões próprios. As casas contíguas do mesmo elemento compartilham o contorno.

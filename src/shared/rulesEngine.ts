@@ -2308,7 +2308,8 @@ export interface ElementalComboResult {
 export function resolveElementalSurfaceCombo(
   surfaces: Record<string, 'fire' | 'ice' | 'acid' | 'water'> | undefined,
   seedCells: Array<{ x: number; y: number }>,
-  damageType: string | undefined
+  damageType: string | undefined,
+  visible?: (key:string)=>boolean
 ): ElementalComboResult | null {
   if (!surfaces || seedCells.length === 0 || !damageType) return null;
   const dt = damageType
@@ -2326,7 +2327,9 @@ export function resolveElementalSurfaceCombo(
   let comboConfig: Omit<ElementalComboResult, 'triggered' | 'affectedCells'> | null = null;
 
   for (const cell of seedCells) {
-    const s = surfaces[`${cell.x},${cell.y}`];
+    const key = cell.x + "," + cell.y;
+    if (visible && !visible(key)) continue;
+    const s = surfaces[key];
     if (!s) continue;
     if (isLightning && s === 'water') {
       targetSurface = 'water';
@@ -2389,7 +2392,7 @@ export function resolveElementalSurfaceCombo(
 
   for (const c of seedCells) {
     const k = `${c.x},${c.y}`;
-    if (surfaces[k] === targetSurface && !visited.has(k)) {
+    if (surfaces[k] === targetSurface && !visited.has(k) && (!visible || visible(k))) {
       visited.add(k);
       queue.push(c);
     }
@@ -2408,7 +2411,7 @@ export function resolveElementalSurfaceCombo(
       const nx = cur.x + dx;
       const ny = cur.y + dy;
       const nk = `${nx},${ny}`;
-      if (!visited.has(nk) && surfaces[nk] === targetSurface) {
+      if (!visited.has(nk) && surfaces[nk] === targetSurface && (!visible || visible(nk))) {
         visited.add(nk);
         queue.push({ x: nx, y: ny });
       }

@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.66').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.67').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -49,7 +49,7 @@ app.whenReady().then(async () => {
     if(!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
-    if(process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
+    if(process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
     if(process.argv.includes('--bookmarks'))await run('window.watchMap=true');
     if(process.argv.includes('--save-roster')||process.argv.includes('--cues'))await run('window.watchMap=true;window.csTest=true');
     if(process.argv.includes('--seats'))await run(role==='gm'?'window.watchMap=true':'window.seatTest=true');
@@ -58,7 +58,7 @@ app.whenReady().then(async () => {
     if(process.argv.includes('--map-press')||process.argv.includes('--reactors')||process.argv.includes('--paid-duel')||process.argv.includes('--counter-panel')||process.argv.includes('--heal-detail'))await run('window.csTest=true');
     if(process.argv.includes('--ground')||process.argv.includes('--visit')||process.argv.includes('--cluster')||process.argv.includes('--turn-guard')||process.argv.includes('--outcomes'))await run('window.turnTest=true');
     if(reconnect && role==='gm')await run('window.gmRoster=true');
-    if(process.argv.includes('--aim-layout')||process.argv.includes('--ranged')||process.argv.includes('--melee')||process.argv.includes('--area-scene')||process.argv.includes('--outcomes'))await run("window.testCombat=true;window.drawer=false");
+    if(process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--ranged')||process.argv.includes('--melee')||process.argv.includes('--area-scene')||process.argv.includes('--outcomes'))await run("window.testCombat=true;window.drawer=false");
     await run(result.outputFiles[0].text);
     await until(()=>run('Boolean(window.table?.isConnected)'),role+' connected');
     await run('table.setInLobby(false)');
@@ -797,6 +797,66 @@ app.whenReady().then(async () => {
     await until(()=>guest.run("table.myCharacter?.ownerPlayerId==='guest'"),'new owner');
     assert.equal(await guest.run("table.myCharacter.hp"),hp);
     console.log('PASS reserved hero, duplicate import, reconnect and approved transfer');return;
+  }
+  if(process.argv.includes('--chain')){
+    const map="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId)";
+    await gm.run(`table.updateCampaign(c=>{
+      const elementalSurfaces={'7,6':'water','8,6':'water','9,6':'water','10,6':'water','11,6':'water','12,6':'water','13,6':'water','13,5':'water','14,5':'water','6,7':'water','11,7':'water'};
+      return {...c,settings:{...c.settings,gridSquareMeters:1},characters:c.characters.map(h=>({...h,customAbilities:[]})),
+        maps:c.maps.map(m=>({...m,gridWidth:20,gridHeight:14,fogEnabled:false,darknessEnabled:false,elementalSurfaces,
+          tokens:[{...m.tokens[0],x:7,y:6},{...m.tokens[1],x:12,y:6,size:2},
+            {...m.tokens[1],id:'cloud',type:'monster',referenceId:'mon-esqueleto',x:10,y:6,elevationMeters:2,name:'Alado'},
+            {...m.tokens[1],id:'shy',type:'monster',referenceId:'mon-esqueleto',x:14,y:5,isHidden:true,name:'Segredo'}]}))}
+    })`);
+    await until(()=>run(map+".tokens.some(t=>t.id==='cloud')"),'water');
+    const prepare=async args=>{
+      await run("table.setPendingAttackChoice({actionTitle:'Pulso da Tempestade',attackerTokenId:'t0',attackerCharacterId:table.myCharacter.id,attackerName:table.myCharacter.name,attackerColor:'#fff',damageType:'Elétrico',range:'12m',damageFormula:'1',costMp:0,diceSkin:'gold',aoeShape:'sphere',aoeSizeMeters:2,aoeTargetFilter:'exclude-allies',..."+JSON.stringify(args)+"});void 0");
+      await wait(140);
+    };
+    const point=async(type='mousemove')=>{
+      await run(`(()=>{const g=document.querySelector('[data-route-grid]'),r=g.getBoundingClientRect();g.dispatchEvent(new MouseEvent('${type}',{bubbles:true,button:0,clientX:r.left+9.5*r.width/20,clientY:r.top+5.5*r.height/14}))})()`);
+      await wait(140);
+    };
+    const text=()=>run("document.querySelector('.targeting-guide').innerText");
+    const ids=()=>run("Array.from(document.querySelectorAll('[data-reaction-target]'),el=>el.dataset.voiceAnchor)");
+    await prepare({aoeShape:null,attackFormula:'1d20+8'});
+    await run("document.querySelector('[data-voice-anchor=t1]').dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));void 0");
+    await until(()=>run("!!document.querySelector('.reaction-hint')"),'single-target chain');
+    assert.deepEqual(await ids(),['t0','t1']);
+    await prepare({range:'1m'});await point();assert.deepEqual(await ids(),[]);
+    await prepare({damageType:'Cura'});await point();assert.deepEqual(await ids(),[]);
+    await prepare({damageType:'Frio'});await point();assert.match(await text(),/Congelamento/);
+    await prepare({createsSurface:'fire'});await point();assert.deepEqual(await ids(),[]);
+    await prepare({});await point();
+    console.log(await text());
+    assert.match(await text(),/Fogo amigo · Você/);
+    assert.doesNotMatch(await text(),/Segredo/);
+    assert.deepEqual(await ids(),['t0','t1']);
+    assert.equal(await run("document.querySelector('[data-reaction-cells]').dataset.reactionCells"),'10');
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,fogEnabled:true,revealedCells:Object.keys(m.elementalSurfaces).filter(k=>k!=='10,6')}))}))");
+    await until(()=>run(map+".fogEnabled"),'hidden bridge');
+    await point();
+    assert.equal(await run("document.querySelector('[data-reaction-cells]').dataset.reactionCells"),'3');
+    assert.deepEqual(await ids(),['t0']);
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,fogEnabled:false}))}))");
+    await until(()=>run("!"+map+".fogEnabled"),'bridge visible again');
+    await point();
+    assert.deepEqual(await ids(),['t0','t1']);
+    await shot('corrente67');
+    const before=await run("table.campaign.characters.map(c=>c.hp)");
+    await point('mousedown');
+    for(const c of [player,gm]){
+      await until(()=>c.run("table.campaign.combatLog.some(e=>e.id.startsWith('clog-combo-'))"),'reaction log');
+      await until(()=>c.run("table.campaign.characters[0].hp<"+before[0]),'grounded damage');
+      await wait(440);
+      const rows=await c.run("(()=>{const log=table.campaign.combatLog,root=log.find(e=>e.id.startsWith('clog-combo-'));return log.filter(e=>e.eventId===root.eventId&&e.category==='damage').map(e=>e.eventTargetId).sort()})()");
+      assert.deepEqual(rows,['t0','t1']);
+      assert.ok(await c.run("table.campaign.characters[1].hp<"+before[1]));
+    }
+    await gm.run("document.querySelector('div.v-chronicle-toggle button').click()");
+    await until(()=>gm.run("Array.from(document.querySelectorAll('.chronicle-event')).some(el=>el.textContent.includes('Corrigir valor'))"),'correction controls');
+    assert.equal(await gm.run("Array.from(document.querySelectorAll('.chronicle-event button')).filter(b=>b.textContent.includes('Corrigir valor')).length"),2);
+    console.log('PASS direct and area preview, blocked range, healing, replacement, hidden and flying, indirect friendly fire, grouped damage on both clients');return;
   }
   if(process.argv.includes('--ground')){
     const map="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId)";

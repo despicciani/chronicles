@@ -1,3 +1,4 @@
+import { terrainReaction, tokenCells } from '../shared/terrainReaction';
 import { surfaceSummary, type SurfaceTrigger } from '../shared/groundSurface';
 import {areaStrike,saveStrike} from '../shared/weaponRules';
 import {useStrikeReels} from './campaign/useStrikeReels';
@@ -74,12 +75,10 @@ import {
   getToken3DDistance,
   getTokenPassivePerception,
   getTokensInsideTemplate,
-  hasContinuousWallLineOfSight,
-  isThinEdgeWall,
   isTokenHostileTo,
   isTokenIncapacitated,
-  isTokenInsideAoE,
-  areaPlacement, getCastAreaTargets,
+  areaPlacement,
+  getCastAreaTargets,
   getSpellAreaCells,
   describeDamage,
   isTokenNameHiddenFromPlayers,
@@ -91,7 +90,6 @@ import {
   duelReach,
   pickRandomPlayerColor,
   resolveDamageWithAffinities,
-  resolveElementalSurfaceCombo,
   resolveFormulaVariablesToRaw,
 
   resolveViewedMapId,
@@ -3858,36 +3856,25 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         (explicitMapId && curr.maps.find((m) => m.id === explicitMapId)) ||
         curr.maps.find((m) => m.id === curr.activeMapId);
       if (!activeMap || !activeMap.elementalSurfaces || seedCells.length === 0) return;
-      const combo = resolveElementalSurfaceCombo(activeMap.elementalSurfaces, seedCells, damageType);
-      if (!combo || !combo.triggered) return;
+      if (explicitMapId && explicitMapId !== activeMap.id) return;
+      const reaction = terrainReaction(activeMap, seedCells, damageType);
+      if (!reaction) return;
+      const {combo, tokens:affectedTokens} = reaction;
 
-      const cellKeySet = new Set(combo.affectedCells.map((c) => `${c.x},${c.y}`));
-      // 1. Find all living, grounded visible tokens standing on any connected puddle cell (flying tokens > 0m are immune!)
-      const affectedTokens = activeMap.tokens.filter((tok) => {
-        if (tok.isHidden || tok.hp <= 0 || (tok.elevationMeters || 0) > 0) return false;
-        const size = Math.max(1, tok.size || 1);
-        for (let dx = 0; dx < size; dx++) {
-          for (let dy = 0; dy < size; dy++) {
-            if (cellKeySet.has(`${Math.floor(tok.x) + dx},${Math.floor(tok.y) + dy}`)) {
-              return true;
-            }
-          }
-        }
-        return false;
-      });
-
+      const eventId = newEventId('surface');
       const comboRoll = evaluateFormula(combo.bonusDamageFormula);
       const bonusDmg = Math.max(1, comboRoll.total);
 
       // 2. Atomically transform connected puddle cells AND append BG3 combat log in ONE updateCampaign call
       const logEntry: CombatLogEntry = {
+        eventId, eventTargets: affectedTokens.map(t=>({tokenId:t.id,name:t.name})),
         id: `clog-combo-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
         category: 'spell',
         actorName: actorName || 'Terreno',
         actorKind: 'system',
         actorColor: actorColor || '#38bdf8',
-        summary: `COMBO ELEMENTAL: ${combo.comboName} propagou por ${combo.affectedCells.length} células e atingiu ${affectedTokens.length} alvo(s)!`,
+        summary: `${combo.comboName} · ${combo.affectedCells.length} ${combo.affectedCells.length===1?'casa':'casas'} · ${affectedTokens.length} ${affectedTokens.length===1?'alvo':'alvos'}`,
         detail: `${combo.bonusDamageFormula} = ${bonusDmg} (${combo.bonusDamageType})`,
       };
       updateCampaign((prev) => ({
@@ -3934,7 +3921,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               undefined,
               combo.bonusDamageType,
               combo.applyConditionId,
-              2
+              2, false, {eventId}
             );
           });
         }, 160);
@@ -7388,13 +7375,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           triggerSlashVfx(duel.defenderTokenId, isHealing ? 'heal' : 'hit');
 
           if (!isHealing && duel.damageType && defTok) {
-            const sz = Math.max(1, defTok.size || 1);
-            const seedCells: Array<{ x: number; y: number }> = [];
-            for (let dx = 0; dx < sz; dx++) {
-              for (let dy = 0; dy < sz; dy++) {
-                seedCells.push({ x: Math.floor(defTok.x) + dx, y: Math.floor(defTok.y) + dy });
-              }
-            }
+            const seedCells = tokenCells(defTok);
             window.setTimeout(() => {
               triggerElementalComboAtCells(
                 seedCells,
@@ -9451,40 +9432,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               if (surfaceToPaint) {
                 const paintTerrain = getEffectiveTerrainCells(m);
                 const paintWallMeta = getEffectiveWallMeta(m);
-                const minGx = Math.max(0, Math.floor(originX - radiusSquares - 2));
-                const maxGx = Math.min(m.gridWidth - 1, Math.ceil(originX + radiusSquares + 2));
-                const minGy = Math.max(0, Math.floor(originY - radiusSquares - 2));
-                const maxGy = Math.min(m.gridHeight - 1, Math.ceil(originY + radiusSquares + 2));
-                for (let gx = minGx; gx <= maxGx; gx++) {
-                  for (let gy = minGy; gy <= maxGy; gy++) {
-                    const pKey = `${gx},${gy}`;
-                    if (
-                      paintTerrain[pKey] === 'wall' &&
-                      !isThinEdgeWall(paintWallMeta[pKey]?.shape || 'full')
-                    ) {
-                      continue;
-                    }
-                    if (
-                      isTokenInsideAoE(
-                        { x: gx, y: gy, size: 1 },
-                        choice.aoeShape!,
-                        originX,
-                        originY,
-                        radiusSquares,
-                        angleDeg
-                      ) &&
-                      hasContinuousWallLineOfSight(
-                        paintTerrain,
-                        paintWallMeta,
-                        originX,
-                        originY,
-                        gx + 0.5,
-                        gy + 0.5
-                      )
-                    ) {
-                      nextSurfaces[pKey] = surfaceToPaint;
-                    }
-                  }
+                for (const {x,y} of getSpellAreaCells(m, choice.aoeShape!, originX, originY, radiusSquares, angleDeg, paintTerrain, paintWallMeta)) {
+                  nextSurfaces[x+','+y] = surfaceToPaint;
                 }
               }
               return {
@@ -9568,7 +9517,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             });
           }
 
-          const aoeCells = !isHeal && choice.damageType && liveMap.elementalSurfaces
+          const aoeCells = !isHeal && choice.damageType && (liveMap.elementalSurfaces || surfaceToPaint)
             ? getSpellAreaCells(liveMap, choice.aoeShape!, originX, originY, radiusSquares, angleDeg, aoeEffTerrain, aoeEffWallMeta)
             : [];
 
@@ -9586,7 +9535,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           triggerShockwave(originX, originY, tmplColor, 150, activeMap.id);
 
           if (hitTokens.length === 0) {
-            showTacticalAlert(`Nenhum alvo encontrado dentro da área de ${choice.actionTitle}.`);
+            showTacticalAlert(`${choice.actionTitle} não atingiu nenhum alvo diretamente.`);
           }
 
           const resolveAoeWithDuration = (finalDurationRounds: number | undefined) => {
