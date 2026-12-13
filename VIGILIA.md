@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 120 · Lupa das pistas
+
+Clique na ilustração para examinar. Use a roda ou + e − para ampliar, arraste para mover e pressione 0 para ajustar. Esc sai da edição antes de fechar a lupa.
+
+Em **Minhas pistas**, clique em **Marcar**, escolha um ponto e salve uma dedução. Passe o mouse sobre o selo para ler, clique para editar ou escolha uma marca na lista para centralizá-la. As marcas ficam no caderno local e entram na cópia exportada. Ao importar, a opção de acrescentar marcações preserva as atuais e só junta marcas da mesma imagem. A busca também encontra deduções e marcas.
+
 ## Vigília 119 · Índices da jornada
 
 No Diário da jornada, abra **Personagens** ou **Lugares** para consultar a galeria das últimas 100 cenas. Escolha um retrato ou uma paisagem e use as setas para folhear as aparições em ordem. O índice usa os nomes públicos das cenas. Apelidos iguais ficam juntos.

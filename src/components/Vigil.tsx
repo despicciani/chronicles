@@ -122,6 +122,7 @@ export function Vigil({open, chronicle, blocked}: Props) {
   },[campaign.combat.active]);
   useEffect(()=>{
     const keydown=(event:KeyboardEvent)=>{
+      if(document.querySelector('dialog.clue-lens[open]'))return;
       if (mode) {
         if (event.key==='Escape') {
           event.preventDefault();

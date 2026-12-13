@@ -5,7 +5,7 @@ import {useCampaignFields} from '../context/campaign/useCampaign';
 import {searchText} from '../utils/searchText';
 import {ClueArtifact} from './ClueArtifact';
 
-import type {Evidence,PersonalBook} from '../utils/fieldBookArchive';
+import {samePin,type Evidence,type PersonalBook} from '../utils/fieldBookArchive';
 import {BookTransfer} from './BookTransfer';
 
 const event='vigilia:fieldbook';
@@ -96,7 +96,7 @@ export function FieldBook({close,initial}:{close:()=>void;initial?:string}){
   const [quest,filter]=useState('');
   const [discard,confirm]=useState('');
   const quests=campaign.questLog||[];
-  const rows=book.evidence.filter(e=>(!voices||e.place)&&(!quest||e.quest===quest)&&searchText([e.clue.title,e.clue.text,e.place].join(' ')).includes(searchText(term)));
+  const rows=book.evidence.filter(e=>(!voices||e.place)&&(!quest||e.quest===quest)&&searchText([e.clue.title,e.clue.text,e.place,e.note,...(e.pins||[]).map(p=>p.label)].join(' ')).includes(searchText(term)));
   const row=rows.find(e=>e.clue.id===id)||rows[0];
   const item=row?.clue;
   const update=(patch:Partial<Evidence>)=>save(prev=>({...prev,evidence:prev.evidence.map(e=>e.clue.id===item.id?{...e,...patch}:e)}));
@@ -104,7 +104,7 @@ export function FieldBook({close,initial}:{close:()=>void;initial?:string}){
     <header><BookMarked/>Minhas pistas<button aria-label="Fechar" onClick={close}><X/></button></header>
     <div className="v-pages">
       <aside>
-        <label className="v-line"><Search/><input aria-label="Buscar pista" placeholder="Nome, lugar ou texto" value={term} onChange={e=>search(e.target.value)}/></label>
+        <label className="v-line"><Search/><input aria-label="Buscar pista" placeholder="Pista, lugar ou dedução" value={term} onChange={e=>search(e.target.value)}/></label>
         <select aria-label="Filtrar por missão" value={quest} onChange={e=>filter(e.target.value)}>
           <option value="">Todas as missões</option>
           {quests.map(q=><option key={q.id} value={q.id}>{q.title}</option>)}
@@ -124,7 +124,18 @@ export function FieldBook({close,initial}:{close:()=>void;initial?:string}){
             <figcaption><Quote/> {item.title}</figcaption>
             <blockquote>{item.text}</blockquote>
             <div><MapPin/>{row.place} · {new Date(row.saved).toLocaleDateString('pt-BR')} · {item.sentAt}</div>
-          </figure>:<ClueArtifact {...item} imageUrl={resolveAssetUrl(item.imageUrl)}/>}
+          </figure>:<ClueArtifact {...item} imageUrl={resolveAssetUrl(item.imageUrl)} margins={{
+            pins:row.pins||[],
+            edit:(old,next)=>save(prev=>{
+              const current=prev.evidence.find(e=>e.clue.id===item.id);
+              if(!current||current.clue.imageUrl!==item.imageUrl)throw Error('stale clue');
+              const pins=[...current.pins||[]];
+              const i=old?pins.findIndex(p=>samePin(p,old)):pins.length;
+              if(i<0)throw Error('stale pin');
+              pins.splice(i,old?1:0,...(next?[next]:[]));
+              return {...prev,evidence:prev.evidence.map(e=>e===current?{...e,pins}:e)};
+            })
+          }}/>}
           <label>Missão relacionada<select value={row.quest||''} onChange={e=>update({quest:e.target.value})}>
             <option value="">Sem vínculo</option>
             {quests.map(q=><option value={q.id} key={q.id}>{q.title}</option>)}

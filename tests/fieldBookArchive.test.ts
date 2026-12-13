@@ -25,3 +25,19 @@ test('optional note merge is repeatable and protects local tracking and quest',(
   assert.equal(result.evidence[0].quest,'current');assert.equal(result.tracking,'local');
   assert.deepEqual(restoreBook(result,copy,true),result);
 });
+
+test('clue pins round-trip, merge once on the same image and reject invalid positions',()=>{
+  const pin={x:.3,y:.72,label:'A torre'};
+  const pack=(p:typeof pin)=>encodeBook(owner,{evidence:[{...row,pins:[p]}]});
+  const copy=decodeBook(pack(pin),owner);
+  assert.deepEqual(copy.evidence[0].pins,[pin]);
+  for(const bad of [{x:-1},{y:2},{x:NaN},{label:' '},{label:'A'.repeat(161)}])
+    assert.throws(()=>decodeBook(pack({...pin,...bad}),owner));
+  assert.deepEqual(restoreBook(original,copy,false),original);
+  const result=restoreBook(original,copy,true);
+  assert.equal(result.evidence[0].note,'Cinzas');
+  assert.deepEqual(result.evidence[0].pins,[pin]);
+  assert.deepEqual(restoreBook(result,copy,true),result);
+  const other={evidence:[{...row,clue:{...row.clue,imageUrl:'/uploads/other.png'}}]};
+  assert.deepEqual(restoreBook(other,copy,true),other);
+});

@@ -4,6 +4,6 @@
 .clue-artifact h3{font:600 clamp(19px,2.5vw,29px)/1.2 var(--font-display),Georgia,serif;margin:0 0 14px;color:inherit}
 .clue-artifact p{white-space:pre-wrap;font:inherit;font-size:17px;line-height:1.55;margin:14px 0 0}
 .clue-seal{float:right;display:grid;place-items:center;width:34px;height:35px;border-radius:49% 44% 47% 40%;border:3px double #ad6654;box-shadow:1px 2px 3px #39201877;background:#733b35;color:#e1afa0;margin:0 0 12px 12px}
-.clue-artifact figure{clear:both;margin:0}.clue-artifact figure>div{overflow:auto;max-height:57vh}.clue-artifact img{display:block;margin:auto;max-width:100%;max-height:48vh;object-fit:contain}.clue-artifact [data-zoom=true] img{width:max(135%,800px);max-width:none;max-height:none}
+.clue-artifact figure{clear:both;margin:0}.clue-artifact figure>div{overflow:auto;max-height:57vh}.clue-artifact img{display:block;margin:auto;max-width:100%;max-height:48vh;object-fit:contain}.clue-artifact figure img{cursor:zoom-in}
 .clue-artifact figure button{display:flex;align-items:center;gap:5px;margin:0 0 6px auto;font:12px var(--font-ui);padding:4px 8px;border:1px solid currentColor;cursor:pointer}
 .clue-formats{display:flex;gap:8px;flex-wrap:wrap;border:0}.clue-formats legend{margin-bottom:5px}.clue-formats label{display:flex;align-items:center;gap:5px;cursor:pointer}

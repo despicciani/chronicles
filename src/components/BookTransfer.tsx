@@ -34,7 +34,7 @@ export function BookTransfer({owner,book,name,error,save,done}:Props){
   return <article className="book-transfer">
     <small><LockKeyhole size={14}/> Uso pessoal · {name}</small>
     {!preview&&<><h2>Levar o caderno</h2>
-    <p>Baixe uma cópia para abrir com este personagem na mesma campanha. O arquivo contém pistas privadas e deduções. Guarde-o em um lugar seguro.</p>
+    <p>Baixe uma cópia para abrir com este personagem na mesma campanha. O arquivo contém pistas privadas, marcações e deduções. Guarde-o em um lugar seguro.</p>
     <p>Imagens da mesa dependem dos arquivos do mestre. Links externos não serão carregados ao importar.</p></>}
     <div className="v-line" hidden={!!preview}>
       <button onClick={download} disabled={!book.evidence.length&&!book.tracking}><Download/>Baixar cópia</button>
@@ -49,13 +49,14 @@ export function BookTransfer({owner,book,name,error,save,done}:Props){
       <p>Novas pistas · {fresh.length} &nbsp; / &nbsp; Já no caderno · {preview.evidence.length-fresh.length}</p>
       {track&&<p>Retomar o acompanhamento da missão salva na cópia.</p>}
       {!!preview.omitted&&<p>Imagens externas ou incompatíveis ignoradas · {preview.omitted}</p>}
-      {!!extra.length&&<label><input type="checkbox" checked={append} onChange={e=>setAppend(e.target.checked)}/> Acrescentar deduções diferentes ({extra.length}) mantendo as atuais</label>}
+      {!!extra.length&&<label><input type="checkbox" checked={append} onChange={e=>setAppend(e.target.checked)}/> Acrescentar deduções e marcações diferentes ({extra.length}) mantendo as atuais</label>}
       <div className="book-inspect">{[...fresh,...extra].map(row=>{
         const old=local.get(row.clue.id);
         return <details key={row.clue.id}>
-          <summary>{row.clue.title||'Sem título'} · {old?'Outra dedução':row.place||'Nova pista'}</summary>
+          <summary>{row.clue.title||'Sem título'} · {old?'Dados diferentes':row.place||'Nova pista'}</summary>
           <p>{row.clue.text}</p>
           {old&&<p><b>Neste computador</b> {old.note||'—'}</p>}
+          {row.pins?.map((pin,i)=><p key={i}><b>Marca {i+1}</b> {pin.label}</p>)}
           {row.note&&<p><b>Na cópia</b> {row.note}</p>}
         </details>;
       })}</div>

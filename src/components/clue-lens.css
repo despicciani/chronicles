@@ -1,0 +1,54 @@
+dialog.clue-lens[open]{position:fixed;inset:0;margin:auto;display:grid;grid-template-rows:auto minmax(100px,1fr) auto;
+ width:min(94vw,1520px);height:90vh;padding:5px;background:#161719;color:#ead7ac;border:1px solid #b49360;
+ border-radius:18px 4px;box-shadow:inset 0 0 0 3px #0a0c10,inset 0 0 0 4px #604f39,0 25px 70px #000d;
+ font:14px var(--font-ui);overscroll-behavior:contain}
+.clue-lens::backdrop{background:#070709d9;backdrop-filter:blur(4px)}
+.clue-lens header,.clue-lens form,.lens-controls,.clue-lens button{display:flex;align-items:center;gap:7px}
+.clue-lens header{padding:9px 15px;background:linear-gradient(105deg,#352820,#1c1a19 45%,#14161a)}
+.clue-lens header strong{font:600 19px var(--font-display);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-right:auto}
+.clue-lens svg{width:17px;height:17px;flex:none}
+.clue-lens button,.clue-lens input,.clue-lens select{font:600 13px var(--font-ui);padding:7px 10px;color:inherit;background:linear-gradient(#302923,#1c1a18);border:1px solid #977b50a1;border-radius:8px 3px;cursor:pointer}
+.clue-lens button:disabled{opacity:.48;cursor:default}
+.clue-lens button:is(:enabled:hover,[aria-pressed=true]){background:#503822;border-color:#efc578;color:#fff0c9}
+.clue-lens :focus-visible{outline:2px solid #eac47c;outline-offset:-2px}
+.clue-lens .lens-pan{min-width:0;position:relative;display:grid;place-items:center;overflow:clip;isolation:isolate;
+  cursor:grab;user-select:none;touch-action:none;box-shadow:inset 0 0 20px #000;
+  background:repeating-linear-gradient(135deg,#eed59e06 0 1px,transparent 1px 5px),radial-gradient(#252426,#090b10);
+  border-block:1px solid #886f46}
+.clue-lens .lens-pan:active{cursor:grabbing}
+.clue-lens .lens-pan[data-mark=true]{cursor:crosshair}
+.lens-pan .lens-sheet{position:absolute;box-shadow:0 5px 28px #000d}
+.lens-sheet>img{display:block;pointer-events:none;width:100%;height:100%;max-width:none;max-height:none}
+.clue-lens .lens-pin{position:absolute;translate:-50% -50%;width:25px;height:25px;padding:0;justify-content:center;
+ color:#fff3c7;background:radial-gradient(#a84532,#571e1f);border:1px solid #ffdf91;border-radius:50%;box-shadow:inset 0 0 0 2px #461d15,0 2px 5px #000c;font:700 13px Georgia,serif}
+.lens-nib{position:absolute;translate:-50% -100%;pointer-events:none;color:#fff2b0;filter:drop-shadow(0 1px 2px #000)}
+.lens-nib svg{width:30px;height:30px;fill:#933f30}
+.clue-lens footer{display:grid;justify-items:center;gap:6px;padding:10px;background:linear-gradient(100deg,#18191c,#28211d,#18191c)}
+.clue-lens footer small{font:12px var(--font-ui);color:#d1c2ac;text-align:center}
+.lens-controls,.clue-lens form{justify-content:center;flex-wrap:wrap;max-width:100%}
+.lens-controls output{font:600 14px var(--font-ui);min-width:57px;text-align:center;font-variant-numeric:tabular-nums}
+.clue-lens select,.clue-lens input{color:#f1e2c1;background:#101114}
+.clue-lens select{max-width:150px}
+.clue-lens input{cursor:text;width:min(430px,55vw);font-weight:400}
+.clue-lens form small{flex-basis:100%}
+.clue-lens .lens-center{font-size:12px;border:none;background:none}
+@media(max-width:640px){.clue-lens footer{padding:6px}.clue-lens button{padding:6px}.clue-lens input{width:100%}}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes lens-enter{from{opacity:0;scale:.97}}
+ @keyframes lens-stamp{0%{opacity:.35;scale:1.7}70%{scale:.9}}
+ dialog.clue-lens[open],.clue-lens form{animation:lens-enter .25s ease-out}
+ .lens-pin,.lens-nib{animation:lens-stamp .28s ease-out}
+ .clue-lens button{transition:color .16s,border-color .16s}
+}
+
+.lens-tip{position:absolute;bottom:14px;justify-self:center;pointer-events:none;max-width:min(88%,54ch);overflow-wrap:anywhere;
+  border-block:1px solid #c9a565;background:linear-gradient(100deg,#191718f5,#28201df7,#191718f5);color:#f4e3bf;
+  font:17px/1.32 'Alegreya',Georgia,serif;padding:8px 22px;box-shadow:0 4px 18px #0008;text-align:center}
+.lens-tip[data-top=true]{bottom:auto;top:14px}
+.clue-lens header strong{font:600 18px 'Cinzel',Georgia,serif}
+.clue-lens header:before,.clue-lens header:after{content:"";height:1px;background:linear-gradient(90deg,#cca665,transparent);width:36px}
+.clue-lens header:before{scale:-1 1;width:22px}
+.clue-lens header:after{flex:1;order:1}
+.clue-lens header button{order:2}
+.clue-lens footer{background:radial-gradient(ellipse at 50% 0%,#45352670,transparent 65%),#171718}
+@media(prefers-reduced-motion:no-preference){.lens-tip{animation:lens-enter .16s ease-out}}

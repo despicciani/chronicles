@@ -1,6 +1,7 @@
 import type {HandoutPayload} from '../shared/types';
 
-export type Evidence={place?:string;clue:HandoutPayload;note:string;quest?:string;saved:number};
+export type CluePin={x:number;y:number;label:string};
+export type Evidence={pins?:CluePin[];place?:string;clue:HandoutPayload;note:string;quest?:string;saved:number};
 export type PersonalBook={evidence:Evidence[];tracking?:string};
 export type BookOwner={campaign:string;hero:string|null;role:string};
 export const fileLimit=12*1024*1024;
@@ -51,11 +52,31 @@ export function decodeBook(text:string,owner:BookOwner){
     valid(recipients===undefined||(Array.isArray(recipients)&&recipients.every(x=>typeof x==='string')));
     const imageUrl=imageLink(optional(c.imageUrl));
     if(c.imageUrl&&!imageUrl)omitted++;
-    return {note:row.note,saved:row.saved,quest:optional(row.quest),place:optional(row.place),
+    const pins:CluePin[]=[];
+    if(row.pins!==undefined){
+      valid(Array.isArray(row.pins));
+      for(const pin of row.pins){
+        object(pin);
+        valid(typeof pin.x==='number'&&pin.x>=0&&pin.x<=1&&typeof pin.y==='number'&&pin.y>=0&&pin.y<=1);
+        valid(typeof pin.label==='string'&&pin.label.trim()&&pin.label.length<=160);
+        pins.push({x:pin.x,y:pin.y,label:pin.label});
+      }
+    }
+    return {...(pins.length?{pins}:{}),note:row.note,saved:row.saved,quest:optional(row.quest),place:optional(row.place),
       clue:{id:c.id,title:c.title,text:optional(c.text),sentAt:c.sentAt,imageUrl,presentation:c.presentation,
         recipientCharacterIds:recipients,targetPlayerName:optional(c.targetPlayerName)}};
   });
   return {evidence,tracking:optional(book.tracking),omitted};
+}
+
+export function samePin(a:CluePin,b:CluePin){
+  return a.x===b.x&&a.y===b.y&&a.label===b.label;
+}
+function additions(existing:Evidence,row:Evidence){
+  const note=row.note.trim()&&!('\n\n'+existing.note+'\n\n').includes('\n\n'+row.note+'\n\n')?row.note:'';
+  const pins=existing.clue.imageUrl&&existing.clue.imageUrl===row.clue.imageUrl?
+    (row.pins||[]).filter(p=>!existing.pins?.some(old=>samePin(p,old))):[];
+  return {note,pins};
 }
 
 export function compareBook(current:PersonalBook,incoming:PersonalBook){
@@ -63,17 +84,22 @@ export function compareBook(current:PersonalBook,incoming:PersonalBook){
   const fresh=incoming.evidence.filter(row=>!known.has(row.clue.id));
   const extra=incoming.evidence.filter(row=>{
     const existing=known.get(row.clue.id);
-    return existing&&row.note.trim()&&!(('\n\n'+existing.note+'\n\n').includes('\n\n'+row.note+'\n\n'));
+    if(!existing)return false;
+    const {note,pins}=additions(existing,row);
+    return !!note||pins.length>0;
   });
   return {fresh,extra};
 }
 
 export function restoreBook(current:PersonalBook,incoming:PersonalBook,append:boolean){
   const {fresh,extra}=compareBook(current,incoming);
-  const notes=new Map(append?extra.map(row=>[row.clue.id,row.note]):[]);
+  const incomingRows=new Map(append?extra.map(row=>[row.clue.id,row]):[]);
   const existing=current.evidence.map(row=>{
-    const note=notes.get(row.clue.id);
-    return note?{...row,note:[row.note,note].filter(Boolean).join('\n\n')}:row;
+    const source=incomingRows.get(row.clue.id);
+    if(!source)return row;
+    const {note,pins}=additions(row,source);
+    return {...row,note:[row.note,note].filter(Boolean).join('\n\n'),
+      ...(pins.length?{pins:[...row.pins||[],...pins]}:{})};
   });
-  return {...current,tracking:current.tracking||incoming.tracking,evidence:[...fresh,...existing]};
+  return {...current,...(!current.tracking&&incoming.tracking?{tracking:incoming.tracking}:{}),evidence:[...fresh,...existing]};
 }

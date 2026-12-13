@@ -56,6 +56,8 @@ export async function checkTablePresentation(check: (value: boolean, label: stri
       const zoom = artifact.querySelector('button')!;
       await act(async () => zoom.click());
       check(zoom.getAttribute('aria-pressed') === 'true', presentation+' image expands');
+      check(!!document.querySelector('.clue-lens[open]')&&!document.querySelector('.clue-lens [aria-pressed]'),
+        presentation+' shared lens does not offer private pin controls');
       await act(async () => zoom.click());
     }
   } finally {

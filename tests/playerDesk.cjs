@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.119').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.120').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -110,6 +110,74 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--lens')){
+    await gm.run("table.sendHandout({title:'O observatório perdido',imageUrl:'/title-bg/observatorio.jpg',presentation:'engraving',recipientCharacterIds:[table.campaign.characters[0].id]})");
+    await click('.v-store button');
+    await run('table.dismissHandout()');
+    const open=async()=>{
+      await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true}));void 0");
+      await until(()=>run("!!document.querySelector('.v-results button')"),'menu');
+      await run("Array.from(document.querySelectorAll('.v-results button')).find(b=>b.querySelector('span').textContent==='Minhas pistas').click()");
+      await click('.lens-open');
+      await until(()=>run("document.querySelector('.lens-sheet img')?.width>100"),'lens loaded');
+      await wait(350);
+    };
+    await open();
+    const input=async label=>{
+      await run("(()=>{const e=document.querySelector('.clue-lens input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,"+JSON.stringify(label)+");e.dispatchEvent(new Event('input',{bubbles:true}))})()");
+      await click('.clue-lens form button');
+    };
+    const point=await run("(()=>{const r=document.querySelector('.lens-sheet').getBoundingClientRect();return {x:Math.round(r.x+.58*r.width),y:Math.round(r.y+.44*r.height)}})()");
+    const relative="(()=>{const r=document.querySelector('.lens-sheet').getBoundingClientRect();return ("+point.x+"-r.x)/r.width})()";
+    const start=await run(relative);
+    await run("document.querySelector('.lens-sheet').dispatchEvent(new WheelEvent('wheel',{bubbles:true,deltaY:-120,clientX:"+point.x+",clientY:"+point.y+"}))");
+    await until(()=>run("document.querySelector('.lens-controls output').textContent==='120%'"),'wheel');
+    assert.ok(Math.abs(await run(relative)-start)<.003);
+    await click('.lens-controls [aria-pressed]');
+    for(const type of ['mouseDown','mouseUp'])w.webContents.sendInputEvent({type,...point,button:'left',clickCount:1});
+    await until(()=>run("!!document.querySelector('.clue-lens input')"),'marker');
+    await input('A ponte de vidro');
+    await until(()=>run("!!document.querySelector('.lens-pin')"),'saved');
+    assert.equal(await gm.run("JSON.stringify(table.campaign).includes('ponte de vidro')||JSON.stringify(localStorage).includes('ponte de vidro')"),false);
+    const esc=async()=>{for(const type of ['keyDown','keyUp'])w.webContents.sendInputEvent({type,keyCode:'Escape'});await wait(150)};
+    await esc();
+    assert.equal(await run("!document.querySelector('.clue-lens')&&!!document.querySelector('.v-evidence')"),true);
+    await click('.v-journey header button');
+    await open();
+    await click('.lens-pin');
+    assert.equal(await run("document.querySelector('.clue-lens input').value"),'A ponte de vidro');
+    await input('O relógio da torre');
+    await click('.lens-controls button[title^=Ajustar]');
+    for(let i=0;i<5;i++){await w.webContents.capturePage();await wait(170)}
+    w.webContents.sendInputEvent({type:'mouseMove',...point});
+    await until(()=>run("document.querySelector('.lens-tip')?.textContent==='O relógio da torre'"),'pin hover');
+    for(let i=0;i<3;i++){await w.webContents.capturePage();await wait(140)}
+    await shot('lens120',250);
+    const left="document.querySelector('.lens-sheet').getBoundingClientRect().left";
+    const baseX=await run(left);
+    const from={x:point.x-130,y:point.y+55};
+    w.webContents.sendInputEvent({type:'mouseDown',...from,button:'left',clickCount:1});
+    await wait(100);
+    w.webContents.sendInputEvent({type:'mouseMove',x:from.x+60,y:from.y,modifiers:['leftButton']});
+    await wait(100);
+    w.webContents.sendInputEvent({type:'mouseUp',x:from.x+60,y:from.y,button:'left',clickCount:1});
+    await wait(200);
+    assert.ok(Math.abs(await run(left)-baseX-60)<2,'mouse drag');
+    await click('.lens-controls button[title^=Ajustar]');
+    await click('.lens-pin');
+    await click('.clue-lens form button[title^=Excluir]');
+    await click('.clue-lens form button[title^=Excluir]');
+    await until(()=>run("!document.querySelector('.lens-pin')"),'removed');
+    await click('.lens-controls [aria-pressed]');
+    await click('.lens-center');
+    await esc();
+    assert.equal(await run("!!document.querySelector('.clue-lens[open]')&&!document.querySelector('.clue-lens form')"),true);
+    const [oldW,oldH]=w.getContentSize();
+    w.setContentSize(550,560);await wait(460);
+    assert.equal(await run("(()=>{const m=document.querySelector('.clue-lens');return m.clientWidth>=m.scrollWidth-1&&m.clientHeight>=m.scrollHeight-1})()"),true);
+    w.setContentSize(oldW,oldH);
+    console.log('PASS private clue, anchored wheel, click, storage, nested Escape, reopen, rename and delete');return;
+  }
   if(process.argv.includes('--entrance')){
     const press=async selector=>{await gm.run("document.querySelector("+JSON.stringify(selector)+").click()");await wait(170)};
     await gm.run("window.dispatchEvent(new CustomEvent('vigilia:deploy',{detail:{monsterId:'mon-esqueleto'}}))");
