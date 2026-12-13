@@ -1657,6 +1657,7 @@ export interface TravelCommand {
 }
 
 export type GmTableCommand =
+  | import('./campRest').CampCommand
   | import('./battleArchive').ArchiveCommand
   | BattlePayment
   | {kind:'vault-access'; unlocked:boolean}
@@ -1745,6 +1746,7 @@ export interface ActiveLootChest {
 }
 
 export interface CampaignState {
+  campRevision?:number;
   sceneMemories?: import('./interlude').Memory[];
   storyClocks?: StoryClock[];
   classicRulesRevision?: number;

@@ -3551,9 +3551,7 @@ export function applyCharacterRestToState(
       if (rec === 'manual') return;
       if ((isLong && (rec === 'long' || rec === 'short')) || (isShort && rec === 'short')) {
         const prevEntry = nextCustomRes[cr.id];
-        const maxVal =
-          prevEntry?.maxOverride ??
-          Math.max(0, cr.baseMax + cr.perLevel * Math.max(0, (liveChar.level || 1) - 1));
+        const maxVal = getCharacterCustomResourceState(liveChar,cr).max;
         nextCustomRes[cr.id] = { ...prevEntry, current: maxVal };
       }
     });

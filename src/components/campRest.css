@@ -1,0 +1,28 @@
+.camp-rest{--fire:#ebbb75;--shade:#4c3321;margin:auto;padding:0;width:min(540px,94vw);max-height:92dvh;overflow:auto;border:1px solid #8a704b;border-radius:18px 4px;background:#17181b;color:#dfd6c6;font:14px/1.45 var(--font-ui,sans-serif);box-shadow:0 24px 72px #000d}
+.camp-rest[data-mode=long]{--fire:#b2cef0;--shade:#273952}
+.camp-rest::backdrop{background:#07080abc;backdrop-filter:blur(3px)}
+.camp-rest>header,.camp-rest>nav,.camp-rest>footer,.camp-rest button,.camp-roster label,.camp-totals{display:flex;align-items:center;gap:10px}
+.camp-rest>header{padding:17px 20px;color:var(--fire);background:radial-gradient(ellipse at 0 80%,var(--shade),transparent 85%);border-bottom:1px solid #a088594d}
+.camp-rest small{letter-spacing:.15em;text-transform:uppercase;font-size:11px}
+.camp-rest h2{font:600 24px var(--font-lore,Georgia);color:#fff0d5}
+.camp-rest>nav,.camp-rest>footer{padding:12px 18px;flex-wrap:wrap}
+.camp-rest button{cursor:pointer;padding:6px 10px;color:#decba6;border-radius:8px 3px;border:1px solid transparent}
+.camp-rest button:disabled{opacity:.45;cursor:default}
+.camp-rest button[aria-pressed=true],.camp-rest button:enabled:hover:not(.rpg-btn-primary){background:var(--shade);border-color:#997c55;color:#fff0d5}
+.camp-rest button:not([aria-pressed]):last-child{margin-left:auto}
+.camp-rest button.rpg-btn-primary{color:#241603;padding-inline:15px}
+.camp-rest>p{margin:0;padding:0 21px 12px;color:#c6b9a7;font-size:13px}
+.camp-roster{max-height:46vh;overflow:auto;overscroll-behavior:contain}
+.camp-roster article{padding:12px 21px;border-block:1px solid #9d835338;overflow-wrap:anywhere}
+.camp-roster article[data-selected=true]{background:linear-gradient(105deg,#242527,#161a20);box-shadow:inset 2px 0 var(--fire)}
+.camp-roster label{cursor:pointer}
+.camp-roster input{accent-color:var(--fire);width:16px;height:16px}
+.camp-roster strong{font:600 17px var(--font-lore,Georgia);color:#f4e2c2}
+.camp-roster label span{margin-left:auto;color:var(--fire)}
+.camp-totals{gap:22px;flex-wrap:wrap;padding:5px 0;font-variant-numeric:tabular-nums}
+.camp-totals b{color:#a6dfbc}
+.camp-totals span+span b{color:#a8daee}
+.camp-roster details{font-size:13px;color:#bfb8aa}
+.camp-roster summary{cursor:pointer;color:var(--fire)}
+.camp-roster p,.camp-rest>p[role=alert]{margin:4px 0;color:#ffb89c;font-size:13px}
+.camp-rest :focus-visible{outline:2px solid var(--fire)}

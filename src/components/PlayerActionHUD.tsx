@@ -1,3 +1,4 @@
+import {CampRest} from './CampRest';
 import {FateDock} from './Fate';
 import {deathSaveCheck} from '../shared/deathSaveCheck';
 import { RescueButton,RescueDock } from './Rescue';
@@ -198,6 +199,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
     else if(myPendingSave)foldSave(activeSavePrompt?.id);
     else dismissSavePrompt();
   };
+  const [campMode,setCampMode]=useState<'short'|'long'|null>(null);
   const [showRestMenu, setShowRestMenu] = useState(false);
 
   const [showPlayerActions, setShowPlayerActions] = useState(false);
@@ -708,6 +710,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
   return (
     <>
       <SkillHint />
+      {campMode&&hero&&<CampRest key={hero.id} initial={campMode} heroId={hero.id} close={()=>setCampMode(null)}/>}
       {/* GM Prominent Modal Overlay for Player Hero Join Approval (claim-hero / import-hero) */}
       {role === 'gm' &&
         pendingRequests.some((r) => r.type === 'claim-hero' || r.type === 'import-hero') && (
@@ -4971,7 +4974,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        sendPlayerRequest('short-rest', 'Descanso Curto');
+                        setCampMode('short');
                         setShowRestMenu(false);
                       }}
                       className="w-full text-left px-2.5 py-2 rounded rpg-card flex items-center gap-2 cursor-pointer"
@@ -4982,7 +4985,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        sendPlayerRequest('long-rest', 'Descanso Longo');
+                        setCampMode('long');
                         setShowRestMenu(false);
                       }}
                       className="w-full text-left px-2.5 py-2 rounded rpg-card flex items-center gap-2 cursor-pointer"

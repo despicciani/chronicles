@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.114').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.115').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -2744,6 +2744,48 @@ app.whenReady().then(async () => {
     await gm.run("document.querySelector('[aria-label^=\"Rolar Luar\"]').click()");
     await until(()=>gm.run("table.pendingManualRoll?.formula==='1d8 + 4'"),'healing dice without attack');
     console.log('PASS exact NPC copy, individual condition, aiming without debit, INT bonus and healing without d20');return;
+  }
+  if(process.argv.includes('--camp')){
+    await gm.run(`window.gmRoster=true;table.updateCampaign(c=>({...c,combat:{...c.combat,active:false,combatants:[]},characters:c.characters.slice(0,3).map((h,i)=>({...h,
+      hp:i===2?0:4,mp:0,tempHp:i?0:3,concentratingSpell:i?null:'Véu da Aurora',actionSurgeUsed:true,
+      resourceTrackers:[{id:'focus',name:'Foco',max:3,current:1,resetOn:'short'}]}))}))`);
+    await until(()=>run("table.myCharacter?.hp===4"),'initial HP');
+    const gmClick=async sel=>{await until(()=>gm.run('!!document.querySelector('+JSON.stringify(sel)+')'),sel);await gm.run('document.querySelector('+JSON.stringify(sel)+').click()');await wait(130)};
+    await click('[title="Pedir Descanso ou Cura ao Mestre"]');
+    await run("[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='Descanso Curto').click()");
+    await until(()=>run("!!document.querySelector('.camp-rest[open]')"),'personal preview');
+    assert.match(await run("document.querySelector('.camp-rest').innerText"),/Foco 1 → 3/);
+    assert.equal(await gm.run('table.pendingRequests.length'),0);
+    await click('.camp-rest footer .rpg-btn-primary');
+    await until(()=>gm.run("table.pendingRequests.some(r=>r.type==='short-rest')"),'rest requested');
+    const openCamp=async()=>{
+      await gmClick('[title^="Conceder Descanso Curto"]');
+      await gm.run("[...document.querySelectorAll('button')].find(b=>b.innerText.includes('Descanso Longo')&&b.innerText.includes('100%')).click()");
+      await until(()=>gm.run("!!document.querySelector('.camp-rest[open]')"),'group preview');
+    };
+    await openCamp();
+    await gmClick('.camp-rest footer button');
+    assert.equal(await gm.run("table.campaign.characters[0].hp"),4);
+    await openCamp();
+    assert.equal(await gm.run("document.querySelectorAll('.camp-roster input:disabled').length"),1);
+    await gmClick('.camp-roster article:nth-child(2) input');
+    await gmClick('.camp-roster summary');
+    for(let i=0;i<3;i++){await gm.w.webContents.capturePage();await wait(280)}
+    fs.writeFileSync('release/previews/camp115.png',(await gm.w.webContents.capturePage()).toPNG());
+    await gmClick('.camp-rest footer .rpg-btn-primary');
+    await until(()=>run("table.campaign.campRevision===1"),'rest granted');
+    for(const cl of [gm,player]){
+      assert.deepEqual(await cl.run("table.campaign.characters.map(h=>[h.tempHp,h.resourceTrackers[0].current])"),[[0,3],[0,1],[0,1]]);
+      assert.deepEqual(await cl.run("table.campaign.characters.slice(1).map(h=>h.hp)"),[4,0]);
+      assert.equal(await cl.run("table.campaign.characters[0].concentratingSpell"),null);
+      assert.ok(await cl.run("table.campaign.characters[0].hp>4"));
+      assert.equal(await cl.run("table.pendingRequests.length"),0);
+      assert.equal(await cl.run("table.activeRestBanner.affectedCount"),1);
+      assert.ok(await cl.run("table.campaign.combatLog.at(-1).detail.includes('PV 4 →')"));
+    }
+    assert.match(await run("table.activeRestBanner.summary"),/PV 4 →/);
+    console.log('PASS request preview, cancel, eligible selection, unselected and downed unchanged, shared rest and pending request cleared');
+    return;
   }
   if(process.argv.includes('--loot-division')){
     const peer=await open('player','friend');

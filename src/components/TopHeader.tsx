@@ -1,3 +1,4 @@
+import {CampRest} from './CampRest';
 import { AbsentPlayers, useAbsentPlayers } from './AbsentPlayers';
 import { FontSpecimen } from './FontSpecimen';
 import {
@@ -82,13 +83,13 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
     canUndo,
     undoCount,
     undoLastAction,
-    partyRest,
+
   } = useCampaignFields(
     'campaign', 'setInLobby', 'isConnected', 'connectedClients', 'connectedPlayers', 'runGmCommand', 'serverUrl',
     'setServerUrl', 'networkAddresses', 'publicTunnel', 'startPublicTunnel', 'stopPublicTunnel',
     'myPlayerColor', 'setMyPlayerColor', 'myCharacter', 'role', 'hasGmPrivilege', 'setRole',
     'activeCharacterId', 'setActiveCharacterId', 'targetTokenId', 'activeAmbientName',
-    'resetCampaign', 'importCampaign', 'canUndo', 'undoCount', 'undoLastAction', 'partyRest'
+    'resetCampaign', 'importCampaign', 'canUndo', 'undoCount', 'undoLastAction'
   );
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -97,6 +98,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
   const absences = useAbsentPlayers(role==='gm' ? campaign.id : '',connectedPlayers);
   const [showOnlineRoster, setShowOnlineRoster] = useState(false);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
+  const [campMode,setCampMode]=useState<'short'|'long'|null>(null);
   const [showRestMenu, setShowRestMenu] = useState(false);
   const [showGrimoireMenu, setShowGrimoireMenu] = useState(false);
 
@@ -466,6 +468,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
           {/* GM Quick Party Rest */}
           {role === 'gm' && campaign.characters.length > 0 && (
             <div ref={restMenuRef} className="relative">
+              {campMode&&<CampRest initial={campMode} close={()=>setCampMode(null)}/>}
               <button
                 type="button"
                 onClick={() => setShowRestMenu((v) => !v)}
@@ -489,12 +492,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
                     type="button"
                     onClick={async () => {
                       setShowRestMenu(false);
-                      const ok = await openConfirmDialog(
-                        'Aplicar Descanso Curto para todos os heróis vivos? (Recupera Dado de Vida, 1/3 de energia e cargas curtas)',
-                        'Descanso Curto da Party',
-                        { confirmLabel: 'Descanso Curto', cancelLabel: 'Cancelar' }
-                      );
-                      if (ok) partyRest('short');
+                      setCampMode('short');
                     }}
                     className="w-full px-2.5 py-2 rounded text-left rpg-card hover:border-[#d4ad5c]/60 flex items-center gap-2.5 cursor-pointer"
                   >
@@ -512,12 +510,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
                     type="button"
                     onClick={async () => {
                       setShowRestMenu(false);
-                      const ok = await openConfirmDialog(
-                        'Aplicar Descanso Longo para todos os heróis vivos? (Restaura 100% PV, recurso, cargas, remove Exaustão e encerra concentrações)',
-                        'Descanso Longo da Party',
-                        { confirmLabel: 'Descanso Longo', cancelLabel: 'Cancelar' }
-                      );
-                      if (ok) partyRest('long');
+                      setCampMode('long');
                     }}
                     className="w-full px-2.5 py-2 rounded text-left rpg-card hover:border-[#4a90d9]/60 flex items-center gap-2.5 cursor-pointer"
                   >

@@ -1,3 +1,4 @@
+import {CampRest} from './CampRest';
 import {changeEquipment} from '../shared/equipmentChange';
 import {GearComparison,GearToggle} from './GearComparison';
 import {DamageTypeOptions} from './DamageTypeOptions';
@@ -155,6 +156,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
   );
 
   const [compareId,setCompareId]=useState<string|null>(null);
+  const [campMode,setCampMode]=useState<'short'|'long'|null>(null);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editingAbilityId, setEditingAbilityId] = useState<string | null>(null);
   const [editingCutInAbilityId, setEditingCutInAbilityId] = useState<string | null>(null);
@@ -494,6 +496,8 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
         if (e.target === e.currentTarget) onClose();
       }}
     >
+      {campMode&&<CampRest key={character.id} initial={campMode} heroId={character.id} close={()=>setCampMode(null)}
+        individual={mode=>mode==='short'?handleShortRest():handleLongRest()}/>}
       <div className="w-full max-w-6xl h-[90vh] flex flex-col">
         <OrnateFrame
           accentColor={charColor}
@@ -981,7 +985,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                 {role === 'gm' ? (<>
                 <button
                   disabled={character.hp <= 0}
-                  onClick={handleShortRest}
+                  onClick={()=>setCampMode('short')}
                   className="rpg-card px-2.5 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer hover:opacity-85 disabled:opacity-35 disabled:cursor-not-allowed"
                   title={character.hp <= 0 ? 'Personagens caídos (0 PV) não podem fazer descanso' : 'Descanso Curto'}
                 >
@@ -990,7 +994,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                 </button>
                 <button
                   disabled={character.hp <= 0}
-                  onClick={handleLongRest}
+                  onClick={()=>setCampMode('long')}
                   className="rpg-card px-2.5 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer text-sky-400 hover:opacity-85 disabled:opacity-35 disabled:cursor-not-allowed"
                   title={character.hp <= 0 ? 'Personagens caídos (0 PV) não podem fazer descanso' : 'Descanso Longo'}
                 >
@@ -1003,7 +1007,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                 <button
                   disabled={character.hp <= 0}
                   onClick={() => {
-                    sendPlayerRequest('short-rest', 'Descanso Curto');
+                    setCampMode('short');
                   }}
                   className="rpg-card px-2.5 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer hover:opacity-85 disabled:opacity-35 disabled:cursor-not-allowed"
                   title={
@@ -1018,7 +1022,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                 <button
                   disabled={character.hp <= 0}
                   onClick={() => {
-                    sendPlayerRequest('long-rest', 'Descanso Longo');
+                    setCampMode('long');
                   }}
                   className="rpg-card px-2.5 py-1.5 rounded text-xs flex items-center gap-1 cursor-pointer text-sky-300 hover:opacity-85 disabled:opacity-35 disabled:cursor-not-allowed"
                   title={

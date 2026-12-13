@@ -42,6 +42,7 @@ import { preserveNewCombatants, switchCombatMap, type CombatPatchBase } from '..
 import { SavePromptQueue, upsertSaveHistory, type SavePromptChange } from '../src/shared/savePromptQueue';
 import { criticalCinematic } from '../src/shared/criticalCinematic';
 import { transferParcel, VAULT_ID, vaultStock, type Parcel } from '../src/shared/parcel';
+import {resolveCamp} from '../src/shared/campRest';
 import { claimLoot, type LootClaim } from '../src/shared/lootClaims';
 import { applyChallengeCommand, passesRequestedCheck, recordChallengeRoll } from '../src/shared/skillChallenge';
 import { playerHistory } from '../src/shared/combatOutcome';
@@ -1881,7 +1882,18 @@ io.on('connection', (socket) => {
     try {
       if (!isSocketGm(socket.id)) throw new Error('Apenas o mestre pode fazer isso.');
       if (cmd?.campaignId !== campaignState.id) throw new Error('A campanha mudou. Abra a mesa novamente.');
-      if (cmd.kind === 'vault-access') {
+      if(cmd.kind==='camp-rest'){
+        const rest=resolveCamp(campaignState,cmd,crypto.randomUUID());
+        campaignState=rest.state;
+        pendingRequests=pendingRequests.filter(req=>!cmd.ids.includes(req.characterId)||
+          !(req.type==='short-rest'||cmd.mode==='long'&&req.type==='long-rest'));
+        io.emit('request:list',pendingRequests);
+        for(const [sid,player] of connectedPlayers){
+          if(player.inLobby)continue;
+          const personal=rest.report.find(r=>r.id===player.characterId);
+          io.to(sid).emit('rest:banner',personal?{...rest.banner,summary:personal.name+' · '+personal.summary}:rest.banner);
+        }
+      } else if (cmd.kind === 'vault-access') {
         if(typeof cmd.unlocked!=='boolean')throw Error('Escolha um modo de retirada.');
         const {inventory,gold,revision}=vaultStock(campaignState);
         campaignState={...campaignState,groupTreasury:{...campaignState.groupTreasury,inventory,gold,revision:revision+1,unlocked:cmd.unlocked}};
@@ -2055,6 +2067,7 @@ io.on('connection', (socket) => {
         nextState={...nextState,compendium:{...nextState.compendium,items:[...nextState.compendium.items,...missing]}};
         compendiumReconciled=true;
       }
+      nextState={...nextState,campRevision:campaignState.campRevision};
       const staleLoot = (nextState.lootRevision || 0) < (campaignState.lootRevision || 0);
       const mergedSheets = base?.sheets && mergeSheetChanges(campaignState.characters, nextState.characters, base.sheets, staleLoot);
       const sheetsDiffer = Boolean(mergedSheets && JSON.stringify(mergedSheets) !== JSON.stringify(nextState.characters));
@@ -4462,11 +4475,6 @@ io.on('connection', (socket) => {
 
   socket.on('map:draw-clear', (payload: { mapId: string }) => {
     io.emit('map:draw-clear', payload);
-  });
-
-  socket.on('rest:announce', (payload: { id: string; kind: 'short' | 'long'; summary: string; affectedCount: number }) => {
-    if (!isSocketGm(socket.id) || !payload) return;
-    io.emit('rest:banner', payload);
   });
 
   socket.on('vfx:scene', (effect) => {

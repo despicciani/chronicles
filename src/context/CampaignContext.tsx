@@ -5,6 +5,7 @@ import { surfaceSummary, type SurfaceTrigger } from '../shared/groundSurface';
 import {areaStrike,saveStrike} from '../shared/weaponRules';
 import {useStrikeReels} from './campaign/useStrikeReels';
 import { npcMana, npcManaError } from '../shared/npcMana';
+import {resolveCamp} from '../shared/campRest';
 import {lootProblem} from '../shared/parcel';
 import { collectTreasure } from '../shared/collectTreasure';
 import { duelUnavailable } from '../shared/duelAvailability';
@@ -61,7 +62,7 @@ import { addLateCombatants } from '../shared/lateCombatants';
 import { flipAttackedNpcsToHostile, isOffensiveCondition } from '../shared/npcHostility';
 import {
 
-  applyCharacterRestToState,
+
   buildPreviewDiceForFormula,
   computeCharacterStats,
   computeSyntheticEntityStats,
@@ -3695,74 +3696,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     },
     [pushUndoSnapshot, updateCampaign,viewedMapId]
-  );
-
-  const partyRest = useCallback(
-    (kind: 'short' | 'long') => {
-      const curr = campaignRef.current;
-      const livingChars = curr.characters.filter(
-        (c) => c.hp > 0 && !c.deathSaves?.dead && (c.deathSaves?.failures || 0) < 3
-      );
-      if (livingChars.length === 0) {
-        const id = `rest-empty-${Date.now()}`;
-        setTacticalAlert({ id, message: 'Nenhum herói vivo disponível para descansar.' });
-        window.setTimeout(() => {
-          setTacticalAlert((curr) => (curr?.id === id ? null : curr));
-        }, 3500);
-        return;
-      }
-
-      updateCampaign((prev) => {
-        let working = prev;
-        for (const c of prev.characters) {
-          if (c.hp <= 0 || c.deathSaves?.dead || (c.deathSaves?.failures || 0) >= 3) {
-            continue;
-          }
-          const res = applyCharacterRestToState(working, c.id, kind);
-          if (res) {
-            working = res.nextState;
-          }
-        }
-
-        const logEntry: CombatLogEntry = {
-          id: `clog-rest-${Date.now()}`,
-          timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-          category: 'heal',
-          actorName: 'Grupo',
-          actorKind: 'system',
-          actorColor: kind === 'long' ? '#a78bfa' : '#f59e0b',
-          summary:
-            kind === 'long'
-              ? `concluiu um Descanso Longo (${livingChars.length} heróis com PV, recursos e cargas restaurados!)`
-              : `concluiu um Descanso Curto (${livingChars.length} heróis recuperaram fôlego e cargas curtas!)`,
-        };
-
-        return {
-          ...working,
-          combatLog: [...(working.combatLog || []).slice(-119), logEntry],
-        };
-      });
-
-      const banner: RestBannerState = {
-        id: `rest-${Date.now()}`,
-        kind,
-        summary:
-          kind === 'long'
-            ? `${livingChars.length} heróis restauraram 100% de PV, recursos e cargas de habilidades.`
-            : `${livingChars.length} heróis recuperaram PV (Dado de Vida), 1/3 de energia e cargas curtas.`,
-        affectedCount: livingChars.length,
-      };
-      if (socketRef.current?.connected) {
-        socketRef.current.emit('rest:announce', banner);
-      } else {
-        setActiveRestBanner(banner);
-        soundEngine.playSfxPreset('campfire');
-        window.setTimeout(() => {
-          setActiveRestBanner((b) => (b?.id === banner.id ? null : b));
-        }, 4200);
-      }
-    },
-    [updateCampaign]
   );
 
   const { recordCombatStat, endCombatWithSummary, startCombatFromMap, showInitiativeCeremony } =
@@ -10970,7 +10903,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               const before=campaignRef.current;
               const error = await socket.timeout(5000).emitWithAck('gm:table-command', { ...command, campaignId: campaignRef.current.id });
               if (error) throw new Error(String(error));
-              if(command.kind==='deploy'||command.kind==='travel')pushUndoSnapshot(before,true);
+              if(command.kind==='deploy'||command.kind==='travel'||command.kind==='camp-rest')pushUndoSnapshot(before,true);
+            } else if(command.kind==='camp-rest'&&!socket&&!serverUrlRef.current){
+              const rest=resolveCamp(campaignRef.current,command,crypto.randomUUID());
+              updateCampaign(()=>rest.state);
+              setActiveRestBanner(rest.banner);
+              soundEngine.playSfxPreset('campfire');
+              window.setTimeout(()=>setActiveRestBanner(b=>b?.id===rest.banner.id?null:b),4200);
             } else if (command.kind==='deploy'&&!socket&&!serverUrlRef.current) {
               updateCampaign(prev=>placeGroup(prev,command));
             } else if (command.kind === 'challenge' && !serverUrlRef.current) {
@@ -10990,7 +10929,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               updateCampaign(prev => correctVitality(prev, command.entryId, command.revision, command.amount,command.preview));
             } else throw new Error('A sala está desconectada.');
           } catch (error) {
-            if(command.kind==='clock'||command.kind==='tick'||(command.kind==='correct'&&command.preview!==undefined)||command.kind==='battle-archive'||command.kind==='battle-xp'||command.kind==='deploy'||command.kind==='travel'||command.kind==='vault-balance'||command.kind==='vault-access')throw error;
+            if(command.kind==='camp-rest'||command.kind==='clock'||command.kind==='tick'||(command.kind==='correct'&&command.preview!==undefined)||command.kind==='battle-archive'||command.kind==='battle-xp'||command.kind==='deploy'||command.kind==='travel'||command.kind==='vault-balance'||command.kind==='vault-access')throw error;
             await openAlertDialog(error instanceof Error ? error.message : 'Verifique a conexão e o histórico.', 'Comando da mesa');
           }
         },
@@ -11185,7 +11124,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         applyDamage,
         activeRestBanner,
         dismissRestBanner,
-        partyRest,
+
         projectileVfx,
         screenShakeActive,
         screenShakeIntensity,

@@ -489,7 +489,7 @@ export interface CampaignContextValue {
   ) => void;
   activeRestBanner: RestBannerState | null;
   dismissRestBanner: () => void;
-  partyRest: (kind: 'short' | 'long') => void;
+
   projectileVfx: MapProjectileVfx[];
   screenShakeActive: boolean;
   screenShakeIntensity: 'none' | 'light' | 'heavy';

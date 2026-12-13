@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 115 · Descanso do grupo
+
+Abra **Descanso** na barra do mestre e escolha quem participa. Alterne entre curto e longo para conferir a faixa de PV, a energia, as cargas recuperadas e os efeitos que terminam. A ficha e o pedido do jogador também mostram a prévia. O dado só gira quando o descanso é concedido.
+
+O servidor confere o grupo antes de aplicar o descanso coletivo. Pedidos cobertos pelo descanso são retirados da fila. Cada participante recebe os próprios valores no aviso, e a Crônica registra os resultados. O descanso longo agora encerra os efeitos sustentados pelos participantes antes de recalcular os máximos.
+
 ## Vigília 114 · Dividir o saque
 
 No **Baú de Saque**, o mestre pode usar **Distribuir** em cada lote. Ajuste a quantidade por herói, use a balança para comparar com a ficha e confirme. **Dividir igualmente** usa todos os heróis na ordem exibida e distribui as unidades que sobram começando pelo alto da lista. A seleção da divisão de ouro continua independente.

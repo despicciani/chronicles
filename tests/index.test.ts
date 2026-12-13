@@ -1,4 +1,5 @@
 import './fieldBookArchive.test';
+import './campRest.test';
 import './lootDivision.test';
 import './gearOffer.test';
 import './equipmentChange.test';
