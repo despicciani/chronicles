@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 80 · Alvos em área e histórico de golpes
+
+- A mira indica quem fica de fora. A ficha, os atalhos e os itens usam a habilidade escolhida mesmo quando há nomes repetidos. O mestre pode alterar o filtro antes de confirmar a área.
+- O centro do token decide o acerto, incluindo a borda. O cone mantém a mesma abertura depois de lançado. Áreas menores que uma casa preservam a medida configurada.
+- Abra o golpe na Crônica para conferir acerto, motivo do crítico, dados, absorções e alterações de PV. O cálculo original fica registrado após uma correção.
+
 ## Vigília 79 · Edições após o dano
 
 Assim que a ficha exibir o resultado de dano, cura ou condição, já é possível editar os PV e o estado do herói. A mesa verifica qual resultado cada cliente recebeu antes de editar. Uma atualização atrasada não desfaz o golpe e ainda pode trazer as mudanças do histórico do personagem. A proteção também acompanha correções da Crônica, socorro e testes contra a morte.

@@ -34,7 +34,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.79').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.80').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -927,6 +927,12 @@ app.whenReady().then(async () => {
     await shot('dano77');
     await run("table.dismissDuel()");
     await until(()=>gm.run("!table.activeDuel"),'first duel closed');
+    for(const c of [gm,player]){
+      const roll=await c.run("table.campaign.combatLog.find(r=>r.duelRoll)?.duelRoll");
+      assert.equal(roll.multiplier,2);
+      assert.match(roll.critical,/paralisado/i);
+      assert.deepEqual(roll.dice.map(d=>d.sides),[12,12]);
+    }
     await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,tokens:[...m.tokens,{...m.tokens[1],id:'t2',type:'monster',referenceId:'mon-esqueleto',name:'Esqueleto',x:2,y:3,hp:40,maxHp:40,activeConditionIds:[]}]}),combat:{...c.combat,combatants:c.combat.combatants.map(b=>({...b,actionAvailable:true,actionsRemaining:1}))}}))");
     await until(()=>run("!table.activeDuel && table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.some(t=>t.id==='t2') && table.campaign.combat.combatants[0].actionAvailable"),'new attack');
     await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:'a'}));void 0");
@@ -2170,6 +2176,28 @@ app.whenReady().then(async () => {
     console.log('PASS GM correction refreshes player review without replaying concentration');
     return;
   }
+  if(process.argv.includes('--caster-filter')){
+    await gm.run("table.updateCampaign(c=>({...c,settings:{...c.settings,gridSquareMeters:1},maps:c.maps.map(m=>({...m,terrainCells:{},wallMeta:{},gmMarkers:[],fogEnabled:false,darknessEnabled:false,tokens:m.tokens.slice(0,2).map((t,i)=>({...t,x:4+i,y:4}))})),compendium:{...c.compendium,abilities:[...c.compendium.abilities,...['all','exclude-caster'].map(filter=>({id:'spark-'+filter,name:'Centelha Final',aoeTargetFilter:filter,aoeShape:'sphere',aoeSizeMeters:9,costMp:0,damageFormula:'12',damageType:'Radiante',saveSkillId:c.compendium.skills[0].id,saveDcFormula:'16',range:'12m',actionType:'Padrão'}))]}}))");
+    await until(()=>run("table.campaign.compendium.abilities.some(a=>a.id==='spark-exclude-caster')"),'compendium synced');
+    await run("(()=>{const a=table.campaign.compendium.abilities.find(a=>a.id==='spark-exclude-caster');table.rollCharacterAction({...a,sourceAbilityId:a.id,title:a.name,characterId:table.myCharacter.id,aoeTargetFilter:undefined})})()");
+    await until(()=>run("table.pendingAttackChoice?.aoeTargetFilter==='exclude-caster'"),'selected duplicate skill');
+    for(const filter of ['all','exclude-caster']){
+      await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,abilities:c.compendium.abilities.map(a=>a.id==='spark-exclude-caster'?{...a,aoeTargetFilter:'"+filter+"'}:a)}}))");
+      await until(()=>run("table.pendingAttackChoice?.aoeTargetFilter==='"+filter+"'"),'GM changes filter during aim');
+    }
+    const before=await run("table.campaign.characters.slice(0,2).map(h=>h.hp)");
+    await run("table.castAoEAbility(table.pendingAttackChoice,4.5,4.5,0)");
+    for(const c of [gm,player]){
+      await until(()=>c.run("table.activeSavePrompt?.title==='Centelha Final'"),'Centelha save');
+      assert.deepEqual(await c.run("table.activeSavePrompt.targets.map(t=>t.tokenId)"),['t1']);
+    }
+    await gm.run("Math.random=()=>.01;table.rollAllPendingSaveTargets();void 0");
+    for(const c of [gm,player]){
+      await until(()=>c.run("table.campaign.characters[1].hp<"+before[1]),'damage to second target');
+      assert.equal(await c.run("table.campaign.characters[0].hp"),before[0]);
+    }
+    console.log('PASS Centelha Final ignores caster, keeps ally, shared saves');return;
+  }
   if(process.argv.includes('--area-scene')){
     const witness=await open('player','witness');
     for(const c of [gm,player,witness])await c.run("window.plays=[];new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.matches?.('.v-strike-stage'))plays.push([table.pixelStrike.id,table.pixelStrike.kind,table.pixelStrike.heroLook])}))).observe(document.body,{childList:true});void 0");
@@ -2251,6 +2279,10 @@ app.whenReady().then(async () => {
     assert.doesNotMatch(await info(),/Espectro secreto/);
     await w.webContents.capturePage();await wait(170);
     fs.writeFileSync('release/previews/area62.png',(await w.webContents.capturePage()).toPNG());
+    await aim({aoeTargetFilter:'exclude-caster'});
+    assert.equal(await count(),1);
+    assert.match(await info(),/Ignora o conjurador/);
+    assert.doesNotMatch(await info(),/Fogo amigo · Você/);
     await aim({aoeTargetFilter:'exclude-allies'});
     assert.equal(await count(),0);
     await aim({damageType:'Cura'});

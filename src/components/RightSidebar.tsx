@@ -1,3 +1,4 @@
+import {DuelReceipt} from './DuelReceipt';
 import {tickLabel} from '../shared/turnTicks';
 import {Hourglass} from 'lucide-react';
 import {reviewOutcome} from './stage/OutcomeReview';
@@ -201,7 +202,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
         if (historyQuery) {
           const group = [e,...(groupedEvents.get(e.eventId || '') || [])];
           const matches = group.some(row => searchText(maskHiddenNamesInText(
-            [row.actorName,row.targetName,row.summary,row.detail,row.turnEffect&&tickLabel(row.turnEffect),film&&sceneName(film),
+            [row.actorName,row.targetName,row.summary,row.detail,row.duelRoll?.title,row.duelRoll?.formula,row.duelRoll?.critical,row.duelRoll?.multiplier&&'Crítico',row.turnEffect&&tickLabel(row.turnEffect),film&&sceneName(film),
               ...(row.saveResults||row.eventTargets||[]).map(target=>maskHiddenNameForRole(target.name,role,campaign,target.tokenId))
             ].join(' '),role,campaign)).includes(searchText(historyQuery)));
           if (!matches) return false;
@@ -723,7 +724,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                             </div>
                             {linked.map(row => <div key={row.id}>
                               {(!hideHealth&&row.correctionOf || row.category === 'heal' || row.category === 'death' || (row.category === 'condition' && !row.concentrationState)) && maskHiddenNamesInText(row.summary, role, campaign)}
-                              {!hideHealth&&row.detail && <details className="damage-account"><summary>{row.vitality?.revision ? 'Ver cálculo original' : 'Ver cálculo'}</summary>{maskHiddenNamesInText(row.detail, role, campaign)}</details>}
+                              {!hideHealth&&row.duelRoll?<DuelReceipt row={row} title={maskHiddenNamesInText(row.duelRoll.title,role,campaign)}/>:!hideHealth&&row.detail && <details className="damage-account"><summary>{row.vitality?.revision ? 'Ver cálculo original' : 'Ver cálculo'}</summary>{maskHiddenNamesInText(row.detail, role, campaign)}</details>}
                               {correctionButton(row)}
                             </div>)}
                             </div>
@@ -733,10 +734,10 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                       {correctionButton(entry)}
                       {clips.has(entry.id)&&<ChronicleReplay cue={clips.get(entry.id)!} expanded={watching===entry.id}
                         toggle={()=>watch(watching===entry.id?undefined:entry.id)}/>}
-                      {entry.detail && (entry.category === 'damage'||entry.turnEffect) && <details className="damage-account">
+                      {entry.duelRoll?<DuelReceipt row={entry} title={maskHiddenNamesInText(entry.duelRoll.title,role,campaign)}/>:entry.detail && (entry.category === 'damage'||entry.turnEffect) && <details className="damage-account">
                         <summary>{entry.vitality?.revision ? 'Ver cálculo original' : 'Ver cálculo'}</summary>{maskHiddenNamesInText(entry.detail, role, campaign)}
                       </details>}
-                      {entry.detail && !entry.turnEffect && entry.category !== 'damage' && (
+                      {!entry.duelRoll && entry.detail && !entry.turnEffect && entry.category !== 'damage' && (
                         <div className="text-[10px] text-[#8c8374] font-mono-dice truncate mt-0.5">
                           {maskHiddenNamesInText(entry.detail, role, campaign)}
                         </div>

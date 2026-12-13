@@ -4,7 +4,7 @@ import {advanceTimers,clockRows,setTimer} from '../src/shared/effectClock';
 import { changeFocus } from '../src/shared/focusChanges';
 import { prepareMapArrival } from '../src/shared/mapArrival';
 import { revealFogCellsAroundToken } from '../src/shared/mapLighting';
-import { getCastAreaTargets, getTokensInsideTemplate } from '../src/shared/rulesEngine';
+import { castAreaSize, buildMonsterAttackFromAbility, buildPendingAttackFromMonsterAttack, getCastAreaTargets, getTokensInsideTemplate } from '../src/shared/rulesEngine';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expireTokenConditions } from '../src/shared/flight';
@@ -295,4 +295,27 @@ test('condition ticks run once per phase and display settled changes without lea
   poison.tickEffect.mode='heal';
   const heal=tickReceipt(args,hits[0].source,true,6,0,0);
   assert.match(heal!.detail,/6 de cura excedente/);
+});
+
+test('area centers include the edge but not a grazing token, including rotated casts',()=>{
+  const at=(x:number,y:number)=>({x:x-.5,y:y-.5});
+  for(const [shape,x,y,angle] of [['sphere',2,0,0],['cube',1,1,0],['line',.5,2,90],['cone',-.52,1,90]] as const){
+    assert.ok(isTokenInsideAoE(at(x,y),shape,0,0,2,angle),shape);
+    assert.equal(isTokenInsideAoE(at(x+Math.sign(x)*.001,y),shape,0,0,2,angle),false,shape);
+  }
+  const tiny=castAreaSize({aoeShape:'sphere',aoeSizeMeters:1.5},3);
+  assert.equal(tiny.radiusSquares,.25);
+  const map={...campaignFixture().maps[0],tokens:[tokenFixture('outside',{x:.4,y:0})]};
+  assert.deepEqual(getTokensInsideTemplate(map,{id:'tiny',label:'tiny',color:'red',shape:'sphere',x:0,y:0,angleDeg:0,radiusSquares:.25}),[]);
+});
+
+test('linked NPC casts respect revised caster filter even with a stale attack copy',()=>{
+  const campaign=campaignFixture();
+  const spell={...campaign.compendium.abilities[0],id:'spark',name:'Centelha Final',aoeShape:'sphere' as const,aoeSizeMeters:9,aoeTargetFilter:'all' as const};
+  const attack=buildMonsterAttackFromAbility(spell,0);
+  campaign.compendium.abilities.push({...spell,aoeTargetFilter:'exclude-caster'});
+  const token=tokenFixture('caster',{type:'npc',referenceId:'npc-1'});
+  const choice=buildPendingAttackFromMonsterAttack({token,attack,campaign,titlePrefix:'Reação · '});
+  const map={...campaign.maps[0],terrainCells:{},gmMarkers:[],tokens:[token,tokenFixture('other',{referenceId:'npc-1'})]};
+  assert.deepEqual(getCastAreaTargets(map,[],choice,2.5,2.5,3,0).map(t=>t.id),['other']);
 });

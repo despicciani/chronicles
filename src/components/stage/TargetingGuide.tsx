@@ -53,7 +53,9 @@ export function TargetingGuide({ action, landing, terrain, reaction, placed, ang
     <div role="status"><strong>{action.actionTitle}</strong>
       <div className="prepared-cost"><small>{action.attackFormula&&!action.isTeleport&&!action.aoeShape&&
           (action.opportunityId||mode==='melee'?'Corpo a corpo · ':mode==='mixed'?'Misto · ':'À distância · ')}{displayedRange.toLocaleString('pt-BR')} m</small>
-        {tally && <small>Área de {action.aoeSizeMeters || 6} m</small>}
+        {tally && <small>{action.aoeShape==='sphere'?'Ø ':action.aoeShape==='cube'?'Lado ':'Comprimento '}{action.aoeSizeMeters || 6} m</small>}
+        {action.aoeShape && action.aoeTargetFilter==='exclude-caster' && <small>Ignora o conjurador</small>}
+        {action.aoeShape && action.aoeTargetFilter==='exclude-allies' && <small>Ignora conjurador e aliados</small>}
         {action.actionCost && <small>{{'Padrão':'Ação','Bônus':'Ação bônus','Reação':'Reação','Livre':'Livre','Movimento':'Movimento'}[action.actionCost]}</small>}
         {!!action.costMp && <small>{action.costMp} {resource}</small>}
       </div>

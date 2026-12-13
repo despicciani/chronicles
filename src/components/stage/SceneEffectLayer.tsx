@@ -1,3 +1,4 @@
+import {coneHalfAngle} from '../../shared/areaGeometry';
 import { useEffect, useRef, useState } from 'react';
 import type { Character, MapToken, TacticalMap } from '../../shared/types';
 import { tokenCenter, type SceneEffect } from '../../shared/sceneEffects';
@@ -10,7 +11,7 @@ function Area({ e, t, visible }: { e: Wave; t: number; visible: (id?: string) =>
   const reach = cube ? r / Math.SQRT2 : line ? Math.hypot(r, .5) : r;
   const progress = Math.min(1, t / .73);
   const front = reach * progress;
-  const angle = Math.atan(.52);
+  const angle = coneHalfAngle;
   const corner = r * Math.cos(angle), side = r * Math.sin(angle);
   const clip = 'wave-' + e.id;
   return <g>

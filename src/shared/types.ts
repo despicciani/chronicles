@@ -948,6 +948,7 @@ export interface PlayerRequest {
 }
 
 export interface PendingAttackChoice {
+  sourceAbilityId?: string;
   opportunityId?: string;
   weaponItemId?: string;
   jumpMapId?: string;
@@ -1666,6 +1667,11 @@ export interface CombatLogEntry {
   eventTargets?: {tokenId: string; name: string}[];
   recovery?: { characterId: string; healerName?: string };
   saveResults?: Pick<TacticalSaveTargetEntry, 'tokenId' | 'name' | 'status' | 'total' | 'damageToApply' | 'applied'>[];
+  duelRoll?: {
+    title:string; natural?:number; attack?:number; critical?:string; multiplier?:number;
+    formula:string; dice:Pick<RolledDieVisual,'sides'|'value'>[]; raw:number;
+    damageType?:string; preDodgeTotal?:number; damageTotal:number;
+  };
   vitality?: VitalityRecord;
   correctionOf?: string;
   id: string;

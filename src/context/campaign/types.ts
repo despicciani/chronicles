@@ -435,6 +435,8 @@ export interface CampaignContextValue {
     aoeSizeMeters?: number;
     aoeColor?: string;
     aoePersistent?: boolean;
+    sourceAbilityId?: string;
+    aoeTargetFilter?: PendingAttackChoice['aoeTargetFilter'];
     isTeleport?: boolean;
     teleportRequiresSight?: boolean;
     teleportAoeOrigin?: 'departure' | 'arrival';

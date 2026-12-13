@@ -557,7 +557,16 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const dismissMvpSummary = useCallback(() => setActiveMvpSummary(null), []);
   const combatStatsRef = useRef<CombatStats>({});
   const [mapBannerName, setMapBannerName] = useState<string | null>(null);
-  const [pendingAttackChoice, setPendingAttackChoice] = useState<PendingAttackChoice | null>(null);
+  const [preparedAttack, setPendingAttackChoice] = useState<PendingAttackChoice | null>(null);
+  // A GM can edit the filter while the player is still aiming. Freeze it only on confirmation.
+  const pendingAttackChoice = useMemo(()=>{
+    if(!preparedAttack?.aoeShape || preparedAttack.isWeaponAttack)return preparedAttack;
+    const source=campaign.compendium.abilities.find(a=>preparedAttack.sourceAbilityId
+      ? a.id===preparedAttack.sourceAbilityId
+      : preparedAttack.aoeTargetFilter===undefined && normalizeAbilityKey(a.name)===normalizeAbilityKey(preparedAttack.actionTitle));
+    const filter=source?.aoeTargetFilter ?? preparedAttack.aoeTargetFilter;
+    return filter===preparedAttack.aoeTargetFilter ? preparedAttack : {...preparedAttack,aoeTargetFilter:filter};
+  },[preparedAttack,campaign.compendium.abilities]);
   const [tacticalAlert, setTacticalAlert] = useState<{ id: string; message: string } | null>(null);
   const [opportunityQueue, setOpportunityQueue] = useState<OpportunityAttackPrompt[]>([]);
   const opportunityQueueRef = useRef<OpportunityAttackPrompt[]>([]);
@@ -2490,6 +2499,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       aoeSizeMeters,
       aoeColor,
       aoePersistent,
+      sourceAbilityId,
+      aoeTargetFilter,
       isTeleport,
       teleportRequiresSight,
       teleportAoeOrigin,
@@ -2644,7 +2655,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       const matchingAbilityForAoe = campaignRef.current.compendium.abilities.find(
-        (ab) => !isWeaponAttack && ab.name.trim().toLowerCase() === title.trim().toLowerCase()
+        (ab) => !isWeaponAttack && (sourceAbilityId ? ab.id===sourceAbilityId : ab.name.trim().toLowerCase() === title.trim().toLowerCase())
       );
       const matchingCustomAbEarly = char.customAbilities?.find(
         (ab) => !isWeaponAttack && ab.name.trim().toLowerCase() === title.trim().toLowerCase()
@@ -2688,7 +2699,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           ? aoePersistent
           : matchingAbilityForAoe?.aoePersistent;
       const resolvedCreatesSurface = matchingAbilityForAoe?.createsSurface;
-      const resolvedAoeTargetFilter = matchingAbilityForAoe?.aoeTargetFilter;
+      const resolvedAoeTargetFilter = aoeTargetFilter ?? matchingAbilityForAoe?.aoeTargetFilter;
       const isSelfRange = Boolean(range && range.trim().toLowerCase().includes('pessoal'));
       // When a compendium ability has Tipo de Dano = Nenhum (empty), ignore any hidden/stale attack/damage formula left in older saves
       const isAbilityWithNoDamageType = Boolean(
@@ -2760,6 +2771,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           saveSkillId,
           saveDcFormula,
           halfOnSuccess: matchingAbilityForAoe?.halfOnSuccess,
+          sourceAbilityId: matchingAbilityForAoe?.id,
           aoeShape: resolvedAoeShape,
           aoeSizeMeters: resolvedAoeSize,
           aoeColor: resolvedAoeColor,
@@ -9064,13 +9076,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const stats = char
         ? computeCharacterStats(char, curr)
         : computeSyntheticEntityStats(casterMonsterDef || casterNpcDef, curr);
+      const matchingAbilityDef = curr.compendium.abilities.find(ab=>!choice.isWeaponAttack &&
+        (choice.sourceAbilityId ? ab.id===choice.sourceAbilityId : normalizeAbilityKey(ab.name)===normalizeAbilityKey(choice.actionTitle)));
+      if(choice.aoeTargetFilter===undefined && matchingAbilityDef?.aoeTargetFilter)
+        choice={...choice,aoeTargetFilter:matchingAbilityDef.aoeTargetFilter};
       const matchingAbilityForAoeCost =
         char?.customAbilities?.find(
           (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
         ) ||
-        curr.compendium.abilities.find(
-          (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
-        );
+        matchingAbilityDef;
       const rawAoeCost = normalizeActionEconomyCost(choice.actionCost);
       const actionCost: ActionEconomyCost =
         rawAoeCost !== 'Reação' && matchingAbilityForAoeCost?.actionType
@@ -9171,9 +9185,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       setPendingAttackChoice(null);
 
-      const matchingAbilityDef = curr.compendium.abilities.find(
-        (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
-      );
       if (!skipCost && char) {
         const usesCheck = checkAbilityUsesRemaining(char, matchingAbilityDef);
         if (!usesCheck.ok) {
@@ -9331,7 +9342,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                     y: originY - 0.5,
                     radiusSquares:
                       choice.aoeShape === 'cube' || choice.aoeShape === 'line'
-                        ? Math.max(0.5, radiusSquares / 2)
+                        ? radiusSquares / 2
                         : radiusSquares,
                     angleDeg,
                     color: tmplColor,
@@ -10262,6 +10273,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         saveDcFormula: ab.saveDcFormula,
         applyConditionId: ab.applyConditionId,
         conditionDurationRounds: ab.conditionDurationRounds,
+        sourceAbilityId: ab.id,
+        aoeTargetFilter: ab.aoeTargetFilter,
         aoeShape: ab.aoeShape,
         aoeSizeMeters: ab.aoeSizeMeters,
         aoeColor: ab.aoeColor,

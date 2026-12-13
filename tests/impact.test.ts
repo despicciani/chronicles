@@ -45,13 +45,14 @@ test('A Crônica usa a perda efetiva e não soma uma correção duas vezes',()=>
 test('O histórico público preserva os números autorizados e exclui as fichas de correção',()=>{
   const hit:CombatLogEntry={id:'hp',actorKind:'hero',actorName:'A',timestamp:'',category:'damage',eventId:'event',eventTargetId:'a',
     actualDamage:7,summary:'−7',detail:'2 PV temporários',vitality:{amount:7,hpBefore:10,tempBefore:2,maxHpBefore:10,revision:0,hpApplied:-5,tempApplied:-2,affinity:'normal'}};
-  const state={combatLog:[hit,{...hit,id:'secret',eventTargetId:'b'}],maps:[{tokens:[{id:'a',type:'character'},{id:'b',type:'monster',referenceId:'hidden'}]}],
+  const state={combatLog:[hit,{...hit,id:'secret',eventTargetId:'b',duelRoll:{title:'Segredo',raw:25}}],maps:[{tokens:[{id:'a',type:'character'},{id:'b',type:'monster',referenceId:'hidden'}]}],
     compendium:{monsters:[{id:'hidden',hideHpFromPlayers:true}]}} as unknown as CampaignState;
   const [shown,hidden]:CombatLogEntry[]=playerHistory(state)!;
   assert.deepEqual(shown.publicLoss,{hp:5,ward:2});
   assert.equal(shown.vitality,undefined);
   assert.equal(hidden.vitality,undefined);
   assert.equal(hidden.detail,undefined);
+  assert.equal(hidden.duelRoll,undefined);
   assert.equal(hidden.publicLoss,undefined);
   assert.equal(hidden.actualDamage,undefined);
   assert.equal(hidden.summary,'sofreu dano');

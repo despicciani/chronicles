@@ -19,6 +19,7 @@ import {counterspellBlock} from '../src/shared/counterspell';
 import {applyDuelEffects,decideDefense,type DefenseChoice} from '../src/shared/duelDefense';
 import {landWithFeather} from '../src/shared/featherFall';
 import { npcMana, npcManaError } from '../src/shared/npcMana';
+import {criticalMultiplier,criticalThreshold} from '../src/shared/criticalDice';
 import { duelUnavailable } from '../src/shared/duelAvailability';
 import { removeTrackedEffectsFromState } from '../src/shared/trackedEffects';
 import {travelParty} from '../src/shared/partyTravel';
@@ -2471,7 +2472,7 @@ io.on('connection', (socket) => {
       skipRevivePenalty?: boolean;
       surfaceTrigger?: SurfaceTrigger;
       tick?: TickSource;
-    }) => {
+    }, duelRoll?: CombatLogEntry['duelRoll']) => {
       try {
       if (!payload || !payload.targetTokenId || typeof payload.amount !== 'number' || !Number.isFinite(payload.amount)) {
         return;
@@ -2885,6 +2886,7 @@ io.on('connection', (socket) => {
                 actorKind: actorKindForLog,
                 actorColor: targetChar?.playerColor || foundToken?.color,
                 eventId: payload.eventId, eventTargetId: foundToken?.id || targetTokenId,
+                duelRoll,
                 actualDamage: !isHeal ? effectiveAmount : undefined,
                 vitality: { tokenId: foundToken?.id, characterId: targetChar?.id, amount: Math.abs(amount), revision: 0,
                   affinity, hpBefore: prevHpForLog, maxHpBefore: maxHpForLog, tempBefore: targetChar?.tempHp || 0,
@@ -3100,7 +3102,7 @@ io.on('connection', (socket) => {
         console.error('[SERVER] Erro em combat:apply-damage:', err);
       }
     };
-  socket.on('combat:apply-damage', applyCombatDamage);
+  socket.on('combat:apply-damage', payload=>applyCombatDamage(payload));
 
   // Live Player Map Pointer (Bolinha colorida)
   socket.on('pointer:move', (pointer: MapPointerState) => {
@@ -3783,10 +3785,22 @@ io.on('connection', (socket) => {
     const result = evaluateFormula(duel.damageFormula, hero && computeCharacterStats(hero,campaignState), hero, {isCritDamage: duel.isCrit, critMultiplier: duel.critMultiplier});
     const heal = duel.damageType?.toLowerCase() === 'cura';
     const total = Math.max(1, Math.floor(result.total / (!heal && duel.reactionUncannyDodgeApplied ? 2 : 1)));
+    const natural=duel.d20Natural;
+    const critical=!duel.isCrit?undefined:natural===20?'20 natural':
+      natural!==undefined && natural>=criticalThreshold(duel.critRange)?'Margem de crítico':
+      duel.autoCritOnHit?(duel.situationalModifiers?.includes('Crítico Automático (Alvo Paralisado adjacente)')?
+        'Alvo paralisado adjacente':duel.situationalModifiers?.includes('Crítico Automático (Alvo Inconsciente adjacente)')?
+        'Alvo inconsciente adjacente':'Crítico automático'):'Crítico';
     applyCombatDamage({targetTokenId: duel.defenderTokenId, amount: total, isHeal: heal, damageType: duel.damageType,
       applyConditionId: duel.conditionDurationFormula ? undefined : duel.applyConditionId, conditionDurationRounds: duel.conditionDurationRounds,
       isCrit: duel.isCrit, eventId: id, duelImpactId: id, healerCharacterId: heal ? hero?.id : undefined,
-      killerName: duel.attackerName, killerColor: duel.attackerColor, killerPortraitUrl: duel.attackerImageUrl});
+      killerName: duel.attackerName, killerColor: duel.attackerColor, killerPortraitUrl: duel.attackerImageUrl}, {
+        title:duel.actionTitle, natural, attack:duel.attackTotal, critical,
+        multiplier:duel.isCrit?criticalMultiplier(duel.critMultiplier):undefined,
+        formula:result.resolvedFormula, dice:result.rolledDice.filter(d=>!d.discarded).map(({sides,value})=>({sides,value})),
+        raw:result.total, damageType:duel.damageType, damageTotal:total,
+        preDodgeTotal:!heal&&duel.reactionUncannyDodgeApplied?Math.max(1,result.total):undefined
+      });
     if (!appliedDuelImpacts.has(id)) return;
     const entry: RollLogEntry = {id: 'damage-roll-' + id, timestamp: new Date().toLocaleTimeString('pt-BR'),
       rollerName: duel.attackerName, rollerColor: duel.attackerColor, rollerRole: isSocketGm(socket.id) ? 'gm' : 'player',

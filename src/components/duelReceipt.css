@@ -1,0 +1,42 @@
+.duel-receipt {
+  margin-top: 5px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #cec4b6;
+  overflow-wrap: anywhere;
+  border-block: 1px solid #b895573b;
+  background: linear-gradient(100deg,#bd904414,transparent);
+}
+.duel-receipt summary,.duel-receipt>div>div {
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+.duel-receipt summary {
+  list-style:none;
+  cursor:pointer;
+  padding:6px;
+  color:#ead6ae;
+}
+.duel-receipt summary:hover {color:#fff5da;background:#cdab6a12}
+.duel-receipt summary span {flex:1}
+.duel-receipt summary svg {flex:none}
+.duel-receipt[open] summary svg:last-child {transform:rotate(180deg)}
+.duel-receipt strong,.duel-receipt [data-max=true] {color:#ffca73}
+.duel-receipt>div {padding:0 9px 7px;line-height:1.65}
+.duel-receipt b {margin-left:auto;flex:none;color:#fff1da}
+.duel-receipt em {color:#ebc488}
+.duel-receipt .receipt-roll {margin-top:5px;font-weight:600}
+.duel-receipt ol {display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 7px;padding:0}
+.duel-receipt li {
+  display:flex;
+  gap:4px;
+  align-items:baseline;
+  border:1px solid #c499535c;
+  background:#18161a;
+  padding:1px 6px;
+  font-size:14px;
+  border-radius:7px 2px;
+}
+.duel-receipt small {font-size:10px;color:#baad95}
+.duel-receipt .receipt-net {margin-top:4px;padding-top:3px;border-top:1px solid #c4995336;color:#f4dfbe}

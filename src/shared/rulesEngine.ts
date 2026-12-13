@@ -1,3 +1,4 @@
+import {coneSlope} from './areaGeometry';
 import {criticalFormula,criticalMultiplier,criticalThreshold} from './criticalDice';
 import {attackRange,rangedAttack,linkedRange} from './attackRange';
 import {validLook} from './strikeHero';
@@ -828,14 +829,14 @@ export function isTokenInsideAoE(
   const sz = Math.max(1, tok.size || 1);
   const dx = tok.x + sz / 2 - originX;
   const dy = tok.y + sz / 2 - originY;
-  if (shape === 'sphere') return Math.hypot(dx, dy) <= radiusSquares;
-  if (shape === 'cube') return Math.max(Math.abs(dx), Math.abs(dy)) <= radiusSquares / 2;
+  if (shape === 'sphere') return Math.hypot(dx, dy) <= radiusSquares + 1e-9;
+  if (shape === 'cube') return Math.max(Math.abs(dx), Math.abs(dy)) <= radiusSquares / 2 + 1e-9;
   const angle = angleDeg * Math.PI / 180;
   const along = dx * Math.cos(angle) + dy * Math.sin(angle);
   const across = Math.abs(dy * Math.cos(angle) - dx * Math.sin(angle));
   if (along < -1e-9) return false;
   return shape === 'line' ? along <= radiusSquares + 1e-9 && across <= lineWidth / 2 + 1e-9
-    : Math.hypot(dx, dy) <= radiusSquares + 1e-9 && across <= along * 0.52 + 1e-9;
+    : Math.hypot(dx, dy) <= radiusSquares + 1e-9 && across <= along * coneSlope + 1e-9;
 }
 
 export function parseAttackRangeMeters(range?: string, actionName?: string): number {
@@ -2280,7 +2281,7 @@ export function templateLineWidth(template: AoETemplate): number {
 type AreaTargetMap = Pick<TacticalMap, 'tokens' | 'terrainCells' | 'wallMeta' | 'gmMarkers'>;
 
 export function getTokensInsideTemplate(map: AreaTargetMap, template: AoETemplate, npcs: CampaignState['npcs'] = []) {
-  const radius = Math.max(0.5, template.radiusSquares);
+  const radius = template.radiusSquares;
   const extent = template.shape === 'cube' || template.shape === 'line' ? radius * 2 : radius;
   return getCastAreaTargets(map, npcs, { ...template.castSource, aoeShape: template.shape },
     template.x + 0.5, template.y + 0.5, extent, template.angleDeg, undefined, undefined, templateLineWidth(template));
@@ -3803,7 +3804,9 @@ export function buildPendingAttackFromMonsterAttack(params: {
   const resolvedAoeColor = attack.aoeColor || linkedAb?.aoeColor;
   const resolvedAoePersistent =
     attack.aoePersistent !== undefined ? attack.aoePersistent : linkedAb?.aoePersistent;
-  const resolvedAoeTargetFilter = attack.aoeTargetFilter || linkedAb?.aoeTargetFilter;
+  const resolvedAoeTargetFilter = attack.sourceAbilityId && linkedAb?.id===attack.sourceAbilityId
+    ? linkedAb.aoeTargetFilter ?? attack.aoeTargetFilter
+    : attack.aoeTargetFilter ?? linkedAb?.aoeTargetFilter;
   const resolvedSaveSkillId = attack.saveSkillId || linkedAb?.saveSkillId;
   const resolvedSaveDcFormula = attack.saveDcFormula || linkedAb?.saveDcFormula;
   const resolvedHalfOnSuccess =
@@ -3846,6 +3849,7 @@ export function buildPendingAttackFromMonsterAttack(params: {
   );
 
   return {
+    sourceAbilityId: attack.sourceAbilityId,
     attackerTokenId: token.id,
     attackerName: token.name,
     attackerColor: token.color || '#dc2626',
@@ -3939,7 +3943,7 @@ export function teleportRange(choice: Pick<PendingAttackChoice, 'range' | 'actio
 
 export function castAreaSize(choice: Pick<PendingAttackChoice, 'aoeShape' | 'aoeSizeMeters'>, unit: number) {
   const sizeMeters = choice.aoeSizeMeters || 6;
-  const cells = Math.max(1, sizeMeters / unit);
+  const cells = sizeMeters / (unit > 0 ? unit : 1.5);
   return {sizeMeters, radiusSquares: choice.aoeShape === 'sphere' ? cells / 2 : cells};
 }
 
@@ -3962,7 +3966,8 @@ export function getCastAreaTargets(map: AreaTargetMap, npcs: CampaignState['npcs
   aoeEffTerrain = getEffectiveTerrainCells(map), aoeEffWallMeta = getEffectiveWallMeta(map), lineWidth = 1, characters?: CampaignState['characters']) {
   if (!choice.aoeShape) return [];
   const targetFilter = choice.aoeTargetFilter || 'all';
-  const casterTokForFaction = map.tokens.find((t) => t.id === choice.attackerTokenId);
+  const casterTokForFaction = map.tokens.find(t=>t.id===choice.attackerTokenId) ??
+    (choice.attackerCharacterId ? map.tokens.find(t=>t.type==='character' && t.referenceId===choice.attackerCharacterId) : undefined);
   const casterIsHeroSide =
     Boolean(choice.attackerCharacterId) ||
     (casterTokForFaction ? isHeroFactionToken(casterTokForFaction) : true);

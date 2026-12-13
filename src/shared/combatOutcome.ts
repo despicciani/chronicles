@@ -55,7 +55,9 @@ export function playerHistory(state:CampaignState){
     if(entry.saveResults)entry.saveResults=entry.saveResults.map(t=>hidden(t.tokenId)?{...t,damageToApply:0}:t);
     if(entry.category!=='damage'&&entry.category!=='heal')return entry;
     const id=entry.eventTargetId||vitality?.tokenId;
+    if(!id)delete entry.duelRoll;
     if(id&&hidden(id)){
+      delete entry.duelRoll;
       delete entry.detail;
       delete entry.actualDamage;
       entry.summary=entry.correctionOf?'teve os PV corrigidos':entry.category==='heal'?'recebeu cura':'sofreu dano';

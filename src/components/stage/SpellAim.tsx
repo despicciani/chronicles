@@ -1,3 +1,4 @@
+import {coneHalfAngle} from '../../shared/areaGeometry';
 import { useId, type MouseEventHandler } from 'react';
 import type { AoETemplate, ProjectileVfxKind } from '../../shared/types';
 
@@ -21,7 +22,7 @@ export function SpellAim({shape,x,y,radius,angle,cellPx,color,kind,placed,widthS
   const length = radius * cellPx;
   const half = shape === 'cube' && !placed ? length / 2 : length;
   const beam = cellPx * (widthSquares ?? (placed ? 1.5 : 1)) / 2;
-  const halfAngle = placed ? Math.PI/6 : Math.atan(.52);
+  const halfAngle = coneHalfAngle;
   const end = length * Math.cos(halfAngle), spread = length * Math.sin(halfAngle);
   const box = Math.max(length, shape === 'line' ? beam : 0, 10) + 8;
   const path = shape === 'cube' ? `M${-half} ${-half}h${2*half}v${2*half}h${-2*half}Z`
