@@ -1,3 +1,4 @@
+import { MusicBlend } from './musicBlend';
 import { renderAmbientScore } from './ambientScore';
 
 export interface MusicPlaybackSnapshot {
@@ -61,8 +62,11 @@ class SoundEngine {
   private reverbNode: ConvolverNode | null = null;
   private sfxMasterGain: GainNode | null = null;
   private sfxLimiter: DynamicsCompressorNode | null = null;
-  private ambientGainNode: GainNode | null = null;
-  private ambientStopper: (() => void) | null = null;
+  private blend=new MusicBlend();
+  private duckLevel=1;
+  private musicError=false;
+  musicTransition(){return {...this.blend.status(),failed:this.musicError}}
+  private mixMusic(){this.blend.mix(this.muted?0:this.musicVolume*this.duckLevel,this.scenePlaying)}
   private activeAudioEl: HTMLAudioElement | null = null;
   private activeAudioUrl = '';
   private musicVolume = readVolume('chronicle_music_vol', 0.38);
@@ -78,7 +82,7 @@ class SoundEngine {
   private loopEnabled = true;
   private shuffleEnabled = false;
   private playbackRate = 1.0;
-  private fadeTimer: number | null = null;
+
   private duckTimer: number | null = null;
   private duckRestoreTimer: number | null = null;
   private preDomainMusicUrl: string | null = null;
@@ -170,8 +174,7 @@ class SoundEngine {
     audio.onplaying = () => {
       if (this.sceneAudio !== audio) return;
       this.scenePlaying = true;
-      if (this.activeAudioEl) this.activeAudioEl.muted = true;
-      if (this.ambientGainNode) this.ambientGainNode.gain.value = 0;
+      this.mixMusic();
     };
     audio.play().catch(failed);
     return () => { if (this.sceneAudio === audio) this.stopScene(); };
@@ -186,8 +189,7 @@ class SoundEngine {
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
-    if (this.activeAudioEl) this.activeAudioEl.muted = false;
-    if (this.ambientGainNode) this.ambientGainNode.gain.value = this.muted || this.scenePlaying ? 0 : this.musicVolume * 0.22;
+    this.mixMusic();
   }
 
   setMusicVolume(vol: number) {
@@ -198,12 +200,7 @@ class SoundEngine {
     } catch {
       // ignore
     }
-    if (this.activeAudioEl && !this.fadeTimer) {
-      this.activeAudioEl.volume = this.muted ? 0 : this.musicVolume;
-    }
-    if (this.ambientGainNode) {
-      this.ambientGainNode.gain.value = this.muted || this.scenePlaying ? 0 : this.musicVolume * 0.22;
-    }
+    this.mixMusic();
   }
 
   getMusicVolume() {
@@ -291,14 +288,7 @@ class SoundEngine {
     } catch {
       // ignore
     }
-    this.clearFade();
-    // Keep music & ambient alive at volume 0 so unmuting resumes smoothly right where it was!
-    if (this.activeAudioEl) {
-      this.activeAudioEl.volume = muted ? 0 : this.musicVolume;
-    }
-    if (this.ambientGainNode) {
-      this.ambientGainNode.gain.value = muted || this.scenePlaying ? 0 : this.musicVolume * 0.22;
-    }
+    this.mixMusic();
     if (this.sfxMasterGain) {
       this.sfxMasterGain.gain.value = muted ? 0 : 0.55;
     }
@@ -308,49 +298,25 @@ class SoundEngine {
     return this.muted;
   }
 
-  private clearFade() {
-    if (this.fadeTimer !== null) {
-      window.clearInterval(this.fadeTimer);
-      this.fadeTimer = null;
-    }
-  }
-
   stopAmbient() {
-    this.clearFade();
-    if (this.ambientStopper) {
-      this.ambientStopper();
-      this.ambientStopper = null;
-    }
-    this.ambientGainNode = null;
-    if (this.activeAudioEl) {
-      this.activeAudioEl.onended = null;
-      this.activeAudioEl.pause();
-      this.activeAudioEl.src = '';
-      this.activeAudioEl = null;
-      this.activeAudioUrl = '';
-    }
+    this.blend.stop();
+    this.musicError=false;
+    this.activeAudioEl=null;
+    this.activeAudioUrl='';
   }
 
   fadeOutAndStop(durationMs = 1200, onDone?: () => void) {
-    if (!this.activeAudioEl) {
+    if(this.activeAudioEl)this.activeAudioEl.onended=null;
+    this.blend.fade(durationMs,()=>{
       this.stopAmbient();
       onDone?.();
-      return;
-    }
-    this.clearFade();
-    const audio = this.activeAudioEl;
-    const startVol = audio.volume;
-    const steps = 20;
-    let step = 0;
-    this.fadeTimer = window.setInterval(() => {
-      step++;
-      const frac = Math.max(0, 1 - step / steps);
-      audio.volume = startVol * frac;
-      if (step >= steps) {
-        this.stopAmbient();
-        onDone?.();
-      }
-    }, Math.max(25, Math.round(durationMs / steps)));
+    });
+  }
+
+  private failedMusic(){
+    this.activeAudioEl=null;
+    this.activeAudioUrl='';
+    this.musicError=true;
   }
 
   togglePauseMusic(): boolean {
@@ -395,16 +361,16 @@ class SoundEngine {
     };
   }
 
-  playCustomUrl(url: string, loop: boolean) {
+  playCustomUrl(url: string, loop: boolean, transitionMs=450) {
     if (!loop && this.muted) return;
-    if (loop) this.stopAmbient();
+    if (loop && this.activeAudioEl) this.activeAudioEl.onended=null;
     const audio = new Audio(url);
     audio.loop = loop ? this.loopEnabled : false;
     if (loop) audio.muted = this.scenePlaying;
     audio.playbackRate = this.playbackRate;
-    audio.volume = this.muted ? 0 : loop ? 0.01 : Math.min(0.75, this.sfxVolume * 0.72);
+    audio.volume = this.muted ? 0 : loop ? 0 : Math.min(0.75, this.sfxVolume * 0.72);
     audio.onended = () => {
-      if (!audio.loop) {
+      if (loop && !audio.loop && audio===this.activeAudioEl) {
         if (this.onTrackEndedCb) {
           this.onTrackEndedCb();
         } else if (loop && this.playlistTracks.length > 0 && this.playlistTrigger) {
@@ -412,41 +378,28 @@ class SoundEngine {
         }
       }
     };
-    audio.play().catch(() => {});
-    if (loop) {
-      this.activeAudioEl = audio;
-      this.activeAudioUrl = url;
-      if (this.muted) {
-        audio.volume = 0;
-        return;
-      }
-      // Gentle 450ms fade-in
-      const targetVol = this.musicVolume;
-      let step = 0;
-      this.clearFade();
-      this.fadeTimer = window.setInterval(() => {
-        step++;
-        if (!this.activeAudioEl || this.activeAudioEl !== audio || this.muted) {
-          if (this.muted && this.activeAudioEl === audio) audio.volume = 0;
-          this.clearFade();
-          return;
-        }
-        audio.volume = Math.min(targetVol, (targetVol * step) / 10);
-        if (step >= 10) {
-          this.clearFade();
-        }
-      }, 45);
-    }
+    const ready=audio.play();
+    if(!loop){void ready.catch(()=>{});return}
+    this.activeAudioEl=audio;
+    this.activeAudioUrl=url;
+    this.musicError=false;
+    this.mixMusic();
+    this.blend.enter({
+      volume:(level,covered)=>{audio.muted=covered;audio.volume=level},
+      stop:()=>{audio.onended=null;audio.pause();audio.removeAttribute('src');audio.load()}
+    },transitionMs,ready,()=>this.failedMusic());
   }
 
-  playAmbientPreset(presetKey: string) {
-    this.stopAmbient();
-    const ctx = this.getCtx();
-    const gain = ctx.createGain();
-    gain.gain.value = this.muted || this.scenePlaying ? 0 : this.musicVolume * 0.22;
+  playAmbientPreset(presetKey: string, transitionMs=450) {
+    if(this.activeAudioEl)this.activeAudioEl.onended=null;
+    this.activeAudioEl=null;
+    this.activeAudioUrl='';
+    this.musicError=false;
+    this.mixMusic();
+    const ctx=this.getCtx();
+    const gain=ctx.createGain();
+    gain.gain.value=0;
     gain.connect(ctx.destination);
-    this.ambientGainNode = gain;
-
     const sources: AudioBufferSourceNode[] = [];
     if (presetKey === 'rain') {
       const rain = ctx.createBufferSource();
@@ -462,7 +415,7 @@ class SoundEngine {
       sources.push(rain);
     }
     let stopped = false;
-    this.ambientStopper = () => {
+    const stop = () => {
       stopped = true;
       sources.forEach(source => { source.stop(); source.disconnect(); });
       gain.disconnect();
@@ -471,7 +424,7 @@ class SoundEngine {
     const score = recording
       ? this.loadRecording(ctx, recording)
       : renderAmbientScore(presetKey);
-    void score.then(buffer => {
+    const ready=score.then(buffer => {
       if (stopped) return;
       const player = ctx.createBufferSource();
       player.buffer = buffer;
@@ -479,7 +432,10 @@ class SoundEngine {
       player.connect(gain);
       player.start();
       sources.push(player);
-    }).catch(error => console.warn('Falha ao carregar a trilha ambiente', error));
+    });
+    this.blend.enter({
+      volume:(level,covered)=>{gain.gain.value=covered?0:level*.22},stop
+    },transitionMs,ready,()=>this.failedMusic());
   }
 
   private loadRecording(ctx: AudioContext, url: string) {
@@ -1243,34 +1199,17 @@ class SoundEngine {
       window.clearTimeout(this.duckRestoreTimer);
       this.duckRestoreTimer = null;
     }
-    const audio = this.activeAudioEl;
-    const amb = this.ambientGainNode;
-    const origMusicVol = this.musicVolume;
-    const duckedMusicVol = origMusicVol * targetRatio;
-
-    if (audio) {
-      audio.volume = duckedMusicVol;
-    }
-    if (amb) {
-      amb.gain.value = duckedMusicVol * 0.22;
-    }
-
+    const ratio=Math.max(0,Math.min(1,targetRatio));
+    this.duckLevel=ratio;
+    this.mixMusic();
     this.duckRestoreTimer = window.setTimeout(() => {
       this.duckRestoreTimer = null;
       let step = 0;
       const steps = 14;
       this.duckTimer = window.setInterval(() => {
         step++;
-        const t = Math.min(1, step / steps);
-        const curVol = this.muted
-          ? 0
-          : duckedMusicVol + (this.musicVolume - duckedMusicVol) * t;
-        if (this.activeAudioEl) {
-          this.activeAudioEl.volume = curVol;
-        }
-        if (this.ambientGainNode) {
-          this.ambientGainNode.gain.value = this.scenePlaying ? 0 : curVol * 0.22;
-        }
+        this.duckLevel=ratio+(1-ratio)*Math.min(1,step/steps);
+        this.mixMusic();
         if (step >= steps && this.duckTimer !== null) {
           window.clearInterval(this.duckTimer);
           this.duckTimer = null;

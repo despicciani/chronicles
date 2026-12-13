@@ -372,6 +372,16 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [recentRollToasts, setRecentRollToasts] = useState<RollLogEntry[]>([]);
   const [pendingManualRoll, setPendingManualRoll] = useState<PendingManualRoll | null>(null);
   const [activeAmbientName, setActiveAmbientName] = useState<string | null>(null);
+  const receiveSound = useCallback((payload:Parameters<CampaignContextValue['triggerSound']>[0],url?:string)=>{
+    if(payload.action==='stop-ambient'){
+      soundEngine.fadeOutAndStop(payload.transitionMs??0,()=>setActiveAmbientName(null));
+    }else if(payload.action==='ambient'){
+      setActiveAmbientName(payload.name);
+      if(url)soundEngine.playCustomUrl(url,true,payload.transitionMs);
+      else soundEngine.playAmbientPreset(payload.presetKey,payload.transitionMs);
+    }else if(url)soundEngine.playCustomUrl(url,false);
+    else soundEngine.playSfxPreset(payload.presetKey);
+  },[]);
   const [activeThemeBanner, setActiveThemeBanner] = useState<ThemeMusicBanner | null>(null);
   const [activeRestBanner, setActiveRestBanner] = useState<RestBannerState | null>(null);
   const dismissRestBanner = useCallback(() => setActiveRestBanner(null), []);
@@ -1525,48 +1535,27 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     socket.on(
       'sound:play',
-      (payload: {
-        action: 'ambient' | 'sfx' | 'stop-ambient';
-        presetKey: string;
-        name: string;
-        customUrl?: string;
-      }) => {
+      (payload:Parameters<CampaignContextValue['triggerSound']>[0]) => {
         if (!mounted) return;
         const resolvedUrl =
           payload.customUrl && payload.customUrl.startsWith('/uploads/') && serverUrlRef.current
             ? `${serverUrlRef.current}${payload.customUrl}`
             : payload.customUrl;
 
-        if (payload.action === 'stop-ambient') {
-          soundEngine.stopAmbient();
-          setActiveAmbientName(null);
-        } else if (payload.action === 'ambient') {
-          setActiveAmbientName(payload.name);
-          if (resolvedUrl) {
-            soundEngine.playCustomUrl(resolvedUrl, true);
-          } else {
-            soundEngine.playAmbientPreset(payload.presetKey);
-          }
-        } else {
-          if (resolvedUrl) {
-            soundEngine.playCustomUrl(resolvedUrl, false);
-          } else {
-            soundEngine.playSfxPreset(payload.presetKey);
-          }
-        }
+        receiveSound(payload,resolvedUrl);
       }
     );
 
     socket.on(
       'music:theme-playing',
-      (payload: { characterName: string; characterColor: string; title: string; url: string }) => {
+      (payload: { characterName: string; characterColor: string; title: string; url: string; transitionMs?: number }) => {
         if (!mounted) return;
         const resolvedUrl =
           payload.url.startsWith('/uploads/') && serverUrlRef.current
             ? `${serverUrlRef.current}${payload.url}`
             : payload.url;
         setActiveAmbientName(`Tema: ${payload.characterName}`);
-        soundEngine.playCustomUrl(resolvedUrl, true);
+        soundEngine.playCustomUrl(resolvedUrl, true,payload.transitionMs);
         const bannerId = `tb-${Date.now()}`;
         setActiveThemeBanner({
           id: bannerId,
@@ -3889,51 +3878,23 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, []);
 
-  const triggerSound = useCallback(
-    (payload: {
-      action: 'ambient' | 'sfx' | 'stop-ambient';
-      presetKey: string;
-      name: string;
-      customUrl?: string;
-    }) => {
-      if (socketRef.current?.connected) {
-        socketRef.current.emit('sound:trigger', payload);
-      } else {
-        const resolvedUrl = payload.customUrl ? resolveAssetUrl(payload.customUrl) : undefined;
-        if (payload.action === 'stop-ambient') {
-          soundEngine.stopAmbient();
-          setActiveAmbientName(null);
-        } else if (payload.action === 'ambient') {
-          setActiveAmbientName(payload.name);
-          if (resolvedUrl) {
-            soundEngine.playCustomUrl(resolvedUrl, true);
-          } else {
-            soundEngine.playAmbientPreset(payload.presetKey);
-          }
-        } else {
-          if (resolvedUrl) {
-            soundEngine.playCustomUrl(resolvedUrl, false);
-          } else {
-            soundEngine.playSfxPreset(payload.presetKey);
-          }
-        }
-      }
-    },
-    [resolveAssetUrl]
-  );
+  const triggerSound = useCallback<CampaignContextValue['triggerSound']>(payload=>{
+    if(socketRef.current?.connected)socketRef.current.emit('sound:trigger',payload);
+    else receiveSound(payload,payload.customUrl?resolveAssetUrl(payload.customUrl):undefined);
+  },[resolveAssetUrl,receiveSound]);
 
-  const playCharacterTheme = useCallback((char: Character) => {
+  const playCharacterTheme = useCallback((char: Character,transitionMs?:number) => {
     if (!char.themeMusicUrl) return;
     const payload = {
       characterName: char.name,
       characterColor: char.playerColor || char.tokenColor || '#e0b84c',
       title: char.themeMusicTitle || `Tema de ${char.name}`,
-      url: char.themeMusicUrl,
+      url: char.themeMusicUrl,transitionMs,
     };
     if (socketRef.current?.connected) {
       socketRef.current.emit('music:play-character-theme', payload);
     } else {
-      soundEngine.playCustomUrl(resolveAssetUrl(payload.url), true);
+      soundEngine.playCustomUrl(resolveAssetUrl(payload.url), true,transitionMs);
       setActiveAmbientName(`Tema: ${char.name}`);
     }
   }, [resolveAssetUrl]);

@@ -42,13 +42,13 @@ import { searchText } from '../utils/searchText';
 import { mapSoundNames } from '../shared/mapSound';
 
 import './sound-rack.css';
+import { ScoreLandscape } from './ScoreLandscape';
 
 const chapters = [
-  { id: 'sound-music', label: 'Reprodução', Icon: Music },
+  { id: 'sound-music', label: 'Trilhas', Icon: Music },
   { id: 'sound-library', label: 'Biblioteca', Icon: Library },
   { id: 'sound-users', label: 'Heróis', Icon: Users },
   { id: 'sound-zap', label: 'Efeitos', Icon: Zap },
-  { id: 'sound-volume2', label: 'Ambientes', Icon: Volume2 },
   { id: 'sound-link2', label: 'Link externo', Icon: Link2 },
 ];
 
@@ -106,7 +106,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose, rack 
     campaign,
     role,
     activeAmbientName,
-    triggerSound,
+    triggerSound:sendSound,
     updateCampaign,
     playCharacterTheme,
   } = useCampaignFields(
@@ -114,6 +114,15 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose, rack 
     'playCharacterTheme'
   );
 
+  const [transitionMs,setTransition]=useState(()=>{
+    try {
+      const stored=Number(localStorage.getItem('chronicles:music-transition')??1500);
+      if([0,1500,4000].includes(stored))return stored;
+    }catch{}
+    return 1500;
+  });
+  const [blend,setBlend]=useState(()=>soundEngine.musicTransition());
+  const triggerSound=React.useCallback<typeof sendSound>(payload=>sendSound(payload.action==='ambient'?{...payload,transitionMs}:payload),[sendSound,transitionMs]);
   const [musicVol, setMusicVol] = useState(Math.round(soundEngine.getMusicVolume() * 100));
   const [mapVol, setMapVol] = useState(Math.round(soundEngine.getMapVolume() * 100));
   const [sfxVol, setSfxVol] = useState(Math.round(soundEngine.getSfxVolume() * 100));
@@ -173,7 +182,8 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose, rack 
   useEffect(() => {
     const interval = window.setInterval(() => {
       setSnap(soundEngine.getPlaybackSnapshot());
-    }, 300);
+      setBlend(soundEngine.musicTransition());
+    }, 200);
     return () => window.clearInterval(interval);
   }, []);
 
@@ -242,12 +252,13 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose, rack 
       bodyClassName="sound-desk p-4 sm:p-5 space-y-4 text-xs"
     >
       <section className="session-mixer" data-muted={muted} aria-label="Mesa de som ao vivo">
-        <header><span className="music-signal" data-playing={snap.isPlaying && !muted && musicVol > 0} aria-hidden="true"><i/><i/><i/><i/></span><div><small>{snap.isPaused ? 'Em pausa' : 'Trilha da mesa'}</small>
+        <header><span className="music-signal" data-playing={!!activeAmbientName && !snap.isPaused && !blend.failed && !muted && musicVol > 0} aria-hidden="true"><i/><i/><i/><i/></span><div><small role="status">{blend.failed?'Falha ao carregar a trilha':blend.waiting?'Carregando trilha…':blend.ending?'Encerrando…':blend.progress<1?'Transição em curso':snap.isPaused?'Em pausa':'Trilha da mesa'}</small>
           <strong>{activeAmbientName || 'Sem trilha'}</strong></div>
           <button type="button" aria-pressed={muted} onClick={toggleMute} title="Silenciar ou reativar o som neste dispositivo">
             {muted ? <VolumeX size={16}/> : <Volume2 size={16}/>} {muted ? 'Silenciado' : 'Som local'}
           </button>
         </header>
+        {blend.progress<1 && !blend.waiting && <div aria-hidden="true" className="score-progress"><i style={{transform:'scaleX('+(blend.ending?1-blend.progress:blend.progress)+')'}}/></div>}
         <div className="mixer-channels">
           {[
             {label:'Música', volume:musicVol, change:handleMusicVolChange, icon:<Music size={14}/>},
@@ -278,8 +289,18 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose, rack 
           ) : (
             <>
               <ChapterLinks chapters={chapters.filter(ch => ch.id !== 'sound-users' || heroesWithThemes.length > 0)} />
+              <div id="sound-music" tabIndex={-1} className="score-timing" role="group" aria-label="Transição musical da mesa">
+                <svg viewBox="0 0 48 24" width="46" height="24" fill="none" strokeWidth="1.6" aria-hidden="true">
+                  <path stroke="#af8653" d="M1 3C26 3 22 21 47 21"/><path stroke="#88b8cb" d="M1 21C26 21 22 3 47 3"/>
+                  <path fill="#f2d598" d="M24 8l4 4-4 4-4-4z"/>
+                </svg>
+                <div><strong>Transição musical</strong><small>Ao trocar a trilha de todos</small></div>
+                {[0,1500,4000].map(ms=><button type="button" key={ms} aria-pressed={transitionMs===ms} data-duration={ms}
+                  onClick={()=>{setTransition(ms);try{localStorage.setItem('chronicles:music-transition',String(ms))}catch{}}}>
+                  {ms===0?'Corte':ms===1500?'Suave · 1,5 s':'Lenta · 4 s'}</button>)}
+              </div>
               {/* Active Music Deck Player (Play/Pause, Seek, Prev/Next, Loop/Shuffle, Fade Out, Speed) */}
-              <div id="sound-music" tabIndex={-1} className="rpg-card rounded-xl p-3.5 border border-amber-500/45 bg-gradient-to-r from-amber-950/35 via-black/40 to-amber-950/35 space-y-2.5">
+              <div className="score-deck rpg-card rounded-xl p-3.5 border border-amber-500/45 bg-gradient-to-r from-amber-950/35 via-black/40 to-amber-950/35 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Music className="w-4 h-4 text-amber-400 shrink-0" />
@@ -291,14 +312,15 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose, rack 
                         {snap.duration > 0
                           ? `${formatTime(snap.currentTime)} / ${formatTime(snap.duration)} • ${loopOne ? 'Repetir Faixa' : shuffleMode ? 'Playlist Aleatória' : 'Playlist Contínua'}`
                           : activeAmbientName
-                            ? 'Trilha ambiente gerada ativa'
-                            : 'Escolha uma música do PC abaixo para tocar'}
+                            ? blend.failed?'Escolha outra faixa ou tente novamente':'Trilha de ambiente'
+                            : 'Selecione um ambiente ou uma música da biblioteca'}
                       </div>
                     </div>
                   </div>
 
                   {/* Transport Controls */}
                   <div className="flex items-center gap-1.5 flex-wrap">
+                    {(tracks.length>0||!!snap.currentUrl) && <>
                     <button
                       type="button"
                       onClick={playPrevTrack}
@@ -367,19 +389,17 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose, rack 
                     >
                       <Shuffle className="w-3.5 h-3.5" />
                     </button>
+                    </>}
                     {activeAmbientName && (
                       <>
                         <button
                           type="button"
-                          onClick={() =>
-                            soundEngine.fadeOutAndStop(1200, () =>
-                              triggerSound({ action: 'stop-ambient', presetKey: '', name: '' })
-                            )
-                          }
-                          className="rpg-card px-2 py-1 rounded text-[11px] text-amber-200 hover:border-amber-400 cursor-pointer"
-                          title="Diminuir suavemente até parar (Fade Out 1,2s)"
+                          onClick={()=>triggerSound({action:'stop-ambient',presetKey:'',name:'',transitionMs:transitionMs||1500})}
+                          disabled={blend.ending}
+                          className="score-stop rpg-card px-2 py-1 rounded text-[11px] text-amber-200 hover:border-amber-400 cursor-pointer"
+                          title="Reduzir o volume de todos até o silêncio"
                         >
-                          Fade Out
+                          {blend.ending?'Encerrando…':transitionMs===4000?'Encerrar em 4 s':'Encerrar em 1,5 s'}
                         </button>
                         <button
                           type="button"
@@ -396,7 +416,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose, rack 
                   </div>
                 </div>
 
-                {/* Live Seek Bar + Speed Selector */}
+                {snap.currentUrl && (
                 <div className="flex items-center gap-2.5">
                   <span className="font-mono-dice text-[10px] w-9 text-amber-200/80">
                     {formatTime(snap.currentTime)}
@@ -429,6 +449,14 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose, rack 
                     <option value={1}>1.0×</option>
                     <option value={1.15}>1.15×</option>
                   </select>
+                </div>)}
+                <div className="score-landscapes" aria-label="Trilhas de ambiente" role="group">
+                  {AMBIENTS.map(amb=><button key={amb.key} data-score={amb.key} type="button"
+                    aria-pressed={!blend.failed&&!snap.currentUrl&&activeAmbientName===amb.name}
+                    onClick={()=>triggerSound({action:'ambient',presetKey:amb.key,name:amb.name})}>
+                    <ScoreLandscape scene={amb.key}/>
+                    <span>{amb.icon}{amb.name}</span>
+                  </button>)}
                 </div>
               </div>
 
@@ -578,7 +606,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose, rack 
                     {heroesWithThemes.map((ch) => (
                       <button
                         key={ch.id}
-                        onClick={() => playCharacterTheme(ch)}
+                        onClick={() => playCharacterTheme(ch,transitionMs)}
                         className="rpg-card p-2 rounded-xl flex items-center justify-between gap-2 hover:border-amber-400 cursor-pointer"
                       >
                         <div className="flex items-center gap-2 min-w-0">
@@ -624,40 +652,6 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({ onClose, rack 
                         </div>
                       })}</div>
                     </section>;
-                  })}
-                </div>
-              </div>
-
-              {/* Ambient Loops */}
-              <div id="sound-volume2" tabIndex={-1} className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--border-hairline)' }}>
-                <h3 className="font-display font-bold text-xs uppercase tracking-[0.14em] text-[#a69b88]">
-                  Trilhas de ambiente
-                </h3>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                  {AMBIENTS.map((amb) => {
-                    const isPlaying = activeAmbientName === amb.name;
-                    return (
-                      <button
-                        key={amb.key}
-                        aria-pressed={isPlaying}
-                        type="button"
-                        onClick={() =>
-                          triggerSound({
-                            action: 'ambient',
-                            presetKey: amb.key,
-                            name: amb.name,
-                          })
-                        }
-                        className={`p-2.5 rounded border text-left flex items-center gap-2 cursor-pointer transition ${
-                          isPlaying ? 'rpg-btn-primary' : 'rpg-card'
-                        }`}
-                      >
-                        <span className="shrink-0">{amb.icon}</span>
-                        <span className="font-display font-semibold text-[11px] leading-tight">
-                          {amb.name}
-                        </span>
-                      </button>
-                    );
                   })}
                 </div>
               </div>

@@ -520,11 +520,12 @@ export interface CampaignContextValue {
   sendHandout: (handout: Omit<HandoutPayload, 'id' | 'sentAt'>) => void;
   triggerSound: (payload: {
     action: 'ambient' | 'sfx' | 'stop-ambient';
+    transitionMs?: number;
     presetKey: string;
     name: string;
     customUrl?: string;
   }) => void;
-  playCharacterTheme: (char: Character) => void;
+  playCharacterTheme: (char: Character, transitionMs?:number) => void;
   announceBoss: (boss: BossBannerState | null) => void;
   sendRoute:(mapId:string,points:import('../../shared/mapRoute').Waypoint[])=>Promise<number>;
   confirmSignal:(id:string)=>void;

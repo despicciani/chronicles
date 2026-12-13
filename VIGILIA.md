@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 152 · Passagens musicais
+
+Abra **Mesa de Som → Trilhas**. Escolha corte, transição suave (1,5 s) ou lenta (4 s). O modo fica salvo no dispositivo do mestre. A trilha anterior continua enquanto a próxima carrega em cada computador. A troca acompanha os ambientes ilustrados, arquivos, links e temas disparados nessa janela. Cada participante mantém o próprio volume. **Encerrar** reduz o som gradualmente para todos, **Parar** interrompe de imediato. É possível iniciar outra música enquanto a anterior está saindo.
+
 ## Vigília 151 · Efeitos na ponta dos dedos
 
 Na Mesa de Som, marque de um a seis efeitos com a estrela. Os favoritos ficam neste computador, separados por campanha. Alterne de **Mesa inteira** para **Só eu** para experimentar efeitos em privado. As músicas e ambientes continuam compartilhados. **Fixar no mapa** mantém o modo escolhido e abre os atalhos só para o mestre. Mova a faixa pela alça ou com as setas, alterne a transmissão pelo ícone de fones ou rádio e use os controles para reabrir a biblioteca. O X guarda a faixa sem apagar os favoritos. A porta ganhou um rangido depois do trinco.

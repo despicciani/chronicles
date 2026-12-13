@@ -4362,8 +4362,8 @@ io.on('connection', (socket) => {
   // Character Theme Music
   socket.on(
     'music:play-character-theme',
-    (payload: { characterName: string; characterColor: string; title: string; url: string }) => {
-      if (!payload) return;
+    (payload: { characterName: string; characterColor: string; title: string; url: string; transitionMs?: number }) => {
+      if (!payload || !isSocketGm(socket.id)) return;
       io.emit('music:theme-playing', payload);
     }
   );
@@ -4429,10 +4429,13 @@ io.on('connection', (socket) => {
     'sound:trigger',
     (payload: {
       action: 'ambient' | 'sfx' | 'stop-ambient';
+      transitionMs?: number;
       presetKey: string;
       name: string;
       customUrl?: string;
     }) => {
+      if (!payload || !['sfx','ambient','stop-ambient'].includes(payload.action)) return;
+      if (payload.action !== 'sfx' && !isSocketGm(socket.id)) return;
       io.emit('sound:play', payload);
     }
   );

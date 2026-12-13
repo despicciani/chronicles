@@ -4,6 +4,7 @@ import { CheckPortraits } from '../src/components/CheckPortraits';
 import { SoundboardModal } from '../src/components/SoundboardModal';
 import { CampaignBindingsProvider } from '../src/context/campaign/useCampaign';
 import type { CampaignContextValue } from '../src/context/campaign/types';
+import { MusicBlend } from '../src/utils/musicBlend';
 import { soundEngine } from '../src/utils/soundEngine';
 import { campaignFixture } from './fixtures';
 
@@ -57,6 +58,32 @@ export async function checkSessionDesk(check: (ok: boolean, label: string) => vo
     }
     await render(<SoundboardModal onClose={()=>{}}/>, 'player');
     check(!host.querySelector('.quick-foley') && host.querySelectorAll('.mixer-channels input').length === 3, 'players can mix three local channels without GM effect controls');
+    const mix=new MusicBlend();
+    const makeVoice=()=>{
+      const state={level:0,stops:0};
+      return {state,volume:(level:number,covered:boolean)=>{state.level=covered?0:level},stop:()=>{state.stops++}};
+    };
+    const old=makeVoice(),next=makeVoice(),last=makeVoice();
+    let failures=0,completions=0;
+    const fail=()=>{failures++};
+    mix.mix(.46,false);
+    mix.enter(old,0,Promise.resolve(),fail);
+    await Promise.resolve();
+    let release!:()=>void;
+    mix.enter(next,1500,new Promise<void>(resolve=>{release=resolve}),fail);
+    check(old.state.level===.46 && next.state.level===0 && mix.status().waiting,'old score keeps its level until new file is ready');
+    mix.mix(.7,true);
+    check(old.state.level===0 && next.state.level===0,'a scene covers both sides of the blend');
+    mix.mix(.2,false);
+    check(old.state.level===.2,'the most recent volume is restored after a scene');
+    mix.fade(4000,()=>completions++);
+    mix.enter(last,0,Promise.resolve(),fail);
+    release();
+    await Promise.resolve();
+    check(old.state.stops===1 && next.state.stops===1 && last.state.level===.2 && completions===0,'a late load cannot revive a superseded transition');
+    mix.enter(makeVoice(),1500,Promise.reject(new Error('unavailable')),fail);
+    await Promise.resolve();
+    check(last.state.stops===1 && failures===1 && !mix.status().waiting,'failure releases pending decoders and clears the timer');
     const play = HTMLMediaElement.prototype.play;
     const pause = HTMLMediaElement.prototype.pause;
     const muted = soundEngine.getMuted();

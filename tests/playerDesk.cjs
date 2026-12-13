@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.151').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.152').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -60,7 +60,7 @@ app.whenReady().then(async () => {
     w.webContents.on('console-message',(_,level,message)=>{if(level>=3)console.log(message)});
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
-    if(process.argv.includes('--foley'))await run('window.soundTest=true;window.watchMap=true');
+    if(process.argv.includes('--foley')||process.argv.includes('--music-blend'))await run('window.soundTest=true;window.watchMap=true');
     if(!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
@@ -112,6 +112,51 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--music-blend')){
+    const press=async selector=>{await gm.run("document.querySelector("+JSON.stringify(selector)+").click()");await wait(70)};
+    const both=async(condition,label)=>until(async()=>await gm.run(condition)&&await run(condition),label,24000);
+    const has=(name)=>'table.activeAmbientName==='+JSON.stringify(name)+'&&!soundEngine.musicTransition().waiting&&!soundEngine.musicTransition().failed';
+    await press('[data-duration="0"]');
+    await press('[data-score=boss]');
+    await both(has('Marcha das Cinzas'),'boss loaded');
+    await run("table.triggerSound({action:'stop-ambient',presetKey:'',name:''});table.playCharacterTheme({name:'Visitante',themeMusicUrl:'/audio/d20/rolls.wav'});table.triggerSound({action:'sfx',presetKey:'coin',name:'Ouro'})");
+    await both("played.includes('coin')",'player effects audible');
+    assert.ok(await gm.run(has('Marcha das Cinzas')),'only GM controls music');
+    await press('[data-duration="4000"]');
+    await press('[data-score=exploration]');
+    await both(has('Sob as Raízes'),'new score loaded');
+    await both('soundEngine.blend.tails.length===1 && soundEngine.blend.active.level>.04 && soundEngine.blend.tails[0].level>.1','overlap');
+    await run('soundEngine.setMuted(true)');
+    assert.ok(await run("soundEngine.blend.volume===0"));
+    assert.ok(await gm.run('soundEngine.blend.volume>0'));
+    await gm.run("document.querySelector('.score-timing').scrollIntoView();void 0");
+    await until(()=>gm.run("!!document.querySelector('.score-progress')"),'transition visible');
+    await gm.w.webContents.capturePage();await wait(610);
+    const bounds=await gm.run("(()=>{const b=document.querySelector('.sound-desk').getBoundingClientRect();return {x:Math.floor(b.x),y:Math.floor(b.y),width:Math.ceil(b.width),height:Math.ceil(b.height)}})()");
+    fs.writeFileSync('release/previews/trilha152.png',(await gm.w.webContents.capturePage(bounds)).toPNG());
+    await press('.score-stop');
+    await both('soundEngine.musicTransition().ending','both fading');
+    await run('soundEngine.setMuted(false)');
+    assert.ok(await run("soundEngine.musicTransition().ending"));
+    await press('[data-duration="1500"]');
+    await press('[data-score=boss]');
+    await both(has('Marcha das Cinzas'),'switch during fade');
+    await wait(4100);
+    await both(has('Marcha das Cinzas')+'&&soundEngine.blend.tails.length===0','cancelled stale stop');
+    await press('.score-stop');
+    await both('soundEngine.musicTransition().ending','preset ending');
+    await both('table.activeAmbientName===null && !soundEngine.blend.active','stop completed');
+    await gm.run("table.triggerSound({action:'ambient',presetKey:'custom',customUrl:'/audio/d20/rolls.wav',name:'Áudio de teste',transitionMs:0})");
+    await both(has('Áudio de teste')+'&&soundEngine.activeAudioEl.volume>0','real file');
+    await gm.run("table.playCharacterTheme({name:'Lyra',themeMusicUrl:'/audio/d20/rolls.wav'},1500)");
+    await both(has('Tema: Lyra')+'&&soundEngine.blend.tails.length===1','GM theme');
+    await wait(1600);
+    await press('[data-score=exploration]');
+    await both(has('Sob as Raízes')+'&&soundEngine.blend.tails.length===1','file to web audio');
+    await press('[title="Parar música imediatamente"]');
+    await both('!soundEngine.blend.active&&!soundEngine.blend.tails.length&&!table.activeAmbientName','hard stop');
+    console.log('PASS two listeners, real WAV and presets, levels, mute, interrupted fades, fade to silence and hard cut');return;
+  }
   if(process.argv.includes('--foley')){
     const press=async sel=>{await gm.run("document.querySelector("+JSON.stringify(sel)+").click()");await wait(100)};
     const capture=async (selector,name)=>{
@@ -151,11 +196,17 @@ app.whenReady().then(async () => {
     await gm.run("document.querySelector('.rack-grip').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))");
     await wait(140);
     assert.equal(await gm.run("document.querySelector('.map-foley').offsetLeft"),x+16);
+    await gm.w.webContents.capturePage();
+    await gm.run("document.querySelector('.rack-grip').addEventListener('pointerdown',e=>window.pressId=e.pointerId,{once:true})");
     const grip=await gm.run("(()=>{const r=document.querySelector('.rack-grip').getBoundingClientRect();return {x:Math.round(r.left+10),y:Math.round(r.top+10)}})()");
     const input=async ev=>{gm.w.webContents.sendInputEvent(ev);await wait(90)};
     await input({type:'mouseMove',...grip});
     await input({type:'mouseDown',...grip,button:'left',clickCount:1});
+    await until(()=>gm.run("window.pressId!==undefined&&document.querySelector('.rack-grip').hasPointerCapture(pressId)"),'grip captures mouse');
+    await input({type:'mouseMove',x:625,y:435,modifiers:['leftButtonDown']});
+    await until(()=>gm.run("document.querySelector('.map-foley').offsetLeft>500"),'drag past center');
     await input({type:'mouseMove',x:1310,y:764,modifiers:['leftButtonDown']});
+    await until(()=>gm.run("document.querySelector('.map-foley').offsetLeft>900"),'drag to right edge');
     await input({type:'mouseUp',x:1310,y:764,button:'left',clickCount:1});
     assert.ok(await gm.run("document.querySelector('.map-foley').offsetLeft>900"),'drag to right edge');
     gm.w.setContentSize(800,600);await wait(380);
