@@ -29,7 +29,7 @@ export function featherOptions(c:CampaignState,p:Fall){
     const blocked=hero.hp<=0||isTokenIncapacitated(token,hero,c.compendium.conditions)?'Sem condições de reagir':
       distance>18.05?'Fora de alcance · 18 m':cb?.reactionAvailable===false?'Reação já usada':
       !checkAbilityUsesRemaining(hero,ability).ok?'Sem usos restantes':!resource.ok?resource.error:undefined;
-    return [{hero,token,ability,cost,blocked}];
+    return [{hero,token,ability,cost,blocked,distance,self}];
   });
 }
 
@@ -57,4 +57,12 @@ export function landWithFeather(c:CampaignState,p:FallDamagePrompt,id:string):Ca
     combat:p.mapId===c.activeMapId?spend(c.combat):c.combat,
     pausedMapCombats:paused&&p.mapId!==c.activeMapId?{...c.pausedMapCombats,[p.mapId]:spend(paused)}:c.pausedMapCombats,
     combatLog:[...(c.combatLog||[]).slice(-119),entry]};
+}
+
+// Only the GM receives the names of creatures waiting behind the current fall.
+export function fallQueueView(queue:FallDamagePrompt[],gm:boolean):FallDamagePrompt|null{
+  if(!queue.length)return null;
+  const {upcoming:_,...current}=queue[0];
+  return {...current,queueCount:queue.length,...(gm?{upcoming:queue.slice(1,4).map(
+    ({name,heightMeters,diceCount})=>({name,heightMeters,diceCount}))}:{})};
 }

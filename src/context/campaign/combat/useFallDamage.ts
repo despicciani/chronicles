@@ -1,4 +1,4 @@
-import {featherChoice,featherOptions,landWithFeather} from '../../../shared/featherFall';
+import {featherChoice,featherOptions,landWithFeather,fallQueueView} from '../../../shared/featherFall';
 import { hasFlight } from '../../../shared/flight';
 import { useCallback, useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
@@ -43,10 +43,10 @@ export function useFallDamage({
     if (socket) return;
     if (prompt) localQueue.current.push(prompt);
     else if (localQueue.current[0]?.id === previousId) localQueue.current.shift();
-    const next = localQueue.current.length ? {...localQueue.current[0],queueCount:localQueue.current.length} : null;
+    const next=fallQueueView(localQueue.current,roleRef.current==='gm');
     fallDamagePromptRef.current = next;
     setFallDamagePrompt(next);
-  }, [fallDamagePromptRef, setFallDamagePrompt, socketRef]);
+  }, [fallDamagePromptRef, setFallDamagePrompt, socketRef,roleRef]);
 
   const claimFall = (id: string, casterId?: string) => {
     const socket = socketRef.current;
@@ -136,14 +136,15 @@ export function useFallDamage({
   const rollFallDamageNow = useCallback(() => {
     const prompt = fallDamagePromptRef.current;
     if (!prompt || !campaignRef.current.maps.some(m=>m.id===prompt.mapId&&m.tokens.some(t=>t.id===prompt.tokenId))) return;
-    const formula = `${prompt.diceCount}d6`;
+    const formula = String(prompt.diceCount)+'d6';
+    const prone=campaignRef.current.compendium.conditions.some(c=>c.id==='cond-caido');
     const char = prompt.characterId
       ? campaignRef.current.characters.find((c) => c.id === prompt.characterId)
       : undefined;
     openManualRoll({
       fallId:prompt.id,
       title: `Dano de Queda (${prompt.heightMeters}m) — ${prompt.name}`,
-      subtitle: `${formula} de Contusão + condição Caído (D&D 5e)`,
+      subtitle: formula+' de Contusão'+(prone?' + condição Caído':''),
       formula,
       displayFormula: formula,
       previewDice: buildPreviewDiceForFormula(formula, 'normal'),
@@ -161,7 +162,7 @@ export function useFallDamage({
         )
           ? 'cond-caido'
           : undefined;
-        applyDamage(prompt.tokenId, dmg, false, undefined, 'Contusão', proneCondId, undefined, false, { eventId: prompt.id, duelImpactId: prompt.id });
+        applyDamage(prompt.tokenId, dmg, false, undefined, 'Contusão', proneCondId, undefined, false, { mapId:prompt.mapId,eventId: prompt.id, duelImpactId: prompt.id });
         triggerSlashVfx(prompt.tokenId, 'hit');
         soundEngine.playSfxPreset('impact');
         sendRoll({
@@ -179,7 +180,7 @@ export function useFallDamage({
           targetName: prompt.name,
           targetTokenId: prompt.tokenId,
           isSecret: false,
-          details: `Queda de ${prompt.heightMeters}m: ${dmg} de Contusão e aterrissou Caído.`,
+          details: `Queda de ${prompt.heightMeters}m: ${dmg} de Contusão${proneCondId?' e aterrissou Caído':''}.`,
         });
         emitFallDamagePrompt(null, prompt.id);
       },

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {campaignFixture,tokenFixture} from './fixtures';
-import {featherChoice,landWithFeather} from '../src/shared/featherFall';
+import {featherChoice,landWithFeather,fallQueueView,featherOptions} from '../src/shared/featherFall';
 import type {FallDamagePrompt} from '../src/shared/types';
 
 function setup(){
@@ -40,4 +40,33 @@ test('Pouso cobra o recurso certo só uma vez e exige um aliado apto',()=>{
   assert.deepEqual([result.characters[1].hp,result.characters[1].mp],[1,4]);
   assert.equal(result.characters[0].hp,10);
   assert.equal(landWithFeather(result,p,ally.id),result);
+});
+
+test('só o mestre vê as próximas quedas e o histórico não é alterado',()=>{
+  const {p}=setup();
+  const queue=[p,...Array.from({length:4},(_,i)=>({...p,id:String(i),name:'Oculto '+i}))];
+  const gm=fallQueueView(queue,true)!;
+  assert.deepEqual(gm.upcoming?.map(n=>n.name),['Oculto 0','Oculto 1','Oculto 2']);
+  assert.equal(gm.queueCount,5);
+  const player=fallQueueView([gm,...queue.slice(1)],false)!;
+  assert.equal(player.upcoming,undefined);
+  assert.equal(player.queueCount,5);
+  assert.equal(p.upcoming,undefined);
+  assert.equal(fallQueueView([],true),null);
+});
+
+test('o custo e o alcance de Queda Suave são reavaliados sem gastar recursos',()=>{
+  const {c,p,hero,ally}=setup();
+  hero.mp=1;
+  const list=featherOptions(c,p);
+  assert.equal(list[0].self,true);
+  assert.equal(list[0].distance,0);
+  assert.ok(list[0].blocked);
+  assert.equal(list[1].hero.id,ally.id);
+  assert.ok(list[1].distance>18);
+  assert.match(list[1].blocked||'',/Fora de alcance/);
+  assert.equal(landWithFeather(c,p,hero.id),c);
+  hero.mp=2;
+  assert.equal(featherChoice(c,p,hero.id)?.blocked,undefined);
+  assert.equal(hero.mp,2);
 });

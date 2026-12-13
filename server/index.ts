@@ -23,7 +23,7 @@ import { collectTreasure } from '../src/shared/collectTreasure';
 import { expireTokenConditions } from '../src/shared/flight';
 import {counterspellBlock} from '../src/shared/counterspell';
 import {applyDuelEffects,decideDefense,type DefenseChoice} from '../src/shared/duelDefense';
-import {landWithFeather} from '../src/shared/featherFall';
+import {landWithFeather,fallQueueView} from '../src/shared/featherFall';
 import { npcMana, npcManaError } from '../src/shared/npcMana';
 import {criticalMultiplier,criticalThreshold} from '../src/shared/criticalDice';
 import { duelUnavailable } from '../src/shared/duelAvailability';
@@ -128,6 +128,10 @@ const DIST_DIR = process.env.CHRONICLES_DIST_DIR
 
 let campaignState: CampaignState = createStarterCampaign();
 const falls: FallDamagePrompt[] = [];
+function broadcastFalls(){
+  const master=fallQueueView(falls,true),player=fallQueueView(falls,false);
+  for(const [id,peer] of io.sockets.sockets)peer.emit('fall:prompt',isSocketGm(id)?master:player);
+}
 let fallClaim: string | undefined;
 let opportunityQueue: OpportunityAttackPrompt[] = [];
 let spellOwner = '';
@@ -1830,7 +1834,7 @@ io.on('connection', (socket) => {
     .then((list) => socket.emit('characters:saved-updated', list))
     .catch(() => {});
   // Always emit ephemeral states unconditionally so reconnecting clients clear stale overlays!
-  socket.emit('fall:prompt', falls.length ? {...falls[0],queueCount:falls.length} : null);
+  socket.emit('fall:prompt',fallQueueView(falls,isSocketGm(socket.id)));
   socket.emit('opportunity:queue', opportunityQueue);
   socket.emit('duel:updated', liveDuel);
   socket.emit('duel:pending', duelClaimed && liveDuel?.phase==='ready-attack' ? liveDuel.id : null);
@@ -3944,7 +3948,7 @@ io.on('connection', (socket) => {
       campaignState=next;
       falls.shift();
       broadcastCampaignUpdated();
-      io.emit('fall:prompt',falls.length?{...falls[0],queueCount:falls.length}:null);
+      broadcastFalls();
       schedulePersistState(450);
       return reply(true);
     }
@@ -3957,7 +3961,7 @@ io.on('connection', (socket) => {
       falls.shift();
       fallClaim = undefined;
     }
-    io.emit('fall:prompt', falls.length ? {...falls[0],queueCount:falls.length} : null);
+    broadcastFalls();
   });
 
   socket.on('counterspell:claim', (id: string, tokenId: string | null, reply: (ok: boolean) => void) => {

@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 150 · Queda Suave
+
+A janela de queda mostra quem pode amparar a criatura, a distância, os usos e o saldo previsto da reação. O mestre também vê os bloqueios e as próximas três quedas na fila. Os jogadores recebem apenas o total da fila e a queda atual. A rolagem de dano continua disponível para o mestre e para quem está caindo.
+
 ## Vigília 149 · Controle de elevação
 
 Abra o menu de uma miniatura e expanda **Elevação**. Os passos de 1,5 m continuam disponíveis. Para definir a altura exata, digite um valor entre 0 e 120 m com até uma casa decimal e pressione Enter ou clique na marca de confirmação. O mestre pode alterar qualquer altura. Jogadores controlam as próprias criaturas e só podem subir com voo.

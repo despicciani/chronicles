@@ -1375,6 +1375,7 @@ export interface SkillCheckRequest {
 }
 
 export interface FallDamagePrompt {
+  upcoming?:{name:string;heightMeters:number;diceCount:number}[];
   queueCount?:number;
   id: string;
   mapId: string;

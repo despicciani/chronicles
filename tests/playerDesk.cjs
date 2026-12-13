@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.149').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.150').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -60,7 +60,7 @@ app.whenReady().then(async () => {
     w.webContents.on('console-message',(_,level,message)=>{if(level>=3)console.log(message)});
     const css=fs.readdirSync('dist/assets').find(f=>f.endsWith('.css'));
     await run("document.body.replaceChildren();document.head.insertAdjacentHTML('beforeend','<link rel=stylesheet href=/assets/"+css+">');void 0");
-    if(!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
+    if(!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
     if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
     if(process.argv.includes('--entrance')||process.argv.includes('--scene-clocks')||process.argv.includes('--radar')||process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
@@ -1097,6 +1097,19 @@ app.whenReady().then(async () => {
     assert.equal(await run("document.querySelectorAll('.fall-panel section button').length"),1);
     assert.equal(await run("document.querySelector('.fall-risk').innerText.includes('3–18')"),true);
     assert.equal(await other.run("!!document.querySelector('.fall-roll')"),false);
+    await until(()=>gm.run("document.querySelector('.fall-queue')?.textContent.includes(table.campaign.characters[1].name)"),'GM queue');
+    for(const client of [player,other]){
+      assert.equal(await client.run("table.fallDamagePrompt.upcoming"),undefined);
+      assert.equal(await client.run("!!document.querySelector('.fall-queue')"),false);
+    }
+    assert.ok(await other.run("document.querySelector('.fall-panel section button').innerText.includes('6 → 4')"));
+    const snapFall=async(client,name)=>{
+      for(let i=0;i<4;i++){await client.w.webContents.capturePage();await wait(160)}
+      const rect=await client.run("(()=>{const r=document.querySelector('.fall-panel').getBoundingClientRect();return {x:Math.floor(r.left)-10,y:Math.floor(r.top)-10,width:Math.ceil(r.width)+20,height:Math.ceil(r.height)+20}})()");
+      fs.writeFileSync('release/previews/'+name+'.png',(await client.w.webContents.capturePage(rect)).toPNG());
+    };
+    await snapFall(gm,'queda150');
+    await snapFall(other,'amparo150');
     await w.webContents.capturePage();await wait(140);
     const clip=await run("(()=>{const r=document.querySelector('.fall-panel').getBoundingClientRect();return {x:Math.floor(r.left)-10,y:Math.floor(r.top)-10,width:Math.ceil(r.width)+20,height:Math.ceil(r.height)+20}})()");
     fs.writeFileSync('release/previews/queda36.png',(await w.webContents.capturePage(clip)).toPNG());
@@ -1114,6 +1127,7 @@ app.whenReady().then(async () => {
     await until(()=>gm.run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[0].elevationMeters===24"),'high fall');
     await gm.run("table.triggerFallDamageCheck('t0')");
     await until(()=>run("table.fallDamagePrompt?.heightMeters===24 && !!document.querySelector('.fall-panel section button:enabled')"),'self rescue');
+    assert.ok(await gm.run("document.querySelector('.fall-panel section button:disabled')?.innerText.includes('Fora de alcance')"));
     await click('.fall-panel section button');
     await until(()=>gm.run("!table.fallDamagePrompt && table.campaign.characters[0].mp===3"),'landed');
     assert.deepEqual(await run("[table.myCharacter.hp,table.campaign.combat.combatants[0].reactionAvailable]"),[hp,false]);

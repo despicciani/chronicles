@@ -29,3 +29,29 @@
  .fall-panel{animation:fall-enter .28s ease-out both}
  @keyframes fall-enter{from{opacity:0;translate:0 -9px}to{opacity:1;translate:none}}
 }
+
+.fall-panel .fall-risk{margin:6px 0;gap:10px;padding:6px 4px}
+.fall-risk strong{font:600 21px/1.1 Alegreya,Georgia,serif}
+.fall-panel .fall-risk>svg{height:22px;width:22px}
+.fall-panel section button>span{min-width:0;flex:1}
+.fall-panel section button strong{font:600 16px/1.15 Alegreya,Georgia,serif;color:#f0e7d5}
+.fall-panel section button b{display:flex;align-items:center;gap:4px;max-width:36%;font-size:12px}
+.fall-panel section button b svg,.fall-note svg,.fall-queue svg{height:14px;width:14px;flex:none}
+.fall-panel .fall-note,.fall-queue strong,.fall-queue div{display:flex;align-items:center;gap:6px}
+.fall-panel .fall-note{margin:7px 0;color:#c3d5da;font-size:11px}
+.fall-queue{padding:8px 0;border-top:1px solid #99704477}
+.fall-queue strong{color:#d9b67d;font:600 15px Alegreya,Georgia,serif}
+.fall-queue div{justify-content:space-between;color:#e0d7c7;margin-top:3px;font:12px var(--font-ui)}
+.fall-queue span{overflow-wrap:anywhere}
+.fall-queue b{white-space:nowrap;color:#d5bba3}
+@media(prefers-reduced-motion:no-preference){
+ .fall-panel section button,.fall-queue{animation:fall-enter .24s .09s ease-out backwards}
+ .fall-panel section button:nth-of-type(2){animation-delay:.15s}
+ .fall-panel h3 svg{animation:fall-feather 3s ease-in-out infinite}
+ @keyframes fall-feather{50%{transform:translateY(-2px) rotate(12deg)}}
+}
+
+.fall-panel section button>span>small:last-child{color:#dfc79e}
+.fall-panel section button:disabled>span>small{color:#b2aba2}
+.fall-panel header strong{font-size:15px}
+@media(max-height:700px){.fall-panel{max-height:74vh;bottom:12vh}.fall-panel section button{padding:5px 7px}}
