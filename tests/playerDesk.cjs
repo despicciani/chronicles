@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.60').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.61').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -1436,6 +1436,53 @@ app.whenReady().then(async () => {
     await until(()=>run("!table.strikeReels.length&&!table.pixelStrike"),'clear session films');
     console.log('PASS inline replay, search by scene, no shared emission, damage or rolls, clear on lobby');
     return;
+  }
+  if(process.argv.includes('--aim-detail')){
+    const mapState="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId)";
+    await gm.run(`table.updateCampaign(c=>({...c,settings:{...c.settings,gridSquareMeters:1},maps:c.maps.map(m=>({...m,gridWidth:20,gridHeight:14,
+      terrainCells:{'10,6':'cover'},wallMeta:{},fogEnabled:false,darknessEnabled:false,
+      tokens:[{...m.tokens[0],x:7,y:6},{...m.tokens[1],x:13,y:6,elevationMeters:2},{...m.tokens[1],x:7,y:7,id:'spy',name:'Espectro secreto',type:'monster',referenceId:'mon-esqueleto',hideNameFromPlayers:true,isHidden:false}]}))}))`);
+    await until(()=>run(mapState+".tokens.length===3"),'enemy in melee');
+    const aim=async props=>run("table.setPendingAttackChoice({attackerCharacterId:table.myCharacter.id,attackerTokenId:'t0',actionTitle:'Adaga de prata',range:'9m',attackFormula:'1d20+8',damageType:'Corte',..."+JSON.stringify(props)+"});void 0");
+    await aim({});
+    await until(()=>run("!!document.querySelector('.targeting-guide')"),'aim ready');
+    const hover=async()=>run("document.querySelector('[data-voice-anchor=t1]').dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));void 0");
+    await hover();
+    const panel="document.querySelector('.aim-readout')";
+    await until(()=>run("!!"+panel),'readout');
+    const info=()=>run(panel+".innerText");
+    assert.match(await info(),/Desvantagem/);
+    assert.doesNotMatch(await info(),/Espectro secreto|1,5m/);
+    assert.match(await info(),/Cobertura/);
+    await run("table.setAdvantageMode('advantage')");
+    await until(()=>run(panel+".innerText.includes('se anulam')"),'cancellation');
+    assert.match(await info(),/1d20/);
+    await w.webContents.capturePage();await wait(220);
+    const rect=await run("(()=>{const r="+panel+".getBoundingClientRect();return {x:Math.floor(r.left)-8,y:Math.floor(r.top)-8,width:Math.ceil(r.width)+16,height:Math.ceil(r.height)+16}})()");
+    fs.writeFileSync('release/previews/mira61.png',(await w.webContents.capturePage(rect)).toPNG());
+    await aim({attackFormula:'2d6+1d4'});await wait(100);
+    assert.match(await info(),/2d6 \+ 1d4/);
+    assert.doesNotMatch(await info(),/d20|se anulam/);
+    await aim({range:'3m'});await wait(120);
+    assert.match(await info(),/Faltam 3 casas/);
+    await aim({damageType:'Cura',attackFormula:null});await wait(120);
+    assert.doesNotMatch(await info(),/d20|Desvantagem|Cobertura/);
+    await aim({});await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,terrainCells:{'10,6':'wall'}}))}))");
+    await until(()=>run(panel+".innerText.includes('bloqueada')"),'wall');
+    w.setContentSize(760,575);await wait(620);
+    assert.ok(await run("(()=>{const b="+panel+".getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight})()"));
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,terrainCells:{'10,6':'cover'}}))}))");
+    await until(()=>run(panel+".innerText.includes('Meia Cobertura')"),'cover restored');
+    await run("table.startCombatDuel({...table.pendingAttackChoice,diceSkin:'gold',attackerName:table.myCharacter.name,attackerColor:'#fff',damageFormula:'1d4',actionCost:'Padrão',isWeaponAttack:true},"+mapState+".tokens[1]);void 0");
+    for(const client of [gm,player]){
+      await until(()=>client.run("table.activeDuel?.phase==='ready-attack'"),'opened duel');
+      assert.ok(await client.run("table.activeDuel.defenderDefense==="+mapState+".tokens[1].defense+2"));
+      assert.equal(await client.run("table.activeDuel.effectiveAdvantageMode"),'normal');
+      assert.equal(await client.run("table.activeDuel.attackRolledDice.length"),1);
+      assert.doesNotMatch(await client.run("table.activeDuel.situationalModifiers.join(' ')"),/Espectro secreto/);
+    }
+    console.log('PASS preview matches both clients in actual duel');
+    console.log('PASS preview, secret name, scale, cover, cancellation, range, healing, wall, compact layout');return;
   }
   if(process.argv.includes('--ranged')){
     const reaction=process.argv.includes('--reaction');

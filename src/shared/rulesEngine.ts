@@ -2844,6 +2844,8 @@ export function evaluateTacticalAttackModifiers(params: {
     attackerToken && defenderToken
       ? getToken3DDistance(attackerToken, defenderToken, sqMeters)
       : null;
+  const publicName=(token:MapToken)=>token.isHidden||token.hideNameFromPlayers||
+    (campaign&&isTokenNameHiddenFromPlayers(token,campaign))?'???':token.name;
   const isRangedAttack=rangedAttack(range,actionTitle,dist3D?.squares3D,!!opportunityId);
 
   // 1. Official D&D 5e Ranged Attack in Close Combat (any conscious hostile enemy within 1.5m)
@@ -2851,7 +2853,7 @@ export function evaluateTacticalAttackModifiers(params: {
     const adjacentEnemy = hasAdjacentHostileEnemy(map, attackerToken, sqMeters, characters, npcs, campaign?.compendium.conditions);
     if (adjacentEnemy && getToken3DDistance(attackerToken, adjacentEnemy, sqMeters).squares3D <= 1) {
       isRangedInMelee = true;
-      disadvantages.push(`Inimigo Colado (${adjacentEnemy.name} a 1,5m)`);
+      disadvantages.push(`Inimigo adjacente (${publicName(adjacentEnemy)})`);
     }
   }
 
@@ -2866,9 +2868,9 @@ export function evaluateTacticalAttackModifiers(params: {
     const flankAlly = isTargetFlankedBy(map, attackerToken, defenderToken, sqMeters, characters, npcs, campaign?.compendium.conditions);
     if (flankAlly) {
       isFlanking = true;
-      flankingAllyName = flankAlly.name;
+      flankingAllyName = publicName(flankAlly);
       if (resolvedFlankingMode === 'advantage') {
-        advantages.push(`Flanqueamento (${flankAlly.name})`);
+        advantages.push(`Flanqueamento (${flankingAllyName})`);
       } else if (resolvedFlankingMode === 'plus2') {
         flankingAttackBonus = 2;
       }
@@ -2880,7 +2882,7 @@ export function evaluateTacticalAttackModifiers(params: {
     const adjAlly = findAdjacentConsciousAlly(map, attackerToken, defenderToken, sqMeters, characters, npcs, campaign?.compendium.conditions);
     if (adjAlly) {
       hasAdjacentAllyForSneak = true;
-      adjacentAllyName = adjAlly.name;
+      adjacentAllyName = publicName(adjAlly);
     }
   }
 
@@ -2965,7 +2967,7 @@ export function evaluateTacticalAttackModifiers(params: {
   }
   if (autoCritOnHit) {
     const critReason = defConds.has('cond-paralisado') ? 'Paralisado' : 'Inconsciente';
-    summaryBadges.push(`Crítico Automático (Alvo ${critReason} a 1,5m)`);
+    summaryBadges.push(`Crítico Automático (Alvo ${critReason} adjacente)`);
   }
 
   return {
@@ -3344,7 +3346,7 @@ export function resolveViewedMapId(
  */
 export function isTokenNameHiddenFromPlayers(
   tok: MapToken | undefined | null,
-  campaign: CampaignState
+  campaign: Pick<CampaignState,'npcs'|'compendium'>
 ): boolean {
   if (!tok || (tok.type !== 'npc' && tok.type !== 'monster')) return false;
   if (tok.hideNameFromPlayers !== undefined) return Boolean(tok.hideNameFromPlayers);

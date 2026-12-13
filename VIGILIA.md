@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 61 · Leitura da mira
+
+Passe o mouse sobre uma miniatura durante a mira para ver distância, elevação, cobertura e dados do teste. Os motivos de vantagem e desvantagem aparecem juntos quando se anulam. O painel acompanha a câmera, preserva nomes ocultos nos avisos de adjacência e mostra quantas casas faltam para chegar ao alcance.
+
 ## Vigília 60 · Ataques à distância
 
 O campo **Alcance** define o golpe na mira, no duelo e no mapa. A cutscene manual continua independente. **Ranged** e **Distância** sem metragem usam 18 m. Para golpes mistos, a uma casa vale corpo a corpo e além dela vale distância. O golpe de oportunidade continua corpo a corpo.

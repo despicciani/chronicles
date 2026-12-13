@@ -155,6 +155,7 @@ import {
   WallCellShape,
 } from '../shared/types';
 import { extendMovementTrail, snapDragOffset, startMovementTrail, trimDiagonalCorner, type MovementTrail } from '../shared/movementTrail';
+import {AimReadout} from './stage/AimReadout';
 import { TargetingGuide } from './stage/TargetingGuide';
 import { getWallSvgGeometry, rotateWallShape } from '../shared/wallGeometry';
 import { resolveConditionAuraKind } from '../utils/conditionAura';
@@ -5514,8 +5515,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                   const x2 = (hovTok.x + hovTok.size / 2) * cellPx;
                   const y2 = (hovTok.y + hovTok.size / 2) * cellPx;
 
-                  const {distance:dist3DInfo,within:inRange,missing}=duelReach(atkTok,hovTok,pendingAttackChoice,sqMeters);
-                  const distM=dist3DInfo.meters3D;
+                  const reach=duelReach(atkTok,hovTok,pendingAttackChoice,sqMeters);
+                  const {distance:dist3DInfo,within:inRange}=reach;
                   const isRangedSightline=rangedAttack(pendingAttackChoice.range,pendingAttackChoice.actionTitle,
                     dist3DInfo.squares3D,!!pendingAttackChoice.opportunityId);
                   const losSightline = evaluateLineOfSightAndCover(
@@ -5554,13 +5555,11 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                     defenderDodging: Boolean(defCb?.dodging),
                     opportunityId: pendingAttackChoice.opportunityId,
                   });
-                  const combinedBadges = losSightline.coverLabel
-                    ? [losSightline.coverLabel, ...sightlineMods.summaryBadges]
-                    : sightlineMods.summaryBadges;
+                  const attack=!!pendingAttackChoice.attackFormula?.trim()&&!aimingHeal;
                   const strokeCol =
                     !inRange || losSightline.blockedByWall
                       ? '#ef4444'
-                      : sightlineMods.effectiveAdvantageMode === 'disadvantage'
+                      : !attack ? aimingHeal?'#96e8c2':'#e8bc78' : sightlineMods.effectiveAdvantageMode === 'disadvantage'
                         ? '#f97316'
                         : sightlineMods.effectiveAdvantageMode === 'advantage'
                           ? '#10b981'
@@ -5594,45 +5593,13 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                           strokeDasharray="5 4"
                         />
                       </svg>
-                      <div
-                        className="absolute pointer-events-none z-35 -translate-x-1/2 flex flex-col items-center gap-1"
-                        style={{ left: x2, top: y2 + hovTok.size * cellPx / 2 + 8 }}
-                      >
-                        <div
-                          className={`px-2 py-0.5 rounded border text-[10px] font-display font-bold whitespace-nowrap shadow-xl ${
-                            inRange && !losSightline.blockedByWall
-                              ? 'bg-[#121620]/95 border-amber-400 text-amber-200'
-                              : 'bg-red-950/95 border-red-400 text-red-200'
-                          }`}
-                        >
-                          {aimTitle}
-                          <span className="block">{maskHiddenNameForRole(hovTok.name, role, campaign, hovTok.id)}
-                            {aimingHeal && (role === 'gm' || hovTok.type === 'character') &&
-                              (hovTok.hp >= hovTok.maxHp ? ' · Vida cheia' : ' · ' + Math.max(0, hovTok.maxHp - hovTok.hp) + ' PV faltando')}
-                          </span>
-                          {losSightline.blockedByWall
-                            ? 'Parede bloqueando a mira'
-                            : `${distM}m${dist3DInfo.verticalMeters > 0 ? ` (Δ↑${dist3DInfo.verticalMeters}m)` : ''} · ${inRange ? 'No alcance' : `${missing===1?'falta 1 casa':'faltam '+missing+' casas'} para alcançar`}`}
-                        </div>
-                        {inRange && !losSightline.blockedByWall && combinedBadges.length > 0 && (
-                          <div className="flex flex-col items-center gap-0.5">
-                            {combinedBadges.slice(0, 4).map((b, i) => (
-                              <span
-                                key={i}
-                                className={`px-2 py-0.5 rounded text-[9px] font-display font-bold whitespace-nowrap border shadow-lg ${
-                                  b.startsWith('-Desv:')
-                                    ? 'bg-red-950/95 border-red-400/80 text-red-200'
-                                    : b.startsWith('+Vant:')
-                                      ? 'bg-emerald-950/95 border-emerald-400/80 text-emerald-200'
-                                      : 'bg-amber-950/95 border-amber-400/80 text-amber-200'
-                                }`}
-                              >
-                                {b}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
+                      <AimReadout title={pendingAttackChoice.actionTitle} target={hovTok.id}
+                        name={maskHiddenNameForRole(hovTok.name,role,campaign,hovTok.id)}
+                        position={[x2,y2,cellPx,cameraPan.x,cameraPan.y].join(',')}
+                        height={(hovTok.elevationMeters||0)-(atkTok.elevationMeters||0)}
+                        formula={attack?pendingAttackChoice.attackFormula:undefined} healing={aimingHeal} save={!!pendingAttackChoice.saveSkillId}
+                        missingHp={role==='gm'||hovTok.type==='character'?Math.max(0,hovTok.maxHp-hovTok.hp):undefined}
+                        reach={reach} mods={sightlineMods} blocked={losSightline.blockedByWall} cover={losSightline.coverLabel}/>
                     </>
                   );
                 })()}

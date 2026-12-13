@@ -1,0 +1,25 @@
+.aim-readout{
+  --ink:#f0cb8c;
+  position:absolute;z-index:36;visibility:hidden;pointer-events:none;
+  width:min(252px,calc(100vw - 24px));padding:9px 12px;
+  font:500 12px/1.35 var(--font-ui);color:#ede4d5;overflow-wrap:anywhere;
+  background:linear-gradient(108deg,#211e1dfe,#101016fa);border:1px solid #786141;
+  border-inline-start:3px solid var(--ink);border-radius:4px 15px 4px 11px;
+  box-shadow:0 5px 14px #0009,inset 0 0 0 2px #0a0909
+}
+.aim-readout[data-mode=blocked]{--ink:#ff9b91}
+.aim-readout[data-mode=disadvantage]{--ink:#ffba8a}
+.aim-readout[data-mode=advantage],.aim-readout[data-mode=heal]{--ink:#96e8c2}
+.aim-readout>div,.aim-readout header,.aim-readout span,.aim-distance small{display:flex;align-items:center;gap:5px}
+.aim-readout header{gap:9px}
+.aim-readout svg{flex:none;color:var(--ink)}
+.aim-readout strong{font:600 15px/1.16 var(--font-display);display:block}
+.aim-readout small{font:500 11px/1.4 var(--font-ui);color:#c7baa7}
+.aim-distance{margin-left:auto;white-space:nowrap;font-weight:700;text-align:right}
+.aim-distance small{justify-content:end;gap:1px}
+.aim-readout>div{margin-top:4px}
+.aim-readout .aim-decision{color:var(--ink);border-top:1px solid #b8955a45;padding-top:6px;margin-top:7px;justify-content:space-between}
+.aim-decision span{white-space:nowrap;font-variant-numeric:tabular-nums}
+.aim-readout .aim-up svg{color:#96e8c2}
+.aim-readout .aim-down svg{color:#ffa691}
+.aim-readout .aim-cover,.aim-readout .aim-extra{color:#e4c695}
