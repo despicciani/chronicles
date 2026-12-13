@@ -483,3 +483,21 @@
 @media(max-width:719px) {
   .table-interior:has(.v-aim-lane) .session-chronicle {bottom:calc(212px + var(--v-dock-height,70px))}
 }
+
+.targeting-guide .landing-status {color:#ffe3ae;font-weight:600;font-variant-numeric:tabular-nums}
+.targeting-guide .landing-status[data-valid=false] {color:#ffac98}
+
+.aim-info-slot,.aim-info {display:contents}
+.table-interior .v-aim-lane .targeting-guide[data-kind=movement] {
+  padding:0; border:0; background:none; box-shadow:none; pointer-events:none; gap:6px;
+}
+.targeting-guide[data-kind=movement] .aim-info-slot { display:block; min-width:0 }
+.targeting-guide[data-kind=movement] .aim-info {
+  display:flex; align-items:center; gap:10px; padding:8px 12px; border:1px solid #948263;
+  border-inline:3px double var(--aim-metal); border-radius:9px 3px;
+  background:linear-gradient(160deg,#24231ff7,#131318fa); box-shadow:0 3px 10px #09070691;
+}
+.targeting-guide[data-kind=movement] button {
+  pointer-events:auto; background:#181619; color:#f1daaf; border-radius:3px 8px; align-self:flex-end;
+}
+.targeting-guide[data-kind=movement] button:hover {background:#463832}

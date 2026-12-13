@@ -3276,10 +3276,9 @@ export function validateTeleportDestination(params: {
       targetY < other.y + oSize &&
       targetY + size > other.y;
     if (overlaps) {
-      const otherLabel = !isGm && (other.hideNameFromPlayers || other.isHidden) ? 'uma criatura' : other.name;
       return {
         valid: false,
-        reason: `Espaço ocupado por ${otherLabel}`,
+        reason: isGm ? 'Espaço ocupado por ' + other.name : 'Espaço ocupado por uma criatura',
         distanceMeters,
         distanceSquares: dxSq,
       };
@@ -3927,6 +3926,17 @@ export function getSpellAreaCells(map: TacticalMap, shape: NonNullable<PendingAt
     }
   }
   return cells;
+}
+
+export function teleportRange(choice: Pick<PendingAttackChoice, 'range' | 'actionTitle'>, unit: number) {
+  const parsed = parseAttackRangeMeters(choice.range, choice.actionTitle);
+  return parsed > unit ? parsed : 9;
+}
+
+export function castAreaSize(choice: Pick<PendingAttackChoice, 'aoeShape' | 'aoeSizeMeters'>, unit: number) {
+  const sizeMeters = choice.aoeSizeMeters || 6;
+  const cells = Math.max(1, sizeMeters / unit);
+  return {sizeMeters, radiusSquares: choice.aoeShape === 'sphere' ? cells / 2 : cells};
 }
 
 export function areaPlacement(caster: MapToken, choice: Pick<PendingAttackChoice, 'range' | 'actionTitle'>,

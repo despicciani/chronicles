@@ -448,7 +448,7 @@
 
 .targeting-guide .prepared-target.area-alert { color:#ffb29a; font-weight:600; margin-top:3px; }
 .area-alert svg { flex:none; }
-.map-miniature .area-danger {
+:is(.map-miniature,[data-landing-point]) .area-danger {
   position:absolute; z-index:42; pointer-events:none; left:0; top:0; transform:translate(-10%,-10%);
   display:grid; place-items:center; width:23px; height:23px; border-radius:50%;
   color:#ffe0b9; background:#641f17; border:1px solid #ffc494; box-shadow:0 1px 5px #000,0 0 9px #fd632b77;

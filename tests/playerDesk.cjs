@@ -21,7 +21,7 @@ app.whenReady().then(async () => {
   const port = await new Promise(resolve => { const s = net.createServer(); s.listen(0,'127.0.0.1',() => { const port = s.address().port; s.close(()=>resolve(port)); }); });
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.64').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.65').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -797,6 +797,65 @@ app.whenReady().then(async () => {
     await until(()=>guest.run("table.myCharacter?.ownerPlayerId==='guest'"),'new owner');
     assert.equal(await guest.run("table.myCharacter.hp"),hp);
     console.log('PASS reserved hero, duplicate import, reconnect and approved transfer');return;
+  }
+  if(process.argv.includes('--landing')){
+    const map="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId)";
+    await gm.run("table.updateCampaign(c=>({...c,settings:{...c.settings,gridSquareMeters:1},characters:c.characters.map(h=>({...h,customAbilities:[]})),maps:c.maps.map(m=>({...m,gridWidth:20,gridHeight:14,fogEnabled:false,darknessEnabled:false,tokens:m.tokens.map((t,i)=>({...t,x:8-i,y:6}))}))}))");
+    await until(()=>run(map+".tokens[1].x===7"),'landing grid');
+    const prepare=async args=>{
+      await run("table.setPendingAttackChoice({attackerName:table.myCharacter.name,attackerTokenId:'t0',attackerCharacterId:table.myCharacter.id,attackerColor:'#ffffff',diceSkin:'gold',..."+JSON.stringify(args)+"});void 0");
+      await wait(160);
+    };
+    const point=async(x,y,type='mousemove')=>{
+      await run(`(()=>{const g=document.querySelector('[data-route-grid]'),r=g.getBoundingClientRect();g.dispatchEvent(new MouseEvent('${type}',{bubbles:true,clientX:r.left+(${x}+.5)*r.width/20,clientY:r.top+(${y}+.5)*r.height/14}))})()`);
+      await wait(120);
+    };
+    const guide=()=>run("document.querySelector('.targeting-guide').innerText");
+    const reactors=()=>run("document.querySelectorAll('.mini-opportunity-label').length");
+    const targets=()=>run("Array.from(document.querySelectorAll('[data-area-target]'),t=>t.dataset.voiceAnchor)");
+    await prepare({actionTitle:'Saltar',range:'3m',jumpMapId:await run(map+'.id'),actionCost:'Bônus'});
+    await point(10,7);
+    console.log(await guide());
+    assert.match(await guide(),/Aterrissar · 2 m/);
+    assert.equal(await reactors(),1);
+    await shot('salto65');
+    await point(7,6);
+    assert.match(await guide(),/ocupado/);
+    assert.equal(await reactors(),0);
+    await point(12,6);
+    assert.match(await guide(),/Fora de alcance/);
+    const teleport={actionTitle:'Passo de Cinzas',isTeleport:true,aoeShape:'sphere',range:'9m',damageFormula:'4',damageType:'Fogo',costMp:1,actionCost:'Padrão'};
+    await prepare({...teleport,teleportAoeOrigin:'arrival'});
+    await point(12,10);
+    assert.equal(await reactors(),0);
+    assert.deepEqual(await targets(),['t0']);
+    assert.match(await guide(),/Fogo amigo · Você/);
+    await prepare({...teleport,teleportAoeOrigin:'arrival',aoeTargetFilter:'exclude-caster'});
+    await point(12,10);
+    assert.deepEqual(await targets(),[]);
+    await prepare({...teleport,teleportAoeOrigin:'departure'});
+    await point(12,10);
+    assert.deepEqual(await targets(),['t1']);
+    assert.match(await guide(),/Na saída · 1 inimigo/);
+    assert.match(await guide(),/Teletransportar · 4 m/);
+    await point(10,10);
+    assert.ok(await run("document.querySelector('.aim-info').getBoundingClientRect().bottom<document.querySelector('[data-landing-point]').getBoundingClientRect().top"),'lift details off destination');
+    const arrivals=process.argv.includes('--arrival');
+    if(arrivals)await prepare({...teleport,teleportAoeOrigin:'arrival'});
+    await point(12,10);
+    if(!arrivals)await shot('passo65');
+    assert.ok(await run("(()=>{const p=document.querySelector('[data-landing-point]').getBoundingClientRect(),b=document.querySelector('.aim-info').getBoundingClientRect();return b.bottom<p.top||b.right<p.left||b.left>p.right})()"),'destination clear');
+    const hp=await run("table.campaign.characters.map(h=>h.hp)");
+    await point(12,10,'mousedown');
+    for(const c of [player,gm]){
+      await until(()=>c.run(map+".tokens[0].x===12"),'blink');
+      const hit=arrivals?0:1;
+      await until(()=>c.run("table.campaign.characters["+hit+"].hp==="+(hp[hit]-4)),'blast damage');
+      assert.deepEqual(await c.run("table.campaign.characters.map(h=>h.hp)"),hp.map((n,i)=>i===hit?n-4:n));
+      assert.equal(await c.run("table.campaign.characters[0].mp"),5);
+      assert.ok(await c.run("table.campaign.combatLog.some(e=>e.summary.includes('teletransportou 4m'))"));
+    }
+    console.log('PASS jump threat and invalid landing, teleport both origins, diagonal distance, damage, single cost and log on both clients');return;
   }
   if(process.argv.includes('--map-press')){
     await gm.run("table.updateCampaign(c=>({...c,settings:{...c.settings,gridSquareMeters:1},maps:c.maps.map(m=>({...m,gridWidth:20,gridHeight:14,fogEnabled:false,darknessEnabled:false,tokens:m.tokens.map((t,i)=>({...t,x:8+i*3,y:6}))}))}))");

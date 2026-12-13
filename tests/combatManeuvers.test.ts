@@ -2,7 +2,7 @@ import { syncCampaignDerivedCharacterStats } from '../src/shared/rulesEngine';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildCombatInitiative } from '../src/shared/combatInitiative';
-import { findHelpRecipient, leavesThreatenedReach, preventsOpportunity, resolveJump } from '../src/shared/combatManeuvers';
+import { checkJump, findHelpRecipient, leavesThreatenedReach, preventsOpportunity, resolveJump } from '../src/shared/combatManeuvers';
 import { evaluateTacticalAttackModifiers, parseHeroPayloadFromJson } from '../src/shared/rulesEngine';
 import { campaignFixture, tokenFixture } from './fixtures';
 
@@ -37,6 +37,23 @@ test('prone penalizes the attacker and grants adjacent advantage without penaliz
   attackerToken.activeConditionIds = [];
   defenderToken.x = attackerToken.x + 1;
   assert.equal(evaluateTacticalAttackModifiers({ ...shot, actionTitle: 'Espada', range: 'Corpo a corpo' }).effectiveAdvantageMode, 'advantage');
+});
+
+test('landing preview is read-only and follows the same turn, occupation and bonus rules as the jump', () => {
+  const {campaign,map,mover} = encounter();
+  const inspect = () => checkJump(campaign,map.id,mover.id,4,4,false);
+  const before = JSON.stringify(campaign);
+  assert.equal(inspect().landing?.distanceMeters,3);
+  assert.equal(JSON.stringify(campaign),before);
+  map.tokens.push(tokenFixture('ambush',{x:4,y:4,name:'Segredo',hideNameFromPlayers:true}));
+  assert.doesNotMatch(inspect().error || '', /Segredo/);
+  assert.match(inspect().error || '',/ocupado/);
+  map.tokens.pop();
+  campaign.combat.combatants[0].bonusActionAvailable=false;
+  assert.match(inspect().error || '',/bônus/);
+  assert.equal(inspect().error,resolveJump(campaign,map.id,mover.id,4,4,false).error);
+  campaign.combat.currentTurnIndex=1;
+  assert.match(inspect().error || '',/turno/);
 });
 
 test('jump crosses cover and creatures and spends only one bonus on landing', () => {

@@ -37,7 +37,7 @@ export function leavesThreatenedReach(map: TacticalMap, mover: MapToken, enemy: 
   return false;
 }
 
-export function resolveJump(campaign: CampaignState, mapId: string, tokenId: string, x: number, y: number, isGm: boolean) {
+export function checkJump(campaign: CampaignState, mapId: string, tokenId: string, x: number, y: number, isGm: boolean) {
   const map = campaign.maps.find(m => m.id === mapId);
   const token = map?.tokens.find(t => t.id === tokenId);
   const hero = token?.type === 'character' ? campaign.characters.find(c => c.id === token.referenceId) : undefined;
@@ -50,6 +50,14 @@ export function resolveJump(campaign: CampaignState, mapId: string, tokenId: str
     targetX: x, targetY: y, maxRangeMeters: jumpRangeMeters, sqMeters: campaign.settings.gridSquareMeters || 1.5,
     isGm, compendiumConditions: campaign.compendium.conditions });
   if (!landing.valid) return { error: landing.reason };
+  return { map, token, actor, landing };
+}
+
+export function resolveJump(campaign: CampaignState, mapId: string, tokenId: string, x: number, y: number, isGm: boolean) {
+  const checked = checkJump(campaign, mapId, tokenId, x, y, isGm);
+  if (!checked.landing) return {error: checked.error};
+  const {map, token, actor, landing} = checked;
+  const combat = campaign.combat;
   return { actorKind: token.type === 'character' ? 'hero' as const : token.type === 'npc' ? 'npc' as const : 'monster' as const, distance: landing.distanceMeters, state: { ...campaign,
     maps: campaign.maps.map(m => m !== map ? m : { ...m, tokens: m.tokens.map(t => t !== token ? t : { ...t, x, y }) }),
     combat: { ...combat, combatants: combat.combatants.map(c => c !== actor ? c : consumeCombatantEconomy(c, 'Bônus')) },

@@ -86,7 +86,7 @@ import {
   normalizeActionEconomyCost,
   normalizeHeroCharacter,
   parseAbilityDuration,
-  parseAttackRangeMeters,
+  castAreaSize, teleportRange,
   duelReach,
   pickRandomPlayerColor,
   resolveDamageWithAffinities,
@@ -9161,14 +9161,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         curr.maps.find((m) => m.id === (options?.paidMapId || viewedIdForAoe)) ||
         curr.maps.find((m) => m.id === curr.activeMapId) ||
         curr.maps[0];
-      if (!activeMap || !choice.aoeShape) return;
+      if (!activeMap || !choice.aoeShape || (options?.paidMapId && activeMap.id !== options.paidMapId)) return;
 
       const sqM = curr.settings.gridSquareMeters || 1.5;
-      const sizeMeters = choice.aoeSizeMeters || 6;
-      // Sphere uses diameter (radius = diameter / 2); cube/cone/line use full width/length
-      const totalSquares = Math.max(1, sizeMeters / sqM);
-      const radiusSquares =
-        choice.aoeShape === 'sphere' ? Math.max(0.5, totalSquares / 2) : totalSquares;
+      const {sizeMeters, radiusSquares} = castAreaSize(choice, sqM);
       const tmplId = `aoe-cast-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
       const baseHex =
         choice.aoeColor ||
@@ -10033,8 +10029,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       const sqM = curr.settings.gridSquareMeters || 1.5;
-      const parsedRange = parseAttackRangeMeters(choice.range, choice.actionTitle);
-      const maxRangeMeters = parsedRange > sqM ? parsedRange : 9;
+      const maxRangeMeters = teleportRange(choice, sqM);
       const requiresSight = choice.teleportRequiresSight !== false;
 
       const validation = validateTeleportDestination({
@@ -10264,7 +10259,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
         const actorKind: 'hero' | 'monster' | 'npc' =
           casterTok.type === 'character' ? 'hero' : casterTok.type === 'npc' ? 'npc' : 'monster';
-        const distM = Math.round(Math.hypot(targetX - casterTok.x, targetY - casterTok.y) * sqM * 10) / 10;
+        const distM = validation.distanceMeters;
         pushCombatLog({
           category: 'spell',
           actorName: choice.attackerName,
@@ -10280,7 +10275,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const aoeCx = choice.teleportAoeOrigin === 'arrival' ? destCx : origCx;
           const aoeCy = choice.teleportAoeOrigin === 'arrival' ? destCy : origCy;
           window.setTimeout(() => {
-            castAoEAbility(choice, aoeCx, aoeCy, 0, { skipCostAndEconomy: true });
+            castAoEAbility(choice, aoeCx, aoeCy, 0, { skipCostAndEconomy: true, paidMapId: activeMap.id });
           }, 180);
         }
       };

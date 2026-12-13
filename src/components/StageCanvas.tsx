@@ -17,6 +17,7 @@ import { NpcSkillButton } from './NpcSkillButton';
 import { creatureAbility, npcMana, npcSkillManaCost } from '../shared/npcMana';
 import { SelectionFaces, TokenQuickActions } from './stage/TokenCommands';
 import { HeroRadar, locateRadarHero } from './stage/HeroRadar';
+import { LandingAim, previewLanding } from './stage/LandingAim';
 import { SpellAim } from './stage/SpellAim';
 import {StrikeBackdrop} from './stage/StrikeBackdrop';
 import { detectProjectileKind } from '../utils/projectileKind';
@@ -131,7 +132,7 @@ import {
   maskHiddenNameForRole,
   normalizeActionEconomyCost,
   parseAbilityDuration,
-  parseAttackRangeMeters,
+  teleportRange, castAreaSize,
   parseAttackRangeSquares,
   duelReach,
   resolveDragTargetCell,
@@ -426,7 +427,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   const [aimPoint, setAimPoint] = useState<{ x: number; y: number } | null>(null);
   const [aimAngle, setAimAngle] = useState(0);
   const teleportHoverCell = choosingDestination ? aimPoint : null;
-  const aoeAimPos = choosingDestination ? null : aimPoint;
+
   useEffect(() => { setAimPoint(null); }, [pendingAttackChoice, activeMap?.id]);
   const directionalAim = !choosingDestination &&
     (pendingAttackChoice?.aoeShape === 'line' || pendingAttackChoice?.aoeShape === 'cone');
@@ -2458,9 +2459,18 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   const previewToken = campaign.combat.active && dragOrigin?.turnKey === turnKey
     ? activeMap.tokens.find(t => t.id === draggingTokenId) : undefined;
   const previewCell = previewToken ? dragPath.at(-1) : undefined;
+  const caster = pendingAttackChoice && (activeMap.tokens.find(t => t.id === pendingAttackChoice.attackerTokenId)
+    ?? activeMap.tokens.find(t => pendingAttackChoice.attackerCharacterId && t.type === 'character' && t.referenceId === pendingAttackChoice.attackerCharacterId));
+  const landing = caster && pendingAttackChoice && teleportHoverCell
+    ? previewLanding(campaign, activeMap, pendingAttackChoice, caster, teleportHoverCell, role === 'gm') : undefined;
+  const aoeAimPos = choosingDestination ? (landing?.valid ? landing.origin : null) : aimPoint;
+  const areaAngle = choosingDestination ? 0 : aimAngle;
   const opportunityReactors = new Set<string>();
-  if (previewToken && previewCell) {
-    for (const prompt of opportunityAttacksForRoute({ ...previewToken, ...previewCell }, dragPath)) {
+  const mover = landing?.valid && landing.jumping ? landing.token : previewToken;
+  const end = landing?.valid && landing.jumping ? landing.point : previewCell;
+  if (mover && end) {
+    const steps = landing?.jumping ? traceGridLine(mover.x, mover.y, end.x, end.y) : dragPath;
+    for (const prompt of opportunityAttacksForRoute({ ...mover, ...end }, steps)) {
       const reactor = activeMap.tokens.find(t => t.id === prompt.reactorTokenId);
       if (reactor && canSeeFootprint(reactor, reactor.size, false)) opportunityReactors.add(reactor.id);
     }
@@ -2477,11 +2487,11 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   const exposed = new Map<string, string>();
   let blockedArea = '';
   if (pendingAttackChoice?.aoeShape && aoeAimPos) {
-    const size = Math.max(1, (pendingAttackChoice.aoeSizeMeters || 6) / sqMeters);
-    const radius = pendingAttackChoice.aoeShape === 'sphere' ? size / 2 : size;
-    const caster = activeMap.tokens.find(t => t.id === pendingAttackChoice.attackerTokenId)
-      ?? activeMap.tokens.find(t => pendingAttackChoice.attackerCharacterId && t.type === 'character' && t.referenceId === pendingAttackChoice.attackerCharacterId);
-    if (caster && role === 'player') {
+    const {radiusSquares:radius} = castAreaSize(pendingAttackChoice, sqMeters);
+    // A combined spell resolves after the caster has moved, even for a blast at departure.
+    const areaMap = landing?.valid ? {...activeMap, tokens:activeMap.tokens.map(t =>
+      t.id === landing.token.id ? {...t, ...landing.point} : t)} : activeMap;
+    if (caster && !choosingDestination && role === 'player') {
       const {problem, distance} = areaPlacement(caster, pendingAttackChoice, aoeAimPos.x, aoeAimPos.y,
         sqMeters, effectiveTerrainForDarkness, effectiveWallMetaForDarkness);
       if (problem) blockedArea = problem === 'range'
@@ -2489,7 +2499,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         : 'Linha de visão bloqueada';
     }
     const damaging = !aimingHeal && /[1-9]/.test(pendingAttackChoice.damageFormula || '');
-    if (!blockedArea) for (const t of getCastAreaTargets(activeMap, campaign.npcs, pendingAttackChoice, aoeAimPos.x, aoeAimPos.y, radius, aimAngle, effectiveTerrainForDarkness, effectiveWallMetaForDarkness, 1, campaign.characters)) {
+    if (!blockedArea) for (const t of getCastAreaTargets(areaMap, campaign.npcs, pendingAttackChoice, aoeAimPos.x, aoeAimPos.y, radius, areaAngle, effectiveTerrainForDarkness, effectiveWallMetaForDarkness, 1, campaign.characters)) {
       if (!visibleTarget(t)) continue;
       const relation = caster && (caster.id === t.id || areTokensAllied(caster, t, campaign.npcs)) ? 'ally'
         : caster && isTokenHostileTo(caster, t, campaign.npcs) ? 'enemy' : 'neutral';
@@ -4359,7 +4369,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         </div>
       </div>
 
-      {pendingAttackChoice && <TargetingGuide placed={!!aimPoint} angle={aimAngle} action={pendingAttackChoice} squareMeters={sqMeters} targets={aimNames} relations={[...areaTargets.values()]} exposed={[...exposed.values()]} blocked={blockedArea}
+      {pendingAttackChoice && <TargetingGuide landing={landing} placed={!!aimPoint} angle={aimAngle} action={pendingAttackChoice} squareMeters={sqMeters} targets={aimNames} relations={[...areaTargets.values()]} exposed={[...exposed.values()]} blocked={blockedArea}
         icon={aimingAbility && <AbilityIcon ability={aimingAbility} resolveAssetUrl={resolveAssetUrl} size={26}/>}
         resource={pendingAttackChoice.costResourceId === 'hp' ? 'PV' : campaign.compendium.customResources?.find(r => r.id === pendingAttackChoice.costResourceId)?.shortName || campaign.settings.resourceShort}
         onCancel={() => setPendingAttackChoice(null)} />}
@@ -5691,8 +5701,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                 pendingAttackChoice.actionTitle,
                 sqMeters
               );
-              const maxSq = pendingAttackChoice.jumpMapId ? Math.floor(jumpRangeMeters / sqMeters) : pendingAttackChoice.isTeleport && rawMaxSq <= 1
-                ? Math.max(1, Math.round(9 / sqMeters))
+              const maxSq = choosingDestination
+                ? Math.floor(((pendingAttackChoice.jumpMapId ? jumpRangeMeters : teleportRange(pendingAttackChoice, sqMeters)) + .05) / sqMeters)
                 : rawMaxSq;
               const minX = Math.max(0, atkTok.x - maxSq);
               const minY = Math.max(0, atkTok.y - maxSq);
@@ -5702,7 +5712,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                 <div
                   className={`absolute pointer-events-none z-5 border-2 rounded ${
                     choosingDestination
-                      ? 'border-cyan-400/80 border-dashed bg-cyan-500/10 shadow-[inset_0_0_24px_rgba(56,189,248,0.16)]'
+                      ? pendingAttackChoice.jumpMapId ? 'border-[#dbbb77]/70 bg-[#dbbb77]/5' : 'border-[#8ecedc]/70 bg-[#8ecedc]/5'
                       : 'border-amber-400/75 bg-amber-500/8'
                   }`}
                   style={{
@@ -5715,145 +5725,12 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
               );
             })()}
 
-            {/* Live Interactive Teleport Ghost Preview (Misty Step / Thunder Step / Dimension Door) */}
-            {pendingAttackChoice && choosingDestination && teleportHoverCell && (() => {
-              const casterTok =
-                (pendingAttackChoice.attackerTokenId &&
-                  activeMap.tokens.find((t) => t.id === pendingAttackChoice.attackerTokenId)) ||
-                (pendingAttackChoice.attackerCharacterId &&
-                  activeMap.tokens.find(
-                    (t) => t.type === 'character' && t.referenceId === pendingAttackChoice.attackerCharacterId
-                  ));
-              if (!casterTok) return null;
-              const casterChar =
-                casterTok.type === 'character' && casterTok.referenceId
-                  ? campaign.characters.find((c) => c.id === casterTok.referenceId)
-                  : undefined;
-              const parsedRng = parseAttackRangeMeters(
-                pendingAttackChoice.range,
-                pendingAttackChoice.actionTitle
-              );
-              const maxRangeMeters = pendingAttackChoice.jumpMapId ? jumpRangeMeters : parsedRng > sqMeters ? parsedRng : 9;
-              const val = validateTeleportDestination({
-                jumping: Boolean(pendingAttackChoice.jumpMapId),
-                map: activeMap,
-                casterToken: casterTok,
-                casterChar,
-                targetX: teleportHoverCell.x,
-                targetY: teleportHoverCell.y,
-                maxRangeMeters,
-                sqMeters,
-                requiresSight: pendingAttackChoice.teleportRequiresSight !== false,
-                isGm: role === 'gm',
-                compendiumConditions: campaign.compendium.conditions,
-              });
-              const tokSize = Math.max(1, Math.round(casterTok.size || 1));
-              const ghostPx = tokSize * cellPx;
-              const gxPx = teleportHoverCell.x * cellPx;
-              const gyPx = teleportHoverCell.y * cellPx;
-              const origCxPx = (casterTok.x + tokSize / 2) * cellPx;
-              const origCyPx = (casterTok.y + tokSize / 2) * cellPx;
-              const destCxPx = (teleportHoverCell.x + tokSize / 2) * cellPx;
-              const destCyPx = (teleportHoverCell.y + tokSize / 2) * cellPx;
-              const accent = val.valid ? '#22d3ee' : '#ef4444';
-              const aoeOriginPx =
-                pendingAttackChoice.teleportAoeOrigin === 'arrival'
-                  ? { x: destCxPx, y: destCyPx }
-                  : { x: origCxPx, y: origCyPx };
-              const aoeRadPx = pendingAttackChoice.aoeShape
-                ? ((pendingAttackChoice.aoeSizeMeters || 3) / sqMeters / 2) * cellPx
-                : 0;
-
-              return (
-                <div className="absolute inset-0 pointer-events-none z-35">
-                  {/* Ethereal Blink Trajectory Line */}
-                  <svg className="absolute inset-0 overflow-visible" width={totalW} height={totalH}>
-                    {pendingAttackChoice.jumpMapId ? <path
-                      d={`M ${origCxPx} ${origCyPx} Q ${(origCxPx + destCxPx) / 2} ${Math.min(origCyPx, destCyPx) - cellPx * 0.6} ${destCxPx} ${destCyPx}`}
-                      fill="none" stroke={accent} strokeWidth={2} strokeDasharray="5 4"
-                    /> : <line
-                      x1={origCxPx}
-                      y1={origCyPx}
-                      x2={destCxPx}
-                      y2={destCyPx}
-                      stroke={accent}
-                      strokeWidth={2}
-                      strokeDasharray="5 4"
-                      opacity={0.75}
-                    />}
-                  </svg>
-                  {/* Optional Combined AoE Blast Preview (e.g. Passo Trovejante on departure or arrival) */}
-                  {pendingAttackChoice.aoeShape && aoeRadPx > 0 && (
-                    <div
-                      className={`absolute border-2 border-dashed ${
-                        pendingAttackChoice.aoeShape === 'cube' ? 'rounded-xs' : 'rounded-full'
-                      }`}
-                      style={{
-                        left: aoeOriginPx.x - aoeRadPx,
-                        top: aoeOriginPx.y - aoeRadPx,
-                        width: aoeRadPx * 2,
-                        height: aoeRadPx * 2,
-                        borderColor: pendingAttackChoice.aoeColor || '#38bdf8',
-                        backgroundColor: `${pendingAttackChoice.aoeColor || '#38bdf8'}22`,
-                      }}
-                    />
-                  )}
-                  {/* Translucent Token Destination Ghost */}
-                  <div
-                    className={`absolute rounded-full border-2 border-dashed flex items-center justify-center transition-transform ${
-                      val.valid ? 'animate-pulse' : ''
-                    }`}
-                    style={{
-                      left: gxPx,
-                      top: gyPx,
-                      width: ghostPx,
-                      height: ghostPx,
-                      borderColor: accent,
-                      backgroundColor: val.valid ? 'rgba(34,211,238,0.18)' : 'rgba(239,68,68,0.22)',
-                      boxShadow: `0 0 18px ${accent}66`,
-                    }}
-                  >
-                    <div className={val.valid ? 'opacity-70' : 'opacity-40 grayscale'}>
-                      <TokenPortrait
-                        name={casterTok.name}
-                        imageUrl={casterChar?.portraitUrl || casterTok.imageUrl}
-                        playerColor={casterChar?.playerColor || casterTok.color}
-                        frameStyle={casterChar?.tokenFrameStyle || casterTok.frameStyle || 'gold'}
-                        sizePx={Math.max(24, ghostPx - 6)}
-                      />
-                    </div>
-                  </div>
-                  {/* Floating Status Tooltip */}
-                  <div
-                    className={`absolute px-2 py-0.5 rounded bg-black/90 border text-[10px] font-display font-bold whitespace-nowrap shadow-xl ${
-                      val.valid ? 'text-cyan-200 border-cyan-400/70' : 'text-red-200 border-red-500/75'
-                    }`}
-                    style={{
-                      left: Math.min(totalW - 220, gxPx + ghostPx + 8),
-                      top: Math.max(4, gyPx - 8),
-                    }}
-                  >
-                    {val.valid
-                      ? `${pendingAttackChoice.jumpMapId ? 'Aterrissar' : 'Teletransportar'} (${val.distanceMeters}m)${
-                          pendingAttackChoice.aoeShape
-                            ? ` • AoE na ${
-                                pendingAttackChoice.teleportAoeOrigin === 'arrival' ? 'Chegada' : 'Saída'
-                              }`
-                            : ''
-                        }`
-                      : val.reason}
-                  </div>
-                </div>
-              );
-            })()}
+            {landing && <LandingAim landing={landing} cellPx={cellPx} danger={exposed.has(landing.token.id)}/>}
 
             {/* Live Interactive Geometric AoE Preview when casting an AoE Ability */}
             {pendingAttackChoice?.aoeShape && aoeAimPos && (() => {
               const shape = pendingAttackChoice.aoeShape;
-              const sizeMeters = pendingAttackChoice.aoeSizeMeters || 6;
-              // Diameter for sphere, full side for cube, full length for cone/line
-              const totalSq = Math.max(1, sizeMeters / sqMeters);
-              const radiusSq = shape === 'sphere' ? totalSq / 2 : totalSq;
+              const {radiusSquares:radiusSq} = castAreaSize(pendingAttackChoice, sqMeters);
               const kind = pendingAttackChoice.vfxKind || (aimingAbility && 'vfxKind' in aimingAbility && aimingAbility.vfxKind) || detectProjectileKind({
                 title: pendingAttackChoice.actionTitle, damageType: pendingAttackChoice.damageType,
                 applyConditionId: pendingAttackChoice.applyConditionId, range: pendingAttackChoice.range,
@@ -5863,7 +5740,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
               return (
                 <div className="absolute inset-0 pointer-events-none z-35">
                   <SpellAim
-                    shape={shape} x={aoeAimPos.x} y={aoeAimPos.y} radius={radiusSq} angle={aimAngle}
+                    shape={shape} x={aoeAimPos.x} y={aoeAimPos.y} radius={radiusSq} angle={areaAngle}
                     cellPx={cellPx} kind={kind} color={col}/>
                 </div>
               );
@@ -6719,7 +6596,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
                         : 'left 0.2s cubic-bezier(0.16, 1, 0.3, 1), top 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
                   }}
                 >
-                  {exposed.has(tok.id) && <span className="area-danger" aria-label="Risco de fogo amigo"><ShieldAlert size={16}/></span>}
+                  {landing?.token.id !== tok.id && exposed.has(tok.id) && <span className="area-danger" aria-label="Risco de fogo amigo"><ShieldAlert size={16}/></span>}
                   {/* Elliptical Miniature Ground Shadow */}
                   <div
                     className="absolute bottom-[4%] w-[78%] h-[22%] rounded-full bg-black/75 blur-[3px] pointer-events-none"

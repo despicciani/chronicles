@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 65 · Salto e teletransporte
+
+- A mira de salto mostra a trajetória, o retrato no destino e os inimigos visíveis que podem reagir. Se não der para saltar, o painel explica o impedimento.
+- No teletransporte, a Crônica usa a mesma distância da prévia, inclusive na diagonal. A área de uma magia combinada aparece na saída ou na chegada e considera o conjurador já na nova posição.
+- Quando o destino coincide com a descrição da magia, o texto sobe para deixar a casa livre.
+
 ## Vigília 64 · Câmera durante a mira
 
 - Arraste com o botão do meio, inclusive sobre uma miniatura, para mover a câmera com a ação ainda preparada. Fora de combate, também funciona com Espaço e o botão esquerdo.
