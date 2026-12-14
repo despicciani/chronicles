@@ -1,3 +1,4 @@
+import {ClueReceipts} from './ClueReceipts';
 import { ClueArtifact } from '../ClueArtifact';
 import { AssignedChecks } from './AssignedChecks';
 import { useEffect, useState } from 'react';
@@ -54,21 +55,25 @@ export function RequestTest({ onClose, initialRecipients }: { onClose: () => voi
 }
 
 export function SendClue() {
-  const { campaign, sendHandout, resolveAssetUrl } = useCampaignFields('campaign', 'sendHandout', 'resolveAssetUrl');
+  const { campaign, sendHandout, resolveAssetUrl, clueReceipts } = useCampaignFields('campaign','sendHandout','resolveAssetUrl','clueReceipts');
   const [title, setTitle] = useState('Carta Lacrada com Cera Carmesim');
   const [body, setBody] = useState('"Encontrem-me à meia-noite atrás da capela em ruínas. Não confiem nos guardas do portão leste."');
   const [image, setImage] = useState('');
   const [presentation, setPresentation] = useState<'letter' | 'engraving'>('letter');
   const [preview, showPreview] = useState(true);
   const [sent, setSent] = useState('');
+  const [pending,setPending]=useState(false);
+  const [error,setError]=useState('');
   const audience = useRecipients(campaign.characters);
   const destination = audience.privateMode ? audience.names : 'toda a mesa';
-  useEffect(() => setSent(''), [title, body, image, destination, presentation]);
-  return <form className="shield-leaf clue-desk" onSubmit={e => {
+  useEffect(() => {setSent('');setError('');}, [title, body, image, destination, presentation]);
+  return <form className="shield-leaf clue-desk" onSubmit={async e => {
     e.preventDefault();
-    if (!audience.valid || !(title.trim() || body.trim() || image.trim())) return;
-    sendHandout({ presentation, title, text: body, imageUrl: image.trim() || undefined, recipientCharacterIds: audience.privateMode ? audience.ids : undefined });
-    setSent('Pista enviada para ' + destination + '.');
+    if (pending || !audience.valid || !(title.trim() || body.trim() || image.trim())) return;
+    setPending(true);setSent('');setError('');
+    const problem=await sendHandout({ presentation, title, text: body, imageUrl: image.trim() || undefined, recipientCharacterIds: audience.privateMode ? audience.ids : undefined });
+    setPending(false);
+    if(problem)setError(problem);else setSent('Pista registrada para '+destination+'.');
   }}>
     <h3><ScrollText/>Enviar uma pista</h3>
     <div className="clue-desk-spread" data-preview={preview}><div className="clue-draft">
@@ -83,8 +88,9 @@ export function SendClue() {
     <button className="shield-preview-button" type="button" aria-expanded={preview} onClick={() => showPreview(!preview)}><Eye size={15}/> {preview ? 'Fechar prévia' : 'Prévia da pista'}</button>
     </div>{preview && <aside className="clue-proof" aria-label="Prévia da pista"><ClueArtifact key={presentation} title={title} text={body} imageUrl={image.trim() ? resolveAssetUrl(image.trim()) : undefined} presentation={presentation}/></aside>}</div>
     <Recipients heroes={campaign.characters} audience={audience}/>
-    <footer data-private={audience.privateMode}><button className="rpg-btn-primary" disabled={!audience.valid || !(title.trim() || body.trim() || image.trim())}>{audience.privateMode ? <LockKeyhole size={15}/> : <Send size={15}/>} {audience.privateMode ? 'Enviar pista privada' : 'Enviar para toda a mesa'}</button>
+    <footer data-private={audience.privateMode}><button className="rpg-btn-primary" disabled={pending || !audience.valid || !(title.trim() || body.trim() || image.trim())}>{audience.privateMode ? <LockKeyhole size={15}/> : <Send size={15}/>} {audience.privateMode ? 'Enviar pista privada' : 'Enviar para toda a mesa'}</button>
       <span role="status">{sent ? <Check size={14}/> : audience.privateMode ? <LockKeyhole size={14}/> : <Users size={14}/>}
-        {sent || (audience.privateMode ? destination || 'Selecione pelo menos um herói.' : 'Todos os jogadores')}</span></footer>
+        {pending?'Enviando…':error||sent || (audience.privateMode ? destination || 'Selecione pelo menos um herói.' : 'Todos os jogadores')}</span></footer>
+    <ClueReceipts letters={clueReceipts}/>
   </form>;
 }

@@ -151,6 +151,7 @@ import {
   ExecutionCinematicEvent,
   FallDamagePrompt,
   GmMapMarker,
+  ClueReceipt,
   HandoutPayload,
   InitiativeCeremonyState,
   MapDrawingStroke,
@@ -377,7 +378,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [advantageMode, setAdvantageMode] = useState<RollAdvantageMode>('normal');
   const [secretRoll, setSecretRoll] = useState(false);
   const [handouts, setHandouts] = useState<HandoutPayload[]>([]);
-  const activeHandout = handouts[0] ?? null;
+  const [clueReceipts,setClueReceipts]=useState<ClueReceipt[]>([]);
+  const dismissedClues=useRef(new Set<string>());
+  const activeHandout = inLobby?null:handouts[0]??null;
   const [latestRollForOverlay, setLatestRollForOverlay] = useState<RollLogEntry | null>(null);
   const lastShownOverlayRollIdRef = useRef<string | null>(null);
   const [recentRollToasts, setRecentRollToasts] = useState<RollLogEntry[]>([]);
@@ -824,7 +827,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Locate player's single character STRICTLY by ownerPlayerId (never hijack another player's hero by matching playerName!)
   const myCharacter = campaign.characters.find((c) => c.ownerPlayerId === myPlayerId);
-  useEffect(() => setHandouts([]), [campaign.id, role, myPlayerId, myCharacter?.id, inLobby]);
+  useEffect(()=>{
+    setHandouts([]);
+    setClueReceipts([]);
+    dismissedClues.current.clear();
+  },[campaign.id,role,myPlayerId,role==='player'?myCharacter?.id:undefined,inLobby]);
   useEffect(()=>{
     const pending=pendingManualRoll?.requestedTest;
     if(!pending)return;
@@ -1546,25 +1553,23 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     );
 
-    socket.on('handout:received', (handout: HandoutPayload) => {
-      if (!mounted || inLobbyRef.current) return;
-      if (roleRef.current === 'player') {
-        const myChar = campaignRef.current.characters.find((c) => c.id === activeCharRef.current);
-        if (handout.recipientCharacterIds && handout.recipientCharacterIds.length > 0) {
-          if (!myChar || !handout.recipientCharacterIds.includes(myChar.id)) {
-            return;
-          }
-        } else if (handout.targetPlayerName) {
-          if (
-            !myChar ||
-            (myChar.playerName.toLowerCase() !== handout.targetPlayerName.toLowerCase() &&
-              myChar.name.toLowerCase() !== handout.targetPlayerName.toLowerCase())
-          ) {
-            return;
-          }
-        }
+    socket.on('handout:receipts',(receipts:ClueReceipt[])=>{
+      if(mounted&&!inLobbyRef.current&&roleRef.current==='gm')setClueReceipts(receipts);
+    });
+    socket.on('handout:sync',(ids:string[],incoming:HandoutPayload[])=>{
+      if(!mounted||inLobbyRef.current)return;
+      const dismissed=dismissedClues.current;
+      for(const id of dismissed)if(!ids.includes(id))dismissed.delete(id);
+      // Replay an explicit close made during a connection interruption, in queue order.
+      for(const id of ids){
+        if(!dismissed.has(id))break;
+        socket.emit('handout:mark',id,'closed');
       }
-      setHandouts(prev => prev.some(c => c.id === handout.id) ? prev : [...prev, handout]);
+      const visible=ids.filter(id=>!dismissed.has(id));
+      setHandouts(previous=>{
+        const byId=new Map([...previous,...incoming].map(h=>[h.id,h]));
+        return visible.flatMap(id=>byId.get(id)??[]);
+      });
     });
 
     socket.on('markers:spotted',(names:string[])=>{
@@ -3885,17 +3890,14 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [applyDamage, emitSceneEffect, recordCombatStat, updateCampaign]
   );
 
-  const sendHandout = useCallback((handout: Omit<HandoutPayload, 'id' | 'sentAt'>) => {
-    const payload: HandoutPayload = {
-      ...handout,
-      id: `handout-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-      sentAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-    };
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('handout:show', payload);
-    } else {
-      setHandouts(prev => [...prev, payload]);
-    }
+  const sendHandout = useCallback(async(handout: Omit<HandoutPayload,'id'|'sentAt'>)=>{
+    const socket=socketRef.current;
+    if(!socket?.connected)return 'Aguarde a reconexão para enviar a pista.';
+    const payload:HandoutPayload={...handout,id:newEventId('clue'),
+      sentAt:new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
+    try{
+      return await socket.timeout(12000).emitWithAck('handout:show',payload,campaignRef.current.id) as string;
+    }catch{return 'Sem confirmação. Confira as entregas antes de reenviar.';}
   }, []);
 
   const triggerSound = useCallback<CampaignContextValue['triggerSound']>(payload=>{
@@ -4343,7 +4345,18 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setCampaign(synced);
   }, [resetLocalEphemeralState]);
 
-  const dismissHandout = useCallback(() => setHandouts(prev => prev.slice(1)), []);
+  const markClueOpen=useCallback((id:string)=>{
+    const socket=socketRef.current;
+    if(socket?.connected)socket.emit('handout:mark',id,'opened');
+  },[connectionId]);
+  const dismissHandout=useCallback(()=>{
+    if(!activeHandout||dismissedClues.current.has(activeHandout.id))return;
+    const id=activeHandout.id;
+    dismissedClues.current.add(id);
+    const socket=socketRef.current;
+    if(socket?.connected)socket.emit('handout:mark',id,'closed');
+    setHandouts(prev=>prev.filter(h=>h.id!==id));
+  },[activeHandout]);
   const dismissRollOverlay = useCallback(() => setLatestRollForOverlay(null), []);
   const dismissRollToast = useCallback((id: string) => {
     setRecentRollToasts((prev) => prev.filter((r) => r.id !== id));
@@ -10426,6 +10439,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setSecretRoll,
         activeHandout,
         handoutCount: handouts.length,
+        clueReceipts,markClueOpen,
         dismissHandout,
         latestRollForOverlay,
         dismissRollOverlay,

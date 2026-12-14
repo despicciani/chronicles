@@ -24,7 +24,7 @@ app.whenReady().then(async () => {
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHRONICLES_DIST_DIR:path.resolve('dist'),PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:dataDir}});
   server.stderr.pipe(process.stderr);
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.174').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.175').then(r=>r.ok).catch(()=>false),'server');
 
   const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{backgroundThrottling:false,...(legacy?{preload:path.resolve('electron/legacy-preload.cjs')}:{})}});
   if(legacy)require('../electron/legacy-library.cjs').installLibrary(require('electron').ipcMain,w,url,temp);
@@ -189,8 +189,40 @@ app.whenReady().then(async () => {
   await wait(2800);
 
   if(process.argv.includes('--compact')){w.setContentSize(1024,640);await wait(300);}
-  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.174').then(r=>r.json());
+  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.175').then(r=>r.json());
   const beforeWave=await snapshot();
+  if(process.argv.includes('--clues')){
+    const {io}=require('socket.io-client');
+    const peer=io(url,{auth:{version:require('../package.json').version},transports:['websocket']});
+    let incoming;
+    peer.on('handout:sync',(ids,letters)=>{if(letters.length)incoming=letters[0];});
+    await until(()=>peer.connected,'peer connected');
+    peer.emit('presence:identify',{playerId:'reader',role:'player',playerName:'Aurora',inLobby:false});
+    await click('.v-open');
+    await command('Escudo do Mestre');
+    await run("Array.from(document.querySelectorAll('.shield-index button')).find(b=>b.innerText.includes('Enviar pista')).click()");
+    await click('.clue-desk footer button');
+    await until(()=>!!incoming,'public delivery');
+    await until(()=>run("!!document.querySelector('[data-sub-overlay] [title^=Fechar]')"),'GM proof');
+    await click('[data-sub-overlay] [title^=Fechar]');
+    peer.emit('handout:mark',incoming.id,'opened');
+    await until(()=>run("!!document.querySelector('.clue-receipts [data-status=opened]')"),'open receipt');
+    peer.emit('handout:mark',incoming.id,'closed');
+    await until(()=>run("!!document.querySelector('.clue-receipts [data-status=closed]')"),'close receipt');
+    await run("document.querySelector('.clue-receipts').scrollIntoView({block:'end'})");
+    await w.webContents.capturePage();await wait(540);
+    const box=await run("(()=>{const r=document.querySelector('.clue-receipts').getBoundingClientRect();return {x:Math.floor(r.x),y:Math.floor(r.y)-8,width:Math.floor(r.width),height:Math.ceil(r.height)+12}})()");
+    console.log('receipts',box,await run("(()=>{const el=document.querySelector('.clue-receipts [data-status=closed]');const r=el.getBoundingClientRect();return [r.x,r.y,el.contains(document.elementFromPoint(r.x+10,r.y+6)),document.elementFromPoint(r.x+10,r.y+6)?.tagName]})()"));
+    w.webContents.invalidate();
+    await wait(750);
+    await w.webContents.capturePage();
+    await wait(200);
+    fs.writeFileSync('release/previews/clue-screen.png',(await w.webContents.capturePage()).toPNG());
+    fs.writeFileSync('release/previews/clue-receipts.png',(await w.webContents.capturePage(box)).toPNG());
+    peer.disconnect();
+    console.log('PASS GM sends clue and sees the opened and closed receipts');
+    return;
+  }
   if(process.argv.includes('--look')){
     await click('.v-open');
     await run("Array.from(document.querySelectorAll('.v-results button')).find(b=>b.innerText.includes('Ficha do herói')).click()");
@@ -488,7 +520,7 @@ app.whenReady().then(async () => {
   const resultMap=waveMap(await snapshot());
   assert.equal(resultMap.tokens.length,originalCount+4);
   assert.equal(resultMap.tokens.filter(t=>t.id.startsWith('wave-')&&t.isHidden).length,4);
-  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.174&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
+  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.175&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
   console.log('PASS preview, move one, save, reopen and deploy four hidden reinforcements');
   await run("window.dispatchEvent(new Event('vigilia:deploy'))");
   await click('.v-rank-reveal');

@@ -52,6 +52,14 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 175 · Entregas do mestre
+
+Em **Escudo do Mestre → Enviar pista**, abra **Entregas desta sessão** para conferir a fila de cada jogador. **Aberta** significa que a pista apareceu na tela, sem garantir que a pessoa leu. **Fechada** indica que ela saiu da fila. O mestre também recebe sua própria prévia.
+
+Uma pista privada pode ser enviada ao herói de um jogador desconectado. Ela aguarda o retorno na mesma sessão e mantém a ordem das cartas. Se o herói mudar de dono, a entrega pendente é cancelada e o mestre pode enviar uma nova pista. Para envios públicos, participam os jogadores presentes no momento do envio.
+
+A fila fica em memória durante a sala. Encerrar a sala, trocar a campanha ou reiniciar o servidor limpa as entregas. Para consultar uma pista depois, salve-a no caderno.
+
 ## Vigília 174 · Testes em grupo
 
 - A mesa calcula o dado quando o participante confirma. Duas telas tentando o mesmo teste geram um único resultado no painel e no histórico. Se o bônus mudou enquanto o dado estava aberto, confira a nova fórmula antes de rolar. O dado fecha quando o pedido termina ou alguém resolve a mesma participação.

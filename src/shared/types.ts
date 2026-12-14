@@ -1315,6 +1315,13 @@ export interface SharedLootItem {
   notes: string;
 }
 
+export interface ClueReceipt {
+  id:string;
+  title:string;
+  sentAt:string;
+  recipients:{name:string;status:'queued'|'away'|'opened'|'closed'|'revoked'}[];
+}
+
 export interface HandoutPayload {
   presentation?: 'letter' | 'engraving';
   id: string;

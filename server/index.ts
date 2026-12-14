@@ -2,6 +2,7 @@ import {resolveShove,preserveShove,type ShoveCommand} from '../src/shared/shove'
 import {giveAid,preserveAid,type AidRequest} from '../src/shared/aid';
 import {resolveHide,preserveStealth,type HideCommand} from '../src/shared/stealth';
 import {changeCarriedLight,preserveCarriedLights,type LightChoice} from '../src/shared/carriedLight';
+import {ClueDesk} from './clueDesk';
 import {spotMarkers} from '../src/shared/spotMarkers';
 import {stepOnTraps,disarm,type TrapCheck,type TrapResult,type FloorPath} from '../src/shared/traps';
 import {operateDoor,preserveDoors,type DoorCommand,type DoorResult} from '../src/shared/door';
@@ -205,6 +206,32 @@ const deletedVaultHeroIds = new Set<string>();
 const lastSyncedVaultHash = new Map<string, string>();
 const gmHostSocketIds = new Set<string>();
 const roomMusic=new RoomMusic();
+const clueDesk=new ClueDesk();
+const knownLetters=new Map<string,Set<string>>();
+function syncLetters(sid:string){
+  const peer=io.sockets.sockets.get(sid);
+  const member=connectedPlayers.get(sid);
+  if(!peer||!member)return;
+  const inbox=clueDesk.inbox(member);
+  const known=knownLetters.get(sid);
+  const ids=inbox.map(h=>h.id);
+  peer.emit('handout:sync',ids,inbox.filter(h=>!known?.has(h.id)));
+  knownLetters.set(sid,new Set(ids));
+}
+function sendReceipts(){
+  const members=[...connectedPlayers.values()];
+  const receipts=clueDesk.receipts(members);
+  for(const m of members)if(m.role==='gm'&&!m.inLobby)io.to(m.socketId).emit('handout:receipts',receipts);
+}
+function refreshLetters(){
+  for(const sid of connectedPlayers.keys())syncLetters(sid);
+  sendReceipts();
+}
+function clearLetters(){
+  clueDesk.clear();
+  knownLetters.clear();
+  refreshLetters();
+}
 let gmRoomOpen = false;
 let roomSession = '';
 function openRoom() {
@@ -342,6 +369,7 @@ function checkTravel(movers:{source:string;tokenId:string;heroId?:string}[]){
 }
 
 function broadcastCampaignUpdated(excludeSocketId?: string): void {
+  if(clueDesk.reconcile(campaignState))refreshLetters();
   if(opportunityQueue.length){
     opportunityQueue=opportunityQueue.filter(p=>!!opportunityPair(campaignState,p));
     publishReactions();
@@ -375,6 +403,7 @@ function broadcastSkillCheck(): void {
 }
 
 function broadcastEphemeralReset(): void {
+  clearLetters();
   roomMusic.clear();
   io.emit('music:resume',null);
   interlude.reset();
@@ -1958,6 +1987,10 @@ io.on('connection', (socket) => {
         identified: socket.id, session: gmRoomOpen ? roomSession : ''
       });
       socket.emit('check:updated', sanitizeSkillCheckForSocket(activeSkillCheck, socket.id));
+      if(!before||before.inLobby!==info.inLobby||before.role!==info.role||before.playerId!==info.playerId||before.characterId!==info.characterId)
+        knownLetters.delete(socket.id);
+      syncLetters(socket.id);
+      sendReceipts();
       io.emit('presence:list', Array.from(connectedPlayers.values()));
     }
   );
@@ -2081,6 +2114,7 @@ io.on('connection', (socket) => {
       gmDisconnectTimer = null;
     }
     gmRoomOpen = false;
+    clearLetters();
     roomMusic.clear();
     io.emit('room:closed', {
       reason: 'O Mestre saiu da mesa — a sala foi encerrada automaticamente.',
@@ -4531,39 +4565,23 @@ io.on('connection', (socket) => {
     }
   );
 
-  socket.on('handout:show', (handout: HandoutPayload) => {
-    try {
-      if (!isSocketGm(socket.id) || !handout) return;
-      const targetCharIds = handout.recipientCharacterIds || [];
-      const targetNameLower = (handout.targetPlayerName || '').trim().toLowerCase();
-      const isTargeted = targetCharIds.length > 0 || targetNameLower.length > 0;
-      if (!isTargeted) {
-        io.emit('handout:received', handout);
-        return;
-      }
-      const targetOwnerIds = new Set(
-        campaignState.characters
-          .filter((c) => targetCharIds.includes(c.id) && c.ownerPlayerId)
-          .map((c) => c.ownerPlayerId!)
-      );
-      for (const [sid, s] of io.sockets.sockets) {
-        if (isSocketGm(sid) || sid === socket.id) {
-          s.emit('handout:received', handout);
-          continue;
-        }
-        const info = connectedPlayers.get(sid);
-        const matched = targetCharIds.length > 0
-          ? (info?.playerId && targetOwnerIds.has(info.playerId)) ||
-            campaignState.characters.some(c => !c.ownerPlayerId && c.id === info?.characterId && targetCharIds.includes(c.id))
-          : (targetNameLower &&
-            ((info?.playerName || '').trim().toLowerCase() === targetNameLower ||
-              (info?.characterName || '').trim().toLowerCase() === targetNameLower));
-        if (matched) {
-          s.emit('handout:received', handout);
-        }
-      }
-    } catch (err) {
-      console.error('[SERVER] Erro em handout:show:', err);
+  socket.on('handout:show',(letter:HandoutPayload,campaignId:string,ack?:(message:string)=>void)=>{
+    if(typeof ack!=='function')return;
+    const sender=connectedPlayers.get(socket.id);
+    if(!gmRoomOpen||!sender||sender.inLobby||sender.role!=='gm'||!isSocketGm(socket.id)||campaignId!==campaignState.id)
+      return ack('Abra a sala como mestre antes de enviar uma pista.');
+    try{
+      clueDesk.send(campaignState,letter,[...connectedPlayers.values()]);
+      refreshLetters();
+      ack('');
+    }catch(error){ack((error as Error).message);}
+  });
+  socket.on('handout:mark',(id:string,action:'opened'|'closed')=>{
+    const member=connectedPlayers.get(socket.id);
+    if(!member||!['opened','closed'].includes(action))return;
+    if(clueDesk.mark(member,id,action)){
+      if(action==='closed')for(const [sid,m] of connectedPlayers)if(m.playerId===member.playerId)syncLetters(sid);
+      sendReceipts();
     }
   });
 
@@ -4812,6 +4830,8 @@ io.on('connection', (socket) => {
     const leaving = connectedPlayers.get(socket.id);
     const wasGmHost = gmHostSocketIds.delete(socket.id) || leaving?.role === 'gm';
     connectedPlayers.delete(socket.id);
+    knownLetters.delete(socket.id);
+    sendReceipts();
     if (leaving?.playerId && activePointers.has(leaving.playerId)) {
       activePointers.delete(leaving.playerId);
       io.emit('pointer:remove', leaving.playerId);
@@ -4834,6 +4854,7 @@ io.on('connection', (socket) => {
             Array.from(connectedPlayers.values()).some((p) => p.role === 'gm');
           if (!gmBack && gmRoomOpen) {
             gmRoomOpen = false;
+            clearLetters();
             roomMusic.clear();
             io.emit('room:closed', {
               reason: 'O Mestre desconectou — a sala foi encerrada automaticamente.',

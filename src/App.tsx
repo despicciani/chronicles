@@ -37,16 +37,17 @@ import { CampaignProvider } from './context/CampaignContext';
 import { SaveClue } from './components/FieldBook';
 
 const HandoutOverlay: React.FC = () => {
-  const { activeHandout, handoutCount, dismissHandout, resolveAssetUrl } = useCampaignFields('activeHandout', 'handoutCount', 'dismissHandout', 'resolveAssetUrl');
+  const { activeHandout, handoutCount, dismissHandout, markClueOpen, resolveAssetUrl } = useCampaignFields('markClueOpen','activeHandout', 'handoutCount', 'dismissHandout', 'resolveAssetUrl');
 
   useEffect(() => {
     if (!activeHandout) return;
+    markClueOpen(activeHandout.id);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') dismissHandout();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeHandout, dismissHandout]);
+  }, [activeHandout, dismissHandout,markClueOpen]);
 
   if (!activeHandout) return null;
 

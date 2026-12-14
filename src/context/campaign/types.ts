@@ -145,6 +145,8 @@ export interface CampaignContextValue {
 
   // Overlays & VFX
   handoutCount: number;
+  clueReceipts:import('../../shared/types').ClueReceipt[];
+  markClueOpen:(id:string)=>void;
   activeHandout: HandoutPayload | null;
   dismissHandout: () => void;
   latestRollForOverlay: RollLogEntry | null;
@@ -515,7 +517,7 @@ export interface CampaignContextValue {
   canUndo: boolean;
   undoCount: number;
   undoLastAction: () => void;
-  sendHandout: (handout: Omit<HandoutPayload, 'id' | 'sentAt'>) => void;
+  sendHandout: (handout: Omit<HandoutPayload, 'id' | 'sentAt'>) => Promise<string>;
   triggerSound: (payload: {
     action: 'ambient' | 'sfx' | 'stop-ambient';
     transitionMs?: number;

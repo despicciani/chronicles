@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.174').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.175').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {planTravel} from './src/shared/partyTravel';window.planTravel=planTravel; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -97,6 +97,23 @@ app.whenReady().then(async () => {
   }
   const voter = await open('player','voter');
   await until(()=>player.run("table.connectedPlayers.some(p=>p.playerId==='voter')"),'recipient online');
+  if(process.argv.includes('--letters')){
+    const assign=(who,index)=>gm.run("table.runGmCommand({kind:'assign',socketId:table.connectedPlayers.find(p=>p.playerId==="+JSON.stringify(who)+").socketId,characterId:table.campaign.characters["+index+"].id})");
+    await gm.run("table.sendHandout({title:'Os sinos',text:'Campanário',recipientCharacterIds:[table.campaign.characters[0].id]})");
+    await until(()=>player.run("table.activeHandout?.title==='Os sinos'"),'private letter opened');
+    await assign('player',1);
+    await until(()=>player.run("table.myCharacter?.id===table.campaign.characters[1].id&&!table.activeHandout"),'first owner changed hero');
+    await until(()=>gm.run("table.clueReceipts[0]?.recipients[0]?.status==='revoked'"),'revoked receipt');
+    await assign('voter',0);
+    await until(()=>voter.run("table.myCharacter?.id===table.campaign.characters[0].id"),'new owner seated');
+    await wait(250);
+    assert.equal(await voter.run("table.handoutCount"),0);
+    await gm.run("table.sendHandout({title:'Segunda carta',text:'Campanário',recipientCharacterIds:[table.campaign.characters[0].id]})");
+    await until(()=>voter.run("table.activeHandout?.title==='Segunda carta'"),'fresh letter only');
+    assert.equal(await player.run("table.handoutCount"),0);
+    console.log('PASS transfer revokes pending letter and protects content from new hero owner');
+    return;
+  }
   const byId="table.sendChatMessage('O selo está intacto',undefined,undefined,{recipientKey:'player:voter'})";
   assert.equal(await player.run(byId),null);
   for(const c of [player,gm,voter])await until(()=>c.run("table.chatMessages.some(m=>m.text==='O selo está intacto'&&m.recipientPlayerId==='voter')"),'whisper participants');
@@ -133,6 +150,30 @@ app.whenReady().then(async () => {
     await until(()=>client.run("!table.activeHandout"),'empty queue');
   }
   console.log('PASS targeted clue queue and recipient isolation');
+  player.w.destroy();
+  await until(()=>gm.run("!table.connectedPlayers.some(p=>p.playerId==='player')"),'hero disconnected');
+  const postLetter="table.sendHandout({title:'Correspondência',text:'Sinal de ônix',recipientCharacterIds:[table.campaign.characters[0].id]})";
+  assert.equal(await gm.run(postLetter),'');
+  const delivery="table.clueReceipts[0]?.recipients[0]?.status";
+  await until(()=>gm.run(delivery+"==='away'"),'offline addressed hero');
+  assert.equal(await voter.run("table.handoutCount||table.clueReceipts.length"),0);
+  player=await open('player');
+  await until(()=>player.run("table.activeHandout?.text==='Sinal de ônix'&&table.handoutCount===1"),'one letter recovered');
+  await player.run("table.markClueOpen(table.activeHandout.id)");
+  await until(()=>gm.run(delivery+"==='opened'"),'opened');
+  player.w.destroy();
+  player=await open('player');
+  await until(()=>player.run("table.activeHandout?.text==='Sinal de ônix'"),'letter still open');
+  await player.run("table.dismissHandout();table.dismissHandout()");
+  await until(()=>gm.run(delivery+"==='closed'"),'closed receipt');
+  await gm.run("table.dismissHandout()");
+  player.w.destroy();
+  player=await open('player');
+  await until(()=>player.run("!!table.myCharacter"),'rejoined after closing');
+  await wait(200);
+  assert.equal(await player.run('table.handoutCount'),0);
+  assert.equal(await voter.run("JSON.stringify(table.campaign).includes('Sinal de ônix')"),false);
+  console.log('PASS offline delivery, open and close receipts, reconnect and private audience');
   await gm.run("table.requestSkillCheck(table.campaign.compendium.skills[0].id,'Vigiar',14,{targetCharacterIds:[table.campaign.characters[0].id],hideDc:true})");
   await until(()=>player.run('!!table.activeSkillCheck'),'targeted check');
   assert.equal(await player.run('table.activeSkillCheck.dc'),0);
