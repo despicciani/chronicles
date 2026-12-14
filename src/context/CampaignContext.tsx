@@ -5196,6 +5196,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (choice.opportunityId) {
         const first=opportunityQueueRef.current[0];
         if (!first || first.id!==choice.opportunityId || activeDuelRef.current ||
+          (first.mapId&&first.mapId!==currCampaign.activeMapId)||
           choice.actionCost!=='Reação' || first.reactorTokenId!==choice.attackerTokenId ||
           first.targetTokenId!==defenderToken.id || !choice.attackFormula?.trim()) return;
       }

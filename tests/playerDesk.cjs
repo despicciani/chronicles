@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.172').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.173').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -64,7 +64,7 @@ app.whenReady().then(async () => {
     if(process.argv.includes('--music-return')||process.argv.includes('--foley')||process.argv.includes('--music-blend'))await run('window.soundTest=true;window.watchMap=true');
     if(!process.argv.includes('--shove')&&!process.argv.includes('--aid')&&!process.argv.includes('--stealth')&&!process.argv.includes('--carried')&&!process.argv.includes('--lamp')&&!process.argv.includes('--findings')&&!process.argv.includes('--traps')&&!process.argv.includes('--passage')&&!process.argv.includes('--cache')&&!process.argv.includes('--foley')&&!process.argv.includes('--fall-panel')&&!process.argv.includes('--touchdown')&&!process.argv.includes('--art')&&!process.argv.includes('--damage-type')&&!process.argv.includes('--panels'))await w.webContents.insertCSS('*:not(.v-pixel-strike){animation:none!important;transition:none!important}');
     if(process.argv.includes('--heal-detail')||process.argv.includes('--fate')||process.argv.includes('--rescue'))await run('window.healTest=true;window.csTest=true');
-    if((process.argv.includes('--rescue')||process.argv.includes('--visit'))&&role==='gm')await run('window.watchMap=true');
+    if((process.argv.includes('--rescue')||process.argv.includes('--visit')||process.argv.includes('--opportunity'))&&role==='gm')await run('window.watchMap=true');
     if(process.argv.includes('--entrance')||process.argv.includes('--scene-clocks')||process.argv.includes('--radar')||process.argv.includes('--chain')||process.argv.includes('--aim-layout')||process.argv.includes('--route')||process.argv.includes('--signals'))await run('window.watchMap=true');
     if(process.argv.includes('--bookmarks')||process.argv.includes('--scene-cast'))await run('window.watchMap=true');
     if(process.argv.includes('--shove')||process.argv.includes('--gm-attack')||process.argv.includes('--save-roster')||process.argv.includes('--cues'))await run('window.watchMap=true;window.csTest=true');
@@ -2937,6 +2937,18 @@ app.whenReady().then(async () => {
     await gm.run("table.enqueueOpportunityPrompts([{id:'secret',reactorTokenId:'t1',reactorName:'Oráculo Oculto',targetTokenId:'t0',targetName:'Ragnar',attacks:[{actionTitle:'Nome secreto'}]}]);void 0");
     await until(()=>run("document.querySelector('.opp-panel[data-waiting=true]')?.innerText.includes('???')"),'waiting');
     assert.equal(await run("/Oráculo|oculto.jpg|Nome secreto/.test(document.querySelector('.opp-panel').outerHTML) || !!document.querySelector('.opp-panel button')"),false);
+    assert.equal(await run("JSON.stringify(table.opportunityPrompt).includes('Nome secreto')||JSON.stringify(table.opportunityPrompt).includes('Oráculo Oculto')"),false);
+    const origin=await gm.run('table.campaign.activeMapId');
+    await gm.run("table.updateCampaign(c=>({...c,activeMapId:'watchtower',maps:[...c.maps,{...c.maps.find(m=>m.id===c.activeMapId),id:'watchtower',name:'Torre',tokens:[]}],settings:{...c.settings,mapViewMode:'gm-peek',playerVisibleMapId:c.activeMapId}}))");
+    await until(()=>gm.run("!!document.querySelector('.opp-return')"),'return to reaction');
+    assert.equal(await gm.run("table.opportunityPrompt.mapId"),origin);
+    assert.equal(await gm.run("table.campaign.activeMapId"),'watchtower');
+    await gm.run("document.querySelector('.opp-return').click();void 0");
+    await until(()=>gm.run("table.campaign.activeMapId===table.opportunityPrompt?.mapId && !document.querySelector('.opp-return')"),'back with pending attack');
+    assert.equal(await gm.run('table.campaign.settings.playerVisibleMapId'),origin);
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,tokens:m.tokens.filter(t=>t.id!=='t1')})}))");
+    await until(()=>run('table.opportunityQueueCount===0'),'removing a combatant dismisses the obsolete prompt');
+    console.log('PASS reaction kept on original map, return shortcut, hidden data and cleanup');
     console.log('PASS ordinary reaction preserved both prompts, concurrent player and GM opened one duel, stale attack skipped, explicit pass');
     return;
   }

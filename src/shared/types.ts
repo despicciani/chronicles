@@ -1028,6 +1028,8 @@ export interface PendingAttackChoice {
 }
 
 export interface OpportunityAttackPrompt {
+  mapId?: string;
+  targetReferenceId?: string;
   id: string;
   reactorTokenId: string;
   reactorName: string;

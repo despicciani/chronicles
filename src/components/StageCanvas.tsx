@@ -1,3 +1,4 @@
+import {visitCombatMap} from '../shared/mapCombat';
 import {seesInitiative} from '../shared/initiativeVisibility';
 import {canStrikeInMelee,rangedAttack} from '../shared/attackRange';
 import {useMapVisit} from './stage/MapVisit';
@@ -174,6 +175,7 @@ import {
   GmMarkerKind,
   MapDrawingStroke,
   MapToken,
+  OpportunityAttackPrompt,
   PendingAttackChoice,
   TacticalMap,
   TerrainCellKind,
@@ -326,7 +328,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   );
 
   const hasActiveOpportunityPrompt = Boolean(
-    opportunityPrompt &&
+    opportunityPrompt && (!opportunityPrompt.mapId||opportunityPrompt.mapId===activeMap?.id) &&
       activeMap?.tokens.some((t) => t.id === opportunityPrompt.targetTokenId) &&
       activeMap?.tokens.some((t) => t.id === opportunityPrompt.reactorTokenId)
   );
@@ -945,17 +947,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
 
     if (cb?.disengaged || hasNaturalDisengageCondition) return [];
 
-    const queuedPrompts: Array<{
-      id: string;
-      reactorTokenId: string;
-      reactorName: string;
-      reactorColor: string;
-      reactorType: 'character' | 'monster';
-      reactorReferenceId?: string;
-      targetTokenId: string;
-      targetName: string;
-      attacks: PendingAttackChoice[];
-    }> = [];
+    const queuedPrompts:OpportunityAttackPrompt[]=[];
     for (const other of activeMap.tokens) {
       if (other.id === finalTok.id || other.hp <= 0 || other.isHidden) continue;
       if (!isTokenHostileTo(finalTok, other, campaign.npcs)) continue;
@@ -977,6 +969,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
         if (meleeAttacks.length > 0) {
           queuedPrompts.push({
             id: `opp-${Date.now()}-${other.id}`,
+            mapId: activeMap.id,
+            targetReferenceId: finalTok.referenceId,
             reactorTokenId: other.id,
             reactorName: other.name,
             reactorColor: other.color,
@@ -2667,20 +2661,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
       return;
     }
     pendingRadarFocusRef.current = { mapId, tokenId };
-    updateCampaign((prev) => {
-      const curMode = prev.settings.mapViewMode || 'follow-gm';
-      return {
-        ...prev,
-        activeMapId: mapId,
-        settings:
-          curMode === 'follow-gm'
-            ? { ...prev.settings, playerVisibleMapId: mapId }
-            : {
-                ...prev.settings,
-                playerVisibleMapId: prev.settings.playerVisibleMapId || prev.activeMapId,
-              },
-      };
-    });
+    updateCampaign(prev=>visitCombatMap(prev,mapId));
   };
 
   const moveOrPlaceHeroOnMap = (heroId: string, destMapId: string) => {
@@ -4056,23 +4037,8 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
             <MapAtlas maps={campaign.maps} current={activeMap} mode={campaign.settings.mapViewMode || 'follow-gm'}
               rename={(id,name) => updateCampaign(prev => renameMap(prev,id,name))}
               remove={id => updateCampaign(prev => removeMap(prev,id))}
-              playerMapId={campaign.settings.playerVisibleMapId || campaign.activeMapId} resolveAssetUrl={resolveAssetUrl} select={nextId => {
-                updateCampaign((prev) => {
-                  const curMode = prev.settings.mapViewMode || 'follow-gm';
-                  return {
-                    ...prev,
-                    activeMapId: nextId,
-                    settings:
-                      curMode === 'follow-gm'
-                        ? { ...prev.settings, playerVisibleMapId: nextId }
-                        : {
-                            ...prev.settings,
-                            playerVisibleMapId:
-                              prev.settings.playerVisibleMapId || prev.activeMapId,
-                          },
-                  };
-                });
-              }}
+              playerMapId={campaign.settings.playerVisibleMapId || campaign.activeMapId} resolveAssetUrl={resolveAssetUrl}
+              select={nextId=>updateCampaign(prev=>visitCombatMap(prev,nextId))}
             />
           ) : (
             <span title={activeMap.name} className="v-map-title text-[11px] font-display font-semibold text-[#ece4d5] truncate max-w-[140px]">

@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.172').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.173').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {planTravel} from './src/shared/partyTravel';window.planTravel=planTravel; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -376,6 +376,8 @@ app.whenReady().then(async () => {
   await until(()=>player.run('table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[0].elevationMeters===3'),'elevated heroes');
   await gm.run("table.triggerFallDamageCheck('t0');table.triggerFallDamageCheck('t1')");
   await until(()=>player.run("table.fallDamagePrompt?.tokenId==='t0'"),'first queued fall');
+  const attemptTravel="table.runGmCommand(planTravel(table.campaign,'map-floresta',[table.campaign.characters[0].id],{x:9,y:6},'token-map').command).then(()=>'',e=>e.message)";
+  assert.match(await gm.run(attemptTravel),/queda/);
   const preFall=await player.run('table.myCharacter.hp');
   for (const client of [gm,player]) { await client.run('table.rollFallDamageNow()'); await until(()=>client.run('Boolean(table.pendingManualRoll)'),'fall dice'); }
   await Promise.all([gm.run("Math.random=()=>0;table.executeManualRoll('normal')"),player.run("Math.random=()=>0;table.executeManualRoll('normal')")]);
@@ -428,20 +430,26 @@ app.whenReady().then(async () => {
     player.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,inventory:[...h.inventory,{id:'pack-edit',itemId:c.compendium.items[0].id,quantity:1,equipped:false}]})}))")
   ]);
   for (const client of [gm,player,second]) await until(()=>client.run("table.campaign.characters[1].gold===14 && table.campaign.characters[0].inventory.some(i=>i.id==='pack-edit')"),'loot and backpack edit both kept');
-  const pushThreats = "table.enqueueOpportunityPrompts(['threat-a','threat-b'].map(id=>({id,reactorTokenId:id,targetTokenId:'t1',reactorName:id,targetName:'Alvo',reactorColor:'#fff',reactorType:'monster',attacks:[]})))";
+  await gm.run("table.dismissCounterspellPrompt();table.updateCampaign(prev=>{const c=fixture();c.id=prev.id;const cs={id:'counterspell',name:'Contramágica',actionType:'Reação',costMp:1};c.characters=c.characters.map((h,i)=>({...h,hp:8,mp:5,ownerPlayerId:i===0?'player':i===1?'other-player':undefined,customAbilities:i?[cs]:[]}));const m=c.maps.find(x=>x.id===c.activeMapId);m.terrainCells={};m.wallMeta={};m.gmMarkers=[];m.tokens=c.characters.slice(0,3).map((h,i)=>({id:'caster-'+i,type:'character',referenceId:h.id,name:h.name,faction:i?'enemy':'ally',size:1,x:i+1,y:1,hp:8,maxHp:10,defense:10,isHidden:false,activeConditionIds:[],color:'#fff'}));return c})");
+  await until(()=>player.run("table.campaign.maps.flatMap(m=>m.tokens).some(t=>t.id==='caster-2') && table.myCharacter.mp===5"),'two reactors ready');
+  const pushThreats = "table.enqueueOpportunityPrompts(['threat-a','threat-b'].map(id=>({id,reactorTokenId:'caster-0',targetTokenId:'caster-1',reactorName:id,targetName:'Alvo',reactorColor:'#fff',reactorType:'monster',attacks:[]})))";
   await player.run(pushThreats);
   for (const client of [gm,player,second]) await until(()=>client.run("table.opportunityQueueCount===2 && table.opportunityPrompt.id==='threat-a'"),'shared threats');
-  await Promise.all([gm.run('table.triggerOpportunityPrompt(null)'),second.run('table.triggerOpportunityPrompt(null)')]);
+  await second.run('table.triggerOpportunityPrompt(null)');
+  await wait(150);
+  assert.equal(await gm.run('table.opportunityPrompt?.id'),'threat-a');
+  await Promise.all([gm.run('table.triggerOpportunityPrompt(null)'),player.run('table.triggerOpportunityPrompt(null)')]);
   for (const client of [gm,player,second]) await until(()=>client.run("table.opportunityQueueCount===1 && table.opportunityPrompt.id==='threat-b'"),'stale click did not skip second enemy');
   player.w.destroy(); player=await open('player');
   await until(()=>player.run("table.opportunityPrompt?.id==='threat-b'"),'threat survives reconnect');
   await player.run('table.triggerOpportunityPrompt(null)');
   for (const client of [gm,player,second]) await until(()=>client.run('table.opportunityQueueCount===0'),'shared queue empty');
   console.log('PASS quest paid once, gold and backpack edit both preserved, two shared opportunity reactions survive concurrent pass and reconnect');
-  await gm.run("table.dismissCounterspellPrompt();table.updateCampaign(prev=>{const c=fixture();c.id=prev.id;const cs={id:'counterspell',name:'Contramágica',actionType:'Reação',costMp:1};c.characters=c.characters.map((h,i)=>({...h,hp:8,mp:5,ownerPlayerId:i===0?'player':i===1?'other-player':undefined,customAbilities:i?[cs]:[]}));const m=c.maps.find(x=>x.id===c.activeMapId);m.terrainCells={};m.wallMeta={};m.gmMarkers=[];m.tokens=c.characters.slice(0,3).map((h,i)=>({id:'caster-'+i,type:'character',referenceId:h.id,name:h.name,faction:i?'enemy':'ally',size:1,x:i+1,y:1,hp:8,maxHp:10,defense:10,isHidden:false,activeConditionIds:[],color:'#fff'}));return c})");
-  await until(()=>player.run("table.campaign.maps.flatMap(m=>m.tokens).some(t=>t.id==='caster-2') && table.myCharacter.mp===5"),'two reactors ready');
+
   await player.run("{const a=table.myCharacter,m=table.campaign.maps.find(m=>m.id===table.campaign.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'caster-0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Mísseis de teste',damageFormula:'1d4',damageType:'Arcano',range:'18m',actionCost:'Padrão',costMp:2,diceSkin:'gold'},m.tokens[1])}");
   await until(()=>second.run('table.counterspellPrompt?.reactors.length===2'),'both reactors offered');
+  assert.match(await gm.run(attemptTravel),/Contramágica/);
+  console.log('PASS travel waits for a pending fall and counterspell');
   await second.run('table.dismissCounterspellPrompt()');
   await until(()=>gm.run("table.counterspellPrompt?.reactors.length===1 && table.counterspellPrompt.reactors[0].tokenId==='caster-2'"),'individual pass retains other reactor');
   player.w.destroy();
@@ -539,6 +547,11 @@ app.whenReady().then(async () => {
   console.log('PASS private encounter, atomic deployment, replay protection, concurrent sheet edit and same turn after reveal');
   const ride=await gm.run("planTravel(table.campaign,'map-floresta',[table.campaign.characters[0].id],{x:9,y:6},'token-map').command");
   assert.equal(await player.run(sendWave(ride)),false);
+  await gm.run("(()=>{const c=table.campaign,m=c.maps.find(m=>m.id===c.activeMapId);const target=m.tokens.find(t=>t.id!=='guard');table.enqueueOpportunityPrompts([{id:'cross-road',reactorTokenId:target.id,targetTokenId:'guard',attacks:[]}])})()");
+  await until(()=>gm.run("table.opportunityPrompt?.id==='cross-road'"),'final reaction before travel');
+  assert.equal(await gm.run(sendWave(ride)),false);
+  await gm.run('table.triggerOpportunityPrompt(null)');
+  await until(()=>gm.run("table.opportunityQueueCount===0"),'travel unlocked');
   await player.run("window.prior=structuredClone(table.campaign);void 0");
   assert.equal(await gm.run(sendWave(ride)),true);
   assert.equal(await gm.run(sendWave(ride)),false);

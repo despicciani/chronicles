@@ -107,7 +107,7 @@ export const InitiativeBar: React.FC = () => {
     : fallDamagePrompt && fallDamagePrompt.mapId===activeMap?.id ? 'Queda pendente'
     : activeSavePrompt?.targets.some(t=>onMap(t.tokenId)) ?
       (activeSavePrompt.kind==='concentration'?'Concentração pendente':'Salvaguarda pendente')
-    : opportunityPrompt && onMap(opportunityPrompt.targetTokenId) && onMap(opportunityPrompt.reactorTokenId) ?
+    : opportunityPrompt && (!opportunityPrompt.mapId||opportunityPrompt.mapId===activeMap?.id) && onMap(opportunityPrompt.targetTokenId) && onMap(opportunityPrompt.reactorTokenId) ?
       (opportunityQueueCount>1 ? opportunityQueueCount+' reações na fila' : 'Reação de oportunidade') : undefined;
 
   // Spacebar shortcut to advance turn when combat is active (strictly ignored inside text inputs/buttons/modals)

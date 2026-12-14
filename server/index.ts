@@ -38,6 +38,7 @@ import { duelUnavailable } from '../src/shared/duelAvailability';
 import { removeTrackedEffectsFromState } from '../src/shared/trackedEffects';
 import {changeStoryClock,roundClocks} from '../src/shared/storyClock';
 import {crossPassage,passageInfo,type Crossing} from '../src/shared/passage';
+import {controlsMiniature,opportunityPair,opportunityView,travelInterruption} from '../src/shared/opportunityMap';
 import {travelParty} from '../src/shared/partyTravel';
 import {deployGroup} from '../src/shared/encounter';
 import { addLateCombatants } from '../src/shared/lateCombatants';
@@ -309,7 +310,41 @@ function sendStage(id:string,force=false){
   }
 }
 
+function reactionHero(sid:string){
+  const member=connectedPlayers.get(sid);
+  if(!member||member.inLobby)return;
+  return campaignState.characters.find(h=>h.id===member.characterId&&h.ownerPlayerId===member.playerId)?.id;
+}
+
+function sendReactions(sid:string){
+  const peer=io.sockets.sockets.get(sid);
+  if(!peer)return;
+  const hero=reactionHero(sid);
+  const queue=isSocketGm(sid)?opportunityQueue:
+    opportunityQueue.map(p=>opportunityView(campaignState,p,hero)).filter(Boolean);
+  peer.emit('opportunity:queue',queue);
+}
+
+function publishReactions(){
+  for(const sid of io.sockets.sockets.keys())sendReactions(sid);
+}
+
+function canReact(sid:string,p:OpportunityAttackPrompt){
+  const pair=opportunityPair(campaignState,p);
+  return !!pair&&(isSocketGm(sid)||controlsMiniature(pair.source,reactionHero(sid)));
+}
+
+function checkTravel(movers:{source:string;tokenId:string;heroId?:string}[]){
+  const message=travelInterruption(movers,{falls,reactions:opportunityQueue,
+    counterspell:!!liveCounterspell&&!liveCounterspell.resolved,paid:paidSpellEffects.size>0});
+  if(message)throw Error(message);
+}
+
 function broadcastCampaignUpdated(excludeSocketId?: string): void {
+  if(opportunityQueue.length){
+    opportunityQueue=opportunityQueue.filter(p=>!!opportunityPair(campaignState,p));
+    publishReactions();
+  }
   if(activeRpSpotlight.left||activeRpSpotlight.right){
     activeRpSpotlight=stageView(campaignState,activeRpSpotlight,true,'');
     for(const sid of connectedPlayers.keys())sendStage(sid);
@@ -1875,7 +1910,7 @@ io.on('connection', (socket) => {
     .catch(() => {});
   // Always emit ephemeral states unconditionally so reconnecting clients clear stale overlays!
   socket.emit('fall:prompt',fallQueueView(falls,isSocketGm(socket.id)));
-  socket.emit('opportunity:queue', opportunityQueue);
+  sendReactions(socket.id);
   socket.emit('duel:updated', liveDuel);
   socket.emit('duel:pending', duelClaimed && liveDuel?.phase==='ready-attack' ? liveDuel.id : null);
   socket.emit('counterspell:prompt', liveCounterspell?.resolved ? null : liveCounterspell);
@@ -1905,6 +1940,7 @@ io.on('connection', (socket) => {
         characterName: info.characterName,
       });
       sendStage(socket.id,true);
+      sendReactions(socket.id);
       socket.emit('scene:view', interlude.view(info.playerId));
       if(!info.inLobby && (!before||before.inLobby))socket.emit('music:resume',roomMusic.read());
       if (isGmRole && !info.inLobby) {
@@ -1955,6 +1991,7 @@ io.on('connection', (socket) => {
           combatLog:[...(campaignState.combatLog||[]),entry].slice(-120)};
       } else if (cmd.kind === 'travel') {
         if (liveDuel || tacticalSaveQueue.current) throw new Error('Conclua o ataque ou a salvaguarda antes da viagem.');
+        checkTravel(cmd.passengers);
         campaignState=travelParty(campaignState,cmd);
       } else if (cmd.kind === 'deploy') {
         campaignState=deployGroup(campaignState,cmd);
@@ -3954,7 +3991,7 @@ io.on('connection', (socket) => {
       (duel.id!==liveDuel.id||liveDuel.phase!=='ready-attack'||
        (liveDuel.deferredCostCommitted&&!duel.deferredCostCommitted))){
       socket.emit('duel:updated',liveDuel);
-      if(duel.opportunityId)socket.emit('opportunity:queue',opportunityQueue);
+      if(duel.opportunityId)sendReactions(socket.id);
       return;
     }
     // A roll belongs to the current attempt. Do not resurrect it after a close or a reroll.
@@ -3973,9 +4010,11 @@ io.on('connection', (socket) => {
     if (openingReaction) {
       const head=opportunityQueue[0];
       if (liveDuel || !head || head.id!==duel.opportunityId || duel.phase!=='ready-attack' ||
+          !canReact(socket.id,head)||head.mapId!==campaignState.activeMapId||
+          head.mapId!==(duel.cost?.mapId??campaignState.activeMapId)||duel.actionCost!=='Reação'||
           head.reactorTokenId!==duel.attackerTokenId || head.targetTokenId!==duel.defenderTokenId) {
         socket.emit('duel:updated',liveDuel);
-        socket.emit('opportunity:queue',opportunityQueue);
+        sendReactions(socket.id);
         return;
       }
       opportunityQueue.shift();
@@ -3992,7 +4031,7 @@ io.on('connection', (socket) => {
         io.emit('duel:updated',liveDuel);
       },680);
     }
-    if (openingReaction) io.emit('opportunity:queue',opportunityQueue);
+    if (openingReaction) publishReactions();
   });
 
   socket.on('duel:close', (request:string|{id:string;attempt:number}, reply?:(accepted:boolean)=>void) => {
@@ -4023,18 +4062,29 @@ io.on('connection', (socket) => {
   socket.on('opportunity:enqueue', (prompts: OpportunityAttackPrompt[]) => {
     if (!Array.isArray(prompts)) return;
     const ids = new Set(opportunityQueue.map(p => p.id));
-    for (const p of prompts) if (p?.id && !ids.has(p.id)) { opportunityQueue.push(p); ids.add(p.id); }
-    io.emit('opportunity:queue', opportunityQueue);
+    const hero=reactionHero(socket.id);
+    for(const p of prompts){
+      if(!p?.id||ids.has(p.id)||!Array.isArray(p.attacks))continue;
+      const pair=opportunityPair(campaignState,p);
+      if(!pair||pair.map.id!==campaignState.activeMapId)continue;
+      const {source,target,map}=pair;
+      if(!isSocketGm(socket.id)&&!controlsMiniature(source,hero)&&!controlsMiniature(target,hero))continue;
+      opportunityQueue.push({...p,mapId:map.id,reactorReferenceId:source.referenceId,targetReferenceId:target.referenceId,
+        reactorName:source.name,targetName:target.name});
+      ids.add(p.id);
+    }
+    publishReactions();
   });
   socket.on('opportunity:advance', (id: string) => {
-    if (opportunityQueue[0]?.id !== id) return;
+    const head=opportunityQueue[0];
+    if(!head||head.id!==id||!canReact(socket.id,head))return;
     opportunityQueue.shift();
-    io.emit('opportunity:queue', opportunityQueue);
+    publishReactions();
   });
   socket.on('opportunity:clear', () => {
     if (!isSocketGm(socket.id)) return;
-    opportunityQueue = [];
-    io.emit('opportunity:queue', opportunityQueue);
+    opportunityQueue = opportunityQueue.filter(p=>p.mapId!==campaignState.activeMapId);
+    publishReactions();
   });
 
   socket.on('fall:claim', (id: string, casterId: string | null, reply: (ok: boolean) => void) => {
@@ -4617,7 +4667,10 @@ io.on('connection', (socket) => {
     if(!q||typeof reply!=='function')return;
     try{
       if(liveDuel||tacticalSaveQueue.current)throw Error('Conclua o ataque ou a salvaguarda antes de atravessar.');
-      campaignState=crossPassage(campaignState,q,roomHeroId());
+      if(!q.tokenId)throw Error('Escolha uma miniatura para atravessar.');
+      const traveler=roomHeroId();
+      checkTravel([{source:q.sourceMapId,tokenId:q.tokenId,heroId:traveler}]);
+      campaignState=crossPassage(campaignState,q,traveler);
       broadcastCampaignUpdated();
       void persistState().catch(console.error);
       reply('');

@@ -1,4 +1,6 @@
-import {ArrowRight, CornerDownRight, Swords, Zap} from 'lucide-react';
+import {visitCombatMap} from '../shared/mapCombat';
+import {MapPinned,ArrowRight, CornerDownRight, Swords, Zap} from 'lucide-react';
+import {opportunityPair} from '../shared/opportunityMap';
 import {useCampaignFields} from '../context/campaign/useCampaign';
 import {computeCharacterStats,isTokenIncapacitated,isTokenNameHiddenFromPlayers} from '../shared/rulesEngine';
 import {damageBounds,damagePreview,weaponAccess,weaponAttackFormula} from '../shared/weaponRules';
@@ -8,13 +10,13 @@ import {NpcSkillButton} from './NpcSkillButton';
 import './opportunity.css';
 
 export function OpportunityPanel(){
-  const {campaign,role,myCharacter,viewedMapId,opportunityPrompt:p,opportunityQueueCount:count,
+  const {campaign,updateCampaign,role,myCharacter,viewedMapId,opportunityPrompt:p,opportunityQueueCount:count,
     triggerOpportunityPrompt,startCombatDuel,activeDuel,activeSavePrompt,counterspellPrompt,fallDamagePrompt}
-    =useCampaignFields('campaign','role','myCharacter','viewedMapId','opportunityPrompt','opportunityQueueCount',
+    =useCampaignFields('campaign','updateCampaign','role','myCharacter','viewedMapId','opportunityPrompt','opportunityQueueCount',
       'triggerOpportunityPrompt','startCombatDuel','activeDuel','activeSavePrompt','counterspellPrompt','fallDamagePrompt');
   if(!p||activeDuel||activeSavePrompt||(counterspellPrompt&&!counterspellPrompt.resolved)||fallDamagePrompt)return null;
   const gm=role==='gm';
-  const map=campaign.maps.find(m=>m.tokens.some(t=>t.id===p.reactorTokenId));
+  const map=opportunityPair(campaign,p)?.map;
   const source=map?.tokens.find(t=>t.id===p.reactorTokenId);
   const target=map?.tokens.find(t=>t.id===p.targetTokenId);
   const pass=()=>triggerOpportunityPrompt(null,p.id);
@@ -22,7 +24,7 @@ export function OpportunityPanel(){
     <p>Os dois combatentes já não estão no mesmo mapa.</p>
     <button type="button" onClick={pass}>Descartar reação</button>
   </aside>:null;
-  const here=map.id===viewedMapId;
+  const here=map.id===viewedMapId&&map.id===campaign.activeMapId;
   if(!here&&!gm)return null;
   const owner=source.type==='character'?campaign.characters.find(h=>h.id===source.referenceId):undefined;
   const npc=source.type==='npc'?campaign.npcs.find(n=>n.id===source.referenceId):undefined;
@@ -47,7 +49,9 @@ export function OpportunityPanel(){
     <header><Zap/>Golpe de oportunidade <small>{count>1?count+' na fila':respond?'Reação':'Aguardando decisão'}</small></header>
     <div role="status" className="opp-pair">{person(source,true)}<ArrowRight/>{person(target,false)}</div>
     {respond&&<>
-      {unavailable?<p>{unavailable}</p>:<div className="opp-choices">
+      {!here&&gm?<button className="opp-return" onClick={()=>updateCampaign(c=>visitCombatMap(c,map.id))}>
+        <MapPinned/>Voltar para {map.name}
+      </button>:unavailable?<p>{unavailable}</p>:<div className="opp-choices">
         {p.attacks.map((atk,i)=>{
           const access=owner?weaponAccess(owner,atk.weaponItemId,campaign.compendium):undefined;
           const accuracy=owner&&stats&&atk.attackFormula?weaponAttackFormula(atk.attackFormula,stats,owner,!!access?.untrained):atk.attackFormula;

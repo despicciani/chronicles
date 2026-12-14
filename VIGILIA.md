@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 173 · Reações entre mapas
+
+- Cada golpe de oportunidade permanece ligado ao mapa e aos combatentes que o provocaram. Se o mestre abrir outro mapa, **Voltar para** no painel da reação retoma a cena com a mesma regra de visibilidade do atlas. Remover o atacante ou o alvo retira a reação da fila.
+- O mestre e quem controla a miniatura podem reagir ou passar. Os demais participantes recebem a espera sem a lista de ataques privados. Ao reconectar, a mesa recalcula quem pode responder.
+- Viagem pelo atlas, radar e passagem esperam a queda ou reação de quem vai atravessar. Outros viajantes podem seguir. Enquanto a mesa resolve uma Contramágica ou entrega um efeito de magia já pago, aguarde a resolução para viajar.
+
 ## Vigília 172 · O último turno
 
 Se a gravação da campanha falhar, um aviso aparece no computador que hospeda a mesa. Verifique o espaço em disco e o acesso à pasta de dados. Use **Tentar salvar** para gravar as últimas alterações sem sair da sessão. Uma gravação bem-sucedida também remove o aviso automaticamente.

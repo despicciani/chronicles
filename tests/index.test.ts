@@ -1,3 +1,4 @@
+import './opportunityMap.test';
 import './campaignFiles.test';
 import './fieldBookArchive.test';
 import './campRest.test';

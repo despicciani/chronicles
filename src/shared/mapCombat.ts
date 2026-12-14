@@ -83,3 +83,11 @@ export function preserveNewCombatants(current: CampaignState, next: CampaignStat
     maps: next.maps.map(m => m.id !== map?.id ? m : { ...m, tokens: [...m.tokens, ...map.tokens.filter(t =>
       missingTokenIds.has(t.id) && !base.tokenIds.includes(t.id) && !m.tokens.some(existing => existing.id === t.id))] }) };
 }
+
+/** Opening a map for the GM follows the same visibility rules from the atlas, radar and reaction panel. */
+export function visitCombatMap(c:CampaignState,mapId:string):CampaignState{
+  if(mapId===c.activeMapId||!c.maps.some(m=>m.id===mapId))return c;
+  const follow=(c.settings.mapViewMode||'follow-gm')==='follow-gm';
+  return {...c,activeMapId:mapId,settings:{...c.settings,
+    playerVisibleMapId:follow?mapId:(c.settings.playerVisibleMapId||c.activeMapId)}};
+}
