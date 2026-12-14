@@ -1,3 +1,4 @@
+import './requestedCheck.test';
 import './opportunityMap.test';
 import './campaignFiles.test';
 import './fieldBookArchive.test';

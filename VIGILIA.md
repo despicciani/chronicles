@@ -52,6 +52,13 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 174 · Testes em grupo
+
+- A mesa calcula o dado quando o participante confirma. Duas telas tentando o mesmo teste geram um único resultado no painel e no histórico. Se o bônus mudou enquanto o dado estava aberto, confira a nova fórmula antes de rolar. O dado fecha quando o pedido termina ou alguém resolve a mesma participação.
+- **Toda a mesa** considera os heróis vinculados aos jogadores quando o pedido é feito. Sem vínculos, usa os heróis presentes no mapa ou, se não houver miniaturas, a lista de heróis. Os destinatários escolhidos continuam valendo mesmo que o mestre mude de mapa.
+- **Fora da mesa** indica que o jogador não está conectado com aquele herói. O mestre pode esperar ou usar **Dispensar** e confirmar. O herói sai apenas desse pedido. Uma rolagem concluída não pode ser dispensada.
+- O painel mostra a meta de metade do grupo e os sucessos restantes. Nos desafios, **Contar** e **Ignorar** atualizam o mesmo placar do Escudo do Mestre, junto ao retrato. A CD oculta permanece fora do histórico público.
+
 ## Vigília 173 · Reações entre mapas
 
 - Cada golpe de oportunidade permanece ligado ao mapa e aos combatentes que o provocaram. Se o mestre abrir outro mapa, **Voltar para** no painel da reação retoma a cena com a mesma regra de visibilidade do atlas. Remover o atacante ou o alvo retira a reação da fila.

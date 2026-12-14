@@ -1152,6 +1152,7 @@ export interface CombatDuelState {
 }
 
 export interface PendingManualRoll {
+  requestedTest?:{checkId:string;characterId:string};
   rescue?: import('./rescue').RescuePlan;
   deathCheck?: {characterId:string;key:string;helper?:string;successes:number;failures:number;stabilize:boolean};
   fallId?:string;
@@ -1214,6 +1215,7 @@ export type SkillChallengeCommand =
   | { kind: 'challenge'; action: 'accept' | 'ignore'; id: string; rollId: string };
 
 export interface RollLogEntry {
+  requestedCheckId?:string;
   shoveResult?: {defense:RolledDieVisual;total:number;moved:boolean;distance:string};
   rescued?: boolean;
   deathResult?: import('./deathSaveCheck').FateResult;

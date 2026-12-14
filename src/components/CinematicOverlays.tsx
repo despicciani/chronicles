@@ -2,8 +2,8 @@ import {BattleRewards} from './BattleRewards';
 import {FallPanel} from './FallPanel';
 import {CounterspellPanel} from './CounterspellPanel';
 import { BattleReport } from './BattleReport';
-import { passesRequestedCheck } from '../shared/skillChallenge';
-import { CheckPortraits } from './CheckPortraits';
+import {requestedFormula,checkRoster} from '../shared/requestedCheck';
+import { CheckPortraits,GroupProgress } from './CheckPortraits';
 import { PlaceBanner } from './HudHeraldry';
 import {
   CheckCircle2,
@@ -20,7 +20,6 @@ import {
   Sparkles,
   Sun,
   Swords,
-  Users,
   X,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
@@ -30,7 +29,6 @@ import { useCampaignFields } from '../context/campaign/useCampaign';
 import {
   buildPreviewDiceForFormula,
   computeCharacterStats,
-  evaluateFormula,
   formatSigned,
   isTokenNameHiddenFromPlayers,
   maskHiddenNameForRole,
@@ -59,7 +57,7 @@ export const CinematicOverlays: React.FC = () => {
     dismissBlackFlash,
     activeExecution,
     dismissExecution,
-    sendRoll,
+    connectedPlayers,excuseSkillCheck,runGmCommand,
     openManualRoll,
     recentRollToasts,
     dismissRollToast,
@@ -81,7 +79,7 @@ export const CinematicOverlays: React.FC = () => {
   } = useCampaignFields(
     'campaign', 'role', 'myCharacter', 'activeCharacterId', 'activeSkillCheck',
     'submitSkillCheckResult', 'dismissSkillCheck', 'activeCutIn', 'dismissCutIn',
-    'activeBlackFlash', 'dismissBlackFlash', 'activeExecution', 'dismissExecution', 'sendRoll', 'openManualRoll', 'recentRollToasts', 'dismissRollToast',
+    'activeBlackFlash', 'dismissBlackFlash', 'activeExecution', 'dismissExecution', 'connectedPlayers','excuseSkillCheck','runGmCommand','openManualRoll', 'recentRollToasts', 'dismissRollToast',
     'activeReward', 'dismissReward', 'activeThemeBanner', 'activeRestBanner', 'dismissRestBanner',
     'activeMvpSummary', 'dismissMvpSummary', 'viewedMapId', 'mapBannerName', 'dismissMapBanner',
     'announceBoss', 'resolveAssetUrl', 'screenShakeActive',
@@ -104,25 +102,10 @@ export const CinematicOverlays: React.FC = () => {
 
   const handleRollRequestedCheck = () => {
     if (!activeSkillCheck || !activeChar || (activeSkillCheck.assignments && (role !== 'player' || !activeSkillCheck.assignments[activeChar.id]))) return;
-    const stats = computeCharacterStats(activeChar, campaign);
-    const skill = campaign.compendium.skills.find(
-      (s) => s.id === personalTestId
-    );
-    const attr = campaign.compendium.attributes.find(
-      (a) => a.id === personalTestId
-    );
-
-    const bonus = skill
-      ? stats.skills[skill.id]?.total ?? 0
-      : attr
-      ? stats.attributes[attr.id]?.mod ?? 0
-      : 0;
-    const extraDice = skill ? stats.skills[skill.id]?.diceBonuses || [] : [];
-    const formulaStr = `1d20 ${bonus >= 0 ? `+ ${bonus}` : `- ${Math.abs(bonus)}`}${
-      extraDice.length > 0 ? ` + ${extraDice.join(' + ')}` : ''
-    }`;
-
+    const {formula:formulaStr}=requestedFormula(campaign,activeChar,personalTestId);
+    const requestedTest={checkId:activeSkillCheck.id,characterId:activeChar.id};
     openManualRoll({
+      requestedTest,
       title: `Teste Pedido: ${personalTestLabel}`,
       difficulty: activeSkillCheck.hideDc && role !== 'gm' ? undefined : activeSkillCheck.dc,
       subtitle:
@@ -137,43 +120,7 @@ export const CinematicOverlays: React.FC = () => {
       diceSkin: activeChar.diceSkin || 'gold',
       allowAdvantageToggle: true,
       advantageMode: 'normal',
-      onExecute: (chosenMode) => {
-        const res = evaluateFormula(formulaStr, stats, activeChar, {
-          advantageMode: chosenMode,
-        });
-        const passed = passesRequestedCheck(activeSkillCheck.dc, res.total, res.d20Natural, activeSkillCheck.challengeId);
-
-        sendRoll({
-          rollerName: activeChar.name,
-          rollerRole: role,
-          rollerColor: activeChar.playerColor || activeChar.tokenColor,
-          diceSkin: activeChar.diceSkin || 'gold',
-          title: `Teste Pedido: ${personalTestLabel}`,
-          formula: res.resolvedFormula,
-          individualRolls: res.individualRolls,
-          rolledDice: res.rolledDice,
-          d20Natural: res.d20Natural,
-          total: res.total,
-          difficulty: activeSkillCheck.hideDc ? undefined : activeSkillCheck.dc,
-          checkPassed: activeSkillCheck.hideDc ? undefined : passed,
-          isCrit: res.isCrit,
-          isFumble: res.isFumble,
-          isSecret: false,
-          details: activeSkillCheck.hideDc
-            ? `Rolagem concluída (CD oculta • ${res.details})`
-            : `${passed ? 'SUCESSO' : 'FALHA'} contra CD ${activeSkillCheck.dc} (${res.details})`,
-        });
-
-        submitSkillCheckResult({
-          checkId: activeSkillCheck.id,
-          characterId: activeChar.id,
-          characterName: activeChar.name,
-          playerColor: activeChar.playerColor || activeChar.tokenColor,
-          total: res.total,
-          d20: res.d20Natural,
-          passed,
-        });
-      },
+      onExecute: mode=>submitSkillCheckResult({...requestedTest,mode,formula:formulaStr}),
     });
   };
 
@@ -787,29 +734,14 @@ export const CinematicOverlays: React.FC = () => {
           Boolean(activeChar && activeSkillCheck.targetCharacterIds!.includes(activeChar.id));
         if (!isMyHeroTargeted) return null;
 
-        const currentMap =
-          campaign.maps.find((m) => m.id === campaign.activeMapId) || campaign.maps[0];
-        const mapHeroIds = new Set(
-          (currentMap?.tokens || [])
-            .filter((t) => t.type === 'character' && t.referenceId)
-            .map((t) => t.referenceId!)
-        );
-        const mapHeroes = campaign.characters.filter((c) => mapHeroIds.has(c.id));
-        const expectedHeroes = hasExplicitTargets
-          ? campaign.characters.filter((c) => activeSkillCheck.targetCharacterIds!.includes(c.id))
-          : mapHeroes.length > 0
-            ? mapHeroes
-            : campaign.characters.filter((c) => Boolean(c.ownerPlayerId)).length > 0
-              ? campaign.characters.filter((c) => Boolean(c.ownerPlayerId))
-              : campaign.characters;
+        const roster=checkRoster(campaign,activeSkillCheck);
+        const expectedHeroes=campaign.characters.filter(h=>roster.includes(h.id));
         const rolledIdSet = new Set(activeSkillCheck.results.map((r) => r.characterId));
         const pendingHeroes = expectedHeroes.filter((c) => !rolledIdSet.has(c.id));
         const rolledCount = activeSkillCheck.results.length;
-        const totalExpected = Math.max(rolledCount, expectedHeroes.length);
+        const totalExpected = pendingHeroes.length + rolledCount;
         const allDone = totalExpected > 0 && pendingHeroes.length === 0;
-        const passedCount = activeSkillCheck.results.filter((r) => r.passed).length;
-        const groupCheckPassed =
-          totalExpected > 0 && passedCount >= Math.ceil(totalExpected / 2);
+        const challenge=campaign.skillChallenges?.find(c=>c.id===activeSkillCheck.challengeId);
         const revealOutcome = role === 'gm' || !activeSkillCheck.hideDc;
         const canThisUserRoll = Boolean(
           activeChar && (!activeSkillCheck.assignments || role === 'player') &&
@@ -860,7 +792,7 @@ export const CinematicOverlays: React.FC = () => {
                 )}
               </div>
             ) : (
-              <div className="rpg-glass-panel rounded-2xl p-4 space-y-3 shadow-2xl w-80 sm:w-96 max-w-[95vw] max-h-[80vh] overflow-y-auto">
+              <div className="check-ledger rpg-glass-panel rounded-2xl p-4 space-y-3 shadow-2xl w-80 sm:w-96 max-w-[95vw] max-h-[80vh] overflow-y-auto">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Crown className="w-5 h-5 text-amber-400 shrink-0" />
@@ -885,7 +817,7 @@ export const CinematicOverlays: React.FC = () => {
                         )}
                       </div>
                       <h4 className="font-display font-bold text-base leading-tight truncate">
-                        Teste de {personalTestLabel}
+                        {activeSkillCheck.assignments&&role==='gm'?personalTestLabel:'Teste de '+personalTestLabel}
                       </h4>
                     </div>
                   </div>
@@ -927,30 +859,8 @@ export const CinematicOverlays: React.FC = () => {
                   </div>
                 )}
 
-                {/* Official D&D 5e Group Check Verdict (>= 50% pass) */}
-                {activeSkillCheck.isGroupCheck && !activeSkillCheck.challengeId && revealOutcome && rolledCount > 0 && (
-                  <div
-                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-display font-bold flex items-center justify-between ${
-                      allDone
-                        ? groupCheckPassed
-                          ? 'bg-emerald-950/75 border-emerald-400/60 text-emerald-200'
-                          : 'bg-red-950/75 border-red-400/60 text-red-200'
-                        : 'bg-amber-950/55 border-amber-400/40 text-amber-200'
-                    }`}
-                  >
-                    <span className="flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5" />
-                      {allDone
-                        ? groupCheckPassed
-                          ? 'SUCESSO DO GRUPO!'
-                          : 'FALHA DO GRUPO'
-                        : 'Teste em Grupo (meta: ≥50%)'}
-                    </span>
-                    <span className="font-mono-dice">
-                      {passedCount}/{totalExpected} passaram
-                    </span>
-                  </div>
-                )}
+                {activeSkillCheck.isGroupCheck&&revealOutcome&&totalExpected>0&&
+                  <GroupProgress request={activeSkillCheck} total={totalExpected} challenge={challenge}/>}
 
                 {/* Giant 1-click button for player */}
                 {canThisUserRoll && activeChar && (
@@ -1011,7 +921,11 @@ export const CinematicOverlays: React.FC = () => {
                   </div>
                 )}
 
-                <CheckPortraits heroes={expectedHeroes} results={activeSkillCheck.results} testLabel={assignmentLabel}
+                <CheckPortraits key={activeSkillCheck.id} heroes={expectedHeroes}
+                  challenge={challenge} checkId={activeSkillCheck.id}
+                  decide={role==='gm'&&challenge?(rollId,action)=>runGmCommand({kind:'challenge',id:challenge.id,action,rollId}):undefined}
+                  players={role==='gm'?connectedPlayers:undefined}
+                  excuse={role==='gm'&&totalExpected>1?excuseSkillCheck:undefined} results={activeSkillCheck.results} testLabel={assignmentLabel}
                   revealOutcome={revealOutcome} ownId={role === 'player' ? activeChar?.id : undefined}/>
               </div>
             )}

@@ -327,3 +327,32 @@ dialog.effect-clock {
 .radar-options .radar-search {position:static}
 .radar-atlas {scroll-padding-top:78px;overscroll-behavior:contain;scrollbar-width:thin}
 .radar-locate strong {font-size:14px}
+
+.check-portraits :is(.check-skip,.check-excuse button){
+  display:inline-flex;align-items:center;justify-content:center;min-height:21px;
+  padding:2px 5px;border:1px solid transparent;border-radius:6px;
+  font:500 11px var(--font-ui);color:#ceb38a;cursor:pointer;
+}
+.check-portraits .check-excuse{display:flex;align-items:center}
+.check-portraits .check-excuse button:first-child{color:#ffd997;background:#3f2d21}
+.check-portraits button:is(:hover,:focus-visible){border-color:#a67d49;background:#35261e;color:#ffdfad}
+.check-portraits li>span:has(.lucide-wifi-off){color:#ecb47d}
+
+.check-ledger .check-progress{
+  --ink:#ebca8f;display:grid;grid-template-columns:1fr auto;align-items:center;
+  gap:4px 12px;padding:8px 12px;color:var(--ink);
+  border-block:1px solid #95754380;background:linear-gradient(95deg,#80552926,#201d1a18);
+}
+.check-ledger .check-progress[data-result=won]{--ink:#bce5c2;background:#31534142}
+.check-ledger .check-progress[data-result=lost]{--ink:#ffbca8;background:#7a35273b}
+.check-progress strong{font:600 15px Georgia,serif}
+.check-progress small{font:12px var(--font-ui);color:#ddd0c2}
+.check-progress b{font:600 14px Georgia,serif;text-align:right}
+.check-progress>div{display:flex;gap:4px;transform:skew(-18deg)}
+.check-progress i{height:5px;flex:1;background:#0d0c0d;box-shadow:inset 0 0 0 1px #a588555e}
+.check-progress i[data-lit=true]{background:var(--ink);box-shadow:0 0 7px #e4b9813b}
+@media(prefers-reduced-motion:no-preference){
+  .check-progress i{transition:background .28s,box-shadow .28s}
+  .check-portraits .check-die{animation:check-settle .28s ease-out both}
+}
+@keyframes check-settle{from{opacity:0;transform:translateY(-6px) rotate(-20deg)}to{opacity:1;transform:none}}

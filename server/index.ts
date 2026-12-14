@@ -56,7 +56,8 @@ import { criticalCinematic } from '../src/shared/criticalCinematic';
 import { transferParcel, VAULT_ID, vaultStock, type Parcel } from '../src/shared/parcel';
 import {resolveCamp} from '../src/shared/campRest';
 import { claimLoot, type LootClaim } from '../src/shared/lootClaims';
-import { applyChallengeCommand, passesRequestedCheck, recordChallengeRoll } from '../src/shared/skillChallenge';
+import {checkRoster,excuseCheck,resolveRequestedCheck,type CheckAttempt} from '../src/shared/requestedCheck';
+import { applyChallengeCommand, recordChallengeRoll } from '../src/shared/skillChallenge';
 import { playerHistory } from '../src/shared/combatOutcome';
 import { correctVitality } from '../src/shared/vitalityCorrection';
 import type { GmTableCommand, VitalityRecord } from '../src/shared/types';
@@ -2393,10 +2394,11 @@ io.on('connection', (socket) => {
       // Preserve rolls sent via roll:send (unless GM explicitly cleared rollLog to [])
       // Put finalNormalized.rollLog FIRST so newest client rolls and updated flags (applied: true) win!
       let mergedRollLog = finalNormalized.rollLog;
-      if ((finalNormalized.rollLog.length > 0 || staleLoot || staleManeuver) && prevRolls.length > 0) {
+      if ((finalNormalized.rollLog.length > 0 || staleLoot || staleManeuver || base?.keepRolls) && prevRolls.length > 0) {
         const seen = new Set<string>();
         const combined: RollLogEntry[] = [];
-        const receipts=staleLoot?prevRolls.filter(entry=>entry.id?.startsWith('treasure-')&&!finalNormalized.rollLog.some(e=>e.id===entry.id)):[];
+        const receipts=prevRolls.filter(entry=>(entry.requestedCheckId||staleLoot&&entry.id?.startsWith('treasure-'))&&
+          !finalNormalized.rollLog.some(e=>e.id===entry.id));
         for (const r of [...receipts,...finalNormalized.rollLog,...prevRolls]) {
           if (!r?.id || seen.has(r.id)) continue;
           seen.add(r.id);
@@ -3239,70 +3241,45 @@ io.on('connection', (socket) => {
       reqPayload.targetCharacterIds=campaignState.characters.filter(h=>ids.has(h.id)).map(h=>h.id);
       if(!reqPayload.targetCharacterIds.length)return;
     }
+    if(!reqPayload.id||typeof reqPayload.id!=='string'||(!reqPayload.assignments&&
+      ![...campaignState.compendium.skills,...campaignState.compendium.attributes].some(t=>t.id===reqPayload.skillOrAttrId)))return;
+    reqPayload.targetCharacterIds=checkRoster(campaignState,reqPayload);
+    if(!reqPayload.targetCharacterIds.length)return;
     reqPayload.results = [];
     activeSkillCheck = reqPayload;
     broadcastSkillCheck();
   });
 
-  socket.on(
-    'check:submit-result',
-    (resPayload: {
-      checkId: string;
-      characterId: string;
-      characterName: string;
-      playerColor: string;
-      total: number;
-      d20?: number;
-      passed: boolean;
-    }) => {
-      if (!resPayload || !activeSkillCheck || activeSkillCheck.id !== resPayload.checkId) return;
-      if (!Number.isFinite(resPayload.total) || activeSkillCheck.results.some(r => r.characterId === resPayload.characterId)) return;
-      if(activeSkillCheck.targetCharacterIds && !activeSkillCheck.targetCharacterIds.includes(resPayload.characterId)) return;
-      if(!activeSkillCheck.assignments) {
-        const hero=campaignState.characters.find(h=>h.id===resPayload.characterId);
-        const member=connectedPlayers.get(socket.id);
-        if(!hero || !member || (!isSocketGm(socket.id) && (member.role!=='player' ||
-          (hero.ownerPlayerId ? hero.ownerPlayerId!==member.playerId : member.characterId!==hero.id)))) return;
-        resPayload.characterName=hero.name;
-        resPayload.playerColor=hero.playerColor||hero.tokenColor;
-      }
-      const passed = passesRequestedCheck(activeSkillCheck.dc, resPayload.total, resPayload.d20, activeSkillCheck.challengeId);
-      if (activeSkillCheck.assignments) {
-        const skillId = activeSkillCheck.assignments[resPayload.characterId];
-        const hero = campaignState.characters.find(c => c.id === resPayload.characterId);
-        const player = connectedPlayers.get(socket.id);
-        if (!skillId || !hero?.ownerPlayerId || player?.role !== 'player' || isSocketGm(socket.id) ||
-            hero.ownerPlayerId !== player.playerId) return;
-        resPayload.characterName = hero.name;
-        resPayload.playerColor = hero.playerColor || hero.tokenColor;
-        if (activeSkillCheck.challengeId) {
-          campaignState = recordChallengeRoll(campaignState, { id: activeSkillCheck.id + '/' + hero.id,
-            isSecret: false, total: resPayload.total,
-            challengeRoll: { challengeId: activeSkillCheck.challengeId, characterId: hero.id, skillId } });
-          broadcastCampaignUpdated();
-          schedulePersistState(450);
-        }
-      }
-      activeSkillCheck = {
-        ...activeSkillCheck,
-        results: [
-          ...activeSkillCheck.results,
-          {
-            characterId: resPayload.characterId,
-            characterName: resPayload.characterName,
-            playerColor: resPayload.playerColor,
-            total: resPayload.total,
-            d20: resPayload.d20,
-            passed,
-          },
-        ],
-      };
+  socket.on('check:submit-result',(attempt:CheckAttempt,reply?:(error:string)=>void)=>{
+    const respond=(message:string)=>{if(typeof reply==='function')reply(message);};
+    const member=connectedPlayers.get(socket.id);
+    if(!activeSkillCheck||!attempt||!member||member.inLobby)return respond('O pedido não está mais ativo.');
+    try{
+      const resolved=resolveRequestedCheck(campaignState,activeSkillCheck,attempt,{
+        role:isSocketGm(socket.id)?'gm':'player',playerId:member.playerId,characterId:member.characterId
+      });
+      campaignState=resolved.campaign;
+      activeSkillCheck=resolved.check;
       broadcastSkillCheck();
+      io.emit('roll:new',resolved.entry);
+      if(resolved.names.length)socket.emit('markers:spotted',resolved.names);
+      if(resolved.changed)broadcastCampaignUpdated();
+      schedulePersistState(450);
+      respond('');
+    }catch(error){
+      socket.emit('check:updated',sanitizeSkillCheckForSocket(activeSkillCheck,socket.id));
+      respond((error as Error).message);
     }
-  );
+  });
 
-  socket.on('check:dismiss', () => {
-    if (!isSocketGm(socket.id)) return;
+  socket.on('check:excuse',(checkId:string,heroId:string)=>{
+    if(!isSocketGm(socket.id)||!activeSkillCheck||activeSkillCheck.id!==checkId)return;
+    activeSkillCheck=excuseCheck(activeSkillCheck,heroId);
+    broadcastSkillCheck();
+  });
+
+  socket.on('check:dismiss', (checkId:string) => {
+    if (!isSocketGm(socket.id)||!activeSkillCheck||activeSkillCheck.id!==checkId) return;
     activeSkillCheck = null;
     io.emit('check:updated', null);
   });

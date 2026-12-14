@@ -16,6 +16,7 @@ import { duelUnavailable } from '../shared/duelAvailability';
 import { claimLoot, type LootClaim } from '../shared/lootClaims';
 import {matchingHero} from '../shared/heroSeat';
 import {hidePreview,hidingPlace,resolveHide,revealStealth} from '../shared/stealth';
+import {checkRoster,excuseCheck,resolveRequestedCheck,type CheckAttempt} from '../shared/requestedCheck';
 import {eventId as newEventId} from '../utils/eventId';
 import {emptyInbox,receiveChat,readChat,hydrateChat} from '../shared/chatInbox';
 import {audience,planMessage,visibleMessage} from '../shared/chat';
@@ -824,6 +825,16 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Locate player's single character STRICTLY by ownerPlayerId (never hijack another player's hero by matching playerName!)
   const myCharacter = campaign.characters.find((c) => c.ownerPlayerId === myPlayerId);
   useEffect(() => setHandouts([]), [campaign.id, role, myPlayerId, myCharacter?.id, inLobby]);
+  useEffect(()=>{
+    const pending=pendingManualRoll?.requestedTest;
+    if(!pending)return;
+    const id=role==='player'?myCharacter?.id:activeCharacterId;
+    if(!activeSkillCheck||activeSkillCheck.id!==pending.checkId||id!==pending.characterId||
+        !activeSkillCheck.targetCharacterIds?.includes(id)||activeSkillCheck.results.some(r=>r.characterId===id)){
+      setPendingManualRoll(prev=>prev?.id===pendingManualRoll.id?null:prev);
+    }
+  },[pendingManualRoll,activeSkillCheck,role,myCharacter?.id,activeCharacterId]);
+
   const viewedMapId = resolveViewedMapId(campaign, role, myCharacter?.id);
   useEffect(resetImpacts,[resetImpacts,viewedMapId,campaign.id,inLobby]);
 
@@ -1156,7 +1167,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const isMyRoll = Boolean(entry.rollerPlayerId && entry.rollerPlayerId === myPlayerId);
       if(entry.rescued)window.setTimeout(()=>soundEngine.playSfxPreset('heal'),650);
       if (isMyRoll) {
-        if(entry.deathResult||entry.rescued!==undefined||entry.title?.startsWith('Esconder-se /')||entry.title?.startsWith('Empurrar ·'))soundEngine.playSfxPreset('dice');
+        if(entry.requestedCheckId||entry.deathResult||entry.rescued!==undefined||entry.title?.startsWith('Esconder-se /')||entry.title?.startsWith('Empurrar ·'))soundEngine.playSfxPreset('dice');
         if (activeDuelRef.current && !entry.saveDecision) return;
         if (
           entry.rolledDice &&
@@ -3972,7 +3983,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     ) => {
       const req: SkillCheckRequest = {
-        id: `chk-${Date.now()}`,
+        id: newEventId('chk'),
         skillOrAttrId,
         label,
         dc,
@@ -3988,45 +3999,48 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         createdAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
         results: [],
       };
-      if (socketRef.current?.connected) {
-        socketRef.current.emit('check:request', req);
-      } else {
-        setActiveSkillCheck(current => current ?? req);
-      }
-    },
-    []
+      const socket=socketRef.current;
+      if(socket?.connected)socket.emit('check:request',req);
+      else if(socket||serverUrlRef.current)showTacticalAlertRef.current?.('Aguarde a reconexão para pedir um teste.');
+      else setActiveSkillCheck(current=>current??{...req,targetCharacterIds:checkRoster(campaignRef.current,req)});
+    },[]
   );
 
-  const submitSkillCheckResult = useCallback(
-    (res: {
-      checkId: string;
-      characterId: string;
-      characterName: string;
-      playerColor: string;
-      total: number;
-      d20?: number;
-      passed: boolean;
-    }) => {
-      if (socketRef.current?.connected) {
-        socketRef.current.emit('check:submit-result', res);
-      } else {
-        setActiveSkillCheck((prev) =>
-          prev && prev.id === res.checkId
-            ? { ...prev, results: [...prev.results.filter((x) => x.characterId !== res.characterId), res] }
-            : prev
-        );
-      }
-    },
-    []
-  );
+  const submitSkillCheckResult = useCallback((attempt:CheckAttempt)=>{
+    const socket=socketRef.current;
+    if(socket?.connected){
+      socket.timeout(6000).emit('check:submit-result',attempt,(error:Error|null,message:string)=>{
+        if(error||message)showTacticalAlertRef.current?.(error?'Confira o resultado ao reconectar.':message);
+      });
+      return;
+    }
+    if(socket||serverUrlRef.current){showTacticalAlertRef.current?.('Reconecte à mesa para rolar.');return;}
+    if(!activeSkillCheck)return;
+    try{
+      const resolved=resolveRequestedCheck(campaignRef.current,activeSkillCheck,attempt,{
+        role:roleRef.current,playerId:myPlayerId,characterId:activeCharRef.current
+      });
+      setActiveSkillCheck(resolved.check);
+      campaignRef.current=resolved.campaign;
+      setCampaign(resolved.campaign);
+      setLatestRollForOverlay(resolved.entry);
+      soundEngine.playSfxPreset('dice');
+    }catch(error){showTacticalAlertRef.current?.((error as Error).message);}
+  },[activeSkillCheck,myPlayerId]);
+
+  const excuseSkillCheck=useCallback((heroId:string)=>{
+    if(!activeSkillCheck||roleRef.current!=='gm')return;
+    const socket=socketRef.current;
+    if(socket?.connected)socket.emit('check:excuse',activeSkillCheck.id,heroId);
+    else if(!socket&&!serverUrlRef.current)setActiveSkillCheck(q=>q?.id===activeSkillCheck.id?excuseCheck(q,heroId):q);
+  },[activeSkillCheck]);
 
   const dismissSkillCheck = useCallback(() => {
-    if (socketRef.current?.connected) {
-      socketRef.current.emit('check:dismiss');
-    } else {
-      setActiveSkillCheck(null);
-    }
-  }, []);
+    if(!activeSkillCheck||roleRef.current!=='gm')return;
+    const socket=socketRef.current;
+    if(socket?.connected)socket.emit('check:dismiss',activeSkillCheck.id);
+    else if(!socket&&!serverUrlRef.current)setActiveSkillCheck(q=>q?.id===activeSkillCheck.id?null:q);
+  }, [activeSkillCheck]);
 
   const grantCardReward = useCallback((reward: Omit<CardRewardNotification, 'id'>) => {
     const full: CardRewardNotification = {
@@ -10435,6 +10449,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         activeSkillCheck,
         requestSkillCheck,
         submitSkillCheckResult,
+        excuseSkillCheck,
         dismissSkillCheck,
         pendingRequests,
         pendingHeroJoinRequest,

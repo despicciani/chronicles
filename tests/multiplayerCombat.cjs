@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.173').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.174').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {planTravel} from './src/shared/partyTravel';window.planTravel=planTravel; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -136,17 +136,25 @@ app.whenReady().then(async () => {
   await gm.run("table.requestSkillCheck(table.campaign.compendium.skills[0].id,'Vigiar',14,{targetCharacterIds:[table.campaign.characters[0].id],hideDc:true})");
   await until(()=>player.run('!!table.activeSkillCheck'),'targeted check');
   assert.equal(await player.run('table.activeSkillCheck.dc'),0);
-  const reply=i=>"table.submitSkillCheckResult({checkId:table.activeSkillCheck.id,characterId:table.campaign.characters["+i+"].id,characterName:'fake',playerColor:'#ffffff',total:15,d20:15,passed:false})";
+  const reply=i=>"table.submitSkillCheckResult({checkId:table.activeSkillCheck.id,characterId:table.campaign.characters["+i+"].id,mode:'normal'})";
   await until(()=>voter.run('!!table.activeSkillCheck'),'check state');
   await voter.run(reply(0));
   await gm.run(reply(1));
   await wait(180);
   assert.equal(await gm.run("table.activeSkillCheck.results.length"),0);
-  await player.run(reply(0));
-  await until(()=>gm.run("table.activeSkillCheck.results[0]?.passed"),'valid hero check');
+  await Promise.all([player.run(reply(0)),gm.run(reply(0))]);
+  await until(()=>gm.run("table.activeSkillCheck.results.length===1"),'valid hero check');
   assert.equal(await gm.run("table.activeSkillCheck.results[0].characterName===table.campaign.characters[0].name"),true);
   await gm.run('table.dismissSkillCheck()');
   await until(()=>player.run('!table.activeSkillCheck'),'check cleared');
+  for(const client of [gm,player,voter]){
+    const rolls=await client.run("table.campaign.rollLog.filter(r=>r.requestedCheckId)");
+    assert.equal(rolls.length,1);
+    assert.equal(rolls[0].difficulty,undefined);
+    assert.equal(rolls[0].checkPassed,undefined);
+    assert.ok(!/Sucesso|Falha|CD 14/.test(rolls[0].details));
+  }
+  console.log('PASS simultaneous requested roll by GM and owner produced one result with a hidden DC');
   console.log('PASS targeted roll ownership, hidden difficulty and GM recipients');
   const uploaded = await gm.run(`(async()=>{
     const response = await fetch(table.serverUrl+'/api/upload-raw',{method:'POST',headers:{'X-Filename':'ponte.png','Content-Type':'application/octet-stream'},body:new Uint8Array([137,80,78,71])});

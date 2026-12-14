@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.173').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.174').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -70,6 +70,7 @@ app.whenReady().then(async () => {
     if(process.argv.includes('--shove')||process.argv.includes('--gm-attack')||process.argv.includes('--save-roster')||process.argv.includes('--cues'))await run('window.watchMap=true;window.csTest=true');
     if(process.argv.includes('--seats'))await run(role==='gm'?'window.watchMap=true':'window.seatTest=true');
     if(process.argv.includes('--opening'))await run('window.openingTest=true;window.watchMap=true');
+    if(process.argv.includes('--requested'))await run('window.watchMap=true;window.healTest=true');
     if(process.argv.includes('--fall-panel'))await run('window.fallTest=true');
     if(process.argv.includes('--map-press')||process.argv.includes('--reactors')||process.argv.includes('--paid-duel')||process.argv.includes('--counter-panel')||process.argv.includes('--heal-detail'))await run('window.csTest=true');
     if(process.argv.includes('--ground')||process.argv.includes('--visit')||process.argv.includes('--cluster')||process.argv.includes('--turn-guard')||process.argv.includes('--outcomes'))await run('window.turnTest=true');
@@ -113,6 +114,61 @@ app.whenReady().then(async () => {
     await w.webContents.capturePage();await wait(delay);const image=await w.webContents.capturePage();
     fs.writeFileSync('release/previews/'+name+'.png',image.toPNG());
   };
+  if(process.argv.includes('--requested')){
+    const ask="table.requestSkillCheck(table.campaign.compendium.skills[0].id,'Vigiar',12,{targetCharacterIds:[table.campaign.characters[0].id]})";
+    const roll="Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Rolar Vigiar Agora'))";
+    await gm.run("table.setActiveCharacterId(table.campaign.characters[0].id)");
+    await gm.run(ask);
+    await until(()=>run("!!"+roll),'manual test offer');
+    await until(()=>gm.run("!!"+roll),'shared GM test');
+    await gm.run(roll+".click()");
+    await until(()=>gm.run("!!table.pendingManualRoll?.requestedTest"),'GM die open');
+    await gm.run("table.setActiveCharacterId(table.campaign.characters[1].id)");
+    await until(()=>gm.run("!table.pendingManualRoll&&table.activeSkillCheck.results.length===0"),'switching heroes cancels old die');
+    console.log('PASS changing the selected hero dismisses the old die without rolling');
+    await run(roll+".click()");
+    await until(()=>run('!!table.pendingManualRoll?.requestedTest'),'open die');
+    await gm.run('table.dismissSkillCheck()');
+    await until(()=>run('!table.activeSkillCheck&&!table.pendingManualRoll'),'old die dismissed');
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,ownerPlayerId:'late-player'}:h)}))");
+    await until(()=>run("table.campaign.characters[1].ownerPlayerId==='late-player'"),'party ready');
+    await gm.run("table.runGmCommand({kind:'challenge',action:'start',id:'ritual',title:'Portão',dc:13,successGoal:2,failureLimit:2})");
+    await gm.run("(()=>{const c=table.campaign;table.requestSkillCheck('','Portão',13,{assignments:Object.fromEntries(c.characters.slice(0,2).map((h,i)=>[h.id,c.compendium.attributes[i].id])),challengeId:'ritual',isGroupCheck:true})})()");
+    await until(()=>gm.run("document.querySelector('.check-portraits')?.innerText.includes('Fora da mesa')"),'GM sees disconnected participant');
+    const late=await open('player','late-player');
+    await until(()=>late.run("!!table.myCharacter&&!!table.activeSkillCheck"),'late join');
+    await until(()=>gm.run("!document.querySelector('.check-portraits')?.innerText.includes('Fora da mesa')"),'reconnect removes warning');
+    const action="Array.from(document.querySelectorAll('button')).find(b=>b.textContent.includes('Agora ('))";
+    await until(()=>run("!!"+action),'assigned roll');
+    await run(action+".click()");
+    await until(()=>run('!!table.pendingManualRoll?.requestedTest'),'assigned die');
+    await run("table.executeManualRoll('advantage')");
+    await until(()=>gm.run('table.activeSkillCheck.results.length===1 && table.campaign.skillChallenges[0].attempts.length===1'),'one challenge attempt');
+    late.w.destroy();
+    await until(()=>gm.run("document.querySelector('.check-portraits')?.innerText.includes('Fora da mesa')"),'disconnect warning');
+    const captureLedger=async file=>{
+      await gm.w.webContents.capturePage();
+      await wait(450);
+      const bounds=await gm.run("(()=>{const r=document.querySelector('.check-ledger').getBoundingClientRect();return {x:Math.floor(r.left)-6,y:Math.floor(r.top)-6,width:Math.ceil(r.width)+12,height:Math.ceil(r.height)+12}})()");
+      gm.w.webContents.invalidate();
+      await wait(240);
+      fs.writeFileSync('release/previews/'+file+'.png',(await gm.w.webContents.capturePage(bounds)).toPNG());
+    };
+    await captureLedger('check-absent');
+    await gm.run("document.querySelector('.check-skip').click()");
+    await until(()=>gm.run("!!document.querySelector('.check-excuse [aria-label^=Confirmar]')"),'confirmation');
+    await gm.run("document.querySelector('.check-excuse [aria-label^=Confirmar]').click()");
+    await until(()=>run("table.activeSkillCheck.targetCharacterIds.length===1"),'excused pending participant');
+    assert.equal(await run('table.campaign.skillChallenges[0].attempts[0].rollId===table.campaign.rollLog[0].id'),true);
+    assert.equal(await run('table.campaign.rollLog[0].rolledDice.filter(d=>d.sides===20).length'),2);
+    await until(()=>gm.run("!!document.querySelector('.check-excuse [title^=Contar]')"),'direct decision');
+    await gm.run("document.querySelector('.check-excuse [title^=Contar]').click()");
+    await until(()=>run("table.campaign.skillChallenges[0].attempts[0].decision==='accepted'"),'score credited');
+    await until(()=>gm.run("document.querySelector('.check-ledger')?.innerText.includes('No placar')&&document.querySelectorAll('.check-portraits li').length===1"),'updated GM roster');
+    await captureLedger('check-ledger');
+    console.log('PASS pending die closes, assigned challenge, reconnect, excused participant and linked receipt');
+    return;
+  }
   if(process.argv.includes('--shove')){
     const m="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId)";
     const actor="table.campaign.combat.combatants.find(b=>b.tokenId==='t0')";

@@ -12,6 +12,7 @@ export function publishCampaignSnapshot(
 ): void {
   if (socket?.connected) {
     if (previous) socket.emit('campaign:patch', state, {
+      keepRolls: previous.rollLog.length===0||state.rollLog.length>0,
       vitalityRevision: previous.vitalityRevision ?? 0,
       editedNpcManaIds: state.npcs.filter(n => {
         const old = previous.npcs.find(p => p.id === n.id);

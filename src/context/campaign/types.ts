@@ -188,15 +188,8 @@ export interface CampaignContextValue {
       isGroupCheck?: boolean;
     }
   ) => void;
-  submitSkillCheckResult: (res: {
-    checkId: string;
-    characterId: string;
-    characterName: string;
-    playerColor: string;
-    total: number;
-    d20?: number;
-    passed: boolean;
-  }) => void;
+  submitSkillCheckResult: (res:import('../../shared/requestedCheck').CheckAttempt)=>void;
+  excuseSkillCheck: (heroId:string)=>void;
   dismissSkillCheck: () => void;
   pendingRequests: PlayerRequest[];
   pendingHeroJoinRequest: PlayerRequest | null;
