@@ -87,7 +87,7 @@ app.whenReady().then(async () => {
         super.send(data);
       }
     };void 0`);
-    if(process.argv.includes('--history')||process.argv.includes('--late-sheet'))await run(`window.WebSocket=class extends WebSocket {
+    if(process.argv.includes('--history')||process.argv.includes('--late-sheet')||process.argv.includes('--late-map'))await run(`window.WebSocket=class extends WebSocket {
       send(data){
         if(window.holdPatch && typeof data==='string' && data.includes('campaign:patch')){
           window.flushPatch=()=>{window.holdPatch=false;super.send(data);};
@@ -96,6 +96,17 @@ app.whenReady().then(async () => {
         super.send(data);
       }
     };void 0`);
+    if(process.argv.includes('--late-map'))await run(`window.seenMoves=[];
+      window.WebSocket=class extends WebSocket {
+        constructor(...args){
+          super(...args);
+          this.addEventListener('message',e=>{
+            if(typeof e.data==='string'&&e.data.startsWith('42["token:moved"')){
+              window.seenMoves.push(...JSON.parse(e.data.slice(2))[1].moves.map(m=>m.id));
+            }
+          });
+        }
+      };void 0`);
     if(process.argv.includes('--admission'))await run(`window.WebSocket=class extends WebSocket {
       constructor(...args){super(...args);window.lastConnection=this;}
     };void 0`);
@@ -115,6 +126,45 @@ app.whenReady().then(async () => {
     c.combat={active:true,currentTurnIndex:0,round:1,combatants:m.tokens.map((t,i)=>({...t,id:'cb'+i,tokenId:t.id,effects:[],initiative:20-i,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))};return c;
   })`);
   await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
+  if(process.argv.includes('--late-map')){
+    const tokens="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens";
+    const waitBoth=async(expr,label)=>Promise.all([gm,player].map(c=>until(()=>c.run(expr),label)));
+    async function hold(client,name){
+      await client.run("window.flushPatch=null;window.holdPatch=true;table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,name:'"+name+"'})}))");
+      await until(()=>client.run('!!window.flushPatch'),'held edit');
+    }
+    await hold(player,'Rosa');
+    await gm.run("table.moveTokensLive(table.campaign.activeMapId,[{id:'t0',x:6,y:4}],true)");
+    await waitBoth(tokens+".find(t=>t.id==='t0').x===6",'GM moved');
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,tokens:m.tokens.filter(t=>t.id!=='t1')})}))");
+    await waitBoth(tokens+".length===1",'removed');
+    await wait(1650);
+    await player.run('window.flushPatch()');
+    await waitBoth("table.campaign.characters[0].name==='Rosa'",'sheet arrived');
+    for(const c of [gm,player]){
+      assert.deepEqual(await c.run(tokens+".map(t=>[t.id,t.x,t.y])"),[['t0',6,4]]);
+      assert.deepEqual(await c.run("table.campaign.combat.combatants.map(a=>a.id)"),['cb0']);
+    }
+    await hold(gm,'Rosa Azul');
+    await player.run("table.moveTokensLive(table.campaign.activeMapId,[{id:'t0',x:5,y:5}],true)");
+    await waitBoth(tokens+"[0].x===5",'player moved');
+    await wait(1650);
+    await gm.run('window.flushPatch()');
+    await waitBoth("table.campaign.characters[0].name==='Rosa Azul'",'GM sheet arrived');
+    for(const c of [gm,player])assert.deepEqual(await c.run(tokens+".map(t=>[t.id,t.x,t.y])"),[['t0',5,5]]);
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,tokens:[...m.tokens,{...m.tokens[0],type:'monster',referenceId:undefined,id:'secret',isHidden:true,x:2}]})}))");
+    await until(()=>gm.run(tokens+".some(t=>t.id==='secret')"),'hidden miniature');
+    await gm.run("table.moveTokensLive(table.campaign.activeMapId,[{id:'t0',x:6,y:4},{id:'secret',x:7,y:4}],true)");
+    await until(()=>player.run("window.seenMoves.filter(id=>id==='t0').length>=2"),'public move');
+    assert.equal(await player.run("window.seenMoves.includes('secret')"),false,'hidden coordinates in player move stream');
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id!=='secret'?t:{...t,visibleToCharacterIds:[c.characters[0].id]})}))}))");
+    await until(()=>player.run(tokens+".some(t=>t.id==='secret')"),'private discovery');
+    await gm.run("table.moveTokensLive(table.campaign.activeMapId,[{id:'secret',x:8,y:4}],true)");
+    await until(()=>player.run(tokens+".some(t=>t.id==='secret'&&t.x===8)"),'permitted move');
+    console.log('PASS hidden moves filtered until discovery');
+    console.log('PASS delayed player and GM sheet, removed miniature, initiative and live coordinates after 1.5 seconds');
+    return;
+  }
   if(process.argv.includes('--late-sheet')){
     const snapshot="(()=>{const c=table.campaign.combat,a=c.combatants[0];return [c.active,c.round,c.currentTurnIndex,a?.actionAvailable,a?.actionsRemaining,a?.reactionAvailable]})()";
     for(const [editor,actor,name] of [[player,gm,'Lua A'],[gm,player,'Lua B']]){

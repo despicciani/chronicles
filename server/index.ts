@@ -53,6 +53,7 @@ import {inspireSave} from '../src/shared/saveInspiration';
 import { clearSavedCondition } from '../src/shared/endTurnTests';
 import { legendarySaveSnapshot, usesSaveVerdict, settleSaveTarget, trackSaveConditions, waitsForInspiration, resolveLegendaryResistance, saveController } from '../src/shared/tacticalSaves';
 import { mergeEditedValue, mergeSheetChanges } from '../src/shared/sheetPatch';
+import {mergeMapChanges} from '../src/shared/mapPatch';
 import { mergeCombatEdit, preserveNewCombatants, switchCombatMap, type CombatPatchBase } from '../src/shared/mapCombat';
 import { SavePromptQueue, originalTarget, saveHistoryEntry, upsertSaveHistory, type SavePromptChange } from '../src/shared/savePromptQueue';
 import { criticalCinematic } from '../src/shared/criticalCinematic';
@@ -327,6 +328,13 @@ function initiativeViewers(state:CampaignState,viewer?:{characterId?:string;play
   return ids;
 }
 
+function seesMapToken(t:CampaignState['maps'][number]['tokens'][number],viewers:Set<string>){
+  if(!t.isHidden)return true;
+  if(t.type==='character' && t.referenceId && viewers.has(t.referenceId))return true;
+  if(t.controlledByCharacterId && viewers.has(t.controlledByCharacterId))return true;
+  return (t.visibleToCharacterIds||[]).some(id=>viewers.has(id));
+}
+
 function sanitizeCampaignForPlayer(
   state: CampaignState,
   viewer?: { playerId?: string; playerName?: string; characterId?: string; characterName?: string }
@@ -358,12 +366,7 @@ function sanitizeCampaignForPlayer(
           gm.revealed ||
           (gm.visibleToCharacterIds || []).some((cid) => viewerCharIds.has(cid))
       ),
-      tokens: (m.tokens || []).filter((t) => {
-        if (!t.isHidden) return true;
-        if (t.type === 'character' && t.referenceId && viewerCharIds.has(t.referenceId)) return true;
-        if (t.controlledByCharacterId && viewerCharIds.has(t.controlledByCharacterId)) return true;
-        return (t.visibleToCharacterIds || []).some((cid) => viewerCharIds.has(cid));
-      }),
+      tokens: (m.tokens || []).filter(t=>seesMapToken(t,viewerCharIds)),
     })),
     combat: state.combat ? playerInitiative(state,viewerCharIds)
       : state.combat,
@@ -2309,7 +2312,8 @@ io.on('connection', (socket) => {
   socket.on('campaign:patch', async (nextState: CampaignState, base?: CombatPatchBase) => {
     try {
       if (!nextState || !nextState.compendium) return;
-      if (!isSocketGm(socket.id) && nextState.maps?.some(map => !campaignState.maps.some(m => m.id === map.id))) {
+      if (!isSocketGm(socket.id) && nextState.maps?.some(map => !campaignState.maps.some(m => m.id === map.id)
+          && (!base?.maps || base.maps.added.includes(map.id)))) {
         socket.emit('campaign:updated', sanitizeCampaignForSocket(campaignState, socket.id));
         return;
       }
@@ -2342,6 +2346,16 @@ io.on('connection', (socket) => {
         return;
       }
 
+      let rebasedMaps=false;
+      if(base?.maps && !crossed){
+        const maps=mergeMapChanges(campaignState.maps,nextState.maps,base.maps);
+        if(!maps.some(m=>m.id===nextState.activeMapId)){
+          socket.emit('campaign:updated',sanitizeCampaignForSocket(campaignState,socket.id));
+          return;
+        }
+        rebasedMaps=JSON.stringify(maps)!==JSON.stringify(nextState.maps);
+        nextState={...nextState,maps};
+      }
       let compendiumReconciled = false;
       if (isSocketGm(socket.id) && base?.editedNpcManaIds) {
         const edited = new Set(base.editedNpcManaIds);
@@ -2433,7 +2447,7 @@ io.on('connection', (socket) => {
       let protectedMaps = normalized.maps;
       let protectedCombatants = normalized.combat.combatants;
       let protectedBoss = normalized.activeBoss;
-      let restoredAnyAuthoritative = rebasedCombat || incomingLights!==incomingView || crossed || compendiumReconciled || sheetsDiffer || staleLoot || reconciled !== incomingSafe || incomingSafe.combat !== nextState.combat;
+      let restoredAnyAuthoritative = rebasedMaps || rebasedCombat || incomingSafe!==incomingView || crossed || compendiumReconciled || sheetsDiffer || staleLoot || reconciled !== incomingSafe || incomingSafe.combat !== nextState.combat;
 
       protectedChars = protectedChars.map(c => {
         const saved = campaignState.characters.find(hero => hero.id === c.id);
@@ -2607,7 +2621,7 @@ io.on('connection', (socket) => {
           recentMoveAuthority.delete(tokId);
           continue;
         }
-        if (mv.socketId === socket.id) continue;
+        if (base?.maps || mv.socketId === socket.id) continue;
         restoredAnyAuthoritative = true;
         protectedMaps = protectedMaps.map((m) =>
           m.id !== mv.mapId
@@ -2748,7 +2762,19 @@ io.on('connection', (socket) => {
           schedulePersistState(900);
         }
         if (sanitizedMoves.length > 0) {
-          socket.broadcast.emit('token:moved', { campaignId:campaignState.id,mapId: payload.mapId, moves: sanitizedMoves });
+          const hidden=new Map(targetMap.tokens.filter(t=>t.isHidden&&moveById.has(t.id)).map(t=>[t.id,t]));
+          const update={campaignId:campaignState.id,mapId:payload.mapId,moves:sanitizedMoves};
+          if(!hidden.size)socket.broadcast.emit('token:moved',update);
+          else for(const [id,peer] of io.sockets.sockets){
+            if(id===socket.id)continue;
+            if(isSocketGm(id)){peer.emit('token:moved',update);continue;}
+            const viewers=initiativeViewers(campaignState,connectedPlayers.get(id));
+            const moves=sanitizedMoves.filter(m=>{
+              const token=hidden.get(m.id);
+              return !token||seesMapToken(token,viewers);
+            });
+            if(moves.length)peer.emit('token:moved',{...update,moves});
+          }
         }
       } catch (err) {
         console.error('[SERVER] Erro em token:move:', err);

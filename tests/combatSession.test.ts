@@ -11,6 +11,7 @@ import { castAreaSize, buildMonsterAttackFromAbility, buildPendingAttackFromMons
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expireTokenConditions } from '../src/shared/flight';
+import {describeMapChanges,mergeMapChanges} from '../src/shared/mapPatch';
 import { mergeCombatEdit, combatOnMap, preserveNewCombatants, switchCombatMap } from '../src/shared/mapCombat';
 import { legendaryPreview,settleSaveTarget,trackSaveConditions } from '../src/shared/tacticalSaves';
 import { SavePromptQueue, upsertSaveHistory } from '../src/shared/savePromptQueue';
@@ -654,4 +655,40 @@ test('initiative edits preserve the acting identity, resources and effects after
   assert.equal(mergeCombatEdit(next,before,after),next);
   const ended={...live,active:false,combatants:[]};
   assert.equal(mergeCombatEdit(ended,before,after),ended);
+});
+
+test('a map edit preserves concurrent coordinates, new arrivals and replacements, with independent IDs per map',()=>{
+  const base=campaignFixture().maps[0];
+  const prev=[{...base,id:'a',tokens:[tokenFixture('one'),tokenFixture('two'),tokenFixture('three')]},
+    {...base,id:'b',tokens:[tokenFixture('one')]}];
+  const edit=structuredClone(prev);
+  edit[0].name='Tower';
+  edit[0].tokens[0].color='red';
+  edit[0].tokens[1].x=8;
+  edit[0].tokens.pop();
+  edit[1].tokens[0].y=6;
+  const live=structuredClone(prev);
+  live[0].tokens[0].x=7;
+  live[0].tokens[0].isHidden=true;
+  live[0].tokens[1].referenceId='replacement';
+  live[0].tokens.push(tokenFixture('new'));
+  live[0].weather='rain';
+  const patch=JSON.parse(JSON.stringify(describeMapChanges(prev,edit)));
+  const result=mergeMapChanges(live,edit,patch);
+  assert.deepEqual(result[0].tokens.map(t=>t.id),['one','two','new']);
+  assert.deepEqual(result[0].tokens[0],{...live[0].tokens[0],color:'red'});
+  assert.deepEqual(result[0].tokens[1],live[0].tokens[1]);
+  assert.deepEqual(result[1].tokens[0],edit[1].tokens[0]);
+  assert.equal(result[0].weather,'rain');
+  assert.equal(result[0].name,'Tower');
+});
+
+test('late map patches retain new maps and never recreate deleted maps or tokens',()=>{
+  const m=campaignFixture().maps[0];
+  const prev=[{...m,id:'kept',tokens:[tokenFixture('lost')]},{...m,id:'old'}];
+  const live=[{...m,id:'kept',tokens:[]},{...m,id:'new'}];
+  const edit=structuredClone(prev);
+  edit[0].tokens[0].x++;
+  const result=mergeMapChanges(live,edit,describeMapChanges(prev,edit));
+  assert.deepEqual(result,live);
 });

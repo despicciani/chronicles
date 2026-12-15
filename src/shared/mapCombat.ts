@@ -65,6 +65,7 @@ export interface CombatPatchBase {
   treasuryChanged?: boolean;
   previousTreasuryNotes?: CampaignState['groupTreasury']['items'];
   previousQuests?: CampaignState['questLog'];
+  maps?: import('./mapPatch').MapPatch;
   sheets?: import('./sheetPatch').SheetPatch;
   mapId: string;
   tokenIds: string[];

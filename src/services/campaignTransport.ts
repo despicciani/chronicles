@@ -1,3 +1,4 @@
+import {describeMapChanges} from '../shared/mapPatch';
 import { describeSheetChanges } from '../shared/sheetPatch';
 import type { Socket } from 'socket.io-client';
 import type { CampaignState } from '../shared/types';
@@ -33,6 +34,7 @@ export function publishCampaignSnapshot(
         treasuryChanged: previous.groupTreasury?.items !== state.groupTreasury?.items,
         previousTreasuryNotes: previous.groupTreasury?.items !== state.groupTreasury?.items ? previous.groupTreasury?.items || [] : undefined,
         previousQuests: previous.questLog !== state.questLog ? previous.questLog || [] : undefined,
+        maps: describeMapChanges(previous.maps,state.maps),
         sheets: describeSheetChanges(previous.characters, state.characters),
         mapId: previous.activeMapId,
         tokenIds: previous.maps.find(m => m.id === previous.activeMapId)?.tokens.map(t => t.id) ?? [],
