@@ -3,7 +3,7 @@ import {resolveViewedMapId} from './rulesEngine';
 import {combatOnMap} from './mapCombat';
 
 export type Recovery =
-  | {phase:'retrying'|'syncing'; since:number; attempt:number}
+  | {phase:'retrying'|'syncing'; since:number; attempt:number; joining?:boolean}
   | {phase:'back'; location:string; changes:string[]};
 
 export function reportReturn(before: CampaignState, after: CampaignState, role:'player'|'gm', playerId:string): Recovery {

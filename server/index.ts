@@ -1831,6 +1831,10 @@ app.post('/api/upload', async (req, res) => {
 // Active Campaign Endpoints
 app.get('/api/campaign', (req, res) => {
   if (!compatibleVersion(req.query.version)) { res.status(426).json({ version: TABLE_VERSION, error: 'VERSION_MISMATCH' }); return; }
+  if (req.query.session !== undefined && (!gmRoomOpen || req.query.session !== roomSession)) {
+    res.status(409).json({ error: 'SESSION_ENDED' });
+    return;
+  }
   if (isLoopbackRequest(req) && req.query.role !== 'player') {
     res.json(campaignState);
     return;
@@ -1842,7 +1846,7 @@ app.get('/api/campaign', (req, res) => {
 app.get('/api/room-status', (req, res) => {
   const hasGm = gmHostSocketIds.size > 0;
   // Older clients only inspect 'open' and otherwise enter before their socket connects.
-  res.set('Cache-Control', 'no-store').json({ open: gmRoomOpen && compatibleVersion(req.query.version), hasGm, version: TABLE_VERSION });
+  res.set('Cache-Control', 'no-store').json({ open: gmRoomOpen && compatibleVersion(req.query.version), hasGm, version: TABLE_VERSION, session: gmRoomOpen ? roomSession : '' });
 });
 
 app.post('/api/campaign/update', async (req, res) => {
@@ -1992,6 +1996,8 @@ if (fsSync.existsSync(DIST_DIR)) {
 }
 
 io.use((socket, next) => {
+  const expected = socket.handshake.auth?.session;
+  if (expected && (!gmRoomOpen || expected !== roomSession)) return next(new Error('SESSION_ENDED'));
   if (compatibleVersion(socket.handshake.auth?.version)) return next();
   next(Object.assign(new Error('VERSION_MISMATCH'), { data: { version: TABLE_VERSION } }));
 });
@@ -2044,6 +2050,11 @@ io.on('connection', (socket) => {
     'presence:identify',
     (info: Omit<ConnectedPlayerInfo, 'socketId'> & { inLobby?: boolean }) => {
       if (!info || !info.playerId) return;
+      const expected = socket.handshake.auth?.session;
+      if (expected && (!gmRoomOpen || expected !== roomSession)) {
+        socket.emit('room:closed', { reason: 'A sessão mudou. Entre novamente pelo convite atual.' });
+        return;
+      }
       const isGmRole = info.role === 'gm' && (isLocalSocket || gmHostSocketIds.has(socket.id));
       const before=connectedPlayers.get(socket.id);
       connectedPlayers.set(socket.id, {

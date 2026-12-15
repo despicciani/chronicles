@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 182 · Confirmação da sessão
+
+Depois de aceitar o convite, o jogo aguarda a identificação pela mesa antes de liberar os comandos. Enquanto aparecer **Entrando na mesa**, use **Cancelar entrada** para voltar ao menu se a conexão parar. Se o mestre encerrar e reabrir a sessão durante a entrada, use o convite atual para entrar novamente. Uma interrupção dentro da mesma sessão mantém a reconexão automática.
+
 ## Vigília 181 · Trocar de mesa sem ficar preso no convite anterior
 
 O menu abre localmente mesmo se o último endereço do mestre estiver fora do ar. Em **Jogar**, use o convite atual. Durante a conexão você pode clicar em **Cancelar**, voltar ou escolher outra mesa. A verificação do convite e a leitura inicial da campanha têm um limite conjunto de 20 segundos. Voltar ao menu encerra a conexão remota e preserva o vínculo do jogador com a ficha.

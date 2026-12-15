@@ -39,14 +39,17 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.181').then(r=>r.ok).catch(()=>false),'server');
-  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {planTravel} from './src/shared/partyTravel';window.planTravel=planTravel; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.182').then(r=>r.ok).catch(()=>false),'server');
+  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {SessionLink} from './src/components/SessionLink'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {planTravel} from './src/shared/partyTravel';window.planTravel=planTravel; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return window.table.inLobby?null:React.createElement(SessionLink,{onChronicle:()=>{}})} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role, remembered = '') => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
     await w.loadURL(url+'/api/network-info');
     const run=code=>w.webContents.executeJavaScript(code).catch(error=>{throw new Error(code,{cause:error});});
     await run("localStorage.setItem('rpg_role',"+JSON.stringify(role)+"); localStorage.setItem('rpg_player_id',"+JSON.stringify(id)+")");
     if(remembered)await run("localStorage.setItem('rpg_server_url',"+JSON.stringify(remembered)+")");
+    if(process.argv.includes('--admission'))await run(`window.WebSocket=class extends WebSocket {
+      constructor(...args){super(...args);window.lastConnection=this;}
+    };void 0`);
     await run(result.outputFiles[0].text);
     if(remembered)return {run,w};
     await until(()=>run('Boolean(window.table?.isConnected)'),role+' connected');
@@ -63,6 +66,56 @@ app.whenReady().then(async () => {
     c.combat={active:true,currentTurnIndex:0,round:1,combatants:m.tokens.map((t,i)=>({...t,id:'cb'+i,tokenId:t.id,effects:[],initiative:20-i,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))};return c;
   })`);
   await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
+  if(process.argv.includes('--admission')){
+    await player.run('table.setInLobby(true)');
+    const join=address=>'table.enterTableAsPlayer({targetServerUrl:'+JSON.stringify(address)+',playerName:"Lua",playerColor:"#abcdef"})';
+    const proxy=require('node:http').createServer(async(req,res)=>{
+      res.setHeader('Access-Control-Allow-Origin','*');
+      if(!req.url.startsWith('/api/')){res.writeHead(503);res.end();return;}
+      const response=await fetch(url+req.url);
+      res.end(await response.text());
+    });
+    await new Promise(resolve=>proxy.listen(0,'127.0.0.1',resolve));
+    try{
+      await player.run(join('http://127.0.0.1:'+proxy.address().port));
+      await until(()=>player.run('!table.inLobby&&!table.isConnected'),'HTTP accepted, socket unavailable');
+      await wait(300);
+      assert.ok(await player.run('!!table.recovery && table.recovery.phase!=="back"'),'commands paused before first socket identification');
+      assert.equal(await player.run("document.querySelector('dialog.v-rejoin[open] button')?.textContent"),'Cancelar entrada');
+      await player.run("document.querySelector('dialog.v-rejoin button').click()");
+      await until(()=>player.run('table.inLobby&&table.isConnected&&!table.recovery'),'cancel during handshake');
+    }finally{proxy.closeAllConnections();proxy.close();}
+    // Simulate a stale invitation while the same server already hosts another session.
+    await player.run(`window.nativeFetch=window.fetch;
+      window.fetch=async (...args)=>{
+        const r=await window.nativeFetch(...args);
+        if(!String(args[0]).includes('/api/room-status'))return r;
+        return Response.json({...await r.json(),session:"session-before-restart"});
+      };void 0`);
+    await player.run(join(url));
+    await wait(400);
+    await until(()=>player.run('table.inLobby&&!table.serverUrl&&!table.recovery&&table.isConnected'),'expired invitation rejected');
+    assert.ok(await gm.run("!table.connectedPlayers.some(p=>p.playerId==='player'&&!p.inLobby)"));
+    // Let the preview pass and expire just the real-time handshake.
+    await player.run(`window.staleFetch=window.fetch;
+      window.fetch=(url,options)=>window.staleFetch(String(url).replace('&session=session-before-restart',''),options);void 0`);
+    await player.run(join(url));
+    await wait(400);
+    await until(()=>player.run('table.inLobby&&!table.serverUrl&&!table.recovery&&table.isConnected'),'expired socket rejected');
+    assert.ok(await gm.run("!table.connectedPlayers.some(p=>p.playerId==='player'&&!p.inLobby)"));
+    await player.run("window.fetch=window.nativeFetch;void 0");
+    await player.run(join(url));
+    await until(()=>player.run('!table.inLobby&&table.isConnected&&!table.recovery&&!!table.myCharacter'),'valid invitation after previous socket failed');
+    const current="table.connectedPlayers.find(p=>p.playerId==='player'&&!p.inLobby)?.socketId";
+    await until(()=>gm.run(current),'guest present');
+    const before=await gm.run(current);
+    await player.run('window.lastConnection.close()');
+    await until(()=>player.run('!table.isConnected && !!table.recovery'),'connection lost');
+    await until(()=>player.run('table.isConnected && table.recovery?.phase==="back" && !!table.myCharacter'),'guest reconnected to original session');
+    await until(async()=>{const after=await gm.run(current);return after&&after!==before;},'new connection on GM');
+    console.log('PASS first socket failure paused, cancelled, stale session denied, same player joined and reconnected');
+    return;
+  }
   if(process.argv.includes('--join-return')){
     const pending=[];
     const stale=require('node:http').createServer((req,res)=>{
@@ -127,7 +180,7 @@ app.whenReady().then(async () => {
     console.log('PASS invalid import and failed reset preserve duel on both clients, copy loads, ownership and movement survive');return;
   }
   if(process.argv.includes('--room-close')||process.argv.includes('--room-timeout')){
-    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.181').then(r=>r.json());
+    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.182').then(r=>r.json());
     const second=await open('gm','other-window');
     await until(()=>gm.run("table.connectedPlayers.some(p=>p.playerId==='other-window'&&!p.inLobby)"),'two hosts');
         const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";

@@ -17,7 +17,7 @@ function Beacon(){
   </svg>;
 }
 
-function Rejoining({since,attempt,syncing,leave}:{since:number;attempt:number;syncing:boolean;leave:()=>void}){
+function Rejoining({since,attempt,syncing,joining,leave}:{joining?:boolean;since:number;attempt:number;syncing:boolean;leave:()=>void}){
   const ref=useRef<HTMLDialogElement>(null);
   const [now,setNow]=useState(Date.now);
   const [confirm,setConfirm]=useState(false);
@@ -30,10 +30,10 @@ function Rejoining({since,attempt,syncing,leave}:{since:number;attempt:number;sy
   return <dialog className="v-rejoin" ref={ref} data-modal-overlay="true" aria-labelledby="link-title"
     onCancel={e=>{e.preventDefault();setConfirm(false);}} onKeyDown={e=>e.stopPropagation()}>
     <Beacon/>
-    <h2 id="link-title" aria-live="polite">{confirm?'Voltar ao menu?':syncing?'Sincronizando a mesa':'Reconectando à mesa'}</h2>
-    <p>{confirm?'Você precisará entrar na sala novamente.':'Os comandos ficam em pausa até a mesa confirmar a sua volta.'}</p>
-    <small>{Math.max(0,Math.floor((now-since)/1000))} s · {attempt ? 'Tentativa ' + attempt : 'Conexão interrompida'}</small>
-    {confirm ? <><button onClick={()=>setConfirm(false)}>Continuar tentando</button> <button onClick={leave}>Sair da mesa</button></>
+    <h2 id="link-title" aria-live="polite">{joining?'Entrando na mesa':confirm?'Voltar ao menu?':syncing?'Sincronizando a mesa':'Reconectando à mesa'}</h2>
+    <p>{joining?'Aguardando a confirmação da ficha pelo servidor da mesa.':confirm?'Você precisará entrar na sala novamente.':'Os comandos ficam em pausa até a mesa confirmar a sua volta.'}</p>
+    <small>{Math.max(0,Math.floor((now-since)/1000))} s · {attempt ? 'Tentativa ' + attempt : joining ? 'Sincronizando' : 'Conexão interrompida'}</small>
+    {joining ? <button onClick={leave}>Cancelar entrada</button> : confirm ? <><button onClick={()=>setConfirm(false)}>Continuar tentando</button> <button onClick={leave}>Sair da mesa</button></>
       : <button onClick={()=>setConfirm(true)}>Voltar ao menu</button>}
   </dialog>;
 }
@@ -49,7 +49,7 @@ export function SessionLink({onChronicle}:{onChronicle:()=>void}){
   },[recovery]);
   if(!recovery)return null;
   if(recovery.phase!=='back')return <Rejoining since={recovery.since} attempt={recovery.attempt}
-    syncing={recovery.phase==='syncing'} leave={leaveLink}/>;
+    joining={recovery.joining} syncing={recovery.phase==='syncing'} leave={leaveLink}/>;
   return <aside className="v-rejoined" role="status">
     <button className="v-link-close" aria-label="Dispensar resumo" onClick={dismissRecovery}><X size={16}/></button>
     <strong>De volta à mesa</strong>

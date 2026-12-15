@@ -315,11 +315,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const resumePaidDuelRef = useRef<() => void>(() => {});
   const pendingCounterspellActionRef = useRef<(() => void) | null>(null);
   const resetLocalEphemeralStateRef = useRef<(() => void) | null>(null);
+  const [guestSession, setGuestSession] = useState('');
   const pendingJoin = useRef<AbortController | null>(null);
   useEffect(() => () => pendingJoin.current?.abort(), []);
   const setInLobby = useCallback((nextInLobby: boolean) => {
     pendingJoin.current?.abort();
     if (nextInLobby) {
+      setGuestSession('');
       if (serverUrlRef.current) {
         serverUrlRef.current = '';
         setServerUrlState('');
@@ -763,6 +765,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (cleaned && !cleaned.startsWith('http://') && !cleaned.startsWith('https://')) {
       cleaned = `http://${cleaned}`;
     }
+    if (!cleaned || cleaned !== serverUrlRef.current) setGuestSession('');
     setServerUrlState(cleaned);
     serverUrlRef.current = cleaned;
   }, []);
@@ -930,16 +933,17 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const base = serverUrl || '';
     displayVault(undefined,[]);
     const initialRequest = new AbortController();
-    const initialTimeout = window.setTimeout(() => initialRequest.abort(), 15000);
+    const initialTimeout = guestSession ? undefined : window.setTimeout(() => initialRequest.abort(), 15000);
     let receivedSnapshot = false;
     let interrupted: CampaignState | null = null;
-    let session = '';
+    let session = guestSession;
+    let admitting = Boolean(guestSession);
     setConnectionId('');
     setIsConnected(false);
-    setRecovery(null);
+    setRecovery(admitting ? { joining: true, phase: 'syncing', since: Date.now(), attempt: 0 } : null);
     const initRole = roleRef.current === 'gm' || isGmHostSessionRef.current ? 'gm' : 'player';
 
-    fetch(`${base}/api/campaign?version=${TABLE_VERSION}&role=${initRole}&playerId=${encodeURIComponent(myPlayerId)}`, {signal: initialRequest.signal})
+    if (!admitting) fetch(`${base}/api/campaign?version=${TABLE_VERSION}&role=${initRole}&playerId=${encodeURIComponent(myPlayerId)}`, {signal: initialRequest.signal})
       .then((res) => (res.ok ? res.json() : null))
       .then((data: CampaignState | null) => {
         if (mounted && !receivedSnapshot && data && data.compendium) {
@@ -976,7 +980,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       .catch(() => {});
 
     const socketOpts = {
-      auth: { version: TABLE_VERSION },
+      auth: { version: TABLE_VERSION, session: guestSession },
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionAttempts: Infinity,
@@ -995,7 +999,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     socket.on('scene:view', view => { if (mounted) setSceneView(view); });
 
     socket.on('connect_error', (error: Error & { data?: { version?: string } }) => {
-      if (!mounted || error.message !== 'VERSION_MISMATCH') return;
+      if (!mounted) return;
+      if (error.message === 'SESSION_ENDED') {
+        closeRoom({title:'Sessão encerrada', reason:'A sessão mudou. Entre novamente pelo convite atual.'});
+        return;
+      }
+      if (error.message !== 'VERSION_MISMATCH') return;
       setRecovery(null);
       if (!inLobbyRef.current || base) {
         resetLocalEphemeralStateRef.current?.();
@@ -1007,14 +1016,14 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     socket.on('connect', () => {
       if (!mounted) return;
       setConnectionId(socket.id || '');
-      if (interrupted) setRecovery(prev => prev && prev.phase !== 'back' ? {...prev,phase:'syncing'} : prev);
+      if (interrupted || admitting) setRecovery(prev => prev && prev.phase !== 'back' ? {...prev,phase:'syncing'} : prev);
       if ((roleRef.current === 'gm' || isGmHostSessionRef.current) && !inLobbyRef.current) {
         socket.emit('room:gm-open');
       }
     });
 
     const countRetry = () => {
-      if (mounted && interrupted) setRecovery(prev => prev && prev.phase !== 'back'
+      if (mounted && (interrupted || admitting)) setRecovery(prev => prev && prev.phase !== 'back'
         ? {...prev,attempt:prev.attempt + 1,phase:'retrying'} : prev);
     };
     socket.io.on('reconnect_attempt', countRetry);
@@ -1089,10 +1098,19 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (mounted && next && next.compendium) {
         // Until presence is confirmed, the handshake only contains the anonymous view.
         const identified = Boolean(socket.id && identity?.identified === socket.id);
-        if (interrupted && !identified) return;
+        if ((interrupted || admitting) && !identified) return;
         receivedSnapshot = true;
         setLoading(false);
         if (identified && identity) {
+          if (admitting) {
+            if (identity.session !== guestSession || next.id !== campaignRef.current.id) {
+              closeRoom({title:'Sessão encerrada',reason:'A mesa mudou durante a entrada. Use o convite atual.'});
+              return;
+            }
+            admitting = false;
+            interrupted = null;
+            setRecovery(null);
+          }
           setIsConnected(true);
           if (interrupted && !inLobbyRef.current && roleRef.current === 'player'
               && (interrupted.id !== next.id || (session && session !== identity.session))) {
@@ -1677,7 +1695,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       socket.io.off('reconnect_attempt',countRetry);
       socket.disconnect();
     };
-  }, [serverUrl, refreshSavedCampaigns, refreshSavedHeroes, cancelPendingMoves]);
+  }, [serverUrl, guestSession, refreshSavedCampaigns, refreshSavedHeroes, cancelPendingMoves]);
 
   useEffect(() => {
     if (!connectionId || socketRef.current?.id !== connectionId) return;
@@ -4239,25 +4257,31 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20000), ...(params.signal ? [params.signal] : [])]);
       const base = params.targetServerUrl.trim().replace(/\/+$/, '');
       let joined: CampaignState;
+      let expectedSession: string;
       try {
         const statusRes = await fetch(`${base}/api/room-status?version=${TABLE_VERSION}`, { signal });
         if (!statusRes.ok) {
           await openAlertDialog(versionMessage(undefined), 'Versão da mesa não confirmada');
           return;
         }
-        const status = (await statusRes.json()) as { version?: string; open?: boolean; hasGm?: boolean };
+        const status = (await statusRes.json()) as { version?: string; open?: boolean; hasGm?: boolean; session?: string };
         if (!compatibleVersion(status?.version)) {
           await openAlertDialog(versionMessage(status?.version), 'Versões diferentes');
           return;
         }
-        if (status && status.open === false) {
+        if (!status.open || !status.session) {
           await openAlertDialog(
             'A sala está fechada no momento porque o Mestre não está na mesa. Aguarde o Mestre abrir a sessão para entrar.',
             'Sala Fechada'
           );
           return;
         }
-        const snapshot = await fetch(`${base}/api/campaign?version=${TABLE_VERSION}&role=player&playerId=${encodeURIComponent(myPlayerId)}`, { signal });
+        expectedSession = status.session;
+        const snapshot = await fetch(`${base}/api/campaign?version=${TABLE_VERSION}&role=player&playerId=${encodeURIComponent(myPlayerId)}&session=${encodeURIComponent(expectedSession)}`, { signal });
+        if (snapshot.status === 409) {
+          await openAlertDialog('A sessão mudou. Entre novamente pelo convite atual.', 'Sessão encerrada');
+          return;
+        }
         if (snapshot.status === 426) {
           await openAlertDialog(versionMessage((await snapshot.json()).version), 'Versões diferentes');
           return;
@@ -4281,9 +4305,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       localStorage.setItem('rpg_player_color', params.playerColor);
       setIsGmHostSession(false);
       setRole('player');
-      if (base === serverUrlRef.current && !socketRef.current?.connected) socketRef.current?.connect();
       setServerUrl(base);
-      serverUrlRef.current = base;
+      setGuestSession(expectedSession);
+      setIsConnected(false);
+      setConnectionId('');
+      setRecovery({joining:true, phase:'syncing', since:Date.now(), attempt:0});
       campaignRef.current = joined;
       setCampaign(joined);
       refreshSavedHeroes().catch(() => {});
