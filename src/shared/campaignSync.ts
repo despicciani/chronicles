@@ -5,18 +5,19 @@ import type { CampaignState } from './types';
 export function reconcileCampaignSnapshot(
   next: CampaignState,
   current: CampaignState,
-  draggedTokenIds: ReadonlySet<string>
+  draggedTokenIds: ReadonlySet<string>,
+  pendingRollIds: ReadonlySet<string> = new Set()
 ): CampaignState {
   let synced = syncCampaignDerivedCharacterStats(next);
-  // Preserve recent local rollLog entries ONLY when staying in the SAME campaign!
+  // Only keep unacknowledged rolls. Missing confirmed entries may have expired or become private.
   const curLocalRolls = current?.rollLog || [];
   if (
     synced.id === current?.id &&
     synced.rollLog.length > 0 &&
-    curLocalRolls.length > 0
+    pendingRollIds.size > 0
   ) {
     const syncedIds = new Set(synced.rollLog.map((r) => r.id));
-    const missingLocal = curLocalRolls.slice(0, 12).filter((r) => r?.id && !syncedIds.has(r.id));
+    const missingLocal = curLocalRolls.filter((r) => pendingRollIds.has(r.id) && !syncedIds.has(r.id));
     if (missingLocal.length > 0) {
       synced = {
         ...synced,

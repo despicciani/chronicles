@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.184').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.185').then(r=>r.ok).catch(()=>false),'server');
   const networkProbe = process.argv.includes('--directory') ? `
     import {TopHeader} from './src/components/TopHeader';
     import {PromptDialogHost} from './src/components/PromptDialog';
@@ -56,6 +56,15 @@ app.whenReady().then(async () => {
     const run=code=>w.webContents.executeJavaScript(code).catch(error=>{throw new Error(code,{cause:error});});
     await run("localStorage.setItem('rpg_role',"+JSON.stringify(role)+"); localStorage.setItem('rpg_player_id',"+JSON.stringify(id)+")");
     if(remembered)await run("localStorage.setItem('rpg_server_url',"+JSON.stringify(remembered)+")");
+    if(process.argv.includes('--history'))await run(`window.WebSocket=class extends WebSocket {
+      send(data){
+        if(window.holdPatch && typeof data==='string' && data.includes('campaign:patch')){
+          window.flushPatch=()=>{window.holdPatch=false;super.send(data);};
+          return;
+        }
+        super.send(data);
+      }
+    };void 0`);
     if(process.argv.includes('--admission'))await run(`window.WebSocket=class extends WebSocket {
       constructor(...args){super(...args);window.lastConnection=this;}
     };void 0`);
@@ -223,6 +232,104 @@ app.whenReady().then(async () => {
     } finally {stale.closeAllConnections();stale.close();}
     return;
   }
+  if(process.argv.includes('--impact-race')){
+    const read=async()=>await (await fetch(url+'/api/campaign?version='+require('../package.json').version)).json();
+    const hp=await gm.run('table.campaign.characters[1].hp');
+    const start="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Investida',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:2,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";
+    await player.run(start);
+    const pair=[gm,player];
+    const both=fn=>Promise.all(pair.map(fn));
+    await both(c=>until(()=>c.run("table.activeDuel?.phase==='ready-attack'"),'ready'));
+    await both(c=>c.run('Math.random=()=>0.65;table.rollDuelAttack()'));
+    await both(c=>until(()=>c.run("table.activeDuel?.phase==='attack-result'"),'hit'));
+    await gm.run('table.dismissDuelReaction()');
+    await wait(180);
+    await both(c=>c.run("table.rollDuelDamage();table.rollDuelDamage()"));
+    await both(c=>until(()=>c.run("table.activeDuel?.phase==='damage-result'"),'damage'));
+    for(const c of pair){
+      assert.deepEqual(await c.run('[table.campaign.characters[0].mp,table.campaign.combat.combatants[0].actionsRemaining,table.campaign.characters[1].hp,table.campaign.combatLog.filter(e=>e.eventId===table.activeDuel.id&&e.category==="damage").length]'),[4,0,hp-3,1]);
+    }
+    const state=await read();
+    const hit=state.combatLog.find(e=>e.eventId&&e.category==='damage');
+    assert.equal(hit.vitality.hpApplied,-3);
+    assert.equal(hit.vitality.hpBefore+hit.vitality.hpApplied,state.characters[1].hp);
+    console.log('PASS simultaneous GM and player rolls, one payment, one HP change and one actual impact');
+    await gm.run("table.applyDamage('t1',3,false,'expired','Corte')");
+    await wait(250);
+    assert.equal((await read()).characters[1].hp,hp-3,'expired roll replayed damage');
+    const roll={rollerName:'Lua',rollerRole:'player',title:'Ataque',formula:'1d20',total:1,damageTotal:2,damageType:'Corte',targetTokenId:'t1',isAttackRoll:true,hitStatus:'miss'};
+    const send=(id,row)=>gm.run('table.sendRoll('+JSON.stringify(row)+',false,undefined,'+JSON.stringify(id)+')');
+    await send('missed',roll);
+    await gm.run("table.applyDamage('t1',2,false,'missed','Corte')");
+    await wait(250);
+    assert.equal((await read()).characters[1].hp,hp-3,'miss applied damage');
+    await send('real-hit',{...roll,hitStatus:'hit',total:23});
+    await until(()=>player.run("table.campaign.rollLog.some(r=>r.id==='real-hit')"),'new hit');
+    await both(c=>c.run("table.applyDamage('t1',1,false,'real-hit','Corte')"));
+    await wait(250);
+    const after=await read();
+    assert.equal(after.characters[1].hp,hp-4);
+    assert.ok(after.rollLog.find(r=>r.id==='real-hit').applied);
+    console.log('PASS expired and missed rolls blocked, half damage applied once');
+    return;
+  }
+  if(process.argv.includes('--history')){
+    const version=require('../package.json').version;
+    const read=async()=>await (await fetch(url+'/api/campaign?version='+version)).json();
+    await gm.run(`table.importCampaign({...table.campaign,name:'Arquivo completo',
+      rollLog:Array.from({length:120},(_,i)=>({id:'roll-'+i,title:'Teste',formula:'1d20',total:2,rollerName:'Lua',rollerRole:'player',isSecret:false})),
+      chatLog:Array.from({length:150},(_,i)=>({id:'msg-'+i,text:'Carta '+i,senderRole:'player',senderName:'Lua',isWhisper:false}))})`);
+    await until(()=>player.run("table.campaign.rollLog[0]?.id==='roll-0'&&table.campaign.chatLog.length===150"),'full archives');
+    await gm.run("table.sendRoll({rollerName:'Mestre',rollerRole:'gm',title:'Segredo',formula:'1d20',total:18,isSecret:true},false,undefined,'secret-test')");
+    assert.equal(await gm.run("table.sendChatMessage('Mensagem recente')"),null);
+    await until(async()=>(await read()).rollLog[0]?.id==='secret-test','secret saved');
+    await player.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,name:'Lua Nova'})}))");
+    await until(async()=>(await read()).characters[0].name==='Lua Nova','concurrent player change');
+    const history=await read();
+    assert.equal(history.rollLog[0].id,'secret-test','player edit discarded a GM roll');
+    assert.equal(history.chatLog.at(-1).text,'Mensagem recente','obsolete message returned to end');
+    assert.equal(history.chatLog[0].id,'msg-1');
+    assert.equal(history.rollLog.at(-1).id,'roll-118');
+    assert.ok(await player.run("!table.campaign.rollLog.some(r=>r.id==='secret-test')"));
+    await until(()=>gm.run("table.campaign.rollLog[0].id==='secret-test'&&table.chatMessages.at(-1).text==='Mensagem recente'"),'live order');
+    player.w.destroy();
+    player=await open('player');
+    await until(()=>player.run("table.myCharacter?.name==='Lua Nova'&&table.chatMessages.at(-1)?.text==='Mensagem recente'"),'player reconnected');
+    assert.equal(await player.run("table.campaign.rollLog.length"),119);
+    assert.ok(await player.run("!table.campaign.rollLog.some(r=>r.isSecret)"));
+    const note=summary=>'table.pushCombatLog({actorName:"Lua",actorKind:"character",category:"system",summary:'+JSON.stringify(summary)+'})';
+    await gm.run(note('Antes'));
+    await until(()=>player.run("table.campaign.combatLog.at(-1)?.summary==='Antes'"),'shared combat entry');
+    await player.run('window.holdPatch=true;'+note('Simultâneo'));
+    await until(()=>player.run("!!window.flushPatch"),'held combat log');
+    await gm.run("table.updateCampaign(c=>({...c,combatLog:[]}))");
+    await until(async()=>!(await read()).combatLog.length,'clear confirmed');
+    await player.run("window.flushPatch()");
+    await until(async()=>(await read()).combatLog.at(-1)?.summary==='Simultâneo','new combat receipt');
+    assert.deepEqual((await read()).combatLog.map(r=>r.summary),['Simultâneo']);
+    for(const client of [gm,player])await until(()=>client.run("table.campaign.combatLog.length===1&&table.campaign.combatLog[0]?.summary==='Simultâneo'"),'history converged');
+    await gm.run("window.holdPatch=true;table.updateCampaign(c=>({...c,combatLog:[]}))");
+    await until(()=>gm.run("!!window.flushPatch"),'held clear');
+    await player.run(note('Chegou depois'));
+    await until(async()=>(await read()).combatLog.length===2,'new arrival');
+    await gm.run("window.flushPatch()");
+    await until(async()=>(await read()).combatLog.length===1,'remove only previously visible entries');
+    assert.deepEqual((await read()).combatLog.map(r=>r.summary),['Chegou depois']);
+    for(const client of [gm,player])await until(()=>client.run("table.campaign.combatLog.length===1&&table.campaign.combatLog[0]?.summary==='Chegou depois'"),'both see new arrival');
+    const peer=require('socket.io-client').io(url,{auth:{version},transports:['websocket']});
+    try {
+      await require('node:events').once(peer,'connect');
+      peer.emit('presence:identify',{playerId:'guest',role:'player',inLobby:false});
+      await require('node:events').once(peer,'presence:list');
+      const msg={id:'retry',text:'Só uma vez',isWhisper:false};
+      for(let i=0;i<2;i++)assert.equal(await peer.timeout(2000).emitWithAck('chat:send',msg,history.id),null);
+      assert.equal((await read()).chatLog.filter(m=>m.id===msg.id).length,1);
+      peer.emit('presence:identify',{playerId:'guest',role:'player',inLobby:true});
+      assert.ok(await peer.timeout(2000).emitWithAck('chat:send',{...msg,id:'lobby'},history.id));
+    }finally{peer.disconnect();}
+    console.log('PASS full histories, secret roll, chat retry, player reconnect and both orders of concurrent clear');
+    return;
+  }
   if(process.argv.includes('--roll-boundary')){
     const version=require('../package.json').version;
     const read=async()=>await (await fetch(url+'/api/campaign?version='+version)).json();
@@ -282,7 +389,7 @@ app.whenReady().then(async () => {
     console.log('PASS invalid import and failed reset preserve duel on both clients, copy loads, ownership and movement survive');return;
   }
   if(process.argv.includes('--room-close')||process.argv.includes('--room-timeout')){
-    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.184').then(r=>r.json());
+    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.185').then(r=>r.json());
     const second=await open('gm','other-window');
     await until(()=>gm.run("table.connectedPlayers.some(p=>p.playerId==='other-window'&&!p.inLobby)"),'two hosts');
         const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";

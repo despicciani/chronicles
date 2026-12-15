@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 185 · Aplicação de dano e histórico de combate
+
+A Crônica só permite aplicar um resultado de dano ou cura que ainda esteja disponível e pertença ao alvo original. Um ataque que errou não oferece aplicação de dano. Se a ficha foi atualizada ao mesmo tempo, o servidor mantém a ordem das rolagens e das mensagens, inclusive as secretas. Limpar o registro preserva acontecimentos que ainda não tinham chegado ao mestre.
+
 ## Vigília 184 · Rolagens e efeitos durante a troca de mesa
 
 Ao encerrar a sala ou carregar outra campanha, o jogo cancela impactos, animações de crítico e ações de combate agendadas na mesa anterior. O servidor ignora rolagens enviadas pelo menu, de outra campanha ou com um identificador já presente no histórico. As verificações de queda distinguem tokens de mapas diferentes mesmo quando as miniaturas têm o mesmo identificador.

@@ -37,7 +37,7 @@ import {aidChoice,giveAid,spendAid,type AidChoice} from '../shared/aid';
 import { resolveJump } from '../shared/combatManeuvers';
 import {signalLifetime,type SignalReceipt} from '../shared/mapSignals';
 import {impactInitiative} from '../shared/impactInitiative';
-import {impactMap} from '../shared/impactTarget';
+import {impactMap,recordedImpact} from '../shared/impactTarget';
 import {changeStoryClock,roundClocks} from '../shared/storyClock';
 import {editBattle} from '../shared/battleArchive';
 import {payBattle} from '../shared/battleRewards';
@@ -407,6 +407,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const dismissedClues=useRef(new Set<string>());
   const activeHandout = inLobby?null:handouts[0]??null;
   const [latestRollForOverlay, setLatestRollForOverlay] = useState<RollLogEntry | null>(null);
+  const pendingLocalRolls = useRef(new Set<string>());
   const lastShownOverlayRollIdRef = useRef<string | null>(null);
   const [recentRollToasts, setRecentRollToasts] = useState<RollLogEntry[]>([]);
   const [pendingManualRoll, setPendingManualRoll] = useState<PendingManualRoll | null>(null);
@@ -1048,6 +1049,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (!mounted) return;
       setConnectionId('');
       setIsConnected(false);
+      pendingLocalRolls.current.clear();
       setPendingRollId(null);
       cancelPendingMoves();
       if (inLobbyRef.current) return;
@@ -1143,7 +1145,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           resetLocalEphemeralStateRef.current?.();
         }
         const synced = interrupted ? syncCampaignDerivedCharacterStats(next)
-          : reconcileCampaignSnapshot(next, campaignRef.current, locallyDraggedTokensRef.current);
+          : reconcileCampaignSnapshot(next, campaignRef.current, locallyDraggedTokensRef.current, pendingLocalRolls.current);
         if (interrupted) {
           if (!inLobbyRef.current) setRecovery(reportReturn(interrupted, synced, roleRef.current, myPlayerId));
           interrupted = null;
@@ -1201,6 +1203,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
     socket.on('roll:new', (entry: RollLogEntry) => {
       if (!mounted || inLobbyRef.current) return;
+      pendingLocalRolls.current.delete(entry.id);
       // Sync rollLog incrementally so roll:send never overwrites combat economy / movement with a stale campaign snapshot
       setCampaign((prev) => {
         if (prev.rollLog.some((r) => r.id === entry.id)) return prev;
@@ -1831,6 +1834,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     activeCutInRef.current = null;
     seenBlackFlashIdsRef.current.clear();
     lastShownOverlayRollIdRef.current = null;
+    pendingLocalRolls.current.clear();
     setActiveRestBanner(null);
     setTempDrawings([]);
     setInitiativeCeremony(null);
@@ -1961,7 +1965,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const previous = undoHistoryRef.current[undoHistoryRef.current.length - 1];
     undoHistoryRef.current = undoHistoryRef.current.slice(0, -1);
     setUndoCount(undoHistoryRef.current.length);
-    const restored = syncCampaignDerivedCharacterStats(previous);
+    const live = campaignRef.current;
+    const restored = syncCampaignDerivedCharacterStats({
+      ...previous, rollLog: live.rollLog, chatLog: live.chatLog, combatLog: live.combatLog,
+    });
+    campaignRef.current = restored;
     setCampaign(restored);
     publishCampaignSnapshot(restored, socketRef.current, serverUrlRef.current);
   }, []);
@@ -2310,6 +2318,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     if (socketRef.current?.connected) {
+      pendingLocalRolls.current.add(full.id);
       socketRef.current.emit('roll:send', full, strikeCasterId, campaignRef.current.id);
     }
 
@@ -2491,6 +2500,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             damageTotal: dmgTotal,
             damageType,
             targetName: targetToken?.name,
+            impactOrigin: targetToken && activeMap ? {mapId:activeMap.id,type:targetToken.type,referenceId:targetToken.referenceId} : undefined,
             targetTokenId: targetToken?.id,
             targetDefense: targetToken?.defense,
             hitStatus,
@@ -3226,6 +3236,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             damageTotal: dmgTotal,
             damageType,
             targetName: targetToken?.name,
+            impactOrigin: targetToken && activeMap ? {mapId:activeMap.id,type:targetToken.type,referenceId:targetToken.referenceId} : undefined,
             targetTokenId: healEventId?(targetTokIdForSelf||char.id):targetToken?.id,
             applied:healEventId?true:undefined,
             targetDefense: targetToken?.defense,
@@ -3365,8 +3376,18 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         killerPortraitUrl?: string;
       }
     ) => {
-      pushUndoSnapshot(campaignRef.current, true);
       const currSnapshot = campaignRef.current;
+      if (inLobbyRef.current || (socketRef.current && !socketRef.current.connected)) return;
+      if (rollId) {
+        const recorded = recordedImpact(currSnapshot,rollId,targetTokenIdParam,amount,isHeal);
+        if (!recorded) {
+          showTacticalAlertRef.current?.('Confira a rolagem e o alvo antes de aplicar o resultado.');
+          return;
+        }
+        options = {...options,mapId:recorded.mapId,eventId:rollId};
+        damageType = recorded.damageType;
+      }
+      pushUndoSnapshot(currSnapshot, true);
       const duelSnap = activeDuelRef.current;
       const activeTurnCbSnap = currSnapshot.combat.active
         ? currSnapshot.combat.combatants[currSnapshot.combat.currentTurnIndex]
@@ -3394,6 +3415,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       if (socketRef.current?.connected) {
         socketRef.current.emit('combat:apply-damage', {
+          campaignId:currSnapshot.id,
           mapId:options?.mapId??impactMap(currSnapshot,targetTokenIdParam,viewedMapId)?.id??impactMap(currSnapshot,targetTokenIdParam)?.id,
           duelImpactId: options?.duelImpactId,
           targetTokenId: targetTokenIdParam,
@@ -8432,12 +8454,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const error=await socketRef.current.timeout(5000).emitWithAck('chat:send',msg,current.id);
           if(error)return String(error);
         }catch{return 'Envio sem confirmação. Confira o histórico antes de repetir.';}
-      } else if(serverUrlRef.current||isWhisper){
+      } else if(socketRef.current||serverUrlRef.current||isWhisper){
         return 'Sem conexão. A mensagem continua no campo de texto.';
       } else {
         setInbox(prev=>receiveChat(prev,msg,true));
       }
 
+      if (inLobbyRef.current || campaignRef.current.id !== current.id) return null;
       // Trigger floating RP Speech Bubble on map token when /falar was used or GM spoke as NPC/Monster
       if (!isWhisper && triggerSpeechBubble && text) {
         const curr = campaignRef.current;

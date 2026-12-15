@@ -11,25 +11,29 @@ export function publishCampaignSnapshot(
   previous?: CampaignState
 ): void {
   if (socket?.connected) {
-    if (previous) socket.emit('campaign:patch', state, {
-      keepRolls: previous.rollLog.length===0||state.rollLog.length>0,
-      vitalityRevision: previous.vitalityRevision ?? 0,
-      editedNpcManaIds: state.npcs.filter(n => {
-        const old = previous.npcs.find(p => p.id === n.id);
-        return !old || old.mp !== n.mp || old.maxMp !== n.maxMp;
-      }).map(n => n.id),
-      compendiumChanged: previous.compendium !== state.compendium,
-      previousCompendium: previous.compendium !== state.compendium ? previous.compendium : undefined,
-      questChanged: previous.questLog !== state.questLog,
-      treasuryChanged: previous.groupTreasury?.items !== state.groupTreasury?.items,
-      previousTreasuryNotes: previous.groupTreasury?.items !== state.groupTreasury?.items ? previous.groupTreasury?.items || [] : undefined,
-      previousQuests: previous.questLog !== state.questLog ? previous.questLog || [] : undefined,
-      sheets: describeSheetChanges(previous.characters, state.characters),
-      mapId: previous.activeMapId,
-      tokenIds: previous.maps.find(m => m.id === previous.activeMapId)?.tokens.map(t => t.id) ?? [],
-      combatantIds: previous.combat.combatants.map(c => c.id),
-    });
-    else socket.emit('campaign:patch', state);
+    if (previous) {
+      const known = new Set(previous.combatLog?.map(row => row.id));
+      const added = state.combatLog?.filter(row => !known.has(row.id)).map(row => row.id) ?? [];
+      socket.emit('campaign:patch', state, {
+        combatLogAdded: added,
+        combatLogCleared: state.combatLog?.length === 0 && known.size ? [...known] : undefined,
+        vitalityRevision: previous.vitalityRevision ?? 0,
+        editedNpcManaIds: state.npcs.filter(n => {
+          const old = previous.npcs.find(p => p.id === n.id);
+          return !old || old.mp !== n.mp || old.maxMp !== n.maxMp;
+        }).map(n => n.id),
+        compendiumChanged: previous.compendium !== state.compendium,
+        previousCompendium: previous.compendium !== state.compendium ? previous.compendium : undefined,
+        questChanged: previous.questLog !== state.questLog,
+        treasuryChanged: previous.groupTreasury?.items !== state.groupTreasury?.items,
+        previousTreasuryNotes: previous.groupTreasury?.items !== state.groupTreasury?.items ? previous.groupTreasury?.items || [] : undefined,
+        previousQuests: previous.questLog !== state.questLog ? previous.questLog || [] : undefined,
+        sheets: describeSheetChanges(previous.characters, state.characters),
+        mapId: previous.activeMapId,
+        tokenIds: previous.maps.find(m => m.id === previous.activeMapId)?.tokens.map(t => t.id) ?? [],
+        combatantIds: previous.combat.combatants.map(c => c.id),
+      });
+    } else socket.emit('campaign:patch', state);
     return;
   }
   if (socket) return;

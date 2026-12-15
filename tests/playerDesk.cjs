@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.184').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.185').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -2690,7 +2690,15 @@ app.whenReady().then(async () => {
     await until(()=>run("table.myCharacter.inspirationPoints===2"),'points');
     await run("Math.random=()=>0.14;{const c=table.campaign,m=c.maps.find(m=>m.id===c.activeMapId),a=c.characters[0];table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Lança do Ocaso',attackFormula:'1d20+3',damageFormula:'1d6',damageType:'Fogo',range:'18m',actionCost:'Padrão',costMp:2,diceSkin:'gold'},m.tokens[1]);}void 0");
     await click('.roll-launch');
-    for(const client of [gm,player])await until(()=>client.run("!!document.querySelector('.inspire-attack button')"),'first miss');
+    await until(()=>gm.run("table.counterspellPrompt?.spellName==='Lança do Ocaso'"),'counterspell before first attack');
+    await gm.run('table.dismissCounterspellPrompt()');
+    for(const client of [gm,player]){
+      try{await until(()=>client.run("!!document.querySelector('.inspire-attack button')"),'first miss');}
+      catch(error){
+        console.log(await client.run("[table.role,table.activeDuel?.phase,table.activeDuel?.attackTotal,table.activeDuel?.hitSuccess,table.counterspellPrompt?.spellName,table.campaign.characters[0].inspirationPoints,document.body.innerText.slice(-350)]"));
+        throw error;
+      }
+    }
     await verdictShot('falha138');
     const retry=client=>client.run("Math.random=()=>0.81;document.querySelector('.inspire-attack button')?.click()");
     if(process.argv.includes('--drop-inspire')){
@@ -2715,6 +2723,8 @@ app.whenReady().then(async () => {
     }
     await verdictShot('acerto138');
     assert.equal(await gm.run("new Promise(done=>reactionSocket.emit('duel:close',{id:table.activeDuel.id,attempt:0},done))"),false);
+    await gm.run("table.dismissDuelReaction()");
+    await until(()=>run("table.activeDuel?.defenderReactionDismissed||(!table.activeDuel?.defenderCanShieldReaction&&!table.activeDuel?.defenderCanUncannyDodge)"),'defense resolved');
     await run('table.rollDuelDamage()');
     await until(()=>gm.run("table.activeDuel?.phase==='damage-result'"),'damage');
     assert.deepEqual(await gm.run("table.campaign.combatLog.find(r=>r.duelRoll?.title==='Lança do Ocaso').duelRoll.inspiredAttacks"),[6]);

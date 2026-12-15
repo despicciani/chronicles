@@ -9,7 +9,7 @@ import {operateDoor,preserveDoors,type DoorCommand,type DoorResult} from '../src
 import { RoomMusic } from '../src/shared/roomMusic';
 import {SignalReceipts} from '../src/shared/mapSignals';
 import {impactInitiative} from '../src/shared/impactInitiative';
-import {impactMap,originalToken,authorityKey} from '../src/shared/impactTarget';
+import {impactMap,originalToken,authorityKey,recordedImpact} from '../src/shared/impactTarget';
 import {editBattle,rememberBattle} from '../src/shared/battleArchive';
 import {payBattle} from '../src/shared/battleRewards';
 import {creditImpact,reviseCredit,finalizeReport} from './battleRecord';
@@ -2323,7 +2323,6 @@ io.on('connection', (socket) => {
         ? nextState
         : preserveGmSecretsOnPlayerPatch(nextState, campaignState, connectedPlayers.get(socket.id));
       const maneuverView=preserveStealth(campaignState,preserveAid(campaignState,preserveShove(campaignState,incomingView)));
-      const staleManeuver=maneuverView!==incomingView;
       const incomingLights=preserveCarriedLights(campaignState,maneuverView);
       const incomingSafe=preserveDoors(campaignState,incomingLights,isSocketGm(socket.id));
       const encounter = preserveNewCombatants(campaignState, switchCombatMap(campaignState, incomingSafe), base);
@@ -2533,50 +2532,24 @@ io.on('connection', (socket) => {
           })
         : normalized;
 
-      // Preserve rolls sent via roll:send (unless GM explicitly cleared rollLog to [])
-      // Put finalNormalized.rollLog FIRST so newest client rolls and updated flags (applied: true) win!
-      let mergedRollLog = finalNormalized.rollLog;
-      if ((finalNormalized.rollLog.length > 0 || staleLoot || staleManeuver || base?.keepRolls) && prevRolls.length > 0) {
-        const seen = new Set<string>();
-        const combined: RollLogEntry[] = [];
-        const receipts=prevRolls.filter(entry=>(entry.requestedCheckId||staleLoot&&entry.id?.startsWith('treasure-'))&&
-          !finalNormalized.rollLog.some(e=>e.id===entry.id));
-        for (const r of [...receipts,...finalNormalized.rollLog,...prevRolls]) {
-          if (!r?.id || seen.has(r.id)) continue;
-          seen.add(r.id);
-          combined.push(!r.applied && prevRolls.some(prev => prev.id === r.id && prev.applied) ? { ...r, applied: true } : r);
-        }
-        mergedRollLog = combined.slice(0, 120);
-      } else if (!isSocketGm(socket.id) && prevRolls.length > 0) {
-        mergedRollLog = prevRolls;
+      // Rolls and chat are committed by their own events. A sheet snapshot may
+      // omit private entries or still contain records evicted from the archive.
+      // A delayed sheet cannot resurrect expired or explicitly cleared rows.
+      // Clear only what the GM saw, keeping arrivals from concurrent players.
+      const proposed = finalNormalized.combatLog || [];
+      const cleared = new Set(isSocketGm(socket.id) && !proposed.length ? base?.combatLogCleared : []);
+      const added = new Set(base?.combatLogAdded);
+      const known = new Set(prevCombatLog.map(row => row.id));
+      const history = prevCombatLog.filter(row => !cleared.has(row.id));
+      for (const row of proposed) {
+        if (!row?.id || !added.has(row.id) || known.has(row.id)) continue;
+        known.add(row.id);
+        history.push(row);
       }
-
-      // Preserve combatLog entries from server actions (unless GM explicitly cleared combatLog to [])
-      let mergedCombatLog = finalNormalized.combatLog || [];
-      if ((mergedCombatLog.length > 0 || staleManeuver) && prevCombatLog.length > 0) {
-        const seenC = new Set<string>();
-        const combinedC: CombatLogEntry[] = [];
-        for (const c of [...prevCombatLog, ...mergedCombatLog]) {
-          if (!c?.id || seenC.has(c.id)) continue;
-          seenC.add(c.id);
-          combinedC.push(c);
-        }
-        mergedCombatLog = combinedC.slice(-120);
-      } else if (!isSocketGm(socket.id) && prevCombatLog.length > 0) {
-        mergedCombatLog = prevCombatLog;
-      }
-
-      // Preserve chatLog entries appended by chat:send (which broadcasts chat:new, not campaign:updated)
-      let mergedChatLog = finalNormalized.chatLog || [];
-      if (prevChatLog.length > 0) {
-        const seenChat = new Set<string>();
-        const combinedChat: ChatMessageEntry[] = [];
-        for (const msg of [...prevChatLog, ...mergedChatLog]) {
-          if (!msg?.id || seenChat.has(msg.id)) continue;
-          seenChat.add(msg.id);
-          combinedChat.push(msg);
-        }
-        mergedChatLog = combinedChat.slice(-150);
+      const mergedCombatLog = history.slice(-120);
+      if (proposed.length !== mergedCombatLog.length ||
+          proposed.some((row, index) => row.id !== mergedCombatLog[index]?.id)) {
+        restoredAnyAuthoritative = true;
       }
 
       const clocks=roundClocks(campaignState,finalNormalized);
@@ -2595,9 +2568,9 @@ io.on('connection', (socket) => {
         sceneMemories: campaignState.sceneMemories,
         storyClocks: clocks?.filter(c=>finalNormalized.maps.some(m=>m.id===c.mapId)),
         skillChallenges: campaignState.skillChallenges,
-        rollLog: mergedRollLog,
+        rollLog: prevRolls,
         combatLog: mergedCombatLog,
-        chatLog: mergedChatLog,
+        chatLog: prevChatLog,
       };
       // Forget removed entities, but retain a hero's result while its map token is replaced.
       if(recentDeathSaveAuthority.size || recentDamageAuthority.size){
@@ -3347,7 +3320,18 @@ io.on('connection', (socket) => {
         console.error('[SERVER] Erro em combat:apply-damage:', err);
       }
     };
-  socket.on('combat:apply-damage', payload=>applyCombatDamage(payload));
+  socket.on('combat:apply-damage', payload => {
+    const member = connectedPlayers.get(socket.id);
+    if (!member || member.inLobby || payload?.campaignId !== campaignState.id) return;
+    if (payload.rollId) {
+      const recorded = recordedImpact(campaignState,payload.rollId,payload.targetTokenId,payload.amount,!!payload.isHeal);
+      if (!recorded || !isSocketGm(socket.id)) {
+        socket.emit('campaign:updated',sanitizeCampaignForSocket(campaignState,socket.id));
+        return;
+      }
+      applyCombatDamage({...payload,...recorded,eventId:payload.rollId});
+    } else applyCombatDamage(payload);
+  });
 
   // Live Player Map Pointer (Bolinha colorida)
   socket.on('pointer:move', (pointer: MapPointerState) => {
@@ -4634,7 +4618,8 @@ io.on('connection', (socket) => {
   socket.on('chat:send', (msg:ChatMessageEntry, campaignId:string, ack:(error:string|null)=>void) => {
     if(typeof ack!=='function')return;
     const member=connectedPlayers.get(socket.id);
-    if(!member||campaignId!==campaignState.id)return ack('A mesa mudou. Confira o destinatário.');
+    if(!member||member.inLobby||campaignId!==campaignState.id)return ack('A mesa mudou. Confira o destinatário.');
+    if(campaignState.chatLog?.some(m=>m.id===msg?.id&&m.senderPlayerId===member.playerId))return ack(null);
     const gm=isSocketGm(socket.id);
     const text=typeof msg?.text==='string'?msg.text.trim():'';
     const imageUrl=typeof msg?.imageUrl==='string'?msg.imageUrl.trim():undefined;

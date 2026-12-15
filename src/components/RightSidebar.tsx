@@ -962,6 +962,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                     <RollFaces reuse={reuse} entry={entry} title={maskHiddenNamesInText(entry.title,role,campaign)}/>
                     {entry.damageTotal &&
                       entry.damageTotal > 0 &&
+                      entry.hitStatus !== 'miss' &&
                       entry.targetTokenId &&
                       role === 'gm' && (
                         <div

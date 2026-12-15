@@ -74,8 +74,30 @@ test('correcting an earlier hit respects a later death and clears death saves fo
   }
 });
 
-import {impactMap} from '../src/shared/impactTarget';
+import {impactMap,recordedImpact} from '../src/shared/impactTarget';
 import {impactInitiative} from '../src/shared/impactInitiative';
+
+test('manual damage is bound to the original miniature, even when another map uses its id',()=>{
+  const state=scenario('damage');
+  const origin=state.maps[0],target=origin.tokens[0];
+  state.maps[1].tokens=[tokenFixture(target.id,{hp:9})];
+  state.activeMapId=state.maps[1].id;
+  const roll:typeof state.rollLog[number]={id:'hit',title:'Ataque',total:18,formula:'1d20',individualRolls:[],
+    timestamp:'12:00',rollerName:'Lua',rollerRole:'gm',details:'',isSecret:false,
+    targetTokenId:target.id,damageType:'Fogo',damageTotal:7,hitStatus:'hit'};
+  state.rollLog=[roll];
+  const impact=(amount=7)=>recordedImpact(state,roll.id,target.id,amount,false);
+  assert.equal(impact(),undefined);
+  roll.impactOrigin={mapId:origin.id,type:target.type,referenceId:target.referenceId};
+  assert.deepEqual(impact(),{mapId:origin.id,damageType:'Fogo'});
+  assert.deepEqual(impact(3),impact());
+  assert.equal(impact(4),undefined);
+  assert.equal(recordedImpact(state,roll.id,target.id,7,true),undefined);
+  target.referenceId='replacement';
+  assert.equal(impact(),undefined);
+  origin.tokens=[];
+  assert.equal(impact(),undefined);
+});
 
 test('ambiguous old history and missing origins do not modify a copied creature',()=>{
   const state=scenario('damage');

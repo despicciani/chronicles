@@ -48,7 +48,9 @@ test('recent local rolls survive a same-campaign update, while an explicit clear
   current.rollLog = [{ id: 'local' } as CampaignRoll, { id: 'shared' } as CampaignRoll];
   const remote = structuredClone(current);
   remote.rollLog = [{ id: 'shared', total: 20 } as CampaignRoll];
-  const next = reconcileCampaignSnapshot(remote, current, new Set());
+  const confirmed = reconcileCampaignSnapshot(remote, current, new Set());
+  assert.deepEqual(confirmed.rollLog.map(r => r.id), ['shared']);
+  const next = reconcileCampaignSnapshot(remote, current, new Set(), new Set(['local']));
   assert.deepEqual(next.rollLog.map((roll) => roll.id), ['local', 'shared']);
   assert.equal(next.rollLog[1].total, 20);
   remote.rollLog = [];

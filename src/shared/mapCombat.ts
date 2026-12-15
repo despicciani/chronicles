@@ -50,7 +50,8 @@ export function switchCombatMap(previous: CampaignState, next: CampaignState): C
 
 /** A snapshot sent before a spawn cannot know about the new token or its initiative entry. */
 export interface CombatPatchBase {
-  keepRolls?:boolean;
+  combatLogAdded?: string[];
+  combatLogCleared?: string[];
   vitalityRevision?: number;
   editedNpcManaIds?: string[];
   compendiumChanged?: boolean;
