@@ -322,6 +322,9 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
       if (!def || inventoryCategory(def) !== 'Arma' || !def.attackFormula) return [];
       return [def];
     });
+  const isAimingAbility=(ab:{id:string;name:string})=>Boolean(pendingAttackChoice &&
+    !pendingAttackChoice.isWeaponAttack && !pendingAttackChoice.chargedInventoryEntryId &&
+    (pendingAttackChoice.sourceAbilityId ? pendingAttackChoice.sourceAbilityId===ab.id : pendingAttackChoice.actionTitle===ab.name));
   const quickAbilities = (hero?.customAbilities || []).filter((a) => a.actionType !== 'Passiva');
   const passiveCustomAbilities = (hero?.customAbilities || []).filter(
     (a) => a.actionType === 'Passiva',
@@ -1725,7 +1728,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                   const isSkillSel = Boolean(
                                     pendingAttackChoice &&
                                       pendingAttackChoice.attackerCharacterId === ch.id &&
-                                      pendingAttackChoice.actionTitle === ab.name
+                                      isAimingAbility(ab)
                                   );
                                   return (
                                     <button
@@ -1775,7 +1778,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                 const isSkillSel = Boolean(
                                   pendingAttackChoice &&
                                     pendingAttackChoice.attackerCharacterId === ch.id &&
-                                    pendingAttackChoice.actionTitle === ab.name
+                                    isAimingAbility(ab)
                                 );
                                 return (
                                   <button
@@ -2757,7 +2760,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                     const isSel = Boolean(
                                       pendingAttackChoice &&
                                         pendingAttackChoice.attackerCharacterId === gmInspectedChar.id &&
-                                        pendingAttackChoice.actionTitle === ab.name
+                                        isAimingAbility(ab)
                                     );
                                     return (
                                       <button
@@ -2767,6 +2770,8 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                           setShowGmActions(false);
                                           rollCharacterAction({
                                             characterId: gmInspectedChar.id,
+                                            sourceAbilityId: ab.id,
+                                            costResourceId: ab.costResourceId,
                                             title: ab.name,
                                             attackFormula: ab.attackFormula,
                                             damageFormula: ab.damageFormula,
@@ -2804,7 +2809,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                     const isSel = Boolean(
                                       pendingAttackChoice &&
                                         pendingAttackChoice.attackerCharacterId === gmInspectedChar.id &&
-                                        pendingAttackChoice.actionTitle === ab.name
+                                        isAimingAbility(ab)
                                     );
                                     return (
                                       <button
@@ -3483,7 +3488,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   const isSel = Boolean(
                     pendingAttackChoice &&
                       pendingAttackChoice.attackerCharacterId === hero.id &&
-                      pendingAttackChoice.actionTitle === ab.name
+                      isAimingAbility(ab)
                   );
                   const hitDamage = abilityDamagePreview(ab, stats, hero);
                   return {
@@ -3506,6 +3511,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                       rollCharacterAction({
                         characterId: hero.id,
                         title: ab.name,
+                        sourceAbilityId: ab.id,
                         attackFormula: ab.attackFormula,
                         damageFormula: ab.damageFormula,
                         damageType: ab.damageType,
@@ -3529,7 +3535,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   const isSel = Boolean(
                     pendingAttackChoice &&
                       pendingAttackChoice.attackerCharacterId === hero.id &&
-                      pendingAttackChoice.actionTitle === ab.name
+                      isAimingAbility(ab)
                   );
                   const hitDamage = abilityDamagePreview(ab, stats, hero);
                   return {
@@ -3591,7 +3597,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                   const isSel = Boolean(
                     pendingAttackChoice &&
                       pendingAttackChoice.attackerCharacterId === hero.id &&
-                      pendingAttackChoice.actionTitle === ab.name
+                      isAimingAbility(ab)
                   );
                   const hitDamage = abilityDamagePreview(ab, stats, hero);
                   const remUses=getAbilityUsesRemaining(hero,ab);

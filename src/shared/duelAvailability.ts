@@ -52,7 +52,10 @@ export function duelUnavailable(c: CampaignState, d: CombatDuelState): string | 
       const charge=itemCharges(def,item);
       if(charge.maxCharges>0&&charge.chargesRemaining<=0)return 'Item sem cargas disponíveis.';
     }
-    const ability = hero.customAbilities.find(a => a.id === d.cost?.abilityId) || c.compendium.abilities.find(a => a.id === d.cost?.abilityId);
+    const ability = c.compendium.abilities.find(a => a.id === d.cost?.abilityId);
+    if ((d.cost?.abilityId && !ability) ||
+        (d.cost?.personalAbilityId && !hero.customAbilities.some(a=>a.id===d.cost?.personalAbilityId)))
+      return 'A habilidade foi removida. Selecione outra técnica.';
     const uses = checkAbilityUsesRemaining(hero, ability);
     if (!uses.ok) return uses.error;
     if (d.weaponItemId && weaponAccess(hero, d.weaponItemId, c.compendium).blocked) return 'Arma indisponível.';

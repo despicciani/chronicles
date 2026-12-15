@@ -1042,6 +1042,7 @@ export interface OpportunityAttackPrompt {
 }
 
 export interface DuelCost {
+  personalAbilityId?: string;
   openedTurn?: string;
   mapId?: string;
   combatantId?: string;

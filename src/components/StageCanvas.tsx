@@ -1,3 +1,4 @@
+import {abilitySource} from '../shared/abilitySource';
 import {visitCombatMap} from '../shared/mapCombat';
 import {seesInitiative} from '../shared/initiativeVisibility';
 import {canStrikeInMelee,rangedAttack} from '../shared/attackRange';
@@ -2437,10 +2438,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   const markedTokens = activeMap.tokens.filter(t => opportunityReactors.has(t.id));
   const casterHero = pendingAttackChoice?.attackerCharacterId
     ? campaign.characters.find(c => c.id === pendingAttackChoice.attackerCharacterId) : undefined;
-  const aimingAbility = pendingAttackChoice && (
-    casterHero?.customAbilities?.find(ab => ab.name === pendingAttackChoice.actionTitle) ||
-    campaign.compendium.abilities.find(ab => ab.name === pendingAttackChoice.actionTitle)
-  );
+  const aimingAbility = pendingAttackChoice && abilitySource(campaign,casterHero,pendingAttackChoice).ability;
   const aimingHeal = pendingAttackChoice?.damageType?.toLowerCase() === 'cura';
   const areaTargets = new Map<string, string>();
   const exposed = new Map<string, string>();

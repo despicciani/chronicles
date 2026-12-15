@@ -12,6 +12,7 @@ import {spotMarkers} from '../shared/spotMarkers';
 import {disarm,type TrapResult} from '../shared/traps';
 import {operateDoor,type DoorResult} from '../shared/door';
 import {takeTreasure,treasureContents,type TreasureReply} from '../shared/collectTreasure';
+import {abilitySource} from '../shared/abilitySource';
 import { duelParticipantsChanged, duelUnavailable } from '../shared/duelAvailability';
 import { claimLoot, type LootClaim } from '../shared/lootClaims';
 import {matchingHero} from '../shared/heroSeat';
@@ -2630,6 +2631,9 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (
         pendingAttackRef.current &&
         pendingAttackRef.current.actionTitle === title &&
+        (!sourceAbilityId || pendingAttackRef.current.sourceAbilityId === sourceAbilityId) &&
+        pendingAttackRef.current.chargedInventoryEntryId === chargedInventoryEntryId &&
+        pendingAttackRef.current.weaponItemId === weaponItemId &&
         pendingAttackRef.current.attackerCharacterId === characterId
       ) {
         setPendingAttackChoice(null);
@@ -2643,13 +2647,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (access.blocked) { showTacticalAlert(access.blocked); return; }
 
       // Guarantee Bonus/Reaction/Free abilities NEVER accidentally spend a Standard Action
-      const titleKey = normalizeAbilityKey(title);
-      const matchedAbilityForCost =
-        (chargedInventoryEntryId&&sourceAbilityId?campaignRef.current.compendium.abilities.find(a=>a.id===sourceAbilityId):undefined) ||
-        char.customAbilities?.find((ab) => !isWeaponAttack && normalizeAbilityKey(ab.name) === titleKey) ||
-        campaignRef.current.compendium.abilities.find(
-          (ab) => !isWeaponAttack && normalizeAbilityKey(ab.name) === titleKey
-        );
+      const {definition:matchingAbilityForAoe,personal:matchingCustomAb,ability:matchedAbilityForCost} =
+        abilitySource(campaignRef.current,char,{actionTitle:title,sourceAbilityId,isWeaponAttack,chargedInventoryEntryId});
+      if(sourceAbilityId && !isWeaponAttack && !matchedAbilityForCost){
+        showTacticalAlert('A habilidade foi removida. Selecione outra técnica.');
+        return;
+      }
       const normalizedPassedCost = normalizeActionEconomyCost(actionCost);
       const effectiveActionCost: ActionEconomyCost =
         normalizedPassedCost !== 'Reação' && matchedAbilityForCost?.actionType
@@ -2767,12 +2770,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       }
 
-      const matchingAbilityForAoe = campaignRef.current.compendium.abilities.find(
-        (ab) => !isWeaponAttack && (sourceAbilityId ? ab.id===sourceAbilityId : ab.name.trim().toLowerCase() === title.trim().toLowerCase())
-      );
-      const matchingCustomAbEarly = char.customAbilities?.find(
-        (ab) => !isWeaponAttack && ab.name.trim().toLowerCase() === title.trim().toLowerCase()
-      );
       const usesCheck = checkAbilityUsesRemaining(char, matchingAbilityForAoe);
       if (!usesCheck.ok) {
         showTacticalAlert(usesCheck.error);
@@ -2780,7 +2777,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       const resolvedCostResId =
         costResourceId ||
-        matchingCustomAbEarly?.costResourceId ||
+        matchingCustomAb?.costResourceId ||
         matchingAbilityForAoe?.costResourceId ||
         'mp';
 
@@ -2791,9 +2788,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       const targetToken = activeMap?.tokens.find((t) => t.id === targetTokenId);
-      const matchingCustomAb = char.customAbilities?.find(
-        (ab) => !isWeaponAttack && ab.name.trim().toLowerCase() === title.trim().toLowerCase()
-      );
       const resolvedIsTeleport = Boolean(
         isTeleport ?? matchingAbilityForAoe?.isTeleport ?? matchingCustomAb?.isTeleport
       );
@@ -2881,7 +2875,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           saveSkillId,
           saveDcFormula,
           halfOnSuccess: matchingAbilityForAoe?.halfOnSuccess,
-          sourceAbilityId: matchingAbilityForAoe?.id,
+          sourceAbilityId: sourceAbilityId ?? matchingAbilityForAoe?.id,
           aoeShape: resolvedAoeShape,
           aoeSizeMeters: resolvedAoeSize,
           aoeColor: resolvedAoeColor,
@@ -5457,13 +5451,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       // 4. Action Economy Validation (always cross-check ability definition so Bonus abilities NEVER spend Standard Action!)
-      const matchingAbilityDef = currCampaign.compendium.abilities.find(ab=>!choice.isWeaponAttack &&
-        (choice.sourceAbilityId ? ab.id===choice.sourceAbilityId : normalizeAbilityKey(ab.name)===normalizeAbilityKey(choice.actionTitle)));
-      const matchedAbilityForDuelCost = matchingAbilityDef && choice.sourceAbilityId ? matchingAbilityDef :
-        char?.customAbilities?.find(
-          (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
-        ) ||
-        matchingAbilityDef;
+      const {definition:matchingAbilityDef,personal:matchedCustomUlt,ability:matchedAbilityForDuelCost} =
+        abilitySource(currCampaign,char,choice);
+      if(char && choice.sourceAbilityId && !choice.isWeaponAttack && !matchedAbilityForDuelCost){
+        setPendingAttackChoice(null);
+        showTacticalAlert('A habilidade foi removida. Selecione outra técnica.');
+        return;
+      }
       const rawPassedDuelCost = normalizeActionEconomyCost(choice.actionCost);
       const actionCost: ActionEconomyCost =
         rawPassedDuelCost !== 'Reação' && matchedAbilityForDuelCost?.actionType
@@ -5804,9 +5798,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (!conflict.proceed) return;
 
         const stats = char ? computeCharacterStats(char, currCampaign) : undefined;
-        const matchedCustomUlt = char?.customAbilities?.find(
-          (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
-        );
         const isUltAct = Boolean(
           choice.isUltimate ||
             choice.isDomainExpansion ||
@@ -6597,7 +6588,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         strikeScene: choice.strikeScene ?? matchingAbilityDef?.strikeScene,
         weaponItemId: choice.weaponItemId,
         cost: { aidRevision:attackerToken?.helpedNextAttack?(attackerToken.aidRevision??0):undefined,
-          mapId: activeMap?.id, combatantId: attackerCb?.id, abilityId: matchingAbilityDef?.id,
+          mapId: activeMap?.id, combatantId: attackerCb?.id, abilityId: matchingAbilityDef?.id, personalAbilityId: matchedCustomUlt?.id,
           effectsToClear: conflict.effectsToClear, trackedEntry, clearOverride: Boolean(tacticalMods.gmOverrideUsed),
           openedTurn: combat.active ? combat.round + '/' + combat.combatants[combat.currentTurnIndex]?.id : 'idle',
           offensive: !isSelfTarget && !isHealingAction, spell: Boolean(isSpellAction) },
@@ -8482,15 +8473,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const stats = char
         ? computeCharacterStats(char, curr)
         : computeSyntheticEntityStats(casterMonsterDef || casterNpcDef, curr);
-      const matchingAbilityDef = curr.compendium.abilities.find(ab=>!choice.isWeaponAttack &&
-        (choice.sourceAbilityId ? ab.id===choice.sourceAbilityId : normalizeAbilityKey(ab.name)===normalizeAbilityKey(choice.actionTitle)));
+      const {definition:matchingAbilityDef,personal:matchedCustomAoeUlt,ability:matchingAbilityForAoeCost} =
+        abilitySource(curr,char,choice);
+      if(char && choice.sourceAbilityId && !choice.isWeaponAttack && !skipCost && !matchingAbilityForAoeCost){
+        setPendingAttackChoice(null);
+        showTacticalAlert('A habilidade foi removida. Selecione outra técnica.');
+        return;
+      }
       if(choice.aoeTargetFilter===undefined && matchingAbilityDef?.aoeTargetFilter)
         choice={...choice,aoeTargetFilter:matchingAbilityDef.aoeTargetFilter};
-      const matchingAbilityForAoeCost =
-        char?.customAbilities?.find(
-          (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
-        ) ||
-        matchingAbilityDef;
       const rawAoeCost = normalizeActionEconomyCost(choice.actionCost);
       const actionCost: ActionEconomyCost =
         rawAoeCost !== 'Reação' && matchingAbilityForAoeCost?.actionType
@@ -9076,9 +9067,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const isAoeSpellCast = Boolean(
           matchingAbilityDef?.category === 'Magia' || (choice.costMp && choice.costMp > 0)
         );
-        const matchedCustomAoeUlt = char?.customAbilities?.find(
-          (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
-        );
         if (
           !skipCost &&
           (choice.isUltimate ||
@@ -9262,9 +9250,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       }
 
-      const matchingAbilityDef = curr.compendium.abilities.find(
-        (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
-      );
+      const {definition:matchingAbilityDef,personal:matchedCustomTpUlt}=abilitySource(curr,char,choice);
+      if(char && choice.sourceAbilityId && !choice.isWeaponAttack && !paidMapId && !matchingAbilityDef && !matchedCustomTpUlt){
+        setPendingAttackChoice(null);
+        showTacticalAlert('A habilidade foi removida. Selecione outra técnica.');
+        return;
+      }
       if (!paidMapId && char) {
         const usesCheck = checkAbilityUsesRemaining(char, matchingAbilityDef);
         if (!usesCheck.ok) {
@@ -9304,9 +9295,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       if (!paidMapId && casterTok.type === 'npc' && !await spendNpcMana(casterTok.referenceId, choice.costMp)) return;
       // D&D 5e Counterspell check on teleport spells (e.g. Passo Nebuloso, Porta Dimensional)
-      const matchedCustomTpUlt = char?.customAbilities?.find(
-        (ab) => !choice.isWeaponAttack && normalizeAbilityKey(ab.name) === normalizeAbilityKey(choice.actionTitle)
-      );
       if (!paidMapId && (
         choice.isUltimate ||
         choice.isDomainExpansion ||

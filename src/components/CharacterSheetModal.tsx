@@ -2436,6 +2436,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                             rollCharacterAction({
                               characterId: character.id,
                               title: ab.name,
+                              sourceAbilityId: ab.id,
                               attackFormula: ab.attackFormula,
                               damageFormula: ab.damageFormula,
                               damageType: ab.damageType,

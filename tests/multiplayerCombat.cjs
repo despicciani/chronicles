@@ -126,6 +126,42 @@ app.whenReady().then(async () => {
     c.combat={active:true,currentTurnIndex:0,round:1,combatants:m.tokens.map((t,i)=>({...t,id:'cb'+i,tokenId:t.id,effects:[],initiative:20-i,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))};return c;
   })`);
   await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
+  if(process.argv.includes('--ability-source')){
+    const both=async(expr,label)=>Promise.all([gm,player].map(c=>until(()=>c.run(expr),label)));
+    await gm.run(`{const shared={name:'Eco',range:'18m',attackFormula:'1d20+3',damageFormula:'1d6',costMp:1};
+      table.updateCampaign(c=>({...c,compendium:{...c.compendium,abilities:[...c.compendium.abilities,{...shared,id:'eco-book',actionType:'Bônus',maxUsesPerRest:1}]},
+        characters:c.characters.map((h,i)=>i?{...h,customAbilities:[]}:{...h,customAbilities:[{...shared,id:'eco-local',actionType:'Padrão',costResourceId:'hp'}]})}))}`);
+    await both("table.campaign.characters[0].customAbilities[0]?.id==='eco-local'",'homonyms');
+    const choose=id=>player.run("table.rollCharacterAction({characterId:table.campaign.characters[0].id,title:'Eco',sourceAbilityId:'"+id+"',range:'18m',attackFormula:'1d20+3',damageFormula:'1d6',damageType:'Fogo',costMp:1})");
+    const details='[table.pendingAttackChoice.sourceAbilityId,table.pendingAttackChoice.actionCost,table.pendingAttackChoice.costResourceId]';
+    await choose('eco-book');
+    await until(()=>player.run("!!table.pendingAttackChoice"),'compendium targeting');
+    assert.deepEqual(await player.run(details),['eco-book','Bônus','mp']);
+    await choose('eco-local');
+    await until(()=>player.run("table.pendingAttackChoice?.sourceAbilityId==='eco-local'"),'switch by id');
+    assert.deepEqual(await player.run(details),['eco-local','Padrão','hp']);
+    await choose('eco-book');
+    await until(()=>player.run("table.pendingAttackChoice?.sourceAbilityId==='eco-book'"),'back to compendium');
+    await player.run("table.startCombatDuel(table.pendingAttackChoice,table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[1])");
+    await both("table.activeDuel?.phase==='ready-attack'",'ready');
+    await player.run("table.rollDuelAttack()");
+    await both("table.campaign.characters[0].abilityUsesRemaining?.['eco-book']===0",'charged one use');
+    for(const c of [gm,player])assert.deepEqual(await c.run("[table.campaign.characters[0].mp,table.campaign.combat.combatants[0].actionsRemaining,table.campaign.combat.combatants[0].bonusActionAvailable]"),[5,1,false]);
+    await gm.run('table.dismissDuel()');
+    await both('!table.activeDuel','closed');
+    await choose('eco-local');
+    await until(()=>player.run("table.pendingAttackChoice?.sourceAbilityId==='eco-local'"),'personal still available');
+    await player.run("table.startCombatDuel(table.pendingAttackChoice,table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[1])");
+    await both("table.activeDuel?.phase==='ready-attack' && table.activeDuel.cost?.personalAbilityId==='eco-local'",'personal ready');
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map(h=>({...h,customAbilities:[]}))}))");
+    await both("!table.campaign.characters[0].customAbilities.length",'deleted');
+    await player.run("table.rollDuelAttack()");
+    await until(()=>player.run("table.tacticalAlert?.message?.includes('removida')"),'removed technique blocked');
+    for(const c of [gm,player])assert.deepEqual(await c.run("[table.campaign.characters[0].mp,table.campaign.combat.combatants[0].actionsRemaining,table.activeDuel.phase]"),[5,1,'ready-attack']);
+    console.log('PASS removed skill blocked before spending');
+    console.log('PASS same name, separate costs, action, selection and rest limit');
+    return;
+  }
   if(process.argv.includes('--charge-race')){
     const both=async(expr,label)=>Promise.all([gm,player].map(c=>until(()=>c.run(expr),label)));
     await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,items:[...c.compendium.items,{id:'flask',type:'Item Mágico',name:'Elixir',maxCharges:1,rechargeType:'consumable',grantedAbilityId:'bolt',description:'',valueGold:1,weight:1}],abilities:[...c.compendium.abilities,{id:'bolt',name:'Disparo',costMp:0,actionType:'Padrão',range:'18m',attackFormula:'1d20+3',damageFormula:'1d6'}]},characters:c.characters.map((h,i)=>i?{...h,customAbilities:[]}:{...h,inventory:[{id:'pool',quantity:3,itemId:'flask',equipped:false,chargesRemaining:1}]})}))");

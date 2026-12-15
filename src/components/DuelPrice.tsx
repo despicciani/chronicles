@@ -32,7 +32,7 @@ export function DuelPrice({campaign:c,duel:d}:{campaign:CampaignState;duel:Comba
   const item=entry&&c.compendium.items.find(i=>i.id===entry.itemId);
   const charge=item&&entry?itemCharges(item,entry):undefined;
   const last=charge?.chargesRemaining===1&&item?.rechargeType==='consumable';
-  const technique=hero?.customAbilities.find(a=>a.id===d.cost?.abilityId)||c.compendium.abilities.find(a=>a.id===d.cost?.abilityId);
+  const technique=c.compendium.abilities.find(a=>a.id===d.cost?.abilityId);
   const uses=hero?getAbilityUsesRemaining(hero,technique):null;
   const showPool=amount>0&&current!==undefined;
   if(!action&&!showPool&&!item&&uses===null)return null;
