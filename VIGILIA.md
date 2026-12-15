@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 191 · Salvaguardas durante uma desconexão
+
+A mesa resolve o teste de área ou armadilha, o dano e as condições a partir do mesmo resultado. Se a conexão cair antes de o resultado chegar ao servidor, o alvo continua pendente com os mesmos PV. O mestre pode retomar o teste. Se o resultado já chegou, a reconexão recupera o dado e os PV correspondentes.
+
+Uma falha com Inspiração aguarda a decisão. Os resultados de outros alvos continuam na fila e a Crônica registra cada impacto uma vez.
+
 ## Vigília 190 · Quedas simultâneas
 
 Trocar ou remover uma miniatura fecha os dados da queda antiga e libera a próxima da fila. O servidor resolve a rolagem e o dano juntos. A mesa mantém o resultado se a conexão cair depois que o pedido chegar ao mestre. Dois cliques na mesma queda geram uma única rolagem.

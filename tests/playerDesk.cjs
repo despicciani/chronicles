@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.190').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.191').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -98,7 +98,7 @@ app.whenReady().then(async () => {
     b.customAbilities=[{id:'counterspell',name:'Contramágica',actionType:'Reação',costMp:3}];
     const m=c.maps.find(x=>x.id===c.activeMapId);
     m.terrainCells={}; m.wallMeta={}; m.gmMarkers=[];m.tokens=[a,b].map((h,i)=>({id:'t'+i,referenceId:h.id,type:'character',name:h.name,x:2+i,y:2,hp:h.hp,maxHp:h.hp,size:1,faction:i?'enemy':'ally',color:'#fff',activeConditionIds:[]}));
-    if(${process.argv.includes('--foe')}){
+    if(${process.argv.includes('--foe')||process.argv.includes('--legend')}){
       Object.assign(m.tokens[1],{referenceId:'mon-esqueleto',name:'Esqueleto Guardião',type:'monster',hp:22,maxHp:22,defense:15,isHidden:false});
       c.compendium.monsters.find(m=>m.id==='mon-esqueleto').strikeFoe='dragon';
       m.darknessEnabled=false;m.fogEnabled=false;

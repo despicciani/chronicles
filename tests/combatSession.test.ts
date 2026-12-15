@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expireTokenConditions } from '../src/shared/flight';
 import { combatOnMap, preserveNewCombatants, switchCombatMap } from '../src/shared/mapCombat';
+import { settleSaveTarget,trackSaveConditions } from '../src/shared/tacticalSaves';
 import { SavePromptQueue, upsertSaveHistory } from '../src/shared/savePromptQueue';
 import { buildCombatInitiative } from '../src/shared/combatInitiative';
 import { computeCharacterStats, isTokenInsideAoE, resolveViewedMapId, syncCampaignDerivedCharacterStats } from '../src/shared/rulesEngine';
@@ -41,6 +42,38 @@ test('timed flight lands safely and concentration lasts until the last target lo
   assert.equal(syncCampaignDerivedCharacterStats(last, first).characters[0].concentratingSpell, null);
   const levitation = { ...camp.compendium.conditions[0], id:'lev', name:'Levitação' };
   assert.equal(expireTokenConditions({ ...flyer, activeConditionIds:[id,'lev'] }, [id], [levitation]).elevationMeters, 12);
+});
+
+test('a save commits its original damage once and refuses obsolete inspiration rolls',()=>{
+  const p:TacticalSavePrompt={id:'spell',kind:'aoe',title:'Chamas',dc:15,saveLabel:'Reflexos',saveSkillId:'reflexos',
+    rolledRawDamage:7,halfOnSuccess:true,targets:[{type:'character',tokenId:'a',characterId:'hero',name:'A',color:'#fff',
+      status:'pending',damageToApply:7}]};
+  const [t]=p.targets;
+  const die={...t,d20:1,total:18,damageToApply:2,status:'passed' as const,applied:true};
+  assert.equal(settleSaveTarget(p,t,die,false,false),undefined);
+  assert.equal(settleSaveTarget(p,t,{...die,tokenId:'b'},true,false),undefined);
+  const held=settleSaveTarget(p,t,die,true,true)!;
+  assert.deepEqual([held.status,held.applied,held.damageToApply],['failed',false,7]);
+  assert.equal(settleSaveTarget(p,held,die,false,true),undefined);
+  const accepted=settleSaveTarget(p,held,die,true,true)!;
+  assert.deepEqual([accepted.status,accepted.applied,accepted.damageToApply],['failed',true,7]);
+  assert.equal(settleSaveTarget(p,accepted,die,true,true),undefined);
+  const next={...t,inspirationHistory:[18]};
+  assert.equal(settleSaveTarget(p,next,die,true,false),undefined);
+  const success=settleSaveTarget(p,next,{...die,d20:20,total:10,inspirationHistory:[18]},true,false)!;
+  assert.deepEqual([success.status,success.applied,success.damageToApply],['passed',true,3]);
+});
+
+test('tracked area conditions retain earlier targets and skip unresolved saves',()=>{
+  const c=campaignFixture();
+  const p:TacticalSavePrompt={id:'spell',kind:'aoe',title:'Bruma',dc:15,saveLabel:'Vontade',saveSkillId:'vontade',
+    requiresConcentration:true,casterCharacterId:c.characters[0].id,applyConditionId:'cond-cego',
+    targets:['a','b','c'].map(id=>({type:'character',tokenId:id,characterId:'hero-'+id,name:id,color:'#fff',
+      status:'failed',applied:id!=='b',damageToApply:0}))};
+  const state=trackSaveConditions(trackSaveConditions(c,p,p.targets.slice(0,2)),p,p.targets.slice(1));
+  const effect=state.characters[0].activeTrackedEffects?.find(e=>e.abilityKey==='bruma');
+  assert.deepEqual(effect?.targetTokenIds,['a','c']);
+  assert.deepEqual(effect?.targetCharacterIds,['hero-a','hero-c']);
 });
 
 test('area queue preserves resolved results and movement, drops replaced targets and releases concentration',()=>{

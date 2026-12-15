@@ -49,10 +49,11 @@ import {computeDarknessLitCells} from '../src/shared/mapLighting';
 import {resolveViewedMapId} from '../src/shared/rulesEngine';
 import {inspireDuel} from '../src/shared/duelInspiration';
 import {inspireSave} from '../src/shared/saveInspiration';
-import { resolveLegendaryResistance, saveController } from '../src/shared/tacticalSaves';
+import { clearSavedCondition } from '../src/shared/endTurnTests';
+import { legendarySaveSnapshot, isAreaSave, settleSaveTarget, trackSaveConditions, waitsForInspiration, resolveLegendaryResistance, saveController } from '../src/shared/tacticalSaves';
 import { mergeEditedValue, mergeSheetChanges } from '../src/shared/sheetPatch';
 import { preserveNewCombatants, switchCombatMap, type CombatPatchBase } from '../src/shared/mapCombat';
-import { SavePromptQueue, saveHistoryEntry, upsertSaveHistory, type SavePromptChange } from '../src/shared/savePromptQueue';
+import { SavePromptQueue, originalTarget, saveHistoryEntry, upsertSaveHistory, type SavePromptChange } from '../src/shared/savePromptQueue';
 import { criticalCinematic } from '../src/shared/criticalCinematic';
 import { transferParcel, VAULT_ID, vaultStock, type Parcel } from '../src/shared/parcel';
 import {resolveCamp} from '../src/shared/campRest';
@@ -2733,7 +2734,7 @@ io.on('connection', (socket) => {
     }
   );
 
-  socket.on('roll:send', (entry: RollLogEntry, casterId?: string, campaignId?: string) => {
+  function publishRoll(entry:RollLogEntry,casterId?:string,campaignId?:string){
     try {
       const player = connectedPlayers.get(socket.id);
       if (!entry?.id || !player || player.inLobby || campaignId !== campaignState.id ||
@@ -2780,7 +2781,8 @@ io.on('connection', (socket) => {
     } catch (err) {
       console.error('[SERVER] Erro em roll:send:', err);
     }
-  });
+  }
+  socket.on('roll:send',publishRoll);
 
   const applyCombatDamage = (payload: CombatDamagePayload, duelRoll?: CombatLogEntry['duelRoll'], confirmedRoll?: RollLogEntry) => {
       try {
@@ -3377,12 +3379,8 @@ io.on('connection', (socket) => {
   socket.on('combat:apply-damage', payload => {
     const member = connectedPlayers.get(socket.id);
     if (!member || member.inLobby || payload?.campaignId !== campaignState.id) return;
-    if (typeof payload.duelImpactId==='string' && payload.duelImpactId.startsWith('save:') &&
-        (payload.duelImpactId!=='save:'+payload.eventId+':'+payload.targetTokenId ||
-         !tacticalSaveQueue.acceptsImpact(campaignState,payload.eventId,payload.targetTokenId,payload.mapId))) {
-      socket.emit('save-prompt:updated',tacticalSaveQueue.current);
-      return;
-    }
+    // Save impacts are committed only with their target's verdict.
+    if(typeof payload.duelImpactId==='string' && payload.duelImpactId.startsWith('save:'))return;
     if (payload.rollId) {
       const recorded = recordedImpact(campaignState,payload.rollId,payload.targetTokenId,payload.amount,!!payload.isHeal);
       if (!recorded || !isSocketGm(socket.id)) {
@@ -4708,13 +4706,77 @@ io.on('connection', (socket) => {
       (!absentOnly || (isSocketGm(socket.id) && !saveController(campaignState.characters.find(h=>h.id===t.characterId),players))) &&
       ids.includes(t.tokenId) && t.status === 'pending' &&
       !pendingSaveClaims.has(id + '/' + t.tokenId) && (isSocketGm(socket.id) || (hero && t.characterId === hero)));
-    for (const target of allowed) pendingSaveClaims.set(id + '/' + target.tokenId, socket.id);
+    for (const target of allowed){
+      const key=id+'/'+target.tokenId;
+      pendingSaveClaims.set(key,socket.id);
+      setTimeout(()=>{
+        if(pendingSaveClaims.get(key)===socket.id && tacticalSaveQueue.current?.id===id &&
+          tacticalSaveQueue.current.targets.includes(target))pendingSaveClaims.delete(key);
+      },12000).unref();
+    }
     reply(allowed.map(t => t.tokenId));
   });
-  socket.on('save-prompt:update', (prompt: TacticalSavePrompt | null, change?: SavePromptChange) => {
+  function applyAreaResults(p:TacticalSavePrompt,results:TacticalSavePrompt['targets']){
+    const passed=results.filter(t=>t.applied && t.status==='passed');
+    if(p.removeConditionOnPassId && passed.length){
+      campaignState=syncCampaignDerivedCharacterStats(clearSavedCondition(campaignState,p.removeConditionOnPassId,passed),campaignState);
+    }
+    for(const t of results){
+      if(!t.applied || t.status==='pending')continue;
+      const applyConditionId=t.status==='failed'?p.applyConditionId:undefined;
+      if(!applyConditionId && !t.damageToApply)continue;
+      const impact='save:'+p.id+':'+t.tokenId;
+      if(appliedDuelImpacts.has(impact))continue;
+      applyCombatDamage({mapId:p.mapId,targetTokenId:t.tokenId,amount:t.damageToApply,damageType:p.damageType,
+        sourceTokenId:p.casterTokenId,sourceCharacterId:p.casterCharacterId,applyConditionId,
+        conditionDurationRounds:p.conditionDurationRounds,eventId:p.id,duelImpactId:impact,killerName:p.casterName});
+      if(t.damageToApply && appliedDuelImpacts.has(impact))io.emit('vfx:slash',{tokenId:t.tokenId,kind:'hit'});
+    }
+    campaignState=trackSaveConditions(campaignState,p,results);
+  }
+
+  socket.on('save-prompt:update', (prompt: TacticalSavePrompt | null, change?: SavePromptChange, die?:RollLogEntry) => {
     const active=tacticalSaveQueue.current;
     const previousId = active?.id;
     if (!prompt && change?.previousId !== previousId) return;
+    let receipt:RollLogEntry|undefined;
+    if(prompt && active?.id===prompt.id && isAreaSave(active)){
+      const player=connectedPlayers.get(socket.id);
+      if(!player||player.inLobby)return;
+      const changed:TacticalSavePrompt['targets']=[];
+      for(const target of active.targets){
+        if(!change?.changedTargets?.includes(target.tokenId))continue;
+        const incoming=prompt.targets.find(t=>t.tokenId===target.tokenId);
+        const claim=pendingSaveClaims.get(active.id+'/'+target.tokenId);
+        if(!incoming || (claim && claim!==socket.id) ||
+          (!isSocketGm(socket.id)&&(!player.characterId||player.characterId!==target.characterId)) ||
+          !tacticalSaveQueue.acceptsImpact(campaignState,active.id,target.tokenId,active.mapId))continue;
+        const hero=campaignState.characters.find(h=>h.id===target.characterId);
+        const settled=settleSaveTarget(active,target,incoming,claim===socket.id,waitsForInspiration(false,hero));
+        if(!settled)continue;
+        const token=impactMap(campaignState,target.tokenId,active.mapId)?.tokens.find(t=>t.id===target.tokenId);
+        if(token?.isBoss)Object.assign(settled,legendarySaveSnapshot(campaignState,token,active.damageType));
+        changed.push(settled);
+        if(die && target.status==='pending' && die.d20Natural===settled.d20 && die.total===settled.total){
+          receipt={...die,id:'save-die-'+active.id+'-'+target.tokenId+'-'+(target.inspirationHistory?.length??0),
+            timestamp:new Date().toLocaleTimeString('pt-BR'),rollerPlayerId:player.playerId,
+            difficulty:active.dc,checkPassed:settled.status==='passed',saveDecision:settled.applied?undefined:
+              {promptId:active.id,tokenId:target.tokenId}};
+        }
+      }
+      if(!changed.length)return void socket.emit('save-prompt:updated',active);
+      applyAreaResults(active,changed);
+      prompt={...active,targets:changed};
+      change={changedTargets:changed.map(t=>t.tokenId)};
+    }else if(prompt && isAreaSave(prompt)){
+      // Creatures roll on cast. They share the same commit as the initial prompt.
+      if(tacticalSaveQueue.knows(prompt.id))return void socket.emit('save-prompt:updated',active);
+      const cast=prompt;
+      const targets=cast.targets.filter(t=>originalTarget(campaignState,cast,t));
+      if(!targets.length)return void socket.emit('save-prompt:updated',active);
+      prompt={...cast,targets};
+      applyAreaResults(prompt,targets.filter(t=>t.type!=='character'));
+    }
     // A damage check belongs to the cast that took the hit. Commit its
     // verdict and focus change in a single server turn, before publishing.
     if(active?.kind==='concentration' && active.focusCheck && (!prompt || prompt.id===active.id)){
@@ -4764,6 +4826,7 @@ io.on('connection', (socket) => {
     }
     if (prompt) for (const t of prompt.targets) if (t.status !== 'pending' && pendingSaveClaims.get(prompt.id + '/' + t.tokenId) === socket.id) pendingSaveClaims.delete(prompt.id + '/' + t.tokenId);
     io.emit('save-prompt:updated', tacticalSaveQueue.update(prompt, change, showSaveStrike, recordSaveResults));
+    if(receipt)publishRoll(receipt,undefined,campaignState.id);
   });
 
   // RP Chat & Private Whispers (/w) — supports text, images, or both

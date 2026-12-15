@@ -6,7 +6,7 @@ export interface SavePromptChange {
   changedTargets?: string[];
 }
 
-function originalTarget(c:CampaignState,p:TacticalSavePrompt,t:TacticalSaveTargetEntry){
+export function originalTarget(c:CampaignState,p:TacticalSavePrompt,t:TacticalSaveTargetEntry){
   const token=impactMap(c,t.tokenId,p.mapId)?.tokens.find(row=>row.id===t.tokenId);
   const ref=t.originalReferenceId??t.characterId;
   return !!token && token.type===t.type && (ref===undefined || token.referenceId===ref);
@@ -17,6 +17,8 @@ export class SavePromptQueue {
   private items: TacticalSavePrompt[] = [];
   private closed = new Set<string>();
   get current() { return this.items[0] ?? null; }
+
+  knows(id:string){return this.closed.has(id)||this.items.some(item=>item.id===id);}
 
   acceptsImpact(c:CampaignState,id:string,tokenId:string,mapId?:string){
     const p=this.items.find(item=>item.id===id);

@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.190').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.191').then(r=>r.ok).catch(()=>false),'server');
   const networkProbe = process.argv.includes('--directory') ? `
     import {TopHeader} from './src/components/TopHeader';
     import {PromptDialogHost} from './src/components/PromptDialog';
@@ -56,6 +56,17 @@ app.whenReady().then(async () => {
     const run=code=>w.webContents.executeJavaScript(code).catch(error=>{throw new Error(code,{cause:error});});
     await run("localStorage.setItem('rpg_role',"+JSON.stringify(role)+"); localStorage.setItem('rpg_player_id',"+JSON.stringify(id)+")");
     if(remembered)await run("localStorage.setItem('rpg_server_url',"+JSON.stringify(remembered)+")");
+    if(process.argv.includes('--drop-save') && role==='player')await run(`window.WebSocket=class extends WebSocket {
+      send(data){
+        if(window.dropSave && typeof data==='string' && data.includes('save-prompt:update')){
+          if(window.afterVerdict)super.send(data);
+          this.close();
+          window.lostSave=this.readyState>=2;
+          return;
+        }
+        super.send(data);
+      }
+    };void 0`);
     if(process.argv.includes('--drop-fall') && role==='player')await run(`window.WebSocket=class extends WebSocket {
       send(data){
         if(typeof data==='string' && data.includes('fall:claim')){
@@ -250,6 +261,37 @@ app.whenReady().then(async () => {
       assert.equal(await guest.run('table.myCharacter.id'),await gm.run('table.campaign.characters[0].id'));
       console.log('PASS stale address ignored, slow join cancelled, same hero on both returns');
     } finally {stale.closeAllConnections();stale.close();}
+    return;
+  }
+  if(process.argv.includes('--drop-save')){
+    const after=process.argv.includes('--after-verdict');
+    const hp=await gm.run('table.campaign.characters[0].hp');
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map(h=>({...h,inspirationPoints:0,hasInspiration:false} ))}))");
+    await gm.run("table.startTacticalSavePrompt({kind:'aoe',title:'Tempestade',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:15,damageType:'Fogo',damageFormula:'6',halfOnSuccess:true,applyConditionId:'cond-caido',tokens:table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.slice(0,1)})");
+    await until(()=>player.run("table.activeSavePrompt?.title==='Tempestade'"),'area ready');
+    const id=await player.run('table.activeSavePrompt.id');
+    await player.run("table.rollSavePromptTarget('t0')");
+    await until(()=>player.run("!!table.pendingManualRoll"),'open');
+    await player.run("window.dropSave=true;window.afterVerdict="+after+";Math.random=()=>0;table.executeManualRoll('normal');void 0");
+    await until(()=>player.run("window.lostSave"),'socket closed');
+    player.w.destroy();
+    await wait(300);
+    if(!after){
+      assert.equal(await gm.run("table.activeSavePrompt.targets[0].status"),'pending');
+      assert.equal(await gm.run("table.campaign.characters[0].hp"),hp,'damage before verdict');
+      assert.equal(await gm.run("table.campaign.characters[0].activeConditionIds.includes('cond-caido')"),false);
+      await gm.run("Math.random=()=>0.99;table.rollAllPendingSaveTargets();void 0");
+    }
+    await until(()=>gm.run("table.activeSavePrompt?.targets[0].applied"),'settled');
+    player=await open('player');
+    await until(()=>player.run("table.activeSavePrompt?.targets[0].applied"),'restored');
+    for(const c of [player,gm]){
+      const amount=after?6:3;
+      assert.deepEqual(await c.run("[table.activeSavePrompt.targets[0].status,table.campaign.characters[0].hp,table.campaign.characters[0].activeConditionIds.includes('cond-caido')]"),[after?'failed':'passed',hp-amount,after]);
+      assert.deepEqual(await c.run("table.campaign.combatLog.filter(e=>e.eventId==="+JSON.stringify(id)+"&&e.category==='damage').map(e=>e.vitality?.hpApplied??e.publicImpact?.hpApplied)"),[-amount]);
+      if(after)assert.equal(await c.run("table.campaign.rollLog.filter(e=>e.title?.startsWith('Tempestade —')).length"),1);
+    }
+    console.log('PASS dropped save socket',after?'after verdict':'before verdict','HP, condition and history consistent');
     return;
   }
   if(process.argv.includes('--fall-change')){
@@ -617,7 +659,7 @@ app.whenReady().then(async () => {
     console.log('PASS invalid import and failed reset preserve duel on both clients, copy loads, ownership and movement survive');return;
   }
   if(process.argv.includes('--room-close')||process.argv.includes('--room-timeout')){
-    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.190').then(r=>r.json());
+    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.191').then(r=>r.json());
     const second=await open('gm','other-window');
     await until(()=>gm.run("table.connectedPlayers.some(p=>p.playerId==='other-window'&&!p.inLobby)"),'two hosts');
         const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";
@@ -1090,11 +1132,20 @@ app.whenReady().then(async () => {
   const attemptTravel="table.runGmCommand(planTravel(table.campaign,'map-floresta',[table.campaign.characters[0].id],{x:9,y:6},'token-map').command).then(()=>'',e=>e.message)";
   assert.match(await gm.run(attemptTravel),/queda/);
   const preFall=await player.run('table.myCharacter.hp');
+  const rollId='roll-'+await player.run('table.fallDamagePrompt.id');
   for (const client of [gm,player]) { await client.run('table.rollFallDamageNow()'); await until(()=>client.run('Boolean(table.pendingManualRoll)'),'fall dice'); }
   await Promise.all([gm.run("Math.random=()=>0;table.executeManualRoll('normal')"),player.run("Math.random=()=>0;table.executeManualRoll('normal')")]);
   for (const client of [gm,player,second]) {
     await until(()=>client.run("table.fallDamagePrompt?.tokenId==='t1'"),'next queued fall');
-    assert.equal(await client.run('table.campaign.characters[0].hp'),preFall-1);
+    // Fall dice are rolled on the server, independently of each renderer's RNG.
+    const rolls=await client.run("table.campaign.rollLog.filter(r=>r.id==="+JSON.stringify(rollId)+")");
+    assert.equal(rolls.length,1);
+    const [fall]=rolls;
+    assert.equal(fall.rolledDice.length,1);
+    assert.equal(fall.rolledDice[0].sides,6);
+    assert.equal(fall.total,fall.rolledDice[0].value);
+    assert.ok(fall.total>=1 && fall.total<=6);
+    assert.equal(await client.run('table.campaign.characters[0].hp'),preFall-fall.total);
   }
   console.log('PASS simultaneous falls queued, damage claimed once');
   await gm.run('table.dismissFallDamagePrompt()');

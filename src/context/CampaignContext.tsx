@@ -45,7 +45,7 @@ import { applyXp, eligibleForPartyReward } from '../shared/partyRewards';
 import { applyDuelEffects, decideDefense, defenseOptions, type DefenseChoice } from '../shared/duelDefense';
 import {inspireDuel} from '../shared/duelInspiration';
 import {inspireSave} from '../shared/saveInspiration';
-import { tokenSaveBonus, saveController, findShield, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../shared/tacticalSaves';
+import { isAreaSave,trackSaveConditions,tokenSaveBonus, saveController, findShield, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../shared/tacticalSaves';
 import {itemCharges} from '../shared/rulesEngine';
 import {consumableAccess,consumableEffect,consumptionProblem} from '../shared/consumables';
 import { combatOnMap, switchCombatMap } from '../shared/mapCombat';
@@ -7295,7 +7295,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     triggerSlashVfx,
   });
 
-  const emitSavePromptState = useCallback((prompt: TacticalSavePrompt | null) => {
+  const hostResolvesSave = (p:TacticalSavePrompt)=>!!socketRef.current && isAreaSave(p);
+  const emitSavePromptState = useCallback((prompt: TacticalSavePrompt | null, die?:Omit<RollLogEntry,'id'|'timestamp'>) => {
     const previous = activeSavePromptRef.current;
     const change = { previousId: previous?.id, changedTargets: previous?.id === prompt?.id
       ? prompt?.targets.filter(t => previous?.targets.find(p => p.tokenId === t.tokenId) !== t).map(t => t.tokenId)
@@ -7308,8 +7309,14 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }, entry => updateCampaign(prev => ({...prev, combatLog: upsertSaveHistory(prev.combatLog || [], entry)})));
     activeSavePromptRef.current = visible;
     setActiveSavePrompt(visible);
-    if (connected) socketRef.current!.emit('save-prompt:update', prompt, change);
-  }, [updateCampaign]);
+    if (connected) {
+      if(prompt && isAreaSave(prompt) && prompt.targets.some(t=>t.applied &&
+        (t.damageToApply || (t.status==='failed' && prompt.applyConditionId)) &&
+        (!change.changedTargets || change.changedTargets.includes(t.tokenId))))pushUndoSnapshot(campaignRef.current,true);
+      socketRef.current!.emit('save-prompt:update', prompt, change, die);
+      if(die)soundEngine.playSfxPreset('dice');
+    }
+  }, [updateCampaign,pushUndoSnapshot]);
 
   const useBossLegendaryResistance = useCallback(
     async (tokenId:string,stamp:string) => {
@@ -7450,7 +7457,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           : 0;
 
       const autoApplyTargets: Array<{ tokenId: string; dmg: number; applyCond: boolean }> = [];
-      const failedAutoTokens: MapToken[] = [];
       const passedRemoveCondTokens: MapToken[] = [];
       const shouldAutoApplyKind = params.kind === 'aoe' || params.kind === 'trap';
 
@@ -7477,9 +7483,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           if (willAutoApply) {
             autoApplyTargets.push({ tokenId: tok.id, dmg, applyCond });
           }
-          if (applyCond) {
-            failedAutoTokens.push(tok);
-          }
+
           return {
             tokenId: tok.id,
             originalReferenceId: tok.referenceId,
@@ -7545,40 +7549,17 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         singleTargetOnly: params.singleTargetOnly,
         targets: entries,
       };
-      if (passedRemoveCondTokens.length && params.removeConditionOnPassId) {
+      if (!hostResolvesSave(prompt) && passedRemoveCondTokens.length && params.removeConditionOnPassId) {
         const targets=passedRemoveCondTokens.map(t=>({tokenId:t.id}));
         updateCampaign(prev=>clearSavedCondition(prev,params.removeConditionOnPassId!,targets));
       }
       emitSavePromptState(prompt);
       if(!params.conditionSeries?.index) soundEngine.playSfxPreset(params.kind === 'trap' ? 'sword' : 'dice');
 
-      if (
-        failedAutoTokens.length > 0 &&
-        params.casterCharacterId &&
-        params.applyConditionId &&
-        (params.requiresConcentration || params.singleTargetOnly)
-      ) {
-        updateCampaign((prev) => ({
-          ...prev,
-          characters: prev.characters.map((c) => {
-            if (c.id !== params.casterCharacterId) return c;
-            return upsertTrackedEffectOnCharacter(c, {
-              abilityKey: normalizeAbilityKey(params.title),
-              abilityName: params.title,
-              conditionId: params.applyConditionId,
-              targetTokenIds: failedAutoTokens.map((t) => t.id),
-              targetCharacterIds: failedAutoTokens
-                .filter((t) => t.type === 'character' && t.referenceId)
-                .map((t) => t.referenceId!),
-              targetNames: failedAutoTokens.map((t) => t.name),
-              isConcentration: params.requiresConcentration,
-              singleTargetOnly: params.singleTargetOnly,
-            });
-          }),
-        }));
-      }
+      if(!hostResolvesSave(prompt) && params.applyConditionId)
+        updateCampaign(prev=>trackSaveConditions(prev,prompt,entries));
 
-      if (autoApplyTargets.length > 0) {
+      if (!hostResolvesSave(prompt) && autoApplyTargets.length > 0) {
         if (params.casterName) {
           const totalAutoDmg = autoApplyTargets.reduce((sum, x) => sum + x.dmg, 0);
           if (totalAutoDmg > 0) {
@@ -7608,7 +7589,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const socket = socketRef.current;
     if (!socket) return Promise.resolve(ids);
     if (!socket.connected) return Promise.resolve<string[]>([]);
-    return new Promise<string[]>(resolve => socket.emit('save-prompt:claim', promptId, ids, absentOnly, resolve));
+    return new Promise<string[]>(resolve => socket.timeout(8000).emit('save-prompt:claim',promptId,ids,absentOnly,
+      (err:Error|null,granted:string[])=>{
+        if(err)showTacticalAlert('Sem confirmação da mesa. Confira o teste antes de rolar de novo.');
+        resolve(err?[]:granted);
+      }));
   };
   const rollSavePromptTarget = useCallback(
     (tokenId: string) => {
@@ -7715,7 +7700,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             !canHoldForInspiration &&
             (livePrompt.kind === 'trap' || livePrompt.kind === 'aoe') &&
             (dmgToApply > 0 || applyCond);
-          if (shouldAutoApply) {
+          if (shouldAutoApply && !hostResolvesSave(livePrompt)) {
             if (livePrompt.casterName && dmgToApply > 0) {
               recordCombatStat(livePrompt.casterName, '#e0b84c', { damage: dmgToApply });
             }
@@ -7730,40 +7715,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             );
             if (dmgToApply > 0) triggerSlashVfx(tokenId, 'hit');
           }
-          if (
-            !canHoldForInspiration &&
-            applyCond &&
-            livePrompt.casterCharacterId &&
-            (livePrompt.requiresConcentration || livePrompt.singleTargetOnly)
-          ) {
-            updateCampaign((prev) => ({
-              ...prev,
-              characters: prev.characters.map((c) => {
-                if (c.id !== livePrompt.casterCharacterId) return c;
-                const key = normalizeAbilityKey(livePrompt.title);
-                const prevEff = (c.activeTrackedEffects || []).find((e) => e.abilityKey === key);
-                const nextTokenIds = Array.from(new Set([...(prevEff?.targetTokenIds || []), tokenId]));
-                const nextCharIds = Array.from(
-                  new Set([
-                    ...(prevEff?.targetCharacterIds || []),
-                    ...(liveEntry.characterId ? [liveEntry.characterId] : []),
-                  ])
-                );
-                const nextNames = Array.from(new Set([...(prevEff?.targetNames || []), liveEntry.name]));
-                return upsertTrackedEffectOnCharacter(c, {
-                  abilityKey: key,
-                  abilityName: livePrompt.title,
-                  conditionId: livePrompt.applyConditionId,
-                  targetTokenIds: nextTokenIds,
-                  targetCharacterIds: nextCharIds,
-                  targetNames: nextNames,
-                  isConcentration: livePrompt.requiresConcentration,
-                  singleTargetOnly: livePrompt.singleTargetOnly,
-                });
-              }),
-            }));
-          }
-
           const updated: TacticalSavePrompt = {
             ...livePrompt,
             targets: livePrompt.targets.map((t) =>
@@ -7784,16 +7735,16 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           };
           // The server sends a campaign snapshot when recording a save. Send the
           // cleanup first so this snapshot cannot restore the old condition locally.
-          if (passed && livePrompt.removeConditionOnPassId) {
+          if(applyCond && !canHoldForInspiration && !hostResolvesSave(livePrompt))
+            updateCampaign(prev=>trackSaveConditions(prev,updated,updated.targets.filter(t=>t.tokenId===tokenId)));
+          if (passed && livePrompt.removeConditionOnPassId && !hostResolvesSave(livePrompt)) {
             updateCampaign(prev=>clearSavedCondition(prev,livePrompt.removeConditionOnPassId!,[liveEntry]));
             if(!livePrompt.conditionSeries) showTacticalAlert(liveEntry.name+' passou e se livrou da condição!');
           }
           if(!canHoldForInspiration && livePrompt.kind==='concentration' && !passed && liveEntry.characterId){
             setCharacterConcentration(liveEntry.characterId,null,true,livePrompt);
           }
-          emitSavePromptState(updated);
-
-          sendRoll({
+          const die:Omit<RollLogEntry,'id'|'timestamp'>={
             rollerName: liveEntry.name,
             rollerRole: liveEntry.type === 'character' ? 'player' : 'gm',
             rollerColor: liveEntry.color,
@@ -7824,8 +7775,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 : passed
                   ? `PASSOU NA SALVAGUARDA! (${total} vs CD ${livePrompt.dc})${dmgToApply > 0 ? ` • Metade: ${dmgToApply}` : ' • Sem dano'}`
                   : `FALHOU NA SALVAGUARDA! (${total} vs CD ${livePrompt.dc})${dmgToApply > 0 ? ` • Dano: ${dmgToApply}` : ''}${applyCond ? ' • Condição aplicada!' : ''}`,
-          });
-
+          };
+          if(hostResolvesSave(updated))emitSavePromptState(updated,die);
+          else{
+            emitSavePromptState(updated);
+            sendRoll(die);
+          }
         },
       });
     },
@@ -7887,7 +7842,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       const shouldAutoApply =
         !held && (prompt.kind === 'trap' || prompt.kind === 'aoe') && (dmgToApply > 0 || applyCond);
-      if (shouldAutoApply) {
+      if (shouldAutoApply && !hostResolvesSave(prompt)) {
         applyDamage(
           t.tokenId,
           dmgToApply,
@@ -7912,46 +7867,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
     });
 
-    if (passedRemoveCondEntries.length && prompt.removeConditionOnPassId) {
+    if (!hostResolvesSave(prompt) && passedRemoveCondEntries.length && prompt.removeConditionOnPassId) {
       updateCampaign(prev=>clearSavedCondition(prev,prompt.removeConditionOnPassId!,passedRemoveCondEntries));
     }
 
-    if (
-      failedTrackedEntries.length > 0 &&
-      prompt.casterCharacterId &&
-      prompt.applyConditionId &&
-      (prompt.requiresConcentration || prompt.singleTargetOnly)
-    ) {
-      updateCampaign((prev) => ({
-        ...prev,
-        characters: prev.characters.map((c) => {
-          if (c.id !== prompt.casterCharacterId) return c;
-          const key = normalizeAbilityKey(prompt.title);
-          const prevEff = (c.activeTrackedEffects || []).find((e) => e.abilityKey === key);
-          return upsertTrackedEffectOnCharacter(c, {
-            abilityKey: key,
-            abilityName: prompt.title,
-            conditionId: prompt.applyConditionId,
-            targetTokenIds: Array.from(
-              new Set([...(prevEff?.targetTokenIds || []), ...failedTrackedEntries.map((e) => e.tokenId)])
-            ),
-            targetCharacterIds: Array.from(
-              new Set([
-                ...(prevEff?.targetCharacterIds || []),
-                ...failedTrackedEntries
-                  .map((e) => e.characterId)
-                  .filter((id): id is string => Boolean(id)),
-              ])
-            ),
-            targetNames: Array.from(
-              new Set([...(prevEff?.targetNames || []), ...failedTrackedEntries.map((e) => e.name)])
-            ),
-            isConcentration: prompt.requiresConcentration,
-            singleTargetOnly: prompt.singleTargetOnly,
-          });
-        }),
-      }));
-    }
+    if(!hostResolvesSave(prompt) && failedTrackedEntries.length)
+      updateCampaign(prev=>trackSaveConditions(prev,prompt,nextTargets.filter(t=>granted.includes(t.tokenId))));
 
     brokenConcCharIds.forEach((cid) => setCharacterConcentration(cid, null, true,prompt));
     emitSavePromptState({ ...prompt, targets: nextTargets });
@@ -7994,7 +7915,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const applyCond = Boolean(prompt.applyConditionId);
       if (prompt.kind === 'concentration' && entry.characterId) {
         setCharacterConcentration(entry.characterId, null, true,prompt);
-      } else if (entry.damageToApply > 0 || applyCond) {
+      } else if (!hostResolvesSave(prompt) && (entry.damageToApply > 0 || applyCond)) {
         if (prompt.casterName && entry.damageToApply > 0) {
           recordCombatStat(prompt.casterName, '#e0b84c', { damage: entry.damageToApply });
         }
@@ -8008,35 +7929,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           prompt.conditionDurationRounds, false, {mapId:prompt.mapId,sourceTokenId:prompt.casterTokenId,sourceCharacterId:prompt.casterCharacterId,eventId: prompt.id, duelImpactId: `save:${prompt.id}:${tokenId}`}
         );
         if (entry.damageToApply > 0) triggerSlashVfx(tokenId, 'hit');
-        if (
-          applyCond &&
-          prompt.casterCharacterId &&
-          (prompt.requiresConcentration || prompt.singleTargetOnly)
-        ) {
-          updateCampaign((prev) => ({
-            ...prev,
-            characters: prev.characters.map((c) => {
-              if (c.id !== prompt.casterCharacterId) return c;
-              const key = normalizeAbilityKey(prompt.title);
-              const prevEff = (c.activeTrackedEffects || []).find((e) => e.abilityKey === key);
-              return upsertTrackedEffectOnCharacter(c, {
-                abilityKey: key,
-                abilityName: prompt.title,
-                conditionId: prompt.applyConditionId,
-                targetTokenIds: Array.from(new Set([...(prevEff?.targetTokenIds || []), tokenId])),
-                targetCharacterIds: Array.from(
-                  new Set([
-                    ...(prevEff?.targetCharacterIds || []),
-                    ...(entry.characterId ? [entry.characterId] : []),
-                  ])
-                ),
-                targetNames: Array.from(new Set([...(prevEff?.targetNames || []), entry.name])),
-                isConcentration: prompt.requiresConcentration,
-                singleTargetOnly: prompt.singleTargetOnly,
-              });
-            }),
-          }));
-        }
+        if(applyCond)updateCampaign(prev=>trackSaveConditions(prev,prompt,[{...entry,applied:true}]));
       }
 
       emitSavePromptState({
@@ -8059,7 +7952,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const applyCond = Boolean(t.status === 'failed' && prompt.applyConditionId);
       if (prompt.kind === 'concentration' && t.status === 'failed' && t.characterId) {
         setCharacterConcentration(t.characterId, null, true,prompt);
-      } else if (t.damageToApply > 0 || applyCond) {
+      } else if (!hostResolvesSave(prompt) && (t.damageToApply > 0 || applyCond)) {
         applyDamage(
           t.tokenId,
           t.damageToApply,
@@ -8074,42 +7967,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       return { ...t, applied: true };
     });
-    if (
-      failedTracked.length > 0 &&
-      prompt.casterCharacterId &&
-      prompt.applyConditionId &&
-      (prompt.requiresConcentration || prompt.singleTargetOnly)
-    ) {
-      updateCampaign((prev) => ({
-        ...prev,
-        characters: prev.characters.map((c) => {
-          if (c.id !== prompt.casterCharacterId) return c;
-          const key = normalizeAbilityKey(prompt.title);
-          const prevEff = (c.activeTrackedEffects || []).find((e) => e.abilityKey === key);
-          return upsertTrackedEffectOnCharacter(c, {
-            abilityKey: key,
-            abilityName: prompt.title,
-            conditionId: prompt.applyConditionId,
-            targetTokenIds: Array.from(
-              new Set([...(prevEff?.targetTokenIds || []), ...failedTracked.map((e) => e.tokenId)])
-            ),
-            targetCharacterIds: Array.from(
-              new Set([
-                ...(prevEff?.targetCharacterIds || []),
-                ...failedTracked
-                  .map((e) => e.characterId)
-                  .filter((id): id is string => Boolean(id)),
-              ])
-            ),
-            targetNames: Array.from(
-              new Set([...(prevEff?.targetNames || []), ...failedTracked.map((e) => e.name)])
-            ),
-            isConcentration: prompt.requiresConcentration,
-            singleTargetOnly: prompt.singleTargetOnly,
-          });
-        }),
-      }));
-    }
+    if(failedTracked.length)
+      updateCampaign(prev=>trackSaveConditions(prev,prompt,failedTracked.map(t=>({...t,applied:true}))));
     emitSavePromptState({ ...prompt, targets: nextTargets });
     soundEngine.playSfxPreset('fireball');
 
@@ -8243,7 +8102,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         );
         if (unappliedOwned.length > 0) {
           const appliedIds = new Set(unappliedOwned.map((t) => t.tokenId));
-          unappliedOwned.forEach((t) => {
+          if(!hostResolvesSave(livePrompt))unappliedOwned.forEach((t) => {
             const applyCond = Boolean(livePrompt.applyConditionId);
             if (t.damageToApply > 0 || applyCond) {
               applyDamage(

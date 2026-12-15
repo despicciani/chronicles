@@ -1,8 +1,50 @@
+import {normalizeAbilityKey,upsertTrackedEffectOnCharacter} from './trackedEffects';
 import {impactMap} from './impactTarget';
 import { checkCharacterResource, checkAbilityUsesRemaining } from './abilityResources';
 import { adjustedDamage } from './damageAffinity';
 import { computeCharacterStats, getHeroInspirationPoints, resolveDamageWithAffinities, type ComputedCharacterStats } from './rulesEngine';
 import type { AbilityDef, CampaignState, ConnectedPlayerInfo, Character, CharacterCustomAbility, MapToken, TacticalSavePrompt } from './types';
+
+export function isAreaSave(p:TacticalSavePrompt){
+  return p.kind==='aoe'||p.kind==='trap';
+}
+
+type SaveTarget=TacticalSavePrompt['targets'][number];
+
+// Merge only the claimed die. A late copy of the panel must never restore old
+// results, use another target's roll or change the original spell's damage.
+export function settleSaveTarget(p:TacticalSavePrompt,t:SaveTarget,roll:SaveTarget,claimed:boolean,hold:boolean){
+  if(t.applied || t.tokenId!==roll.tokenId || roll.status==='pending' ||
+    (t.inspirationHistory?.length??0)!==(roll.inspirationHistory?.length??0))return;
+  if(t.status!=='pending'){
+    if(!roll.applied || (!claimed&&hold))return;
+    return {...t,applied:true};
+  }
+  const {d20,total,bonus,extraDice}=roll;
+  if(!claimed||d20===undefined||!Number.isInteger(d20)||d20<1||d20>20||total===undefined||!Number.isFinite(total))return;
+  const passed=d20===20 || (d20!==1 && total>=p.dc);
+  const raw=p.rolledRawDamage||0;
+  const damageToApply=passed?(p.halfOnSuccess?Math.floor(raw/2):0):raw;
+  return {...t,d20,total,bonus,extraDice,damageToApply,status:passed?'passed' as const:'failed' as const,
+    applied:passed||!hold};
+}
+
+export function trackSaveConditions(c:CampaignState,p:TacticalSavePrompt,targets:SaveTarget[]){
+  const failed=targets.filter(t=>t.applied&&t.status==='failed');
+  if(!failed.length||!p.applyConditionId||!p.casterCharacterId||!(p.requiresConcentration||p.singleTargetOnly))return c;
+  const key=normalizeAbilityKey(p.title);
+  return {...c,characters:c.characters.map(hero=>{
+    if(hero.id!==p.casterCharacterId)return hero;
+    const old=hero.activeTrackedEffects?.find(e=>e.abilityKey===key);
+    return upsertTrackedEffectOnCharacter(hero,{
+      abilityKey:key,abilityName:p.title,conditionId:p.applyConditionId,
+      isConcentration:p.requiresConcentration,singleTargetOnly:p.singleTargetOnly,
+      targetTokenIds:[...new Set([...(old?.targetTokenIds||[]),...failed.map(t=>t.tokenId)])],
+      targetCharacterIds:[...new Set([...(old?.targetCharacterIds||[]),...failed.flatMap(t=>t.characterId?[t.characterId]:[])])],
+      targetNames:[...new Set([...(old?.targetNames||[]),...failed.map(t=>t.name)])]
+    });
+  })};
+}
 
 export function saveController(hero:Character|undefined,players:ConnectedPlayerInfo[]){
   if(!hero)return;
