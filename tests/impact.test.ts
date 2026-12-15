@@ -130,3 +130,14 @@ test('Danos antigos sem nomes de elemento e afinidades iguais ainda fecham a con
   assert.deepEqual(result.shares?.map(p=>[p.type,p.after]),[['Parte 1',1],['Parte 2',2]]);
   assert.equal(duelImpact(strike,[receipt],false).shares,undefined);
 });
+
+test('Correção não afeta um substituto que reutiliza o identificador do alvo',()=>{
+  const state=campaignFixture();
+  const map=state.maps.find(m=>m.id===state.activeMapId)!;
+  map.tokens=[tokenFixture('target',{type:'monster',referenceId:'other',hp:10,maxHp:12,hideHpFromPlayers:false})];
+  state.combatLog=[{...receipt,vitality:{...receipt.vitality!,mapId:map.id,tokenId:'target',
+    originalTarget:{type:'monster',referenceId:'old'}}}];
+  assert.throws(()=>correctVitality(state,'fire',0,7),/alvo original/);
+  assert.equal(playerHistory(state)![0].actualDamage,undefined);
+  assert.equal(map.tokens[0].hp,10);
+});

@@ -27,7 +27,9 @@ export function recordedImpact(state:CampaignState,rollId:string,tokenId:string,
 export function originalToken(state:CampaignState,record:VitalityRecord){
   if(!record.tokenId)return;
   const matches=state.maps.flatMap(map=>record.mapId!==undefined&&map.id!==record.mapId?[]:
-    map.tokens.filter(t=>t.id===record.tokenId&&(!record.characterId||
+    map.tokens.filter(t=>t.id===record.tokenId&&
+      (!record.originalTarget||(record.originalTarget.type===t.type&&record.originalTarget.referenceId===t.referenceId))&&
+      (!record.characterId||
       (t.type==='character'&&t.referenceId===record.characterId))).map(token=>({mapId:map.id,token})));
   if(matches.length===1)return matches[0];
 }

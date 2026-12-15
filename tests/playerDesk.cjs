@@ -1702,14 +1702,15 @@ app.whenReady().then(async () => {
       const t={...m.tokens[1],id:'mirror',name:'Guardião',type:'monster',referenceId:'mon-esqueleto',hp:16,maxHp:20};
       const clone={...m,id:'mirror-map',tokens:[{...t,hp:9,name:'Guardião oeste'}]};
       return {...c,maps:[clone,{...m,tokens:[...m.tokens,t]}],combat:{...c.combat,combatants:[...c.combat.combatants,{...t,tokenId:t.id,id:'guard',effects:[],initiative:2}]}}})`);
-    const pair="table.campaign.maps.map(m=>m.tokens.find(t=>t.id==='mirror')?.hp)";
+    const mirrors="['mirror-map','map-cripta'].map(id=>table.campaign.maps.find(m=>m.id===id)?.tokens.find(t=>t.id==='mirror'))";
+    const pair=mirrors+".map(t=>t?.hp)";
     const hit="table.campaign.combatLog.find(e=>e.eventId==='hit-mirror'&&e.vitality)";
     await until(()=>run(pair+".join()==='9,16'"),'two maps same token ID');
     await gm.run("table.applyDamage('mirror',4,false,undefined,undefined,'cond-caido',2,false,{eventId:'hit-mirror'})");
     await until(()=>gm.run("!!"+hit),'mirror hit');
     for(const cl of [gm,player]){
       await until(()=>cl.run(pair+".join()==='9,12'"),'only active map damaged');
-      assert.deepEqual(await cl.run("table.campaign.maps.map(m=>m.tokens.find(t=>t.id==='mirror').activeConditionIds.includes('cond-caido'))"),[false,true]);
+      assert.deepEqual(await cl.run(mirrors+".map(t=>t.activeConditionIds.includes('cond-caido'))"),[false,true]);
     }
     const original=await gm.run('table.campaign.activeMapId');
     assert.equal(await gm.run(hit+'.vitality.mapId'),original);
@@ -5838,14 +5839,18 @@ app.whenReady().then(async () => {
     return;
   }
   if(process.argv.includes('--local-impacts')){
+    const hp="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.find(t=>t.id==='t0').hp";
+    const before=await run(hp);
+    await gm.run("table.applyDamage('t0',2,false,undefined,undefined,undefined,undefined,false,{duelImpactId:'fall-test'});void 0");
+    await until(()=>run(hp+"==="+(before-2)+" && table.floatingVfx.some(h=>h.tokenId==='t0' && h.amount===2 && !h.afterDuel)"),'fall without duel');
     offline=true;
     for(const front of sockets)front.destroy();
     await until(()=>run('!table.isConnected'),'isolated client');
     await run("table.applyDamage('t0',1,false,undefined,undefined,undefined,undefined,false,{duelImpactId:'save:area:t0'});void 0");
-    await until(()=>run("table.floatingVfx.some(h=>h.tokenId==='t0' && h.amount===1 && !h.afterDuel)"),'local save');
-    await run("table.applyDamage('t0',2,false,undefined,undefined,undefined,undefined,false,{duelImpactId:'fall-test'});void 0");
-    await until(()=>run("table.floatingVfx.some(h=>h.tokenId==='t0' && h.amount===2 && !h.afterDuel)"),'local fall');
-    console.log('PASS local save and fall without waiting for a duel');
+    await run("new Promise(resolve=>setTimeout(resolve,200))");
+    assert.equal(await run(hp),before-2);
+    assert.equal(await run("table.floatingVfx.some(h=>h.tokenId==='t0' && h.amount===1)"),false);
+    console.log('PASS immediate fall, no phantom damage or animation while disconnected');
     return;
   }
   if(reconnect){

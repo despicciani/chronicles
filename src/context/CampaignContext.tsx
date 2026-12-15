@@ -3737,7 +3737,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
           const previousHp = char?.hp ?? tok?.hp ?? 0;
           const appliedHp = (char ? nextChars.find(c=>c.id===char.id)?.hp
-            : nextMaps.flatMap(m=>m.tokens).find(t=>t.id===tok?.id)?.hp) ?? previousHp;
+            : nextMaps.find(m=>m.id===origin?.id)?.tokens.find(t=>t.id===tok?.id)?.hp) ?? previousHp;
           const hpChange = appliedHp - previousHp;
           const damageCalculation=isHeal?undefined:describeDamage(amount,damageType,finalAmt,modifier,tempAbsorbed,-hpChange);
           const tick=tickReceipt(working.compendium.conditions,options?.tick,isHeal,Math.abs(amount),
@@ -3746,7 +3746,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             ...working,
             characters: nextChars,
             maps: nextMaps,
-            combatLog: !tok?.isHidden && (char || tok) && amount !== 0
+            combatLog: (char || tok) && amount !== 0
               ? [...(working.combatLog || []).slice(-119), {
                   id: newEventId('damage'), timestamp: new Date().toISOString(),
                   category: isHeal ? 'heal' as const : 'damage' as const, actorName: char?.name || tok!.name, actorKind: char ? 'hero' as const : tok!.type === 'npc' ? 'npc' as const : 'monster' as const,
@@ -3754,7 +3754,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   eventId: options?.eventId, eventTargetId: tok?.id || targetTokenIdParam,
                   concentrationState: concBrokenForChar ? 'lost' as const : undefined,
                   actualDamage: !isHeal ? finalAmt : undefined,
-                  vitality: { mapId:origin?.id, characterId: char?.id, tokenId: tok?.id, amount: Math.abs(amount), revision: 0, affinity,
+                  gmOnly:tok?.isHidden || undefined,mapId:origin?.id,
+                  vitality: { originalTarget:tok?{type:tok.type,referenceId:tok.referenceId}:undefined,mapId:origin?.id, characterId: char?.id, tokenId: tok?.id, amount: Math.abs(amount), revision: 0, affinity,
                     hpBefore: char?.hp ?? tok!.hp, maxHpBefore: char ? computeCharacterStats(char, working).maxHp : tok!.maxHp,
                     tempBefore: char?.tempHp || 0, tempApplied: -tempAbsorbed,
                     hpApplied: hpChange },
@@ -3924,7 +3925,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       // 2. Atomically transform connected puddle cells AND append BG3 combat log in ONE updateCampaign call
       const logEntry: CombatLogEntry = {
-        eventId, eventTargets: affectedTokens.map(t=>({tokenId:t.id,name:t.name})),
+        mapId:activeMap.id,eventId, eventTargets: affectedTokens.map(t=>({tokenId:t.id,name:t.name})),
         id: `clog-combo-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
         category: 'spell',
@@ -6978,7 +6979,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const dmgTotal = duel.damageTotal;
       if (!defTok?.isHidden && !atkTok?.isHidden) {
         pushCombatLogRef.current?.({
-          eventId: duel.id, eventTargets: [{tokenId:duel.defenderTokenId, name:duel.defenderName}],
+          mapId:duel.cost?.mapId,eventId: duel.id, eventTargets: [{tokenId:duel.defenderTokenId, name:duel.defenderName}],
           category: isHealing ? 'heal' : 'attack', actorName:duel.attackerName,
           actorKind:duel.attackerCharacterId ? 'hero' : atkTok?.type === 'npc' ? 'npc' : 'monster',
           actorColor:duel.attackerColor, summary:duel.actionTitle,
@@ -8913,7 +8914,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
             const eventId = newEventId('area');
             pushCombatLog({
-              eventId, eventTargets: hitTokens.map(t => ({tokenId:t.id, name:t.name})),
+              mapId:activeMap.id,eventId, eventTargets: hitTokens.map(t => ({tokenId:t.id, name:t.name})),
               category: 'spell',
               actorName: choice.attackerName,
               actorKind: char ? 'hero' : 'monster',

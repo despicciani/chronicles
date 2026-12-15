@@ -325,7 +325,7 @@ export const StageCanvas: React.FC<{ onOpenSheet?: () => void; onRequestTest?: (
   const aid=useAidPicker(activeMap,!!(pendingAttackChoice||activeDuel||pendingManualRoll||activeSavePrompt));
   const {outcomes,manual:reviewing}=useOutcomeReview(
     [campaign.id,activeMap?.id,role,myCharacter?.id].join('/'),activeSavePrompt,
-    !!activeDuel||!!pendingManualRoll,campaign.combatLog
+    !!activeDuel||!!pendingManualRoll,campaign.combatLog,activeMap?.id
   );
 
   const hasActiveOpportunityPrompt = Boolean(

@@ -1656,6 +1656,7 @@ export interface CombatMvpSummary {
 }
 
 export interface VitalityRecord {
+  originalTarget?: {type: MapToken['type'];referenceId?:string};
   mapId?:string;
   characterId?: string;
   tokenId?: string;
@@ -1720,6 +1721,8 @@ export type GmTableCommand =
   | { kind: 'kick'; socketId: string };
 
 export interface CombatLogEntry {
+  gmOnly?: boolean;
+  mapId?: string;
   turnEffect?: {name:string;phase:'start'|'end';round:number};
   conditionVerdict?: 'ended'|'kept'|'skipped'|'choice';
   parcel?: {from:string; to:string; gold:number; items:Array<{name:string;quantity:number;charges?:number}>};

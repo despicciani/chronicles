@@ -71,8 +71,8 @@ export function correctVitality(state:CampaignState,entryId:string,revision:numb
   const correction: CombatLogEntry = {
     id: entry.id + '-correction-' + updated.revision, timestamp: new Date().toISOString(),
     category: entry.category, actorName: entry.actorName, actorColor: entry.actorColor, actorKind: entry.actorKind,
-    eventId: entry.eventId, eventTargetId: entry.eventTargetId,
-    correctionOf: entry.id, turnEffect: entry.turnEffect,
+    eventId: entry.eventId, eventTargetId: entry.eventTargetId ?? record.tokenId,
+    gmOnly:entry.gmOnly, mapId:updated.mapId, correctionOf: entry.id, turnEffect: entry.turnEffect,
     summary: `· correção de ${heal ? 'cura' : 'dano'} de ${record.amount} para ${amount} · ${signed(hpChange)} PV${tempChange ? ' · ' + signed(tempChange) + ' PV temporários' : ''}`,
   };
   return {

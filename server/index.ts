@@ -62,7 +62,7 @@ import {resolveCamp} from '../src/shared/campRest';
 import { claimLoot, type LootClaim } from '../src/shared/lootClaims';
 import {checkRoster,excuseCheck,resolveRequestedCheck,type CheckAttempt} from '../src/shared/requestedCheck';
 import { applyChallengeCommand, recordChallengeRoll } from '../src/shared/skillChallenge';
-import { playerHistory } from '../src/shared/combatOutcome';
+import { concealHealth, playerHistory } from '../src/shared/combatOutcome';
 import { correctVitality } from '../src/shared/vitalityCorrection';
 import type { GmTableCommand, VitalityRecord } from '../src/shared/types';
 import express from 'express';
@@ -2623,7 +2623,8 @@ io.on('connection', (socket) => {
       const incomingHistoryIds = new Set((normalized.combatLog || []).map(e => e.id));
       for (const entry of prevCombatLog) {
         const record = entry.vitality;
-        if (!record?.revision || incomingHistoryIds.has(entry.id + '-correction-' + record.revision)) continue;
+        // Private corrections never appear in a player snapshot. A current revision already includes them.
+        if (!record?.revision || (entry.gmOnly && observed === latest) || incomingHistoryIds.has(entry.id + '-correction-' + record.revision)) continue;
         const character = campaignState.characters.find(c => c.id === record.characterId);
         const origin=originalToken(campaignState,record);
         const token=origin?.token;
@@ -3206,7 +3207,7 @@ io.on('connection', (socket) => {
         individualRolls: [],
         total: isHeal ? healed : effectiveAmount,
         damageType,
-        isSecret: isTargetHidden,
+        isSecret: isTargetHidden || !!foundToken && (concealHealth(foundToken,campaignState,false) || isTokenNameHiddenFromPlayers(foundToken,campaignState)),
         details: isHeal
           ? `${targetName} recuperou ${healed} Pontos de Vida.`
           : affinityNote
@@ -3227,7 +3228,7 @@ io.on('connection', (socket) => {
       const tick=tickReceipt(campaignState.compendium.conditions,payload.tick,!!isHeal,Math.abs(amount),
         nextHpForLog-prevHpForLog,tempHpAbsorbed,damageCalculation);
       const newBg3Logs: CombatLogEntry[] =
-        isConditionOnlyZeroAmount || isTargetHidden
+        isConditionOnlyZeroAmount
           ? []
           : [
               {
@@ -3240,7 +3241,8 @@ io.on('connection', (socket) => {
                 eventId: payload.eventId, eventTargetId: foundToken?.id || targetTokenId,
                 duelRoll,
                 actualDamage: !isHeal ? effectiveAmount : undefined,
-                vitality: { mapId:originMap?.id, tokenId: foundToken?.id, characterId: targetChar?.id, amount: Math.abs(amount), revision: 0,
+                gmOnly:isTargetHidden || undefined, mapId:originMap?.id,
+                vitality: { originalTarget:foundToken?{type:foundToken.type,referenceId:foundToken.referenceId}:undefined,mapId:originMap?.id, tokenId: foundToken?.id, characterId: targetChar?.id, amount: Math.abs(amount), revision: 0,
                   affinity, hpBefore: prevHpForLog, maxHpBefore: maxHpForLog, tempBefore: targetChar?.tempHp || 0,
                   hpApplied: nextHpForLog - prevHpForLog, tempApplied: -tempHpAbsorbed },
                 detail: damageCalculation,
@@ -4714,7 +4716,7 @@ io.on('connection', (socket) => {
     if(incoming){
       const {actor,tok}=incoming;
       const old=before.combat.combatants.find(c=>c.id===actor.id);
-      const labels=advanceTimers(old?.effects||[]).ended.map(e=>e.label);
+      const labels=advanceTimers(normalizeTimers(before,old?.effects||[])).ended.map(e=>e.label);
       if(labels.length){
         const name=isTokenNameHiddenFromPlayers(tok,campaignState)?'???':actor.name;
         const entry:RollLogEntry={id:crypto.randomUUID(),timestamp:new Date().toLocaleTimeString('pt-BR'),

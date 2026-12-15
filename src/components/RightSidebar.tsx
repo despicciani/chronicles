@@ -180,6 +180,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
     for(const entry of combatEntries){
       if(!entry.eventId)continue;
       const linked=entry.concentrationState?[entry]:groupedEvents.get(entry.eventId)||[];
+      if([entry,...linked].some(r=>(r.mapId??r.vitality?.mapId) && (r.mapId??r.vitality?.mapId)!==viewedMap?.id))continue;
       for(const target of entry.saveResults||entry.eventTargets||[]){
         const token=current.get(target.tokenId);
         if(!token||role!=='gm'&&token.isHidden&&!token.visibleToCharacterIds?.includes(myCharacter?.id||''))continue;
@@ -694,6 +695,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                     title={maskHiddenNamesInText(entry.detail || entry.summary, role, campaign)}
                   >
                     {getCategoryIcon(entry.category)}
+                    {entry.gmOnly&&<EyeOff size={12} aria-label="Só o mestre"/>}
                     <div className="min-w-0 flex-1">
                       {entry.turnEffect&&<div className="chronicle-tick" data-phase={entry.turnEffect.phase}>
                         <Hourglass size={12}/><span>{tickLabel(entry.turnEffect)}</span>
@@ -752,7 +754,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({ open, onOpen, onClos
                         <ul>{(entry.saveResults || entry.eventTargets)!.map(target => {
                           const save = entry.saveResults?.find(t => t.tokenId === target.tokenId);
                           const linked = (groupedEvents.get(entry.eventId || '') || []).filter(r => r.eventTargetId === target.tokenId);
-                          const sourceMap=linked.find(row=>row.vitality?.mapId)?.vitality?.mapId;
+                          const sourceMap=entry.mapId??linked.find(row=>row.mapId)?.mapId??linked.find(row=>row.vitality?.mapId)?.vitality?.mapId;
                           const token = sourceMap ? campaign.maps.find(m=>m.id===sourceMap)?.tokens.find(t=>t.id===target.tokenId):tokensById.get(target.tokenId);
                           const hideHealth=concealHealth(token,campaign,role==='gm');
                           const {hp,ward,calculated,focus:concentration}=targetOutcome(entry,entry.concentrationState?[entry,...linked]:linked,target.tokenId);

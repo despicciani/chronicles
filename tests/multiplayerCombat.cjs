@@ -126,6 +126,31 @@ app.whenReady().then(async () => {
     c.combat={active:true,currentTurnIndex:0,round:1,combatants:m.tokens.map((t,i)=>({...t,id:'cb'+i,tokenId:t.id,effects:[],initiative:20-i,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))};return c;
   })`);
   await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
+  if(process.argv.includes('--hidden-history')){
+    await gm.run(`table.updateCampaign(c=>{
+      const m=c.maps.find(m=>m.id===c.activeMapId);
+      const guard={...m.tokens[1],id:'guard',type:'monster',name:'Guarda',referenceId:'mon-esqueleto',hp:18,maxHp:18,hideHpFromPlayers:true};
+      const secret={...guard,id:'spy',name:'Consorte',isHidden:true,hideHpFromPlayers:false};
+      return {...c,maps:[{...m,tokens:[...m.tokens,guard,secret]},{...m,id:'other',tokens:[{...guard,hideHpFromPlayers:false}]}]};
+    })`);
+    await until(()=>player.run("table.campaign.maps.some(m=>m.id==='other')"),'mirrored');
+    await gm.run("table.applyDamage('guard',4,false,undefined,undefined,undefined,undefined,false,{eventId:'hidden-hp'})");
+    const receipt="table.campaign.combatLog.find(e=>e.eventId==='hidden-hp')";
+    await until(()=>player.run("!!"+receipt),'receipt');
+    assert.equal(await player.run(receipt+'.actualDamage'),undefined,'HP visibility follows the damaged map');
+    assert.equal(await player.run("table.campaign.rollLog.some(r=>r.title.includes('Dano Aplicado em Guarda'))"),false,'masked system roll');
+    await gm.run("table.applyDamage('spy',4,false,undefined,undefined,undefined,undefined,false,{eventId:'private-hit'})");
+    const spy="table.campaign.combatLog.find(e=>e.eventId==='private-hit')";
+    await until(()=>gm.run(spy+"?.vitality.hpApplied===-4"),'private receipt');
+    await gm.run("table.runGmCommand({kind:'correct',entryId:"+spy+".id,revision:0,amount:1});void 0");
+    await until(()=>gm.run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.find(t=>t.id==='spy').hp===17"),'GM correction');
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='spy'?{...t,isHidden:false}:t)}))}))");
+    await until(()=>player.run("table.campaign.maps.some(m=>m.tokens.some(t=>t.id==='spy'))"),'revealed');
+    assert.equal(await player.run("table.campaign.combatLog.some(e=>e.eventId==='private-hit'||e.actorName==='Consorte')"),false);
+    assert.equal(await gm.run("table.campaign.combatLog.filter(e=>e.eventId==='private-hit').length"),2);
+    console.log('PASS hidden damage and correction stay private after reveal, duplicate IDs respect map');
+    return;
+  }
   if(process.argv.includes('--focus-gate')){
     const both=async(expr,label)=>Promise.all([gm,player].map(c=>until(()=>c.run(expr),label)));
     const balances="[table.campaign.characters[0].mp,table.campaign.combat.combatants[0].actionsRemaining]";

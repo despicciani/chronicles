@@ -50,13 +50,24 @@ export function impactSummary(v:NonNullable<CombatLogEntry['vitality']>):NonNull
 // Give players the change, never the original HP snapshot or correction metadata.
 export function playerHistory(state:CampaignState){
   if(!state.combatLog?.length)return state.combatLog;
-  const tokens=new Map(state.maps.flatMap(m=>m.tokens.map(t=>[t.id,t] as const)));
-  const hidden=(id:string)=>concealHealth(tokens.get(id),state,false);
-  return state.combatLog.map(row=>{
+  const byMap=new Map(state.maps.map(m=>[m.id,new Map(m.tokens.map(t=>[t.id,t]))]));
+  const unique=new Map<string,MapToken|undefined>();
+  for(const map of state.maps)for(const t of map.tokens)unique.set(t.id,unique.has(t.id)?undefined:t);
+  const originals=new Map(state.combatLog.map(row=>[row.id,row]));
+  return state.combatLog.filter(row=>!row.gmOnly && !(row.correctionOf && originals.get(row.correctionOf)?.gmOnly)).map(row=>{
     const {vitality,publicLoss,publicImpact,...entry}=row;
+    const record=vitality??(row.correctionOf?originals.get(row.correctionOf)?.vitality:undefined);
+    const mapId=record?.mapId??entry.mapId;
+    if(mapId)entry.mapId=mapId;
+    const hidden=(id:string)=>{
+      const token=mapId?byMap.get(mapId)?.get(id):unique.get(id);
+      const original=record?.originalTarget;
+      return (original && (original.type!==token?.type || original.referenceId!==token?.referenceId)) ||
+        concealHealth(token,state,false);
+    };
     if(entry.saveResults)entry.saveResults=entry.saveResults.map(t=>hidden(t.tokenId)?{...t,damageToApply:0}:t);
     if(entry.category!=='damage'&&entry.category!=='heal')return entry;
-    const id=entry.eventTargetId||vitality?.tokenId;
+    const id=entry.eventTargetId||record?.tokenId;
     if(!id)delete entry.duelRoll;
     if(id&&hidden(id)){
       delete entry.duelRoll;
@@ -71,10 +82,11 @@ export function playerHistory(state:CampaignState){
   });
 }
 
-export function eventOutcomes(rows:CombatLogEntry[],events:string[]){
+export function eventOutcomes(rows:CombatLogEntry[],events:string[],mapId?:string){
   const result=new Map<string,TargetOutcome>();
   for(const id of events){
     const group=rows.filter(r=>r.eventId===id);
+    if(mapId && group.some(r=>(r.mapId??r.vitality?.mapId) && (r.mapId??r.vitality?.mapId)!==mapId))continue;
     const header=group.find(r=>!r.eventTargetId&&(r.saveResults||r.eventTargets))??group.find(r=>r.concentrationState);
     if(!header)continue;
     const ids=new Set((header.saveResults||header.eventTargets||[]).map(t=>t.tokenId));

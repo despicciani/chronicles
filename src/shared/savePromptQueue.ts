@@ -131,7 +131,7 @@ export function saveHistoryEntry(prompt: TacticalSavePrompt): CombatLogEntry {
         conditionVerdict: prompt.kind==='condition-save' && prompt.targets[0]?.status!=='pending'
           ? prompt.targets[0]?.status==='passed'?'ended':prompt.targets[0]?.applied?'kept':'choice'
           : undefined,
-        eventId: prompt.parentEventId || prompt.id,
+        mapId:prompt.mapId, eventId: prompt.parentEventId || prompt.id,
         eventTargetId: prompt.parentEventId || prompt.kind === 'concentration' ? prompt.targets[0]?.tokenId : undefined,
         concentrationState: prompt.kind === 'concentration' ?
           prompt.targets[0]?.status === 'passed' ? 'held' : prompt.targets[0]?.status === 'failed' && prompt.targets[0].applied ? 'lost' : 'pending' : undefined,

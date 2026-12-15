@@ -9,7 +9,7 @@ export function reviewOutcome(id:string){
   window.dispatchEvent(new CustomEvent(reviewEvent,{detail:id}));
 }
 
-export function useOutcomeReview(scope:string,prompt:TacticalSavePrompt|null,busy:boolean,rows?:CombatLogEntry[]){
+export function useOutcomeReview(scope:string,prompt:TacticalSavePrompt|null,busy:boolean,rows?:CombatLogEntry[],mapId?:string){
   const waiting=useRef(new Set<string>());
   const [review,setReview]=useState<{scope:string;ids:string[];manual:boolean}>();
   const eventId=prompt?.parentEventId||prompt?.id;
@@ -40,7 +40,7 @@ export function useOutcomeReview(scope:string,prompt:TacticalSavePrompt|null,bus
     return ()=>window.clearTimeout(timer);
   },[review]);
   const outcomes=useMemo(()=>review&&review.scope===scope&&!busy&&!eventId?
-    eventOutcomes(rows||[],review.ids):undefined,[rows,scope,review,eventId,busy]);
+    eventOutcomes(rows||[],review.ids,mapId):undefined,[rows,mapId,scope,review,eventId,busy]);
   return {outcomes,manual:!!review?.manual};
 }
 
