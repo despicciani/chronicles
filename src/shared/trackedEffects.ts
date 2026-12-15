@@ -158,3 +158,16 @@ export function upsertTrackedEffectOnCharacter(
     activeTrackedEffects: [...filtered, entry],
   };
 }
+
+// Costs are paid on declaration. Only a resolved spell can replace an ongoing effect.
+export function activateSpellEffects(state:CampaignState,heroId:string|undefined,combatantId:string|undefined,
+  title:string,concentration:boolean,clear:ActiveTrackedAbilityEffect[]=[],entry?:ActiveTrackedAbilityEffect|null):CampaignState{
+  if(!entry&&!concentration&&!clear.length)return state;
+  const base=heroId?removeTrackedEffectsFromState(state,heroId,clear):state;
+  return {...base,characters:base.characters.map(hero=>{
+    if(hero.id!==heroId)return hero;
+    const caster=concentration?{...hero,concentratingSpell:title}:hero;
+    return entry?upsertTrackedEffectOnCharacter(caster,entry):caster;
+  }),combat:concentration?{...base.combat,combatants:base.combat.combatants.map(cb=>
+    cb.id===combatantId?{...cb,concentratingSpell:title}:cb)}:base.combat};
+}

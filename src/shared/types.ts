@@ -1439,11 +1439,11 @@ export interface CounterspellReactorEntry {
   spellcastingMod: number;
 }
 
-export type PaidSpellEffect =
+export type PaidSpellEffect = { effectsToClear?: ActiveTrackedAbilityEffect[] } & (
   | { kind:'duel'; duel: CombatDuelState }
   | { kind:'area'; mapId:string; choice:PendingAttackChoice; x:number; y:number; angle:number }
   | { kind:'teleport'; mapId:string; choice:PendingAttackChoice; x:number; y:number }
-  | { kind:'target'; mapId:string; choice:PendingAttackChoice; targetId:string; rounds?:number };
+  | { kind:'target'; mapId:string; choice:PendingAttackChoice; targetId:string; rounds?:number });
 
 export interface CounterspellPrompt {
   paidEffect?: PaidSpellEffect;

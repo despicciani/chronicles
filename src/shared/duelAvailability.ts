@@ -1,6 +1,6 @@
 import type { CampaignState, CombatDuelState } from './types';
-import { checkCharacterResource, checkAbilityUsesRemaining } from './abilityResources';
-import { itemCharges, getToken3DDistance, evaluateLineOfSightAndCover, parseAttackRangeSquares, getCombatantActionsRemaining, getCombatantBonusActionsRemaining, isTokenIncapacitated } from './rulesEngine';
+import { chargedItemError, checkCharacterResource, checkAbilityUsesRemaining } from './abilityResources';
+import { getToken3DDistance, evaluateLineOfSightAndCover, parseAttackRangeSquares, getCombatantActionsRemaining, getCombatantBonusActionsRemaining, isTokenIncapacitated } from './rulesEngine';
 import {rangedAttack} from './attackRange';
 import { npcManaError } from './npcMana';
 import { combatOnMap } from './mapCombat';
@@ -41,17 +41,11 @@ export function duelUnavailable(c: CampaignState, d: CombatDuelState): string | 
     const error = npcManaError(c.npcs.find(n => n.id === token.referenceId), d.costMp ?? 0);
     if (error) return error;
   }
+  const itemError=chargedItemError(c,d.attackerCharacterId,d.chargedInventoryEntryId,d.cost?.abilityId);
+  if(itemError)return itemError;
   if (hero) {
     const res = checkCharacterResource(hero, d.costMp, d.costResourceId, c);
     if (!res.ok) return res.error;
-    if (d.chargedInventoryEntryId) {
-      const item = hero.inventory.find(i => i.id === d.chargedInventoryEntryId);
-      const def=item&&c.compendium.items.find(i=>i.id===item.itemId);
-      if (!item || item.quantity<=0 || !def?.grantedAbilityId || (d.cost?.abilityId&&def.grantedAbilityId!==d.cost.abilityId))
-        return 'A técnica do item mudou ou saiu da mochila.';
-      const charge=itemCharges(def,item);
-      if(charge.maxCharges>0&&charge.chargesRemaining<=0)return 'Item sem cargas disponíveis.';
-    }
     const ability = c.compendium.abilities.find(a => a.id === d.cost?.abilityId);
     if ((d.cost?.abilityId && !ability) ||
         (d.cost?.personalAbilityId && !hero.customAbilities.some(a=>a.id===d.cost?.personalAbilityId)))

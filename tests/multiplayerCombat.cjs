@@ -126,6 +126,93 @@ app.whenReady().then(async () => {
     c.combat={active:true,currentTurnIndex:0,round:1,combatants:m.tokens.map((t,i)=>({...t,id:'cb'+i,tokenId:t.id,effects:[],initiative:20-i,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))};return c;
   })`);
   await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
+  if(process.argv.includes('--focus-gate')){
+    const both=async(expr,label)=>Promise.all([gm,player].map(c=>until(()=>c.run(expr),label)));
+    const balances="[table.campaign.characters[0].mp,table.campaign.combat.combatants[0].actionsRemaining]";
+    const focus="[table.campaign.characters[0].concentratingSpell||null,table.campaign.combat.combatants[0].concentratingSpell||null]";
+    const cast=kind=>player.run(`{const a=table.campaign.characters[0],choice={attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Névoa',damageFormula:'1d6',damageType:'Fogo',range:'18m',actionCost:'Padrão',costMp:2,requiresConcentration:true,diceSkin:'gold'};
+      if('${kind}'==='portal')table.executeTeleportAbility({...choice,isTeleport:true},5,2);
+      else if('${kind}'==='area')table.castAoEAbility({...choice,aoeShape:'sphere',aoeSizeMeters:3},6,2,0);
+      else table.startCombatDuel({...choice,...('${kind}'==='heal'?{damageType:'Cura'}:'${kind}'==='condition'?{damageFormula:undefined,applyConditionId:'cond-caido'}:{saveSkillId:'reflexos',saveDcFormula:'12'})},table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[1]);void 0}`);
+    const kind=process.argv.find(a=>a.startsWith('--kind='))?.slice(7)||'portal';
+    const switching=process.argv.includes('--switch');
+    const initial=switching?['Voo','Voo']:[null,null];
+    if(switching){
+      await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,concentratingSpell:'Voo'}),combat:{...c.combat,combatants:c.combat.combatants.map((b,i)=>i?b:{...b,concentratingSpell:'Voo'})}}))");
+      await both("table.campaign.characters[0].concentratingSpell==='Voo'",'previous focus');
+    }
+    await cast(kind);
+    if(switching){
+      await until(()=>player.run("!!table.spellReview"),'focus switch');
+      await player.run("table.spellReview.finish(true)");
+    }
+    await both("!!table.counterspellPrompt",'reaction');
+    for(const c of [gm,player]){
+      assert.deepEqual(await c.run(balances),[4,0]);
+      assert.deepEqual(await c.run(focus),initial,'unresolved spell must not start concentration');
+    }
+    if(process.argv.includes('--pass')){
+      await gm.run("table.dismissCounterspellPrompt()");
+      await both("table.campaign.characters[0].concentratingSpell==='Névoa'",'focus starts on pass');
+      for(const c of [gm,player]){
+        assert.deepEqual(await c.run(focus),['Névoa','Névoa']);
+        assert.deepEqual(await c.run(balances),[4,0]);
+      }
+    }else{
+      await gm.run("table.triggerCounterspellReaction('t1')");
+      await both("table.counterspellPrompt?.resolved?.countered",'countered');
+      for(const c of [gm,player]){
+        assert.deepEqual(await c.run(focus),initial);
+        assert.deepEqual(await c.run(balances),[4,0]);
+      }
+    }
+    console.log('PASS counterspell focus gate',kind,process.argv.includes('--pass')?'passed':'countered');
+    return;
+  }
+  if(process.argv.includes('--relic-aim')){
+    const both=async(expr,label)=>Promise.all([gm,player].map(c=>until(()=>c.run(expr),label)));
+    const ready="table.campaign.characters[0].inventory[0]";
+    const balance="[table.campaign.combat.combatants[0].actionsRemaining,table.campaign.characters[0].mp,table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[0].x]";
+    await gm.run(`{const base={name:'Portal',range:'18m',costMp:0,actionType:'Padrão',damageType:'Fogo',damageFormula:'1d6'};
+      table.updateCampaign(c=>({...c,compendium:{...c.compendium,
+        abilities:[...c.compendium.abilities,{...base,id:'portal',isTeleport:true},{...base,name:'Anel',id:'ring',aoeShape:'sphere',aoeSizeMeters:3}],
+        items:[...c.compendium.items,{id:'wand',name:'Varinha',grantedAbilityId:'portal',maxCharges:1,rechargeType:'consumable'}]},
+        characters:c.characters.map((h,i)=>i?{...h,customAbilities:[]}:{...h,inventory:[{id:'stock',itemId:'wand',quantity:1,chargesRemaining:1,equipped:false}]})}))}`);
+    await both(ready+"?.id==='stock'",'wand ready');
+    const aim=async id=>{
+      await player.run("table.useChargedItemAbility(table.campaign.characters[0].id,'stock')");
+      await until(()=>player.run("table.pendingAttackChoice?.sourceAbilityId==='"+id+"'"),'aim '+id);
+      await player.run("window.aim=table.pendingAttackChoice;void 0");
+    };
+    await aim('portal');
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,inventory:h.inventory.map(it=>({...it,chargesRemaining:0}))})}))");
+    await both(ready+".chargesRemaining===0",'charge spent');
+    await player.run('table.executeTeleportAbility(aim,5,2)');
+    await player.run("table.sendChatMessage('checked portal');void 0");
+    await both("table.chatMessages.at(-1)?.text==='checked portal'",'portal response');
+    for(const c of [gm,player])assert.deepEqual(await c.run(balance),[1,6,2],'empty wand cannot teleport');
+    assert.match(await player.run("table.tacticalAlert?.message||''"),/cargas/i);
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,items:c.compendium.items.map(it=>it.id==='wand'?{...it,grantedAbilityId:'ring'}:it)},characters:c.characters.map((h,i)=>i?h:{...h,inventory:h.inventory.map(it=>({...it,chargesRemaining:1}))})}))");
+    await both(ready+".chargesRemaining===1 && table.campaign.compendium.items.find(it=>it.id==='wand').grantedAbilityId==='ring'",'new grant');
+    await aim('ring');
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,inventory:[]})}))");
+    await both("!"+ready,'removed');
+    await player.run("table.castAoEAbility(aim,4,2,0)");
+    await until(()=>player.run("table.tacticalAlert?.message?.includes('mochila')"),'removed item rejected');
+    for(const c of [gm,player])assert.deepEqual(await c.run(balance),[1,6,2]);
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,abilities:c.compendium.abilities.map(a=>a.id==='ring'?{...a,isTeleport:true,teleportAoeOrigin:'arrival'}:a)},characters:c.characters.map((h,i)=>i?h:{...h,inventory:[{id:'stock',itemId:'wand',quantity:1,chargesRemaining:1,equipped:false}]})}))");
+    await both(ready+"?.chargesRemaining===1 && table.campaign.compendium.abilities.find(a=>a.id==='ring').isTeleport",'hybrid prepared');
+    await aim('ring');
+    await player.run('table.executeTeleportAbility(aim,5,2)');
+    await both("!"+ready+" && table.campaign.combatLog.some(l=>l.summary.includes('conjurou Anel'))",'paid area after last charge');
+    for(const c of [gm,player]){
+      assert.deepEqual(await c.run(balance),[0,6,5]);
+      assert.equal(await c.run("table.campaign.combatLog.filter(l=>l.summary.includes('conjurou Anel')).length"),1);
+    }
+    console.log('PASS hybrid teleport triggers one paid area even after the last item disappears');
+    console.log('PASS empty wand cannot teleport, removed wand cannot cast area');
+    return;
+  }
   if(process.argv.includes('--ability-source')){
     const both=async(expr,label)=>Promise.all([gm,player].map(c=>until(()=>c.run(expr),label)));
     await gm.run(`{const shared={name:'Eco',range:'18m',attackFormula:'1d20+3',damageFormula:'1d6',costMp:1};

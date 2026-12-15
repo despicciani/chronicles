@@ -63,6 +63,7 @@ import { publishCampaignSnapshot } from '../services/campaignTransport';
 import { cancelPendingDialogs, openAlertDialog, openConfirmDialog, openTextPrompt } from '../services/dialogs';
 import { mergeSavedHeroLists, readLocalHeroVault, writeLocalHeroVault } from '../services/heroVaultStorage';
 import {
+  chargedItemError,
   checkAbilityUsesRemaining,
   checkCharacterResource,
   decrementAbilityUse,
@@ -124,6 +125,7 @@ import { createStarterCampaign } from '../shared/starterSeed';
 import {
   normalizeAbilityKey,
   removeTrackedEffectsFromState,
+  activateSpellEffects,
   upsertTrackedEffectOnCharacter,
 } from '../shared/trackedEffects';
 import {
@@ -2591,6 +2593,14 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     []
   );
 
+  const invalidItemCast=useCallback((heroId?:string,entryId?:string,abilityId?:string)=>{
+    const error=chargedItemError(campaignRef.current,heroId,entryId,abilityId);
+    if(!error)return false;
+    setPendingAttackChoice(current=>current?.chargedInventoryEntryId===entryId?null:current);
+    showTacticalAlertRef.current?.(error);
+    return true;
+  },[]);
+
   const rollCharacterAction: CampaignContextValue['rollCharacterAction'] = useCallback(
     ({
       weaponItemId,
@@ -3026,6 +3036,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
 
         const commitSelfCostAndEffects = (finalDurationRounds: number) => {
+          if(invalidItemCast(characterId,chargedInventoryEntryId,sourceAbilityId))return false;
           playSyncedAbilitySfx({
             explicitSfxPreset: matchingAbility?.sfxPreset,
             title,
@@ -3105,6 +3116,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           if (applyConditionId) {
             applySelfConditionWithRounds(finalDurationRounds);
           }
+          return true;
         };
 
         if (needsDurationDiceRoll && resolvedParsedDuration.isDiceFormula) {
@@ -3128,7 +3140,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             onExecute: () => {
               const durRes = evaluateFormula(durFormula, stats, char);
               const rolledTurns = Math.max(1, durRes.total);
-              commitSelfCostAndEffects(rolledTurns);
+              if(!commitSelfCostAndEffects(rolledTurns))return;
               sendRoll({
                 rollerName: char.name,
                 rollerRole: roleRef.current,
@@ -3170,7 +3182,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           : advantageMode;
         const executeActionRoll = (chosenMode: RollAdvantageMode) => {
           // Commit MP/Action/Uses/Charges ONLY when roll is confirmed (canceling dice modal burns zero resources!)
-          commitSelfCostAndEffects(resolvedStaticDurationRounds ?? 3);
+          if(!commitSelfCostAndEffects(resolvedStaticDurationRounds ?? 3))return;
 
           const attackRes = cleanAttackFormula
             ? evaluateFormula(cleanAttackFormula, stats, char, {
@@ -3285,7 +3297,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             onExecute: executeActionRoll,
           });
         } else if (!needsDurationDiceRoll) {
-          commitSelfCostAndEffects(resolvedStaticDurationRounds ?? 3);
+          if(!commitSelfCostAndEffects(resolvedStaticDurationRounds ?? 3))return;
           // Skill without dice (utility / buff / condition / flat effect): activate directly without opening any dice roller!
           const condName = applyConditionId
             ? campaignRef.current.compendium.conditions.find((c) => c.id === applyConditionId)?.name
@@ -5165,6 +5177,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       showTacticalAlertRef.current?.('A seleção mudou. Escolha o alvo novamente.');
       return false;
     }
+    if(invalidItemCast(duel.attackerCharacterId,duel.chargedInventoryEntryId,cost?.abilityId))return false;
     if (!cost) return true;
     const map = campaignRef.current.maps.find(m => m.id === cost.mapId);
     const caster = map?.tokens.find(t => t.id === duel.attackerTokenId);
@@ -5307,12 +5320,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   },[]);
 
   const startCombatDuel = useCallback(
-    (choice: PendingAttackChoice, defenderToken: MapToken, paid?: {mapId:string; rounds?:number}) => {
+    (choice: PendingAttackChoice, defenderToken: MapToken, paid?: {mapId:string; rounds?:number; effectsToClear?:ActiveTrackedAbilityEffect[]}) => {
       if(!paid && awaitingCounterspell())return;
       if(!paid && activeDuelRef.current){
         showTacticalAlert('Conclua o confronto aberto antes de iniciar outro.');
         return;
       }
+      if(!paid && invalidItemCast(choice.attackerCharacterId,choice.chargedInventoryEntryId,choice.sourceAbilityId))return;
       const currCampaign = campaignRef.current;
       if (choice.opportunityId) {
         const first=opportunityQueueRef.current[0];
@@ -5787,7 +5801,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const resolvedSfxPreset = choice.sfxPreset || matchingAbilityDef?.sfxPreset;
 
       void (async () => {
-        const conflict = paid ? {proceed:true,effectsToClear:[]} : await confirmAbilityConflictIfNeeded(askSpellSwitch,char, {
+        const conflict = paid ? {proceed:true,effectsToClear:paid.effectsToClear??[]} : await confirmAbilityConflictIfNeeded(askSpellSwitch,char, {
           action:isReadyTriggerDuel?'Reação':actionCost,cost:choice.costMp,resource:choice.costResourceId,item:choice.chargedInventoryEntryId,
           abilityName: choice.actionTitle,
           requiresConcentration: shouldSetConcentration,
@@ -5795,7 +5809,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           newTargetTokenId: defenderToken.id,
           newTargetName: defenderToken.name,
         });
-        if (!conflict.proceed) return;
+        if (!conflict.proceed || (!paid && invalidItemCast(choice.attackerCharacterId,choice.chargedInventoryEntryId,choice.sourceAbilityId))) return;
 
         const stats = char ? computeCharacterStats(char, currCampaign) : undefined;
         const isUltAct = Boolean(
@@ -5918,9 +5932,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 ? flipAttackedNpcsToHostile(prev, [defenderToken])
                 : { nextState: prev, turnedHostileNames: [] };
               saveTurnedHostile = afterFlip.turnedHostileNames;
-              const base = char
-                ? removeTrackedEffectsFromState(afterFlip.nextState, char.id, conflict.effectsToClear)
-                : afterFlip.nextState;
+              const base = afterFlip.nextState;
               return {
                 ...base,
                 characters: base.characters.map((c) => {
@@ -5940,7 +5952,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                       base.compendium.items
                     ),
                     abilityUsesRemaining: decrementAbilityUse(c, matchingAbilityDef),
-                    ...(shouldSetConcentration ? { concentratingSpell: choice.actionTitle } : {}),
                   };
                 }),
                 maps:
@@ -5994,9 +6005,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                                 ...consumeCombatantEconomy(cb, actionCost, {
                                   isReadyReaction: isReadyTriggerDuel,
                                 }),
-                                ...(shouldSetConcentration
-                                  ? { concentratingSpell: choice.actionTitle }
-                                  : {}),
                               }
                         ),
                       }
@@ -6007,6 +6015,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           };
 
           const executeSingleSaveAfterCounterspell = (finalDurRounds?: number) => {
+            updateCampaign(prev=>activateSpellEffects(prev,char?.id,attackerCb?.id,choice.actionTitle,
+              shouldSetConcentration,conflict.effectsToClear));
             playSyncedAbilitySfx({
               explicitSfxPreset: resolvedSfxPreset,
               title: choice.actionTitle,
@@ -6083,7 +6093,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 spellName: choice.actionTitle,
                 costMp: choice.costMp || matchingAbilityDef?.costMp || 2,
                 activeMap,
-                paidEffect:{kind:'target',mapId:activeMap.id,choice,targetId:defenderToken.id,rounds:finalDurRounds},
+                paidEffect:{kind:'target',effectsToClear:conflict.effectsToClear,mapId:activeMap.id,choice,targetId:defenderToken.id,rounds:finalDurRounds},
                 onProceedIfNotCountered: () => executeSingleSaveAfterCounterspell(finalDurRounds),
               });
               if (pausedByCs) return;
@@ -6111,6 +6121,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               allowAdvantageToggle: false,
               advantageMode: 'normal',
               onExecute: () => {
+                if(invalidItemCast(choice.attackerCharacterId,choice.chargedInventoryEntryId,choice.sourceAbilityId))return;
                 const durRes = evaluateFormula(durFormula, stats, char);
                 const rolledTurns = Math.max(1, durRes.total);
                 sendRoll({
@@ -6155,16 +6166,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 ? flipAttackedNpcsToHostile(prev, [defenderToken])
                 : { nextState: prev, turnedHostileNames: [] };
               condTurnedHostile = afterFlip.turnedHostileNames;
-              const base = char
-                ? removeTrackedEffectsFromState(afterFlip.nextState, char.id, conflict.effectsToClear)
-                : afterFlip.nextState;
+              const base = activateSpellEffects(afterFlip.nextState,char?.id,attackerCb?.id,choice.actionTitle,
+                shouldSetConcentration,conflict.effectsToClear,trackedEntry);
               return {
                 ...base,
                 characters: base.characters.map((c) => {
                   let next = c;
-                  if (char && c.id === char.id && trackedEntry) {
-                    next = upsertTrackedEffectOnCharacter(next, trackedEntry);
-                  }
                   if (
                     defenderToken.type === 'character' &&
                     defenderToken.referenceId === c.id &&
@@ -6290,7 +6297,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                     prev.compendium.items
                   ),
                   abilityUsesRemaining: decrementAbilityUse(c, matchingAbilityDef),
-                  ...(shouldSetConcentration ? { concentratingSpell: choice.actionTitle } : {}),
                 };
               }),
               combat:
@@ -6304,9 +6310,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                               ...consumeCombatantEconomy(cb, actionCost, {
                                 isReadyReaction: isReadyTriggerDuel,
                               }),
-                              ...(shouldSetConcentration
-                                ? { concentratingSpell: choice.actionTitle }
-                                : {}),
                             }
                       ),
                     }
@@ -6320,7 +6323,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 spellName: choice.actionTitle,
                 costMp: choice.costMp || matchingAbilityDef?.costMp || 2,
                 activeMap,
-                paidEffect:{kind:'target',mapId:activeMap.id,choice,targetId:defenderToken.id,rounds:finalRounds},
+                paidEffect:{kind:'target',effectsToClear:conflict.effectsToClear,mapId:activeMap.id,choice,targetId:defenderToken.id,rounds:finalRounds},
                 onProceedIfNotCountered: () => applyTargetedConditionEffect(finalRounds),
               });
               if (pausedByCs) return;
@@ -6345,6 +6348,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               onExecute: () => {
                 const durRes = evaluateFormula(durFormula, stats, char);
                 const rolledTurns = Math.max(1, durRes.total);
+                if(invalidItemCast(choice.attackerCharacterId,choice.chargedInventoryEntryId,choice.sourceAbilityId))return;
                 commitTargetedCondition(rolledTurns);
                 sendRoll({
                   rollerName: choice.attackerName,
@@ -6378,10 +6382,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           if (
             !paid && (char || (combat.active && attackerCb && (actionCost !== 'Livre' || shouldSetConcentration)))
           ) {
-            updateCampaign((prev) => {
-              const base = char
-                ? removeTrackedEffectsFromState(prev, char.id, conflict.effectsToClear)
-                : prev;
+            updateCampaign((base) => {
               return {
                 ...base,
                 characters: base.characters.map((c) => {
@@ -6392,7 +6393,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                     choice.costResourceId,
                     base.compendium.customResources
                   );
-                  let next: Character = {
+                  return {
                     ...c,
                     ...res,
                     inventory: deductChargedInventoryItem(
@@ -6401,12 +6402,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                       base.compendium.items
                     ),
                     abilityUsesRemaining: decrementAbilityUse(c, matchingAbilityDef),
-                    ...(shouldSetConcentration ? { concentratingSpell: choice.actionTitle } : {}),
                   };
-                  if (trackedEntry) {
-                    next = upsertTrackedEffectOnCharacter(next, trackedEntry);
-                  }
-                  return next;
                 }),
                 combat:
                   base.combat.active && attackerCb && (actionCost !== 'Livre' || shouldSetConcentration)
@@ -6418,9 +6414,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                             ...consumeCombatantEconomy(cb, actionCost, {
                               isReadyReaction: isReadyTriggerDuel,
                             }),
-                            ...(shouldSetConcentration
-                              ? { concentratingSpell: choice.actionTitle }
-                              : {}),
                           };
                         }),
                       }
@@ -6430,6 +6423,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
 
           const executeDirectHealEffect = () => {
+            updateCampaign(prev=>activateSpellEffects(prev,char?.id,attackerCb?.id,choice.actionTitle,
+              shouldSetConcentration,conflict.effectsToClear,trackedEntry));
             const healEventId=newEventId('heal');
             const healRoll = evaluateFormula(healFormula, stats, char);
             const healAmount = Math.max(1, healRoll.total);
@@ -6490,7 +6485,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               spellName: choice.actionTitle,
               costMp: choice.costMp || matchingAbilityDef?.costMp || 2,
               activeMap,
-              paidEffect:{kind:'target',mapId:activeMap.id,choice,targetId:defenderToken.id,rounds:undefined},
+              paidEffect:{kind:'target',effectsToClear:conflict.effectsToClear,mapId:activeMap.id,choice,targetId:defenderToken.id,rounds:undefined},
                 onProceedIfNotCountered: executeDirectHealEffect,
             });
             if (pausedByCs) return;
@@ -8415,14 +8410,14 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       originX: number,
       originY: number,
       angleDeg: number,
-      options?: { skipCostAndEconomy?: boolean; paidMapId?:string }
+      options?: { skipCostAndEconomy?: boolean; paidMapId?:string; effectsToClear?:ActiveTrackedAbilityEffect[] }
     ) => {
       if ([choice.damageFormula, choice.saveDcFormula].some(f => f?.trim() && !validDiceFormula(f))) {
         showTacticalAlert('Fórmula inválida. Use dados e modificadores inteiros, como 2d6 + FOR.');
         return;
       }
       const skipCost = Boolean(options?.skipCostAndEconomy);
-      if(!skipCost && awaitingCounterspell())return;
+      if(!skipCost && (awaitingCounterspell() || invalidItemCast(choice.attackerCharacterId,choice.chargedInventoryEntryId,choice.sourceAbilityId)))return;
       const curr = campaignRef.current;
       const viewedIdForAoe = resolveViewedMapId(
         curr,
@@ -8596,7 +8591,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       void (async () => {
         const conflict = skipCost
-          ? { proceed: true, effectsToClear: [] as ActiveTrackedAbilityEffect[] }
+          ? { proceed: true, effectsToClear: options?.effectsToClear??[] }
           : await confirmAbilityConflictIfNeeded(askSpellSwitch,char, {
               action:isReadyTriggerAoe?'Reação':actionCost,cost:choice.costMp,resource:choice.costResourceId,
               item:choice.chargedInventoryEntryId,area:{choice,x:originX,y:originY,radius:radiusSquares,angle:angleDeg},
@@ -8606,14 +8601,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             });
         if (!conflict.proceed) return;
 
+        if(!skipCost && invalidItemCast(choice.attackerCharacterId,choice.chargedInventoryEntryId,choice.sourceAbilityId))return;
         if (!skipCost && aoeCasterTokLookup?.type === 'npc' && !await spendNpcMana(aoeCasterTokLookup.referenceId, choice.costMp)) return;
-        // 1. Place geometric template + optional Elemental Surface on map + spend MP & action economy + concentration + break invisibility on offensive AoE
+        // Pay before reactions. Place the template and start concentration only on resolution.
         const surfaceToPaint = choice.createsSurface;
         const isHealPre = choice.damageType?.toLowerCase() === 'cura';
-        updateCampaign((prev) => {
-          const base = char
-            ? removeTrackedEffectsFromState(prev, char.id, conflict.effectsToClear)
-            : prev;
+        updateCampaign((base) => {
           return {
             ...base,
             characters: base.characters.map((c) => {
@@ -8642,7 +8635,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 abilityUsesRemaining: skipCost
                   ? c.abilityUsesRemaining
                   : decrementAbilityUse(c, matchingAbilityDef),
-                ...(shouldSetConcentration ? { concentratingSpell: choice.actionTitle } : {}),
               };
             }),
             maps:
@@ -8674,7 +8666,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   )
                 : base.maps,
             activeBoss:
-              choice.isLegendaryAction && base.activeBoss
+              !skipCost && choice.isLegendaryAction && base.activeBoss
                 ? {
                     ...base.activeBoss,
                     legendaryActionsRemaining: Math.max(
@@ -8700,9 +8692,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                             ...consumeCombatantEconomy(cb, actionCost, {
                               isReadyReaction: isReadyTriggerAoe,
                             }),
-                            ...(shouldSetConcentration
-                              ? { concentratingSpell: choice.actionTitle }
-                              : {}),
                           }
                     ),
                   }
@@ -8711,6 +8700,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         });
 
         const executeAoeSpellBody = () => {
+          updateCampaign(prev=>activateSpellEffects(prev,char?.id,attackerCb?.id,choice.actionTitle,
+            shouldSetConcentration,conflict.effectsToClear));
           // Paint elemental surfaces & place AoE template ONLY if not Counterspelled!
           updateCampaign((prev) => ({
             ...prev,
@@ -9139,7 +9130,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             spellName: choice.actionTitle,
             costMp: choice.costMp || matchingAbilityDef?.costMp || 3,
             activeMap,
-            paidEffect:{kind:'area',mapId:activeMap.id,choice,x:originX,y:originY,angle:angleDeg},
+            paidEffect:{kind:'area',effectsToClear:conflict.effectsToClear,mapId:activeMap.id,choice,x:originX,y:originY,angle:angleDeg},
             onProceedIfNotCountered: executeAoeSpellBody,
           });
           if (pausedByCs) return;
@@ -9169,8 +9160,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [moveTokensLive, pushCombatLog, showTacticalAlert, updateCampaign]);
 
   const executeTeleportAbility = useCallback(
-    async (choice: PendingAttackChoice, targetX: number, targetY: number, paidMapId?:string) => {
-      if(!paidMapId && awaitingCounterspell())return;
+    async (choice: PendingAttackChoice, targetX: number, targetY: number, paidMapId?:string, paidClear?:ActiveTrackedAbilityEffect[]) => {
+      if(!paidMapId && (awaitingCounterspell() || invalidItemCast(choice.attackerCharacterId,choice.chargedInventoryEntryId,choice.sourceAbilityId)))return;
       const curr = campaignRef.current;
       const viewedIdForTp = resolveViewedMapId(
         curr,
@@ -9291,6 +9282,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return;
       }
 
+      const shouldSetConcentration = Boolean(choice.requiresConcentration ?? matchingAbilityDef?.requiresConcentration);
+      const conflict=paidMapId?{proceed:true,effectsToClear:paidClear??[]}:
+        await confirmAbilityConflictIfNeeded(askSpellSwitch,char,{
+          action:isReadyTriggerTp?'Reação':actionCost,cost:choice.costMp,resource:choice.costResourceId,
+          item:choice.chargedInventoryEntryId,abilityName:choice.actionTitle,requiresConcentration:shouldSetConcentration,
+        });
+      if(!conflict.proceed || (!paidMapId && invalidItemCast(choice.attackerCharacterId,choice.chargedInventoryEntryId,choice.sourceAbilityId)))return;
       setPendingAttackChoice(null);
 
       if (!paidMapId && casterTok.type === 'npc' && !await spendNpcMana(casterTok.referenceId, choice.costMp)) return;
@@ -9370,10 +9368,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const selfCondDef = selfCondToApply
         ? curr.compendium.conditions.find((c) => c.id === selfCondToApply)
         : undefined;
-      const shouldSetConcentration = Boolean(
-        choice.requiresConcentration ?? matchingAbilityDef?.requiresConcentration
-      );
-
       // Spend caster Action/MP/Uses/Charges immediately (D&D 5e: countered teleport still consumes caster's action & slot!)
       if (!paidMapId) updateCampaign((prev) => ({
         ...prev,
@@ -9394,7 +9388,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               prev.compendium.items
             ),
             abilityUsesRemaining: decrementAbilityUse(c, matchingAbilityDef),
-            ...(shouldSetConcentration ? { concentratingSpell: choice.actionTitle } : {}),
           };
         }),
         combat:
@@ -9409,16 +9402,20 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                           isReadyReaction: isReadyTriggerTp,
                         })
                       : cb;
-                  return {
-                    ...spentCb,
-                    ...(shouldSetConcentration ? { concentratingSpell: choice.actionTitle } : {}),
-                  };
+                  return spentCb;
                 }),
               }
             : prev.combat,
       }));
 
       const executeTeleportMove = () => {
+        const tracked=shouldSetConcentration && selfCondToApply && char ? {
+          abilityKey:normalizeAbilityKey(choice.actionTitle),abilityName:choice.actionTitle,
+          conditionId:selfCondToApply,targetTokenIds:[casterTok.id],targetCharacterIds:[char.id],
+          targetNames:[char.name],isConcentration:true,
+        }:null;
+        updateCampaign(prev=>activateSpellEffects(prev,char?.id,attackerCb?.id,choice.actionTitle,
+          shouldSetConcentration,conflict.effectsToClear,tracked));
         updateCampaign((prev) => ({
           ...prev,
           characters: prev.characters.map((c) => {
@@ -9526,7 +9523,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           spellName: choice.actionTitle,
           costMp: choice.costMp || matchingAbilityDef?.costMp || 2,
           activeMap,
-          paidEffect:{kind:'teleport',mapId:activeMap.id,choice,x:targetX,y:targetY},
+          paidEffect:{kind:'teleport',effectsToClear:conflict.effectsToClear,mapId:activeMap.id,choice,x:targetX,y:targetY},
           onProceedIfNotCountered: executeTeleportMove,
         });
         if (pausedByCs) return;
@@ -9772,11 +9769,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } else {
       const map = campaignRef.current.maps.find(m => m.id === effect.mapId);
       if (!map) return;
-      if (effect.kind === 'area') castAoEAbility(effect.choice,effect.x,effect.y,effect.angle,{skipCostAndEconomy:true,paidMapId:map.id});
-      if (effect.kind === 'teleport') executeTeleportAbility(effect.choice,effect.x,effect.y,map.id);
+      if (effect.kind === 'area') castAoEAbility(effect.choice,effect.x,effect.y,effect.angle,{skipCostAndEconomy:true,paidMapId:map.id,effectsToClear:effect.effectsToClear});
+      if (effect.kind === 'teleport') executeTeleportAbility(effect.choice,effect.x,effect.y,map.id,effect.effectsToClear);
       if (effect.kind === 'target') {
         const target = map.tokens.find(t => t.id === effect.targetId);
-        if (target) startCombatDuel(effect.choice,target,{mapId:map.id,rounds:effect.rounds});
+        if (target) startCombatDuel(effect.choice,target,{mapId:map.id,rounds:effect.rounds,effectsToClear:effect.effectsToClear});
       }
     }
   };

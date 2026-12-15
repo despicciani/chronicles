@@ -5,7 +5,7 @@ import {computeCharacterStats,formatSigned,isTokenIncapacitated,resolveFormulaVa
 import {decrementAbilityUse,deductCharacterResource} from './abilityResources';
 import {findShield} from './tacticalSaves';
 import {damageBounds} from './weaponRules';
-import {removeTrackedEffectsFromState,upsertTrackedEffectOnCharacter} from './trackedEffects';
+import {activateSpellEffects} from './trackedEffects';
 
 export type DefenseChoice='shield'|'dodge'|'pass';
 const shieldId='cond-escudo-arcano';
@@ -46,14 +46,8 @@ export function dodgeRange(c:CampaignState,d:CombatDuelState){
 
 export function applyDuelEffects(c:CampaignState,d:CombatDuelState):CampaignState{
   const cost=d.cost;
-  if(!cost||(!cost.trackedEntry&&!d.requiresConcentration&&!cost.effectsToClear?.length))return c;
-  const base=d.attackerCharacterId?removeTrackedEffectsFromState(c,d.attackerCharacterId,cost.effectsToClear):c;
-  return {...base,characters:base.characters.map(hero=>{
-    if(hero.id!==d.attackerCharacterId)return hero;
-    const caster=d.requiresConcentration?{...hero,concentratingSpell:d.actionTitle}:hero;
-    return cost.trackedEntry?upsertTrackedEffectOnCharacter(caster,cost.trackedEntry):caster;
-  }),combat:d.requiresConcentration?{...base.combat,combatants:base.combat.combatants.map(cb=>
-    cb.id===cost.combatantId?{...cb,concentratingSpell:d.actionTitle}:cb)}:base.combat};
+  return cost?activateSpellEffects(c,d.attackerCharacterId,cost.combatantId,d.actionTitle,
+    !!d.requiresConcentration,cost.effectsToClear,cost.trackedEntry):c;
 }
 
 export function decideDefense(c:CampaignState,d:CombatDuelState,choice:DefenseChoice){

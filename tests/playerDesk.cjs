@@ -3802,7 +3802,13 @@ app.whenReady().then(async () => {
     await run(area+';void 0');
     await click(review+' footer button:last-child');
     for(const c of [player,gm]){
-      await until(()=>c.run("table.campaign.characters[0].mp===4"),'mana');
+      await until(()=>c.run("table.counterspellPrompt?.spellName==='Véu Lunar'&&table.campaign.characters[0].mp===4"),'paid area awaiting reaction');
+      assert.ok(await c.run("table.campaign.characters[0].concentratingSpell==='Bênção'&&table.campaign.characters[1].activeConditionIds.includes('cond-abencoado')"));
+    }
+    await gm.run("table.dismissCounterspellPrompt()");
+    for(const c of [player,gm]){
+      await until(()=>c.run("table.campaign.characters[0].concentratingSpell==='Véu Lunar'"),'focus switched after pass');
+      assert.equal(await c.run("table.campaign.characters[0].mp"),4);
       assert.ok(await c.run("table.campaign.characters[0].concentratingSpell==='Véu Lunar'&&!table.campaign.combat.combatants[0].actionAvailable&&!table.campaign.characters[1].activeConditionIds.includes('cond-abencoado')"));
     }
     console.log('PASS cancel self, area, single, moved target; confirmed area spends once and clears blessing');return;

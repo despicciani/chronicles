@@ -40,6 +40,20 @@ export function decrementAbilityUse(
   };
 }
 
+// Aiming and rolling can be separated by a sheet edit or a transfer.
+export function chargedItemError(campaign:CampaignState,heroId:string|undefined,entryId:string|undefined,abilityId:string|undefined){
+  if(!entryId)return;
+  const hero=campaign.characters.find(h=>h.id===heroId);
+  const item=hero?.inventory.find(i=>i.id===entryId);
+  const def=item&&campaign.compendium.items.find(i=>i.id===item.itemId);
+  if(!item || (item.quantity??1)<=0 || !def?.grantedAbilityId || (abilityId && def.grantedAbilityId!==abilityId))
+    return 'A técnica do item mudou ou saiu da mochila.';
+  const ability=campaign.compendium.abilities.find(a=>a.id===def.grantedAbilityId);
+  if(!ability || ability.actionType==='Passiva')return 'A técnica do item não está mais disponível.';
+  const charge=itemCharges(def,item);
+  if(charge.maxCharges>0 && charge.chargesRemaining<=0)return 'Item sem cargas disponíveis.';
+}
+
 export function deductChargedInventoryItem(
   c: Character,
   inventoryEntryId: string | undefined,
