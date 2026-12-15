@@ -11,7 +11,7 @@ import { castAreaSize, buildMonsterAttackFromAbility, buildPendingAttackFromMons
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expireTokenConditions } from '../src/shared/flight';
-import { combatOnMap, preserveNewCombatants, switchCombatMap } from '../src/shared/mapCombat';
+import { mergeCombatEdit, combatOnMap, preserveNewCombatants, switchCombatMap } from '../src/shared/mapCombat';
 import { legendaryPreview,settleSaveTarget,trackSaveConditions } from '../src/shared/tacticalSaves';
 import { SavePromptQueue, upsertSaveHistory } from '../src/shared/savePromptQueue';
 import { buildCombatInitiative } from '../src/shared/combatInitiative';
@@ -633,4 +633,25 @@ test('terrain preview uses the altitude after expiry, and hides unrevealed fire 
   cb.effects.push({id:'later',label:flight.name,conditionId:flight.id,remainingRounds:2});
   assert.deepEqual(preview(),[]);
   assert.equal(map.tokens[0].elevationMeters,5);
+});
+
+test('initiative edits preserve the acting identity, resources and effects after another turn begins',()=>{
+  const c=campaignFixture();
+  c.maps[0].tokens=[tokenFixture('first'),tokenFixture('second')];
+  const before={active:true,openingId:'first',round:1,currentTurnIndex:0,combatants:buildCombatInitiative(c,undefined)!.combatants};
+  const live=structuredClone(before);
+  live.currentTurnIndex=1;
+  Object.assign(live.combatants[0],{reactionAvailable:false,actionsRemaining:0,remainingMoveMeters:0});
+  const after=structuredClone(before);
+  after.combatants[0].initiative=-1;
+  after.combatants.reverse();
+  after.currentTurnIndex=1;
+  const merged=mergeCombatEdit(live,before,after);
+  assert.equal(merged.combatants[merged.currentTurnIndex].id,live.combatants[1].id);
+  assert.deepEqual(merged.combatants[1],{...live.combatants[0],initiative:-1});
+  assert.equal(mergeCombatEdit(live,null,before),live);
+  const next={...live,openingId:'second'};
+  assert.equal(mergeCombatEdit(next,before,after),next);
+  const ended={...live,active:false,combatants:[]};
+  assert.equal(mergeCombatEdit(ended,before,after),ended);
 });

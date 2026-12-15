@@ -87,7 +87,7 @@ app.whenReady().then(async () => {
         super.send(data);
       }
     };void 0`);
-    if(process.argv.includes('--history'))await run(`window.WebSocket=class extends WebSocket {
+    if(process.argv.includes('--history')||process.argv.includes('--late-sheet'))await run(`window.WebSocket=class extends WebSocket {
       send(data){
         if(window.holdPatch && typeof data==='string' && data.includes('campaign:patch')){
           window.flushPatch=()=>{window.holdPatch=false;super.send(data);};
@@ -115,6 +115,42 @@ app.whenReady().then(async () => {
     c.combat={active:true,currentTurnIndex:0,round:1,combatants:m.tokens.map((t,i)=>({...t,id:'cb'+i,tokenId:t.id,effects:[],initiative:20-i,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))};return c;
   })`);
   await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
+  if(process.argv.includes('--late-sheet')){
+    const snapshot="(()=>{const c=table.campaign.combat,a=c.combatants[0];return [c.active,c.round,c.currentTurnIndex,a?.actionAvailable,a?.actionsRemaining,a?.reactionAvailable]})()";
+    for(const [editor,actor,name] of [[player,gm,'Lua A'],[gm,player,'Lua B']]){
+      if(editor===gm){
+        await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,currentTurnIndex:0,combatants:c.combat.combatants.map(a=>({...a,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))}}))");
+        await until(()=>player.run("table.campaign.combat.currentTurnIndex===0&&table.campaign.combat.combatants[0].actionAvailable"),'reset');
+      }
+      await editor.run("window.flushPatch=null;window.holdPatch=true;table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,name:'"+name+"'})}))");
+      await until(()=>editor.run('!!window.flushPatch'),'held sheet');
+      await actor.run("table.updateCampaign(c=>({...c,combat:{...c.combat,combatants:c.combat.combatants.map((a,i)=>i?a:{...a,actionAvailable:false,actionsRemaining:0,reactionAvailable:false})}}))");
+      await until(()=>editor.run("!table.campaign.combat.combatants[0].actionAvailable"),'spent');
+      await actor.run("table.updateCampaign(c=>({...c,combat:{...c.combat,currentTurnIndex:1}}),1)");
+      await until(()=>editor.run('table.campaign.combat.currentTurnIndex===1'),'next');
+      await editor.run("window.flushPatch()");
+      for(const client of [gm,player]){
+        await until(()=>client.run("table.campaign.characters[0].name==='"+name+"'"),'name');
+        assert.deepEqual(await client.run(snapshot),[true,1,1,false,0,false],name+' changed turn or refunded resources');
+      }
+    }
+    await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,currentTurnIndex:0}}))");
+    await until(()=>player.run("table.campaign.combat.currentTurnIndex===0"),'player turn');
+    await player.run("window.holdPatch=true;window.flushPatch=null;table.updateCampaign(c=>({...c,combat:{...c.combat,currentTurnIndex:1}}),1)");
+    await until(()=>player.run('!!window.flushPatch'),'held turn');
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,tokens:[...m.tokens,{...m.tokens[0],id:'reinforcement',type:'monster',referenceId:undefined,x:7}]}),combat:{...c.combat,combatants:[c.combat.combatants[0],{...c.combat.combatants[0],id:'new',tokenId:'reinforcement',referenceId:undefined,type:'monster'},c.combat.combatants[1]]}}))");
+    await until(()=>player.run("table.campaign.combat.combatants.length===3"),'reinforcement');
+    assert.deepEqual(await player.run("table.campaign.combat.combatants.map(c=>c.id)"),['cb0','new','cb1']);
+    await player.run('window.flushPatch()');
+    await player.run("table.sendChatMessage('turn synchronized')");
+    await until(()=>gm.run("table.chatMessages.at(-1)?.text==='turn synchronized'"),'sync');
+    for(const client of [gm,player])assert.equal(await client.run("table.campaign.combat.currentTurnIndex"),0,'stale turn skipped reinforcement');
+    await player.run("table.updateCampaign(c=>({...c,combat:{...c.combat,currentTurnIndex:1}}),1)");
+    await until(()=>gm.run("table.campaign.combat.combatants[table.campaign.combat.currentTurnIndex].id==='new'"),'fresh step after reinforcement');
+    console.log('PASS new initiative rank, stale advance cancelled and fresh turn accepted');
+    console.log('PASS late sheet from player and GM keeps turn, action and reaction');
+    return;
+  }
   if(process.argv.includes('--directory')){
     const otherPort=await new Promise(resolve=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});});
     const target='http://127.0.0.1:'+otherPort;

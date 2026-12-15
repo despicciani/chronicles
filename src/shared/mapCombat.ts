@@ -1,3 +1,4 @@
+import {mergeEditedValue} from './sheetPatch';
 import type { CampaignState, CombatState } from './types';
 
 const idleCombat = (): CombatState => ({ active: false, round: 1, currentTurnIndex: 0, combatants: [] });
@@ -50,6 +51,9 @@ export function switchCombatMap(previous: CampaignState, next: CampaignState): C
 
 /** A snapshot sent before a spawn cannot know about the new token or its initiative entry. */
 export interface CombatPatchBase {
+  /** null means the sender did not edit combat. Absent for legacy snapshots. */
+  combatBefore?:CombatState|null;
+  domainChanged?:boolean;
   turnStep?:{direction:1|-1;round:number;id:string;openingId?:string};
   combatLogAdded?: string[];
   combatLogCleared?: string[];
@@ -65,6 +69,37 @@ export interface CombatPatchBase {
   mapId: string;
   tokenIds: string[];
   combatantIds: string[];
+}
+
+/** Rebase only the fields this client edited, in its own visibility projection.
+ * The acting card is an identity, not a position in a potentially reordered list. */
+export function mergeCombatEdit(live:CombatState,before:CombatState|null,after:CombatState):CombatState{
+  if(before===null)return live;
+  if(before.active!==live.active || before.openingId!==live.openingId)return live;
+  if(before.active!==after.active || before.openingId!==after.openingId)return after;
+  if(JSON.stringify(live)===JSON.stringify(before))return after;
+  const merged=mergeEditedValue(live,before,after) as CombatState;
+  // Generic keyed arrays append additions. Initiative puts a new card at
+  // its rolled rank, even if another client spent resources in the meantime.
+  const known=new Set(before.combatants.map(c=>c.id));
+  const fresh=after.combatants.filter(c=>!known.has(c.id));
+  if(fresh.length){
+    const added=new Set(fresh.map(c=>c.id));
+    const order=merged.combatants.filter(c=>!added.has(c.id));
+    for(const card of fresh){
+      const following=after.combatants.slice(after.combatants.indexOf(card)+1)
+        .find(c=>known.has(c.id)&&order.some(other=>other.id===c.id));
+      const index=following?order.findIndex(c=>c.id===following.id):order.length;
+      order.splice(index,0,card);
+    }
+    merged.combatants=order;
+  }
+  const original=before.combatants[before.currentTurnIndex]?.id;
+  const target=after.combatants[after.currentTurnIndex]?.id;
+  const acting=target===original && after.round===before.round
+    ?live.combatants[live.currentTurnIndex]?.id:target;
+  const idx=merged.combatants.findIndex(c=>c.id===acting);
+  return {...merged,currentTurnIndex:idx>=0?idx:Math.min(after.currentTurnIndex,Math.max(0,merged.combatants.length-1))};
 }
 
 export function preserveNewCombatants(current: CampaignState, next: CampaignState, base?: CombatPatchBase) {

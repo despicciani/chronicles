@@ -15,7 +15,7 @@ import {payBattle} from '../src/shared/battleRewards';
 import {creditImpact,reviseCredit,finalizeReport} from './battleRecord';
 import { advanceTimers } from '../src/shared/effectClock';
 import { validWave } from '../src/shared/surfaceWave';
-import { acceptsStep,firstVisit,participant,conditionChecks,rainAtTurnStart } from '../src/shared/turnResolution';
+import { acceptsStep,sameDestination,firstVisit,participant,conditionChecks,rainAtTurnStart } from '../src/shared/turnResolution';
 import { turnTicks,tickReceipt, type TickSource } from '../src/shared/turnTicks';
 import { groundSurface,surfaceFormula,surfaceSummary, type SurfaceTrigger } from '../src/shared/groundSurface';
 import {heroSeat,matchingHero} from '../src/shared/heroSeat';
@@ -53,7 +53,7 @@ import {inspireSave} from '../src/shared/saveInspiration';
 import { clearSavedCondition } from '../src/shared/endTurnTests';
 import { legendarySaveSnapshot, usesSaveVerdict, settleSaveTarget, trackSaveConditions, waitsForInspiration, resolveLegendaryResistance, saveController } from '../src/shared/tacticalSaves';
 import { mergeEditedValue, mergeSheetChanges } from '../src/shared/sheetPatch';
-import { preserveNewCombatants, switchCombatMap, type CombatPatchBase } from '../src/shared/mapCombat';
+import { mergeCombatEdit, preserveNewCombatants, switchCombatMap, type CombatPatchBase } from '../src/shared/mapCombat';
 import { SavePromptQueue, originalTarget, saveHistoryEntry, upsertSaveHistory, type SavePromptChange } from '../src/shared/savePromptQueue';
 import { criticalCinematic } from '../src/shared/criticalCinematic';
 import { transferParcel, VAULT_ID, vaultStock, type Parcel } from '../src/shared/parcel';
@@ -2402,6 +2402,20 @@ io.on('connection', (socket) => {
         priorCombat.openingId!==nextState.combat.openingId){
         nextState={...nextState,combat:{...nextState.combat,openingId:priorCombat.openingId}};
       }
+      let rebasedCombat=false;
+      if(!crossed && base?.mapId===priorMap && nextState.activeMapId===priorMap && base.combatBefore!==undefined){
+        const live=isSocketGm(socket.id)?priorCombat:
+          playerInitiative(campaignState,initiativeViewers(campaignState,connectedPlayers.get(socket.id)));
+        if(!sameDestination(live,base)){
+          socket.emit('campaign:updated',sanitizeCampaignForSocket(campaignState,socket.id));
+          return;
+        }
+        const combat=mergeCombatEdit(live,base.combatBefore,nextState.combat);
+        const activeDomain=base.domainChanged===false?campaignState.activeDomain:nextState.activeDomain;
+        rebasedCombat=JSON.stringify(combat)!==JSON.stringify(nextState.combat) ||
+          JSON.stringify(activeDomain)!==JSON.stringify(nextState.activeDomain);
+        nextState={...nextState,combat,activeDomain};
+      }
       const incomingView = isSocketGm(socket.id)
         ? nextState
         : preserveGmSecretsOnPlayerPatch(nextState, campaignState, connectedPlayers.get(socket.id));
@@ -2419,7 +2433,7 @@ io.on('connection', (socket) => {
       let protectedMaps = normalized.maps;
       let protectedCombatants = normalized.combat.combatants;
       let protectedBoss = normalized.activeBoss;
-      let restoredAnyAuthoritative = incomingLights!==incomingView || crossed || compendiumReconciled || sheetsDiffer || staleLoot || reconciled !== incomingSafe || incomingSafe.combat !== nextState.combat;
+      let restoredAnyAuthoritative = rebasedCombat || incomingLights!==incomingView || crossed || compendiumReconciled || sheetsDiffer || staleLoot || reconciled !== incomingSafe || incomingSafe.combat !== nextState.combat;
 
       protectedChars = protectedChars.map(c => {
         const saved = campaignState.characters.find(hero => hero.id === c.id);

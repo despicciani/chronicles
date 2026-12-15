@@ -18,6 +18,8 @@ export function publishCampaignSnapshot(
       socket.emit('campaign:patch', state, {
         ...(turnStep ? {turnStep:{direction:turnStep,round:previous.combat.round,
           id:previous.combat.combatants[previous.combat.currentTurnIndex]?.id,openingId:previous.combat.openingId}} : {}),
+        combatBefore: JSON.stringify(previous.combat)===JSON.stringify(state.combat) ? null : previous.combat,
+        domainChanged: previous.activeDomain!==state.activeDomain,
         combatLogAdded: added,
         combatLogCleared: state.combatLog?.length === 0 && known.size ? [...known] : undefined,
         vitalityRevision: previous.vitalityRevision ?? 0,

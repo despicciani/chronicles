@@ -1,4 +1,4 @@
-import type {CampaignState,TacticalSavePrompt} from './types';
+import type {CampaignState,CombatState,TacticalSavePrompt} from './types';
 import type {CombatPatchBase} from './mapCombat';
 import {conditionInstance,endTurnTests} from './endTurnTests';
 import {legendarySaveSnapshot,tokenSaveBonus} from './tacticalSaves';
@@ -12,6 +12,19 @@ export function acceptsStep(state:CampaignState,base:CombatPatchBase,gm:boolean,
     step.openingId===c.openingId && step.id===actor.id && step.round===c.round &&
     (gm ? step.direction===1 || step.direction===-1 : step.direction===1 && !!controller &&
       (actor.controlledByCharacterId===controller || actor.type==='character' && actor.referenceId===controller));
+}
+
+// A key press cannot pay for a different actor's start-of-turn effects.
+// Compare each view's successor, including a concealed seat at the round boundary.
+export function sameDestination(view:CombatState,base:CombatPatchBase){
+  const step=base.turnStep, before=base.combatBefore;
+  if(!step||!before)return true;
+  function destination(c:CombatState,direction:1|-1){
+    if(direction===1 && c.privateSuccessor)return 'hidden/'+c.privateSuccessor;
+    const i=c.currentTurnIndex+direction,n=c.combatants.length;
+    return (i<0?-1:i>=n?1:0)+'/'+c.combatants[(i+n)%n]?.id;
+  }
+  return destination(view,step.direction)===destination(before,step.direction);
 }
 
 export function firstVisit(before:CampaignState,after:CampaignState){
