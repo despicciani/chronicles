@@ -65,16 +65,18 @@ export function describeSheetChanges(before: Character[], after: Character[]): S
   return patch;
 }
 
-function mergeLootInventory(live: Character['inventory'], before: Character['inventory'], edited: Character['inventory']) {
+function mergeInventory(live: Character['inventory'], before: Character['inventory'], edited: Character['inventory']) {
   const merged = mergeEditedValue(live, before, edited) as Character['inventory'];
   for (const original of before) {
     const current = live.find(item => item.id === original.id);
-    if (!current || current.quantity === original.quantity) continue;
+    if (current?.quantity === original.quantity) continue;
     const incoming = edited.find(item => item.id === original.id);
-    const quantity = Math.max(0, current.quantity + (incoming?.quantity || 0) - original.quantity);
+    // A consumed stack may be gone. Only the newly added copies survive.
+    const quantity = Math.max(0, (current?.quantity ?? 0) + (incoming?.quantity ?? 0) - original.quantity);
     const index = merged.findIndex(item => item.id === original.id);
     if (index >= 0) merged[index] = {...merged[index], quantity};
-    else if (quantity > 0) merged.push({...current, quantity});
+    else if (quantity > 0 && current) merged.push({...current, quantity});
+    else if (quantity > 0 && incoming) merged.push({id:incoming.id,itemId:incoming.itemId,quantity,equipped:false});
   }
   return merged.filter(item => item.quantity > 0);
 }
@@ -99,7 +101,7 @@ function mergeResources(hero:Character,source:Character,before:Character['custom
   return values;
 }
 
-export function mergeSheetChanges(current: Character[], incoming: Character[], patch: SheetPatch, staleLoot = false, resources:CustomResourceDef[]=[]): Character[] {
+export function mergeSheetChanges(current: Character[], incoming: Character[], patch: SheetPatch, _staleLoot = false, resources:CustomResourceDef[]=[]): Character[] {
   const byId = new Map(incoming.map(hero => [hero.id, hero]));
   const merged = current.filter(hero => !patch.removed.includes(hero.id)).map(hero => {
     const source = byId.get(hero.id);
@@ -116,8 +118,8 @@ export function mergeSheetChanges(current: Character[], incoming: Character[], p
         next.customResourceValues=mergeResources(hero,source,previous as Character['customResourceValues'],resources);
         continue;
       }
-      if (field === 'inventory' && staleLoot && Array.isArray(previous)) {
-        next.inventory = mergeLootInventory(hero.inventory,previous,source.inventory);
+      if (field === 'inventory' && Array.isArray(previous) && Array.isArray(source.inventory)) {
+        next.inventory = mergeInventory(hero.inventory,previous,source.inventory);
         continue;
       }
       if (!Object.prototype.hasOwnProperty.call(hero, field) && !Object.prototype.hasOwnProperty.call(source, field)) continue;

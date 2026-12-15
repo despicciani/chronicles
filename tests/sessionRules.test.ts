@@ -1,3 +1,4 @@
+import {getAbilityUsesRemaining,decrementAbilityUse} from '../src/shared/abilityResources';
 import {abilityRollPlan} from '../src/shared/abilityRollPlan';
 import {attackDiceFormula} from '../src/shared/rulesEngine';
 import { duelUnavailable } from '../src/shared/duelAvailability';
@@ -322,4 +323,26 @@ test('concurrent recharge stays within the new Ki limit and a debit never create
   const [result]=mergeSheetChanges([live],[edit],describeSheetChanges([hero],[edit]),false,defs);
   assert.equal(result.mp,0);
   assert.deepEqual(result.customResourceValues?.ki,{current:5,maxOverride:5});
+});
+
+test('spent copies stay spent on delayed stack edits, including the last charge',()=>{
+  const item={id:'stack',itemId:'flask',quantity:3,equipped:false,chargesRemaining:1};
+  const base={...campaignFixture().characters[0],inventory:[item]};
+  function merge(quantity:number,live:typeof item[]){
+    const edit={...base,inventory:[{...item,quantity}]};
+    return mergeSheetChanges([{...base,inventory:live}],[edit],describeSheetChanges([base],[edit]))[0].inventory;
+  }
+  assert.deepEqual(merge(4,[{...item,quantity:2,chargesRemaining:2}]),[{...item,chargesRemaining:2}]);
+  assert.deepEqual(merge(2,[{...item,quantity:1}]),[]);
+  assert.deepEqual(merge(3,[]),[]);
+  assert.deepEqual(merge(4,[]),[{id:'stack',itemId:'flask',quantity:1,equipped:false}]);
+});
+
+test('lowering an ability limit caps both display and spending without refilling exhausted uses',()=>{
+  const hero={...campaignFixture().characters[0],abilityUsesRemaining:{bolt:5}};
+  const ability={id:'bolt',maxUsesPerRest:1};
+  assert.equal(getAbilityUsesRemaining(hero,ability),1);
+  const spent={...hero,abilityUsesRemaining:decrementAbilityUse(hero,ability)};
+  assert.equal(getAbilityUsesRemaining(spent,ability),0);
+  assert.equal(getAbilityUsesRemaining(hero,{id:'bolt'}),null);
 });

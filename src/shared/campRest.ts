@@ -1,3 +1,4 @@
+import {getAbilityUsesRemaining} from './abilityResources';
 import type {CampaignState,Character,CombatLogEntry} from './types';
 import {applyCharacterRestToState,computeCharacterStats,getCharacterCustomResourceState,syncCampaignDerivedCharacterStats} from './rulesEngine';
 import {removeTrackedEffectsFromState} from './trackedEffects';
@@ -19,7 +20,7 @@ function recovery(c:CampaignState,h:Character,after:Character){
   };
   for(const ab of c.compendium.abilities){
     if(!ab.maxUsesPerRest)continue;
-    change(ab.name,h.abilityUsesRemaining?.[ab.id]??ab.maxUsesPerRest,after.abilityUsesRemaining?.[ab.id]??ab.maxUsesPerRest);
+    change(ab.name,getAbilityUsesRemaining(h,ab)??0,getAbilityUsesRemaining(after,ab)??0);
   }
   for(const resource of c.compendium.customResources||[]){
     change(resource.name,getCharacterCustomResourceState(h,resource).current,getCharacterCustomResourceState(after,resource).current);

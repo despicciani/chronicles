@@ -7,7 +7,7 @@ export function getAbilityUsesRemaining(
 ): number | null {
   if (!ability?.maxUsesPerRest || ability.maxUsesPerRest <= 0) return null;
   const current = char.abilityUsesRemaining?.[ability.id];
-  return typeof current === 'number' ? Math.max(0, current) : ability.maxUsesPerRest;
+  return typeof current === 'number' ? Math.min(ability.maxUsesPerRest, Math.max(0, current)) : ability.maxUsesPerRest;
 }
 
 export function checkAbilityUsesRemaining(

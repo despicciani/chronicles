@@ -87,7 +87,7 @@ app.whenReady().then(async () => {
         super.send(data);
       }
     };void 0`);
-    if(process.argv.includes('--history')||process.argv.includes('--late-sheet')||process.argv.includes('--late-map')||process.argv.includes('--peek-sheet')||process.argv.includes('--mana-race'))await run(`window.WebSocket=class extends WebSocket {
+    if(process.argv.includes('--history')||process.argv.includes('--late-sheet')||process.argv.includes('--late-map')||process.argv.includes('--peek-sheet')||process.argv.includes('--charge-race')||process.argv.includes('--mana-race'))await run(`window.WebSocket=class extends WebSocket {
       send(data){
         if(window.holdPatch && typeof data==='string' && data.includes('campaign:patch')){
           window.flushPatch=()=>{window.holdPatch=false;super.send(data);};
@@ -126,6 +126,28 @@ app.whenReady().then(async () => {
     c.combat={active:true,currentTurnIndex:0,round:1,combatants:m.tokens.map((t,i)=>({...t,id:'cb'+i,tokenId:t.id,effects:[],initiative:20-i,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))};return c;
   })`);
   await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
+  if(process.argv.includes('--charge-race')){
+    const both=async(expr,label)=>Promise.all([gm,player].map(c=>until(()=>c.run(expr),label)));
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,items:[...c.compendium.items,{id:'flask',type:'Item Mágico',name:'Elixir',maxCharges:1,rechargeType:'consumable',grantedAbilityId:'bolt',description:'',valueGold:1,weight:1}],abilities:[...c.compendium.abilities,{id:'bolt',name:'Disparo',costMp:0,actionType:'Padrão',range:'18m',attackFormula:'1d20+3',damageFormula:'1d6'}]},characters:c.characters.map((h,i)=>i?{...h,customAbilities:[]}:{...h,inventory:[{id:'pool',quantity:3,itemId:'flask',equipped:false,chargesRemaining:1}]})}))");
+    const qty='table.campaign.characters[0].inventory[0]?.quantity';
+    await both(qty+'===3','stack ready');
+    const attack="{const c=table.campaign,m=c.maps.find(m=>m.id===c.activeMapId),a=c.characters[0];table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Disparo',attackFormula:'1d20+3',damageFormula:'1d6',damageType:'Fogo',range:'18m',actionCost:'Padrão',chargedInventoryEntryId:'pool',sourceAbilityId:'bolt',costMp:0,diceSkin:'gold'},m.tokens[1])}";
+    await player.run(attack);
+    await both("table.activeDuel?.phase==='ready-attack'",'ready');
+    await gm.run('table.dismissDuel()');
+    await both('!table.activeDuel && '+qty+'===3','free cancellation');
+    await player.run(attack);
+    await both("table.activeDuel?.phase==='ready-attack'",'second attack');
+    await gm.run("window.holdPatch=true;window.flushPatch=null;table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,inventory:h.inventory.map(inv=>({...inv,quantity:inv.quantity+1}))})}))");
+    await until(()=>gm.run('!!window.flushPatch'),'held stack');
+    await player.run('table.rollDuelAttack()');
+    await both(qty+'===2','spent one');
+    await gm.run("window.flushPatch();table.sendChatMessage('stack edit');void 0");
+    await both("table.chatMessages.at(-1)?.text==='stack edit'",'packet arrived');
+    for(const c of [gm,player])assert.equal(await c.run(qty),3);
+    console.log('PASS charged item cancellation, use and simultaneous stack edit');
+    return;
+  }
   if(process.argv.includes('--mana-race')){
     const both=async(expr,label)=>Promise.all([gm,player].map(c=>until(()=>c.run(expr),label)));
     const attack="{const c=table.campaign,m=c.maps.find(m=>m.id===c.activeMapId),a=c.characters[0];table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de magia',attackFormula:'1d20+3',damageFormula:'1d6',damageType:'Fogo',range:'18m',actionCost:'Padrão',costMp:2,diceSkin:'gold'},m.tokens[1])}";
