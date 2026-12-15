@@ -53,9 +53,7 @@ export const PromptDialogHost: React.FC = () => {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
-        const resolver = req.resolve;
-        setReq(null);
-        resolver(req.mode === 'confirm' ? false : null);
+        req.resolve(req.mode === 'confirm' ? false : null);
       }
     };
     window.addEventListener('keydown', onKey, true);
@@ -65,9 +63,7 @@ export const PromptDialogHost: React.FC = () => {
   if (!req) return null;
 
   const handleClose = (result: string | boolean | null) => {
-    const resolver = req.resolve;
-    setReq(null);
-    resolver(result);
+    req.resolve(result);
   };
 
   const handleSubmit = (e: React.FormEvent) => {

@@ -32,7 +32,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useCampaignFields } from '../context/campaign/useCampaign';
 import { openAlertDialog, openConfirmDialog } from '../services/dialogs';
 import { openEntitySheet } from '../services/entityWindows';
-import { PLAYER_COLOR_PALETTE } from '../shared/rulesEngine';
+import { decodeRoomCode, PLAYER_COLOR_PALETTE } from '../shared/rulesEngine';
 import { soundEngine } from '../utils/soundEngine';
 import { volumes } from './GrimoireNavigation';
 import { GrimoireModal } from './GrimoireModal';
@@ -63,7 +63,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
     connectedPlayers: presence,
     runGmCommand,
     serverUrl,
-    setServerUrl,
+    enterTableAsPlayer, myPlayerName,
     networkAddresses,
     publicTunnel,
     startPublicTunnel,
@@ -86,7 +86,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
 
   } = useCampaignFields(
     'campaign', 'setInLobby', 'isConnected', 'connectedClients', 'connectedPlayers', 'runGmCommand', 'serverUrl',
-    'setServerUrl', 'networkAddresses', 'publicTunnel', 'startPublicTunnel', 'stopPublicTunnel',
+    'enterTableAsPlayer', 'myPlayerName', 'networkAddresses', 'publicTunnel', 'startPublicTunnel', 'stopPublicTunnel',
     'myPlayerColor', 'setMyPlayerColor', 'myCharacter', 'role', 'hasGmPrivilege', 'setRole',
     'activeCharacterId', 'setActiveCharacterId', 'targetTokenId', 'activeAmbientName',
     'resetCampaign', 'importCampaign', 'canUndo', 'undoCount', 'undoLastAction'
@@ -108,6 +108,43 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
   const grimoireRef = useRef<HTMLDivElement | null>(null);
 
   const [remoteInput, setRemoteInput] = useState(serverUrl);
+  const switching = useRef<AbortController | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  useEffect(() => () => switching.current?.abort(), []);
+  const closeNetwork = () => {
+    switching.current?.abort();
+    setShowNetworkModal(false);
+  };
+  const switchTable = async () => {
+    if (switching.current) return;
+    const target = remoteInput.trim() ? decodeRoomCode(remoteInput) : '';
+    if (target === null) {
+      await openAlertDialog('Confira o link ou o código enviado pelo mestre.', 'Convite inválido');
+      return;
+    }
+    if (target === serverUrl) {
+      setShowNetworkModal(false);
+      return;
+    }
+    const request = new AbortController();
+    switching.current = request;
+    setConnecting(true);
+    try {
+      const accepted = await openConfirmDialog(
+        hasGmPrivilege
+          ? 'Você vai sair como mestre e entrar como jogador. Se for o único mestre, a sessão atual será encerrada.'
+          : 'Você vai sair da mesa atual e entrar na outra com seu perfil de jogador.',
+        'Trocar de mesa?', {confirmLabel:'Trocar de mesa'});
+      if (!accepted || request.signal.aborted) return;
+      await enterTableAsPlayer({targetServerUrl:target, playerName:myPlayerName, playerColor:myPlayerColor, signal:request.signal});
+      if (!request.signal.aborted) setShowNetworkModal(false);
+    } finally {
+      switching.current = null;
+      setConnecting(false);
+    }
+  };
+  const copyTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [audioMuted, setAudioMuted] = useState(() => soundEngine.getMuted());
   const [musicVol, setMusicVol] = useState(() => Math.round(soundEngine.getMusicVolume() * 100));
@@ -225,10 +262,16 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
     e.target.value = '';
   };
 
-  const copyValue = (val: string, key: string) => {
-    navigator.clipboard.writeText(val);
+  const copyValue = async (val: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(val);
+    } catch {
+      await openAlertDialog('Copie este convite manualmente.\n' + val, 'Não foi possível copiar');
+      return;
+    }
     setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 2000);
+    window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopiedKey(null), 2000);
   };
 
   const visibleGrimoireItems = volumes.filter(v => !v.gmOnly || role === 'gm').map(v => ({
@@ -920,7 +963,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
           title="Convidar Jogadores"
           subtitle="Link público pela internet ou código local / VPN"
           icon={<Globe className="w-4 h-4" />}
-          onClose={() => setShowNetworkModal(false)}
+          onClose={closeNetwork}
           size="md"
           bodyClassName="p-4 space-y-3.5 text-xs"
         >
@@ -1032,18 +1075,15 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
                 type="text"
                 value={remoteInput}
                 onChange={(e) => setRemoteInput(e.target.value)}
-                placeholder="Ex: http://26.237.199.159:31371 (vazio = local)"
+                placeholder="Link ou código RUNA (vazio = local)" disabled={connecting}
                 className="rpg-input flex-1 font-mono-dice"
               />
               <button
                 type="button"
-                onClick={() => {
-                  setServerUrl(remoteInput);
-                  setShowNetworkModal(false);
-                }}
+                onClick={switchTable} disabled={connecting}
                 className="rpg-btn-primary px-3 py-1.5 rounded text-xs cursor-pointer"
               >
-                Conectar
+                {connecting ? 'Verificando…' : 'Conectar'}
               </button>
             </div>
           </div>

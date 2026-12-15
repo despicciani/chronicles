@@ -114,7 +114,7 @@ export interface CampaignContextValue {
   connectedPlayers: ConnectedPlayerInfo[];
   runGmCommand: (command: GmTableCommand) => Promise<void>;
   serverUrl: string;
-  setServerUrl: (url: string) => void;
+
   networkAddresses: NetworkAddress[];
   publicTunnel: { status: 'idle' | 'starting' | 'active' | 'error'; url: string; error?: string };
   startPublicTunnel: () => Promise<void>;
@@ -378,6 +378,7 @@ export interface CampaignContextValue {
   deleteSavedCampaign: (id: string) => Promise<void>;
   enterTableAsPlayer: (params: {
     targetServerUrl: string;
+    listedSession?: string;
     signal?: AbortSignal;
     playerName: string;
     playerColor: string;

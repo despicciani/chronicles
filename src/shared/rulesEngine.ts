@@ -146,25 +146,26 @@ export function encodeRoomCode(ip: string, port = 31371): string {
 export function decodeRoomCode(rawCode: string): string | null {
   const trimmed = rawCode.trim();
   if (!trimmed) return null;
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-    return trimmed.replace(/\/+$/, '');
+  const host = /^((?:\d{1,3}\.){3}\d{1,3}|localhost)(?::(\d+))?$/i.exec(trimmed);
+  if (host) {
+    const port = Number(host[2] ?? 31371);
+    if (port < 1 || port > 65535) return null;
+    if (host[1].toLowerCase() === 'localhost') return 'http://localhost:' + port;
+    const parts = host[1].split('.').map(Number);
+    return parts.every(n => n <= 255) ? 'http://' + parts.join('.') + ':' + port : null;
   }
-  if (/^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(trimmed)) {
-    return trimmed.includes(':') ? `http://${trimmed}` : `http://${trimmed}:31371`;
+  if (/^[a-z][a-z0-9.-]*:\d+$/i.test(trimmed)) return decodeRoomCode('http://' + trimmed);
+  if (/^https?:\/\//i.test(trimmed) || /^[a-z0-9-]+\.trycloudflare\.com(?:\/.*)?$/i.test(trimmed)) {
+    try {
+      const url = new URL(/^https?:/i.test(trimmed) ? trimmed : 'https://' + trimmed);
+      return url.username || url.password || url.port === '0' ? null : url.origin;
+    } catch { return null; }
   }
-  const upper = trimmed.toUpperCase().replace(/^RUNA-/, '');
-  const cleanHex = upper.replace(/[^0-9A-F]/g, '');
-  if (cleanHex.length === 8 || cleanHex.length === 12) {
-    const octets = [
-      parseInt(cleanHex.slice(0, 2), 16),
-      parseInt(cleanHex.slice(2, 4), 16),
-      parseInt(cleanHex.slice(4, 6), 16),
-      parseInt(cleanHex.slice(6, 8), 16),
-    ];
-    const port = cleanHex.length === 12 ? parseInt(cleanHex.slice(8, 12), 16) : 31371;
-    return `http://${octets.join('.')}:${port}`;
-  }
-  return null;
+  if (!/^(?:RUNA[- ]?)?[0-9A-F]{4}[- ]?[0-9A-F]{4}(?:[- ]?[0-9A-F]{4})?$/i.test(trimmed)) return null;
+  const hex = trimmed.replace(/^RUNA/i, '').replace(/[- ]/g, '');
+  const ip = [0, 2, 4, 6].map(i => parseInt(hex.slice(i, i + 2), 16)).join('.');
+  const port = hex.length === 12 ? parseInt(hex.slice(8), 16) : 31371;
+  return port ? 'http://' + ip + ':' + port : null;
 }
 
 export interface ComputedAttribute {

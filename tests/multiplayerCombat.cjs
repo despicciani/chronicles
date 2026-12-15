@@ -39,11 +39,20 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.182').then(r=>r.ok).catch(()=>false),'server');
-  const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {SessionLink} from './src/components/SessionLink'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {planTravel} from './src/shared/partyTravel';window.planTravel=planTravel; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return window.table.inLobby?null:React.createElement(SessionLink,{onChronicle:()=>{}})} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
-  const open = async (role, id = role, remembered = '') => {
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.183').then(r=>r.ok).catch(()=>false),'server');
+  const networkProbe = process.argv.includes('--directory') ? `
+    import {TopHeader} from './src/components/TopHeader';
+    import {PromptDialogHost} from './src/components/PromptDialog';
+    function Network(){
+      const [shown,setShown]=React.useState(false);
+      window.showNetwork=setShown;
+      return shown ? React.createElement(React.Fragment,null,React.createElement(TopHeader,{activeModal:null,setActiveModal:()=>{}}),React.createElement(PromptDialogHost)) : null;
+    }
+  ` : 'function Network(){return null}';
+  const result = await build({stdin:{contents:networkProbe+"import React from 'react'; import {createRoot} from 'react-dom/client'; import {SessionLink} from './src/components/SessionLink'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {planTravel} from './src/shared/partyTravel';window.planTravel=planTravel; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return window.table.inLobby?null:React.createElement(SessionLink,{onChronicle:()=>{}})} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe),React.createElement(Network)));",resolveDir:process.cwd()},bundle:true,loader:{'.css':'empty'},platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
+  const open = async (role, id = role, remembered = '', origin = url) => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
-    await w.loadURL(url+'/api/network-info');
+    await w.loadURL(origin+'/api/network-info');
     const run=code=>w.webContents.executeJavaScript(code).catch(error=>{throw new Error(code,{cause:error});});
     await run("localStorage.setItem('rpg_role',"+JSON.stringify(role)+"); localStorage.setItem('rpg_player_id',"+JSON.stringify(id)+")");
     if(remembered)await run("localStorage.setItem('rpg_server_url',"+JSON.stringify(remembered)+")");
@@ -66,6 +75,65 @@ app.whenReady().then(async () => {
     c.combat={active:true,currentTurnIndex:0,round:1,combatants:m.tokens.map((t,i)=>({...t,id:'cb'+i,tokenId:t.id,effects:[],initiative:20-i,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))};return c;
   })`);
   await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
+  if(process.argv.includes('--directory')){
+    const otherPort=await new Promise(resolve=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});});
+    const target='http://127.0.0.1:'+otherPort;
+    const other=spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(otherPort),DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'second')}});
+    const directory=async(base,external=false)=>(await (await fetch(base+'/api/discover-rooms',{headers:external?{'cf-ray':'fixture'}:{}})).json()).rooms;
+    const current=()=>player.run("table.campaign.id");
+    const first=await current();
+    const join=(base,session)=>'table.enterTableAsPlayer('+JSON.stringify({targetServerUrl:base,listedSession:session,playerName:'Lua',playerColor:'#adbcde'})+')';
+    try{
+      await until(()=>fetch(target+'/api/network-info').then(r=>r.ok).catch(()=>false),'second table started');
+      assert.deepEqual(await directory(target),[]);
+      assert.deepEqual(await directory(target,true),[]);
+      await player.run(join(target));
+      assert.equal(await current(),first);
+      assert.ok(await player.run('table.isConnected&&!table.inLobby&&!!table.myCharacter'));
+      const [online]=await directory(url,true);
+      const [local]=await directory(url);
+      assert.equal(online.online,true);
+      assert.equal(online.roomCode,'');
+      assert.equal(online.session,local.session);
+      assert.equal(local.url,url);
+      assert.ok(local.session);
+      await gm.run(join(url,local.session));
+      assert.ok(await gm.run("table.role==='gm'&&table.hasGmPrivilege&&!table.inLobby"),'host cannot switch to own session');
+      const host=await open('gm','new-gm','',target);
+      await until(async()=>!!(await directory(target))[0],'second table open');
+      const [old]=await directory(target);
+      await host.run("table.setInLobby(true)");
+      await until(async()=>!(await directory(target)).length,'closed room hidden');
+      await host.run("table.setInLobby(false)");
+      await until(async()=>!!(await directory(target))[0],'reopened');
+      const [fresh]=await directory(target);
+      assert.notEqual(old.session,fresh.session);
+      await player.run(join(target,old.session));
+      assert.equal(await current(),first);
+      assert.ok(await player.run('table.isConnected&&!table.inLobby&&!!table.myCharacter&&!table.serverUrl'));
+      await player.run('window.showNetwork(true)');
+      const invite='document.querySelector(\"button[title^=Convidar]\")';
+      const address='document.querySelector(\"input[placeholder*=RUNA]\")';
+      const accept='document.querySelector(\"[data-prompt-dialog] button[type=submit]\")';
+      await until(()=>player.run('!!'+invite),'invite button');
+      await player.run(invite+'.click()');
+      await until(()=>player.run('!!'+address),'manual input');
+      await player.run(`{const input=${address};Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(fresh.roomCode)});input.dispatchEvent(new Event('input',{bubbles:true}))}`);
+      await player.run(address+'.nextElementSibling.click()');
+      await until(()=>player.run(accept+'?.textContent==="Trocar de mesa"'),'confirm switch');
+      await player.run(accept+'.click()');
+      await until(()=>player.run('table.isConnected&&!table.inLobby&&table.serverUrl==='+JSON.stringify(target)),'switch to second server');
+      await until(()=>host.run("table.connectedPlayers.some(p=>p.playerId==='player'&&p.role==='player'&&!p.inLobby)"),'player on new host');
+      await until(()=>gm.run("!table.connectedPlayers.some(p=>p.playerId==='player'&&!p.inLobby)"),'player left first host');
+      await gm.run(join(target,fresh.session));
+      await until(()=>gm.run("table.isConnected&&!table.inLobby&&table.role==='player'&&!table.hasGmPrivilege"),'old host switched as player');
+      await until(async()=>!(await directory(url)).length,'first room closed after host switched');
+      console.log('PASS closed and online listings, stale session rejected, role and presence on two real hosts');
+    }finally{
+      if(other.exitCode===null){const done=new Promise(r=>other.once('exit',r));other.kill();await done;}
+    }
+    return;
+  }
   if(process.argv.includes('--admission')){
     await player.run('table.setInLobby(true)');
     const join=address=>'table.enterTableAsPlayer({targetServerUrl:'+JSON.stringify(address)+',playerName:"Lua",playerColor:"#abcdef"})';
@@ -180,7 +248,7 @@ app.whenReady().then(async () => {
     console.log('PASS invalid import and failed reset preserve duel on both clients, copy loads, ownership and movement survive');return;
   }
   if(process.argv.includes('--room-close')||process.argv.includes('--room-timeout')){
-    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.182').then(r=>r.json());
+    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.183').then(r=>r.json());
     const second=await open('gm','other-window');
     await until(()=>gm.run("table.connectedPlayers.some(p=>p.playerId==='other-window'&&!p.inLobby)"),'two hosts');
         const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";

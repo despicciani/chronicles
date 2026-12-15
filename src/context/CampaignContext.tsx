@@ -59,7 +59,7 @@ import type { GmTableCommand, VitalityRecord } from '../shared/types';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { publishCampaignSnapshot } from '../services/campaignTransport';
-import { openAlertDialog, openConfirmDialog, openTextPrompt } from '../services/dialogs';
+import { cancelPendingDialogs, openAlertDialog, openConfirmDialog, openTextPrompt } from '../services/dialogs';
 import { mergeSavedHeroLists, readLocalHeroVault, writeLocalHeroVault } from '../services/heroVaultStorage';
 import {
   checkAbilityUsesRemaining,
@@ -315,6 +315,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const resumePaidDuelRef = useRef<() => void>(() => {});
   const pendingCounterspellActionRef = useRef<(() => void) | null>(null);
   const resetLocalEphemeralStateRef = useRef<(() => void) | null>(null);
+  const identifiedSession = useRef('');
   const [guestSession, setGuestSession] = useState('');
   const pendingJoin = useRef<AbortController | null>(null);
   useEffect(() => () => pendingJoin.current?.abort(), []);
@@ -1056,6 +1057,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
 
     const closeRoom = (payload?: { reason?: string; title?: string }) => {
+      if (mounted && !inLobbyRef.current) pendingJoin.current?.abort();
       interrupted = null;
       setRecovery(null);
       if (!mounted) return;
@@ -1118,6 +1120,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             return;
           }
           session = identity.session;
+          identifiedSession.current = session;
         }
         if(next.id!==campaignRef.current.id){
           cancelPendingMoves();
@@ -1690,6 +1693,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     return () => {
       mounted = false;
+      identifiedSession.current = '';
       window.clearTimeout(initialTimeout);
       initialRequest.abort();
       socket.io.off('reconnect_attempt',countRetry);
@@ -1800,6 +1804,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const showTacticalAlertRef = useRef<((message: string) => void) | null>(null);
 
   const resetLocalEphemeralState = useCallback(() => {
+    cancelPendingDialogs();
     undoHistoryRef.current = [];
     setUndoCount(0);
     clearReels();
@@ -4250,7 +4255,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const enterTableAsPlayer = useCallback(
-    async (params: { targetServerUrl: string; playerName: string; playerColor: string; signal?: AbortSignal }) => {
+    async (params: { targetServerUrl: string; listedSession?: string; playerName: string; playerColor: string; signal?: AbortSignal }) => {
       pendingJoin.current?.abort();
       const request = new AbortController();
       pendingJoin.current = request;
@@ -4277,6 +4282,14 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return;
         }
         expectedSession = status.session;
+        if (params.listedSession && params.listedSession !== expectedSession) {
+          await openAlertDialog('Atualize a lista antes de entrar. O mestre iniciou outra sessão.', 'Mesa alterada');
+          return;
+        }
+        if (!inLobbyRef.current && identifiedSession.current === expectedSession) {
+          await openAlertDialog('Você já está nesta sessão.', 'Mesa atual');
+          return;
+        }
         const snapshot = await fetch(`${base}/api/campaign?version=${TABLE_VERSION}&role=player&playerId=${encodeURIComponent(myPlayerId)}&session=${encodeURIComponent(expectedSession)}`, { signal });
         if (snapshot.status === 409) {
           await openAlertDialog('A sessão mudou. Entre novamente pelo convite atual.', 'Sessão encerrada');
@@ -4299,7 +4312,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } finally {
         if (pendingJoin.current === request) pendingJoin.current = null;
       }
-      resetLocalEphemeralState();
+      if (inLobbyRef.current) resetLocalEphemeralState();
+      else setInLobby(true);
       setMyPlayerName(params.playerName.trim() || 'Aventureiro');
       setMyPlayerColorState(params.playerColor);
       localStorage.setItem('rpg_player_color', params.playerColor);
@@ -10417,7 +10431,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
         },
         serverUrl,
-        setServerUrl,
         networkAddresses,
         publicTunnel,
         startPublicTunnel,

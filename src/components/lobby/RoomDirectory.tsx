@@ -3,6 +3,8 @@ import { TABLE_VERSION, compatibleVersion } from '../../shared/version';
 
 export interface DiscoveredRoom {
   version?: string;
+  session?: string;
+  online?: boolean;
   url: string;
   roomCode: string;
   campaignName: string;
@@ -17,7 +19,7 @@ interface Props {
   scanning: boolean;
   failed: boolean;
   refresh: () => void;
-  join: (url: string) => void;
+  join: (url: string, session?: string) => void;
 }
 
 export function RoomDirectory({ rooms, scanning, failed, refresh, join }: Props) {
@@ -37,7 +39,7 @@ export function RoomDirectory({ rooms, scanning, failed, refresh, join }: Props)
       return <article key={room.url || room.roomCode} className="room-listing">
         <div className="room-sigil" aria-hidden="true"><Castle size={25}/></div>
         <div className="room-identity">
-          <p><PlaceIcon size={12}/>{room.isLocal ? 'Neste computador' : 'Na rede'}</p>
+          <p><PlaceIcon size={12}/>{room.online ? 'Pelo link do mestre' : room.isLocal ? 'Neste computador' : 'Na rede'}</p>
           <h4>{room.campaignName}</h4>
           <div className="room-details">
             {room.gmName && <span>Mestre · {room.gmName}</span>}
@@ -50,7 +52,7 @@ export function RoomDirectory({ rooms, scanning, failed, refresh, join }: Props)
             {mismatch ? `Mesa v${room.version} · Você v${TABLE_VERSION}` : room.version ? `v${room.version} compatível` : 'Versão não informada'}
           </span>
           <button type="button" className="rpg-btn-primary" disabled={mismatch} aria-label={'Entrar em ' + room.campaignName}
-            onClick={() => join(room.isLocal ? '' : room.url)}>{mismatch ? 'Versões diferentes' : 'Entrar'}{!mismatch && <ArrowRight size={14}/>}</button>
+            onClick={() => join(room.isLocal ? '' : room.url, room.session)}>{mismatch ? 'Versões diferentes' : 'Entrar'}{!mismatch && <ArrowRight size={14}/>}</button>
         </div>
       </article>;
     })}

@@ -114,18 +114,23 @@ export const LobbyScreen: React.FC = () => {
     setJoinError('');
   };
 
+  const scan = useRef<AbortController | null>(null);
+  useEffect(() => () => scan.current?.abort(), []);
   const scanRooms = useCallback(async () => {
+    scan.current?.abort();
+    const request = new AbortController();
+    scan.current = request;
     setScanning(true);
     setScanFailed(false);
     try {
-      const res = await fetch('/api/discover-rooms');
+      const res = await fetch('/api/discover-rooms', {signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)])});
       if (!res.ok) throw new Error('discovery');
       const data = (await res.json()) as { rooms: DiscoveredRoom[] };
-      setRooms(data.rooms || []);
+      if (!request.signal.aborted) setRooms(data.rooms || []);
     } catch {
-      setScanFailed(true);
+      if (!request.signal.aborted) { setRooms([]); setScanFailed(true); }
     } finally {
-      setScanning(false);
+      if (scan.current === request) setScanning(false);
     }
   }, []);
 
@@ -176,7 +181,7 @@ export const LobbyScreen: React.FC = () => {
     }
   };
 
-  const handleJoinUrl = async (targetUrl: string) => {
+  const handleJoinUrl = async (targetUrl: string, listedSession?: string) => {
     setJoinError('');
     if (!playerNameInput.trim()) {
       setJoinError('Por favor, informe o seu nome antes de entrar na mesa.');
@@ -189,6 +194,7 @@ export const LobbyScreen: React.FC = () => {
     try {
       await enterTableAsPlayer({
         targetServerUrl: targetUrl,
+        listedSession,
         playerName: playerNameInput.trim(),
         playerColor: playerColorInput,
         signal: request.signal,

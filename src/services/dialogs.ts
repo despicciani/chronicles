@@ -12,6 +12,33 @@ export interface DialogRequest {
 }
 
 let activeDialogListener: ((req: DialogRequest | null) => void) | null = null;
+const dialogs: DialogRequest[] = [];
+
+let clearingDialogs = false;
+function enqueueDialog(request: DialogRequest) {
+  const queued: DialogRequest = {
+    ...request,
+    resolve(value) {
+      if (dialogs[0] !== queued) return;
+      dialogs.shift();
+      request.resolve(value);
+      if (!clearingDialogs) activeDialogListener?.(dialogs[0] ?? null);
+    },
+  };
+  dialogs.push(queued);
+  if (dialogs.length === 1) activeDialogListener?.(queued);
+}
+
+export function cancelPendingDialogs() {
+  if (!dialogs.length) return;
+  clearingDialogs = true;
+  try {
+    while (dialogs.length) dialogs[0].resolve(null);
+  } finally {
+    clearingDialogs = false;
+    activeDialogListener?.(null);
+  }
+}
 
 /**
  * Electron-safe replacement for window.prompt().
@@ -27,7 +54,7 @@ export function openTextPrompt(
       resolve(defaultValue || null);
       return;
     }
-    activeDialogListener({
+    enqueueDialog({
       mode: 'prompt',
       title,
       defaultValue,
@@ -51,7 +78,7 @@ export function openAlertDialog(
       resolve();
       return;
     }
-    activeDialogListener({
+    enqueueDialog({
       mode: 'alert',
       title,
       description: message,
@@ -71,10 +98,10 @@ export function openConfirmDialog(
 ): Promise<boolean> {
   return new Promise((resolve) => {
     if (!activeDialogListener) {
-      resolve(true);
+      resolve(false);
       return;
     }
-    activeDialogListener({
+    enqueueDialog({
       mode: 'confirm',
       title,
       description: message,
@@ -87,7 +114,10 @@ export function openConfirmDialog(
 
 export function subscribeDialogs(listener: (request: DialogRequest | null) => void): () => void {
   activeDialogListener = listener;
+  if (dialogs.length) listener(dialogs[0]);
   return () => {
-    if (activeDialogListener === listener) activeDialogListener = null;
+    if (activeDialogListener !== listener) return;
+    activeDialogListener = null;
+    cancelPendingDialogs();
   };
 }

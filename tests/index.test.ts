@@ -1,3 +1,4 @@
+import './roomInvites.test';
 import './clueDesk.test';
 import './requestedCheck.test';
 import './opportunityMap.test';

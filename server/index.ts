@@ -1451,15 +1451,15 @@ function startUdpBeaconResponder() {
   try {
     const udp = dgram.createSocket({ type: 'udp4', reuseAddr: true });
     udp.on('message', (msg, rinfo) => {
-      if (msg.toString().trim() === 'RPG_DISCOVER') {
+      if (gmRoomOpen && msg.toString().trim() === 'RPG_DISCOVER') {
         const reply = Buffer.from(
           JSON.stringify({
             type: 'RPG_OFFER',
+            session: roomSession,
             version: TABLE_VERSION,
             campaignId: campaignState.id,
             campaignName: campaignState.name,
             gmName: campaignState.gmName || 'Mestre',
-            coverUrl: campaignState.coverUrl || '',
             characterCount: campaignState.characters.length,
             port: PORT,
           })
@@ -1482,12 +1482,14 @@ app.get('/api/discover-rooms', async (req, res) => {
   // When a player opens the online link (Cloudflare Tunnel), show ONLY the single hosted campaign
   if (isExternalTunnelRequest(req)) {
     res.json({
-      rooms: [
+      rooms: !gmRoomOpen ? [] : [
         {
           version: TABLE_VERSION,
+          session: roomSession,
           campaignId: campaignState.id,
           url: '',
-          roomCode: 'MESA-ONLINE',
+          roomCode: '',
+          online: true,
           campaignName: campaignState.name,
           gmName: campaignState.gmName || 'Mestre',
           coverUrl: campaignState.coverUrl || '',
@@ -1499,11 +1501,12 @@ app.get('/api/discover-rooms', async (req, res) => {
     return;
   }
 
-  // Deduplicate by campaignId so multiple network adapters (Loopback, Wi-Fi, Radmin) never create 3 duplicate cards
-  const discoveredByCampaign = new Map<
+  // One session can answer over multiple adapters. A copied campaign can have several hosts.
+  const discoveredBySession = new Map<
     string,
     {
       version?: string;
+      session?: string;
       campaignId: string;
       url: string;
       roomCode: string;
@@ -1515,8 +1518,8 @@ app.get('/api/discover-rooms', async (req, res) => {
     }
   >();
 
-  // Always include local loopback room for this host's active campaign
-  discoveredByCampaign.set(campaignState.id, {
+  const addLocal = () => discoveredBySession.set(roomSession, {
+    session: roomSession,
     version: TABLE_VERSION,
     campaignId: campaignState.id,
     url: `http://127.0.0.1:${PORT}`,
@@ -1529,6 +1532,7 @@ app.get('/api/discover-rooms', async (req, res) => {
   });
 
   await new Promise<void>((resolve) => {
+    if (!DISCOVERY_UDP_PORT) { resolve(); return; }
     const client = dgram.createSocket('udp4');
     const localIps = new Set(getLocalNetworkAddresses().map((a) => a.address));
 
@@ -1536,23 +1540,24 @@ app.get('/api/discover-rooms', async (req, res) => {
       try {
         const data = JSON.parse(msg.toString());
         if (data.type === 'RPG_OFFER') {
-          const cid = String(data.campaignId || `${rinfo.address}:${data.port || PORT}`);
-          const isLocalHost =
-            cid === campaignState.id ||
-            localIps.has(rinfo.address) ||
-            rinfo.address === '127.0.0.1';
-          if (discoveredByCampaign.has(cid)) return;
-          const url = `http://${rinfo.address}:${data.port || PORT}`;
-          discoveredByCampaign.set(cid, {
+          const port = data.port ?? PORT;
+          if (!Number.isInteger(port) || port < 1 || port > 65535 || typeof data.campaignName !== 'string') return;
+          if ((localIps.has(rinfo.address) || rinfo.address === '127.0.0.1') && port === PORT) return;
+          const url = 'http://' + rinfo.address + ':' + port;
+          const session = typeof data.session === 'string' && data.session ? data.session : undefined;
+          const key = session || url;
+          if (discoveredBySession.has(key)) return;
+          discoveredBySession.set(key, {
+            session,
             version: typeof data.version === 'string' ? data.version : undefined,
-            campaignId: cid,
+            campaignId: String(data.campaignId || url),
             url,
-            roomCode: encodeRoomCode(rinfo.address, data.port || PORT),
+            roomCode: encodeRoomCode(rinfo.address, port),
             campaignName: data.campaignName,
-            gmName: data.gmName || 'Mestre',
-            coverUrl: data.coverUrl || '',
-            characterCount: data.characterCount || 0,
-            isLocal: isLocalHost,
+            gmName: typeof data.gmName === 'string' ? data.gmName : 'Mestre',
+            coverUrl: '',
+            characterCount: Number.isInteger(data.characterCount) ? data.characterCount : 0,
+            isLocal: false,
           });
         }
       } catch {
@@ -1588,7 +1593,8 @@ app.get('/api/discover-rooms', async (req, res) => {
     });
   });
 
-  res.json({ rooms: Array.from(discoveredByCampaign.values()) });
+  if (gmRoomOpen) addLocal();
+  res.json({ rooms: Array.from(discoveredBySession.values()) });
 });
 
 // Multi-Campaign Management

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { publishCampaignSnapshot } from '../src/services/campaignTransport';
 import {
+  cancelPendingDialogs,
   openAlertDialog,
   openConfirmDialog,
   openTextPrompt,
@@ -65,6 +66,33 @@ test('dialog commands preserve prompt values and confirmation cancellation witho
     await alert;
   } finally { unsubscribe(); }
   assert.equal(await openTextPrompt('No host', 'Original'), 'Original');
+});
+
+test('overlapping dialogs keep order and never confirm an old session', async () => {
+  const shown: Array<DialogRequest | null> = [];
+  const unsubscribe = subscribeDialogs(request => shown.push(request));
+  try {
+    const prompt = openTextPrompt('Ficha');
+    const alert = openAlertDialog('Aviso');
+    const confirm = openConfirmDialog('Gastar mana?');
+    assert.equal(shown.length, 1);
+    shown[0]!.resolve('Nikita');
+    shown[0]!.resolve('Azar');
+    assert.equal(await prompt, 'Nikita');
+    assert.equal(shown[1]?.mode, 'alert');
+    shown[1]!.resolve(true);
+    await alert;
+    assert.equal(shown[2]?.mode, 'confirm');
+    const other = openTextPrompt('Outra mesa');
+    cancelPendingDialogs();
+    assert.equal(await confirm, false);
+    assert.equal(await other, null);
+    assert.equal(shown[3], null);
+    const last = openConfirmDialog('Transferir?');
+    unsubscribe();
+    assert.equal(await last, false);
+    assert.equal(await openConfirmDialog('Sem janela'), false);
+  } finally { unsubscribe(); }
 });
 
 test('removing an old modal host does not detach a newer subscriber', () => {
