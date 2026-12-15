@@ -1,4 +1,5 @@
 import {criticalFormula,criticalMultiplier,criticalFaces,criticalOdds,hasCriticalDie} from '../shared/criticalDice';
+import {impactMap} from '../shared/impactTarget';
 import {duelUnavailable} from '../shared/duelAvailability';
 import {DuelImpact} from './DuelImpact';
 import {duelImpact} from '../shared/duelImpact';
@@ -82,10 +83,7 @@ export const CombatDuelOverlay: React.FC = () => {
   const isDamageRolling = activeDuel.phase === 'rolling-damage';
   const isDamageResult = activeDuel.phase === 'damage-result';
 
-  // Read live HP of defender across ALL maps (supports token-map / gm-peek split-party mode!)
-  const activeMap =
-    campaign.maps.find((m) => m.tokens.some((t) => t.id === activeDuel.defenderTokenId)) ||
-    campaign.maps.find((m) => m.id === campaign.activeMapId);
+  const activeMap = impactMap(campaign, activeDuel.defenderTokenId, activeDuel.cost?.mapId);
   const liveDefenderToken = activeMap?.tokens.find(
     (t) => t.id === activeDuel.defenderTokenId
   );

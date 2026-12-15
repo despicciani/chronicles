@@ -1089,6 +1089,10 @@ export interface CombatDuelState {
   attackerFrame?: TokenFrameStyle;
   defenderTokenId: string;
   defenderCharacterId?: string;
+  participants?: {
+    attacker?: Pick<MapToken,'type'|'referenceId'>;
+    defender: Pick<MapToken,'type'|'referenceId'>;
+  };
   defenderType?: 'character' | 'monster' | 'npc';
   defenderName: string;
   defenderColor: string;

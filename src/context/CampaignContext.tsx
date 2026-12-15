@@ -12,7 +12,7 @@ import {spotMarkers} from '../shared/spotMarkers';
 import {disarm,type TrapResult} from '../shared/traps';
 import {operateDoor,type DoorResult} from '../shared/door';
 import {takeTreasure,treasureContents,type TreasureReply} from '../shared/collectTreasure';
-import { duelUnavailable } from '../shared/duelAvailability';
+import { duelParticipantsChanged, duelUnavailable } from '../shared/duelAvailability';
 import { claimLoot, type LootClaim } from '../shared/lootClaims';
 import {matchingHero} from '../shared/heroSeat';
 import {hidePreview,hidingPlace,resolveHide,revealStealth} from '../shared/stealth';
@@ -1248,6 +1248,14 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     socket.on('cinematic:strong-hit',(cue:PixelStrikeCue)=>{
       if(mounted && !inLobbyRef.current)playStrike(cue);
+    });
+    socket.on('duel:interrupted', (id: string) => {
+      if (!mounted || inLobbyRef.current || activeDuelRef.current?.id !== id) return;
+      askingRoll.current = undefined;
+      setRequestingRoll(null);
+      setPendingRollId(null);
+      pendingCounterspellActionRef.current = null;
+      showTacticalAlertRef.current?.('Ataque cancelado. O alvo ou atacante saiu do mapa ou foi substituído.');
     });
     socket.on('duel:pending',(id:string|null)=>{if(mounted)setPendingRollId(id);});
     socket.on('duel:updated', (duel: CombatDuelState | null) => {
@@ -5149,11 +5157,16 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const commitDuelCost = useCallback(async (duel: CombatDuelState) => {
     const cost = duel.cost;
+    if (duelParticipantsChanged(campaignRef.current,duel)) {
+      showTacticalAlertRef.current?.('A seleção mudou. Escolha o alvo novamente.');
+      return false;
+    }
     if (!cost) return true;
     const map = campaignRef.current.maps.find(m => m.id === cost.mapId);
     const caster = map?.tokens.find(t => t.id === duel.attackerTokenId);
     if (caster?.type === 'npc' && !duel.npcManaPaid && !await spendNpcMana(caster.referenceId, duel.costMp, duel.phase==='ready-attack' ? duel.id : undefined) &&
         !(activeDuelRef.current?.id===duel.id && activeDuelRef.current.npcManaPaid)) return false;
+    if (duelParticipantsChanged(campaignRef.current,duel)) return false;
     const actionCost = duel.actionCost || 'Padrão';
     const hasAttackRoll = Boolean(duel.rawAttackFormula);
 
@@ -6580,7 +6593,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           offensive: !isSelfTarget && !isHealingAction, spell: Boolean(isSpellAction) },
         costMp: choice.costMp, costResourceId: choice.costResourceId, chargedInventoryEntryId: choice.chargedInventoryEntryId,
         isReadyReactionTrigger: Boolean(isReadyTriggerDuel), requiresConcentration: shouldSetConcentration,
-        id: `duel-${Date.now()}`,
+        id: newEventId('duel'),
+        participants: {
+          attacker: attackerToken ? {type:attackerToken.type,referenceId:attackerToken.referenceId} : undefined,
+          defender: {type:defenderToken.type,referenceId:defenderToken.referenceId},
+        },
         attackerTokenId: attackerToken?.id || choice.attackerTokenId,
         attackerCharacterId: choice.attackerCharacterId,
         attackerName: choice.attackerName,
@@ -6920,9 +6937,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (duel.phase === 'ready-attack' && !duel.deferredCostCommitted) return;
 
     const currCampaign = campaignRef.current;
-    const curMap =
-      currCampaign.maps.find((m) => m.tokens.some((t) => t.id === duel.defenderTokenId)) ||
-      currCampaign.maps.find((m) => m.id === currCampaign.activeMapId);
+    if (duelParticipantsChanged(currCampaign,duel)) return;
+    const curMap = impactMap(currCampaign,duel.defenderTokenId,duel.cost?.mapId);
     const defTok = curMap?.tokens.find((t) => t.id === duel.defenderTokenId);
     const atkTok =
       (duel.attackerTokenId && curMap?.tokens.find((t) => t.id === duel.attackerTokenId)) ||
@@ -6933,9 +6949,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       curMap?.tokens.find((t) => t.name === duel.attackerName);
     const isHealing = duel.damageType?.toLowerCase() === 'cura';
 
+    const scheduleImpact = (fn: () => void, delay: number) => scheduleTableAction(() => {
+      if (!duelParticipantsChanged(campaignRef.current,duel)) fn();
+    }, delay);
     const scheduleAutoCombatAfterDuel = (delayMs: number) => {
       if (!duel.autoStartCombatOnClose || campaignRef.current.combat.active) return;
-      scheduleTableAction(() => {
+      scheduleImpact(() => {
         if (campaignRef.current.combat.active) return;
         startCombatFromMapRef.current?.({
           openingAttacker: {
@@ -6966,7 +6985,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           actorColor:duel.attackerColor, summary:duel.actionTitle,
         });
       }
-      scheduleTableAction(() => {
+      scheduleImpact(() => {
         if (defTok) {
           fireProjectileVfx({
             flightMs: duelFlightMs,
@@ -6988,7 +7007,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         });
 
         // Apply HP damage + slash VFX + elemental combo right when the projectile hits the target!
-        scheduleTableAction(() => {
+        scheduleImpact(() => {
           const needsDiceDur = Boolean(duel.applyConditionId && duel.conditionDurationFormula);
           if (needsDiceDur && duel.applyConditionId && duel.conditionDurationFormula) {
             const condDef = campaignRef.current.compendium.conditions.find(
@@ -7015,6 +7034,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               allowAdvantageToggle: false,
               advantageMode: 'normal',
               onExecute: () => {
+                if (duelParticipantsChanged(campaignRef.current,duel)) return;
                 const durRes = evaluateFormula(durFormula, atkStats, atkChar);
                 const rolledTurns = Math.max(1, durRes.total);
                 applyDamage(
@@ -7024,7 +7044,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   undefined,
                   undefined,
                   duel.applyConditionId,
-                  rolledTurns
+                  rolledTurns, false, {mapId:curMap?.id,eventId:duel.id}
                 );
                 sendRoll({
                   rollerName: duel.attackerName,
@@ -7052,7 +7072,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
           if (!isHealing && duel.damageType && defTok) {
             const seedCells = tokenCells(defTok);
-            scheduleTableAction(() => {
+            scheduleImpact(() => {
               triggerElementalComboAtCells(
                 seedCells,
                 duel.damageType,
@@ -7072,7 +7092,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     // Case 2: Attack missed — close modal, fly projectile and show blue Shield Block VFX on map!
     if (duel.phase === 'attack-result' && !duel.hitSuccess && defTok) {
-      scheduleTableAction(() => {
+      scheduleImpact(() => {
         fireProjectileVfx({
           flightMs: duelFlightMs,
           fromToken: atkTok,
@@ -7084,7 +7104,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           outcome: duel.reactionShieldApplied ? 'block' : 'miss',
           isCrit: false,
         });
-        scheduleTableAction(() => {
+        scheduleImpact(() => {
           triggerSlashVfx(duel.defenderTokenId, duel.reactionShieldApplied ? 'block' : 'miss');
           if (duel.reactionShieldApplied) playSyncedAbilitySfx({ explicitSfxPreset: 'shield', title: 'Bloqueado' });
           scheduleAutoCombatAfterDuel(220);
@@ -7100,7 +7120,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       !duel.damageFormula &&
       defTok
     ) {
-      scheduleTableAction(() => {
+      scheduleImpact(() => {
         fireProjectileVfx({
           flightMs: duelFlightMs,
           fromToken: atkTok,
@@ -7118,7 +7138,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           applyConditionId: duel.applyConditionId,
         });
         if (duel.applyConditionId) {
-          scheduleTableAction(() => {
+          scheduleImpact(() => {
             if (duel.conditionDurationFormula) {
               const condDef = campaignRef.current.compendium.conditions.find(
                 (c) => c.id === duel.applyConditionId
@@ -7144,6 +7164,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 allowAdvantageToggle: false,
                 advantageMode: 'normal',
                 onExecute: () => {
+                  if (duelParticipantsChanged(campaignRef.current,duel)) return;
                   const durRes = evaluateFormula(durFormula, atkStats, atkChar);
                   const rolledTurns = Math.max(1, durRes.total);
                   applyDamage(
@@ -7153,7 +7174,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                     undefined,
                     undefined,
                     duel.applyConditionId,
-                    rolledTurns
+                    rolledTurns, false, {mapId:curMap?.id,eventId:duel.id}
                   );
                   sendRoll({
                     rollerName: duel.attackerName,
@@ -7179,7 +7200,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 undefined,
                 undefined,
                 duel.applyConditionId,
-                duel.conditionDurationRounds
+                duel.conditionDurationRounds, false, {mapId:curMap?.id,eventId:duel.id}
               );
               scheduleAutoCombatAfterDuel(240);
             }

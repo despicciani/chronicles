@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.185').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.186').then(r=>r.ok).catch(()=>false),'server');
   const networkProbe = process.argv.includes('--directory') ? `
     import {TopHeader} from './src/components/TopHeader';
     import {PromptDialogHost} from './src/components/PromptDialog';
@@ -232,6 +232,50 @@ app.whenReady().then(async () => {
     } finally {stale.closeAllConnections();stale.close();}
     return;
   }
+  if(process.argv.includes('--target-change')){
+    const start="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Investida',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:2,isWeaponAttack:true,diceSkin:'gold'},m.tokens.find(t=>t.id==='t1'))}";
+    const pair=[gm,player];
+    const both=async(expr,label)=>Promise.all(pair.map(c=>until(()=>c.run(expr),label)));
+    const change=who=>gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,tokens:m.tokens.map(t=>t.id!=='t1'?t:{...t,referenceId:c.characters["+who+"].id,name:c.characters["+who+"].name})})}))");
+    if(process.argv.includes('--interrupt-counter')){
+      await player.run(start.replace('isWeaponAttack:true','isWeaponAttack:false').replace("range:'1m'","range:'18m'").replace("damageType:'Corte'","damageType:'Fogo'"));
+      await both("table.activeDuel?.phase==='ready-attack'",'spell ready');
+      await player.run('table.rollDuelAttack()');
+      await both("!!table.counterspellPrompt",'reactors deciding');
+      await change(0);
+      await both("!table.activeDuel&&!table.counterspellPrompt",'cancel pending counterspell');
+      await wait(400);
+      assert.deepEqual(await gm.run("[!!table.activeDuel,table.campaign.characters[0].mp,table.campaign.characters[1].mp,table.campaign.combat.combatants[1].reactionAvailable]"),[false,4,6,true]);
+      console.log('PASS replacement during counterspell clears both prompts and preserves unused reaction');
+      return;
+    }
+    await player.run(start);
+    await both("table.activeDuel?.phase==='ready-attack'",'ready');
+    await player.run('table.rollDuelAttack()');
+    await both("table.activeDuel?.phase==='attack-result'&&table.activeDuel.hitSuccess",'hit');
+    await gm.run('table.dismissDuelReaction()');
+    await wait(150);
+    const before=await gm.run("table.campaign.characters.map(h=>h.hp)");
+    await change(0);
+    await both("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.find(t=>t.id==='t1').referenceId===table.campaign.characters[0].id",'target replaced');
+    await player.run('table.rollDuelDamage()');
+    await wait(250);
+    for(const c of pair){
+      assert.deepEqual(await c.run("table.campaign.characters.map(h=>h.hp)"),before,'damage hit a replacement');
+      assert.deepEqual(await c.run("[!!table.activeDuel,table.campaign.characters[0].mp,table.campaign.combat.combatants[0].actionsRemaining]"),[false,4,0]);
+    }
+    console.log('PASS replaced target cancels a paid hit without transferring damage');
+    await change(1);
+    await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,combatants:c.combat.combatants.map(t=>({...t,actionsRemaining:1,actionAvailable:true}))}}))");
+    await both("table.campaign.combat.combatants[0]?.actionsRemaining===1",'action reset');
+    await player.run(start);
+    await both("table.activeDuel?.phase==='ready-attack'",'next attack ready');
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.filter(t=>t.id!=='t1')}))}))");
+    await both("!table.activeDuel",'missing defender cancels unpaid attack');
+    assert.deepEqual(await player.run("[table.campaign.characters[0].mp,table.campaign.combat.combatants[0].actionsRemaining]"),[4,1]);
+    console.log('PASS removed target does not consume action or mana before roll');
+    return;
+  }
   if(process.argv.includes('--impact-race')){
     const read=async()=>await (await fetch(url+'/api/campaign?version='+require('../package.json').version)).json();
     const hp=await gm.run('table.campaign.characters[1].hp');
@@ -389,7 +433,7 @@ app.whenReady().then(async () => {
     console.log('PASS invalid import and failed reset preserve duel on both clients, copy loads, ownership and movement survive');return;
   }
   if(process.argv.includes('--room-close')||process.argv.includes('--room-timeout')){
-    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.185').then(r=>r.json());
+    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.186').then(r=>r.json());
     const second=await open('gm','other-window');
     await until(()=>gm.run("table.connectedPlayers.some(p=>p.playerId==='other-window'&&!p.inLobby)"),'two hosts');
         const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";

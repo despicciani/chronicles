@@ -6,7 +6,20 @@ import { npcManaError } from './npcMana';
 import { combatOnMap } from './mapCombat';
 import { weaponAccess } from './weaponRules';
 
+export function duelParticipantsChanged(c: CampaignState, d: CombatDuelState): boolean {
+  const map = c.maps.find(m => m.id === (d.cost?.mapId ?? c.activeMapId));
+  const target = map?.tokens.find(t => t.id === d.defenderTokenId);
+  const attacker = map?.tokens.find(t => t.id === d.attackerTokenId);
+  const expected = d.participants;
+  if (!target || (d.attackerTokenId && !attacker)) return true;
+  if (!expected) return Boolean(d.defenderCharacterId && target.referenceId !== d.defenderCharacterId);
+  if (target.type !== expected.defender.type || target.referenceId !== expected.defender.referenceId) return true;
+  return Boolean(expected.attacker && (attacker?.type !== expected.attacker.type ||
+    attacker.referenceId !== expected.attacker.referenceId));
+}
+
 export function duelUnavailable(c: CampaignState, d: CombatDuelState): string | undefined {
+  if (duelParticipantsChanged(c,d)) return 'O alvo ou atacante saiu do mapa ou foi substituído.';
   if (d.deferredCostCommitted) return;
   if(d.phase==='ready-attack' && !(d.rawAttackFormula||d.attackFormula)?.trim())return 'Ataque sem fórmula de acerto. Revise a habilidade.';
   const combat=combatOnMap(c,d.cost?.mapId);

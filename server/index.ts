@@ -35,7 +35,7 @@ import {applyDuelEffects,decideDefense,type DefenseChoice} from '../src/shared/d
 import {landWithFeather,fallQueueView} from '../src/shared/featherFall';
 import { npcMana, npcManaError } from '../src/shared/npcMana';
 import {criticalMultiplier,criticalThreshold} from '../src/shared/criticalDice';
-import { duelUnavailable } from '../src/shared/duelAvailability';
+import { duelParticipantsChanged, duelUnavailable } from '../src/shared/duelAvailability';
 import { removeTrackedEffectsFromState } from '../src/shared/trackedEffects';
 import {changeStoryClock,roundClocks} from '../src/shared/storyClock';
 import {crossPassage,passageInfo,type Crossing} from '../src/shared/passage';
@@ -386,7 +386,36 @@ function checkTravel(movers:{source:string;tokenId:string;heroId?:string}[]){
   if(message)throw Error(message);
 }
 
+// An attack may be waiting on a die, inspiration or a reaction while the GM
+// replaces a miniature. Never let a late reveal reopen that attack.
+const interruptedDuels = new Set<string>();
+function interruptDuel(duel: CombatDuelState) {
+  interruptedDuels.add(duel.id);
+  if (interruptedDuels.size > 512) interruptedDuels.delete(interruptedDuels.values().next().value!);
+  io.emit('duel:interrupted',duel.id);
+  if (liveDuel?.id === duel.id) {
+    liveDuel = null;
+    pendingImpact = undefined;
+    clearRollClaim();
+  }
+  if (liveCounterspell?.duelId === duel.id ||
+      (liveCounterspell?.paidEffect?.kind === 'duel' && liveCounterspell.paidEffect.duel.id === duel.id)) {
+    liveCounterspell = null;
+    counterspellClaimed = false;
+    spellOwner = '';
+    io.emit('counterspell:prompt',null);
+  }
+  io.emit('duel:updated',liveDuel);
+}
+
 function broadcastCampaignUpdated(excludeSocketId?: string): void {
+  if (liveDuel && !appliedDuelImpacts.has(liveDuel.id) && duelParticipantsChanged(campaignState,liveDuel)) {
+    interruptDuel(liveDuel);
+  }
+  const pending = liveCounterspell?.paidEffect;
+  if (pending?.kind === 'duel' && !liveCounterspell?.resolved && duelParticipantsChanged(campaignState,pending.duel)) {
+    interruptDuel(pending.duel);
+  }
   if(clueDesk.reconcile(campaignState))refreshLetters();
   if(opportunityQueue.length){
     opportunityQueue=opportunityQueue.filter(p=>!!opportunityPair(campaignState,p));
@@ -4053,6 +4082,7 @@ io.on('connection', (socket) => {
     const duel = liveDuel;
     if (!duel || duel.id !== id || duel.phase !== 'attack-result' || !duel.hitSuccess || !duel.damageFormula || appliedDuelImpacts.has(id)) return;
     const player = connectedPlayers.get(socket.id);
+    if (duelParticipantsChanged(campaignState,duel)) return interruptDuel(duel);
     const map = impactMap(campaignState,duel.defenderTokenId,duel.cost?.mapId);
     const controller = map?.tokens.find(t => t.id === duel.attackerTokenId)?.controlledByCharacterId;
     if (!map || !(isSocketGm(socket.id) || (player?.characterId && [duel.attackerCharacterId, controller].includes(player.characterId)))) return;
@@ -4097,6 +4127,8 @@ io.on('connection', (socket) => {
 
   socket.on('duel:show', (duel: CombatDuelState) => {
     if (!duel?.id || appliedDuelImpacts.has(duel.id)) return;
+    if (interruptedDuels.has(duel.id)) return void socket.emit('duel:updated',liveDuel);
+    if (duelParticipantsChanged(campaignState,duel)) return interruptDuel(duel);
     // Opening a second unpaid prompt cannot replace the attack already on the table.
     if(duel.phase==='ready-attack'&&liveDuel&&
       (duel.id!==liveDuel.id||liveDuel.phase!=='ready-attack'||
@@ -4154,14 +4186,15 @@ io.on('connection', (socket) => {
       if(typeof reply==='function')reply(false);
       return;
     }
-    const strike=appliedDuelImpacts.has(id)
+    const sameParticipants = !duelParticipantsChanged(campaignState,liveDuel);
+    const strike=sameParticipants && appliedDuelImpacts.has(id)
       ? completedStrike(liveDuel,campaignState.maps,campaignState.compendium.items,campaignState.compendium.monsters,campaignState.characters) : null;
     const pending=pendingImpact?.duelId===id ? pendingImpact : undefined;
     pendingImpact=undefined;
     clearRollClaim();
     liveDuel=null;
     socket.broadcast.emit('duel:updated',null);
-    if(pending)sendImpact(pending.impact,pending.mapId);
+    if(sameParticipants && pending)sendImpact(pending.impact,pending.mapId);
     if(strike)io.emit('cinematic:strong-hit',strike);
     if(typeof reply==='function')reply(true);
   });
@@ -4252,6 +4285,7 @@ io.on('connection', (socket) => {
         // This duel was already paid for. Publish it directly so losing the caster's
         // socket between spell:take and duel:show cannot consume the continuation.
         const duel=paidEffect.duel;
+        if (interruptedDuels.has(duel.id) || duelParticipantsChanged(campaignState,duel)) return interruptDuel(duel);
         if (duel.id && duel.phase==='attack-result' && !appliedDuelImpacts.has(duel.id) && liveDuel?.id!==duel.id) {
           if (duel.hitSuccess && !duel.pendingShieldEffects) {
             const next=applyDuelEffects(campaignState,duel);
@@ -4281,6 +4315,11 @@ io.on('connection', (socket) => {
     // Only a claimed reaction can settle the live spell. Passing goes through
     // the scoped event below, never through a replacement list or a null prompt.
     if(!prompt?.id)return;
+    if(prompt.duelId && interruptedDuels.has(prompt.duelId)) return void socket.emit('counterspell:prompt',liveCounterspell);
+    if (prompt.paidEffect?.kind === 'duel' && duelParticipantsChanged(campaignState,prompt.paidEffect.duel)) {
+      socket.emit('counterspell:prompt',liveCounterspell);
+      return interruptDuel(prompt.paidEffect.duel);
+    }
     if(prompt.resolved){
       if(!liveCounterspell || liveCounterspell.id!==prompt.id || liveCounterspell.resolved ||
           counterspellClaimed!==socket.id)return;
