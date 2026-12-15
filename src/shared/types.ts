@@ -1156,6 +1156,7 @@ export interface CombatDuelState {
 }
 
 export interface PendingManualRoll {
+  saveTarget?:{promptId:string;tokenId:string};
   requestedTest?:{checkId:string;characterId:string};
   rescue?: import('./rescue').RescuePlan;
   deathCheck?: {characterId:string;key:string;helper?:string;successes:number;failures:number;stabilize:boolean};
@@ -1470,6 +1471,7 @@ export interface CardRewardNotification {
 }
 
 export interface TacticalSaveTargetEntry {
+  originalReferenceId?:string;
   legendarySuccess?:boolean;
   inspirationHistory?:number[];
   extraDice?: { formula: string; value: number }[];

@@ -649,6 +649,14 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   opportunityQueueRef.current = opportunityQueue;
   const opportunityPrompt = opportunityQueue[0] || null;
   const [activeSavePrompt, setActiveSavePrompt] = useState<TacticalSavePrompt | null>(null);
+  useEffect(()=>{
+    const target=pendingManualRoll?.saveTarget;
+    if(!target)return;
+    if(activeSavePrompt?.id!==target.promptId ||
+       !activeSavePrompt.targets.some(t=>t.tokenId===target.tokenId && t.status==='pending')){
+      setPendingManualRoll(prev=>prev?.id===pendingManualRoll.id?null:prev);
+    }
+  },[activeSavePrompt,pendingManualRoll]);
   const [inbox,setInbox]=useState(emptyInbox);
   const {messages:chatMessages,unread:unreadChatIds}=inbox;
   const unreadChatCount=unreadChatIds.size;
@@ -7477,6 +7485,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
           return {
             tokenId: tok.id,
+            originalReferenceId: tok.referenceId,
             characterId: tok.type === 'character' ? tok.referenceId : undefined,
             name: tok.name,
             type: tok.type,
@@ -7624,6 +7633,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }`;
 
       openManualRoll({
+        saveTarget:{promptId:prompt.id,tokenId},
         title: `${prompt.title} — ${prompt.saveLabel}`,
         difficulty: prompt.dc,
         formula: saveFormula,

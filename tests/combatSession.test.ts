@@ -43,6 +43,36 @@ test('timed flight lands safely and concentration lasts until the last target lo
   assert.equal(expireTokenConditions({ ...flyer, activeConditionIds:[id,'lev'] }, [id], [levitation]).elevationMeters, 12);
 });
 
+test('area queue preserves resolved results and movement, drops replaced targets and releases concentration',()=>{
+  const c=campaignFixture(), map=c.maps[0];
+  const q=new SavePromptQueue();
+  map.tokens=['a','b','c'].map(id=>tokenFixture(id,{referenceId:'ref-'+id}));
+  const area:TacticalSavePrompt={id:'cast',mapId:map.id,kind:'aoe',title:'Fogo',saveLabel:'DES',saveSkillId:'des',dc:16,
+    targets:map.tokens.map(t=>({tokenId:t.id,name:t.name,type:'monster',color:t.color,
+      originalReferenceId:t.referenceId,status:'pending',damageToApply:7}))};
+  q.update(area);
+  q.update({...area,id:'trap',kind:'trap',targets:[area.targets[2]]});
+  q.update({...area,id:'focus',kind:'concentration',targets:[area.targets[0]]});
+  map.tokens[0].x+=5;
+  assert.equal(q.reconcile(c,()=>assert.fail()),false);
+  map.tokens[1].referenceId='new';
+  map.tokens.pop();
+  const removed:string[][]=[];
+  q.reconcile(c,(_,ids)=>removed.push(ids));
+  assert.deepEqual(removed,[['b','c'],['c']]);
+  assert.equal(q.acceptsImpact(c,'cast','a',map.id),true);
+  assert.equal(q.acceptsImpact(c,'cast','a','another'),false);
+  assert.equal(q.acceptsImpact(c,'cast','b',map.id),false);
+  q.update(area);
+  assert.deepEqual(q.current?.targets.map(t=>t.tokenId),['a']);
+  let completed:CombatLogEntry|undefined;
+  q.update({...area,targets:[{...area.targets[0],status:'failed',applied:true}]},{},row=>completed=row);
+  assert.equal(completed?.saveResults?.length,1);
+  assert.equal(q.current?.id,'focus');
+  q.update({...area,id:'trap',kind:'trap'});
+  assert.equal(q.update(null,{previousId:'focus'}),null);
+});
+
 test('two concurrent saves settle independently before queued concentration; stale close cannot erase it', () => {
   const queue = new SavePromptQueue();
   const area: TacticalSavePrompt = { id: 'area', kind: 'aoe', title: 'Fogo', saveSkillId: 'des', saveLabel: 'DES', dc: 15,

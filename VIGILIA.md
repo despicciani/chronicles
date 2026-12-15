@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 188 · Alvos de salvaguardas
+
+Se o mestre remover ou substituir uma miniatura que aguarda uma salvaguarda de área ou armadilha, o dado pendente fecha. A nova miniatura não herda o dano. Quem já rolou mantém o resultado e os demais continuam o teste. Mover a miniatura no mesmo mapa preserva a salvaguarda.
+
+Quando o último alvo pendente sai, a fila libera o próximo teste. A Crônica acompanha os alvos restantes.
+
 ## Vigília 187 · Confirmar o impacto
 
 Durante o giro dos dados de dano e depois que eles param, os PV e a Crônica continuam intactos. O mestre ou quem controla o atacante confirma em **Aplicar dano** ou **Aplicar cura**. A Crônica registra o efeito real, incluindo resistências e PV temporários.

@@ -1,8 +1,15 @@
-import type { CombatLogEntry, TacticalSavePrompt } from './types';
+import {impactMap} from './impactTarget';
+import type { CampaignState, CombatLogEntry, TacticalSavePrompt, TacticalSaveTargetEntry } from './types';
 
 export interface SavePromptChange {
   previousId?: string;
   changedTargets?: string[];
+}
+
+function originalTarget(c:CampaignState,p:TacticalSavePrompt,t:TacticalSaveTargetEntry){
+  const token=impactMap(c,t.tokenId,p.mapId)?.tokens.find(row=>row.id===t.tokenId);
+  const ref=t.originalReferenceId??t.characterId;
+  return !!token && token.type===t.type && (ref===undefined || token.referenceId===ref);
 }
 
 /** Keep one shared panel on screen while preserving follow-up saves and concurrent target rolls. */
@@ -10,6 +17,31 @@ export class SavePromptQueue {
   private items: TacticalSavePrompt[] = [];
   private closed = new Set<string>();
   get current() { return this.items[0] ?? null; }
+
+  acceptsImpact(c:CampaignState,id:string,tokenId:string,mapId?:string){
+    const p=this.items.find(item=>item.id===id);
+    const target=p?.targets.find(t=>t.tokenId===tokenId);
+    return !!p && !!target && (!p.mapId || p.mapId===mapId) && originalTarget(c,p,target);
+  }
+
+  // A resolved target is history. Only withdraw pending decisions, including
+  // those waiting behind a different prompt. Never re-test the area geometry.
+  reconcile(c:CampaignState,onRemoved:(prompt:TacticalSavePrompt,removed:string[])=>void,
+    onClosed?:(entry:CombatLogEntry,prompt:TacticalSavePrompt)=>void){
+    let changed=false;
+    this.items=this.items.flatMap(p=>{
+      if(p.kind!=='aoe' && p.kind!=='trap')return [p];
+      const removed=p.targets.filter(t=>!t.applied && !originalTarget(c,p,t)).map(t=>t.tokenId);
+      if(!removed.length)return [p];
+      changed=true;
+      const next={...p,targets:p.targets.filter(t=>!removed.includes(t.tokenId))};
+      onRemoved(next,removed);
+      if(!next.targets.length)this.rememberClosed(p.id);
+      return next.targets.length?[next]:[];
+    });
+    if(changed)this.advanceCompleted(onClosed);
+    return changed;
+  }
 
   update(prompt: TacticalSavePrompt | null, change: SavePromptChange = {}, onClosed?: (entry: CombatLogEntry, prompt:TacticalSavePrompt) => void, onSnapshot?: (entry: CombatLogEntry) => void) {
     if (!prompt) {
@@ -25,11 +57,11 @@ export class SavePromptQueue {
       else {
         const changed = change.changedTargets;
         const previous = this.items[index];
-        this.items[index] = { ...prompt, strikeScene:previous.strikeScene, targets: previous.targets.map(target => {
+        this.items[index] = { ...prompt, mapId:previous.mapId, kind:previous.kind, strikeScene:previous.strikeScene, targets: previous.targets.map(target => {
           const incoming = prompt.targets.find(t => t.tokenId === target.tokenId);
           if (!incoming || (changed && !changed.includes(target.tokenId))) return target;
           if (!changed && target.status !== 'pending' && incoming.status === 'pending') return target;
-          return incoming;
+          return {...incoming,characterId:target.characterId,originalReferenceId:target.originalReferenceId,type:target.type};
         }) };
       }
       const saved = this.items[index < 0 ? this.items.length - 1 : index];
@@ -42,20 +74,28 @@ export class SavePromptQueue {
       }
       if (onSnapshot) onSnapshot(saveHistoryEntry(saved));
     }
+    this.advanceCompleted(onClosed);
+    return this.current;
+  }
+
+  private advanceCompleted(onClosed?: (entry: CombatLogEntry, prompt:TacticalSavePrompt) => void) {
     while (this.items.length > 1 && this.current!.targets.every(t => t.status !== 'pending' && t.applied)) {
       // Let the GM decide whether to spend a legendary resistance before advancing.
       if(this.current!.offerLegendary && this.current!.targets.some(t=>t.status==='failed'))break;
       this.advance(onClosed);
     }
-    return this.current;
   }
 
   private advance(onClosed?: (entry: CombatLogEntry, prompt:TacticalSavePrompt) => void) {
     const prompt = this.items.shift()!;
-    this.closed.add(prompt.id);
+    this.rememberClosed(prompt.id);
     if (onClosed && prompt.targets.length) {
       onClosed(saveHistoryEntry(prompt),prompt);
     }
+  }
+
+  private rememberClosed(id:string){
+    this.closed.add(id);
     if (this.closed.size > 256) this.closed.delete(this.closed.values().next().value!);
   }
 }

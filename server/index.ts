@@ -52,7 +52,7 @@ import {inspireSave} from '../src/shared/saveInspiration';
 import { resolveLegendaryResistance, saveController } from '../src/shared/tacticalSaves';
 import { mergeEditedValue, mergeSheetChanges } from '../src/shared/sheetPatch';
 import { preserveNewCombatants, switchCombatMap, type CombatPatchBase } from '../src/shared/mapCombat';
-import { SavePromptQueue, upsertSaveHistory, type SavePromptChange } from '../src/shared/savePromptQueue';
+import { SavePromptQueue, saveHistoryEntry, upsertSaveHistory, type SavePromptChange } from '../src/shared/savePromptQueue';
 import { criticalCinematic } from '../src/shared/criticalCinematic';
 import { transferParcel, VAULT_ID, vaultStock, type Parcel } from '../src/shared/parcel';
 import {resolveCamp} from '../src/shared/campRest';
@@ -432,7 +432,22 @@ function interruptDuel(duel: CombatDuelState) {
   io.emit('duel:updated',liveDuel);
 }
 
+function showSaveStrike(_entry:CombatLogEntry,prompt:TacticalSavePrompt){
+  const cue=saveStrike(prompt,campaignState);
+  if(cue)io.emit('cinematic:strong-hit',cue);
+}
+
 function broadcastCampaignUpdated(excludeSocketId?: string): void {
+  if(tacticalSaveQueue.current && tacticalSaveQueue.reconcile(campaignState,(prompt,removed)=>{
+    for(const tokenId of removed)pendingSaveClaims.delete(prompt.id+'/'+tokenId);
+    const row=saveHistoryEntry(prompt);
+    const history=campaignState.combatLog||[];
+    campaignState={...campaignState,combatLog:prompt.targets.length
+      ? upsertSaveHistory(history,row) : history.filter(e=>e.id!==row.id)};
+  },showSaveStrike)){
+    io.emit('save-prompt:updated',tacticalSaveQueue.current);
+    schedulePersistState(100);
+  }
   if (liveDuel && !appliedDuelImpacts.has(liveDuel.id) && duelParticipantsChanged(campaignState,liveDuel)) {
     interruptDuel(liveDuel);
   }
@@ -3356,6 +3371,12 @@ io.on('connection', (socket) => {
   socket.on('combat:apply-damage', payload => {
     const member = connectedPlayers.get(socket.id);
     if (!member || member.inLobby || payload?.campaignId !== campaignState.id) return;
+    if (typeof payload.duelImpactId==='string' && payload.duelImpactId.startsWith('save:') &&
+        (payload.duelImpactId!=='save:'+payload.eventId+':'+payload.targetTokenId ||
+         !tacticalSaveQueue.acceptsImpact(campaignState,payload.eventId,payload.targetTokenId,payload.mapId))) {
+      socket.emit('save-prompt:updated',tacticalSaveQueue.current);
+      return;
+    }
     if (payload.rollId) {
       const recorded = recordedImpact(campaignState,payload.rollId,payload.targetTokenId,payload.amount,!!payload.isHeal);
       if (!recorded || !isSocketGm(socket.id)) {
@@ -4578,10 +4599,7 @@ io.on('connection', (socket) => {
   );
 
   // Unified Hybrid Save Prompt (Traps, AoE Spells, Concentration Checks)
-  function showSaveStrike(_entry:CombatLogEntry,prompt:TacticalSavePrompt){
-    const cue=saveStrike(prompt,campaignState);
-    if(cue)io.emit('cinematic:strong-hit',cue);
-  }
+
   const recordSaveResults = (entry: NonNullable<CampaignState['combatLog']>[number]) => {
     campaignState = { ...campaignState, combatLog: upsertSaveHistory(campaignState.combatLog || [], entry) };
     broadcastCampaignUpdated();

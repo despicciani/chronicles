@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.187').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.188').then(r=>r.ok).catch(()=>false),'server');
   const networkProbe = process.argv.includes('--directory') ? `
     import {TopHeader} from './src/components/TopHeader';
     import {PromptDialogHost} from './src/components/PromptDialog';
@@ -230,6 +230,37 @@ app.whenReady().then(async () => {
       assert.equal(await guest.run('table.myCharacter.id'),await gm.run('table.campaign.characters[0].id'));
       console.log('PASS stale address ignored, slow join cancelled, same hero on both returns');
     } finally {stale.closeAllConnections();stale.close();}
+    return;
+  }
+  if(process.argv.includes('--area-change')){
+    const both=async(expr,label)=>Promise.all([gm,player].map(c=>until(()=>c.run(expr),label)));
+    const start="table.startTacticalSavePrompt({kind:'aoe',title:'Chamas',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:100,damageType:'Fogo',damageFormula:'3',tokens:table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.filter(t=>['t0','t1'].includes(t.id))})";
+    const hp=await gm.run("table.campaign.characters.map(h=>h.hp)");
+    await gm.run(start);
+    await both('table.activeSavePrompt?.targets.length===2','two targets');
+    const id=await gm.run("table.activeSavePrompt.id");
+    await player.run("table.rollSavePromptTarget('t0')");
+    await until(()=>player.run("!!table.pendingManualRoll"),'open die');
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>m.id!==c.activeMapId?m:{...m,tokens:m.tokens.map(t=>t.id!=='t0'?t:{...t,referenceId:c.characters[1].id,name:'Substituto'})})}))");
+    await both("table.activeSavePrompt?.targets.length===1 && table.activeSavePrompt.targets[0].tokenId==='t1' && !table.pendingManualRoll",'only remaining target');
+    await gm.run("table.applyDamage('t0',3,false,undefined,'Fogo',undefined,undefined,false,{mapId:table.campaign.activeMapId,eventId:table.activeSavePrompt.id,duelImpactId:'save:'+table.activeSavePrompt.id+':t0'})");
+    await gm.run("Math.random=()=>0.15;table.rollAllPendingSaveTargets()");
+    await both("table.activeSavePrompt?.targets[0]?.applied",'remaining target applied');
+    await wait(300);
+    hp[1]-=3;
+    for(const c of [gm,player])assert.deepEqual(await c.run("table.campaign.characters.map(h=>h.hp)"),hp);
+    assert.deepEqual(await gm.run("table.campaign.combatLog.find(e=>e.id==="+JSON.stringify('save-log-'+id)+").saveResults.map(t=>t.tokenId)"),['t1']);
+    await gm.run("table.dismissSavePrompt()");
+    await both('!table.activeSavePrompt','closed');
+    await gm.run(start.replace("['t0','t1']","['t1']"));
+    await both('table.activeSavePrompt?.targets.length===1','last target');
+    await gm.run(start.replace("['t0','t1']","['t0']").replace("kind:'aoe',title:'Chamas'","kind:'trap',title:'Espinhos'"));
+    await both("table.campaign.combatLog.some(e=>e.summary.includes('Espinhos'))",'trap queued');
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.filter(t=>t.id!=='t1')}))}))");
+    await both("table.activeSavePrompt?.title==='Espinhos' && table.activeSavePrompt.targets[0].tokenId==='t0'",'trap released');
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.filter(t=>t.id!=='t0')}))}))");
+    await both('!table.activeSavePrompt','removed last target');
+    console.log('PASS replaced area target, stale impact, manual die cleanup, sibling damage and final removal');
     return;
   }
   if(process.argv.includes('--target-change')){
@@ -446,7 +477,7 @@ app.whenReady().then(async () => {
     console.log('PASS invalid import and failed reset preserve duel on both clients, copy loads, ownership and movement survive');return;
   }
   if(process.argv.includes('--room-close')||process.argv.includes('--room-timeout')){
-    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.187').then(r=>r.json());
+    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.188').then(r=>r.json());
     const second=await open('gm','other-window');
     await until(()=>gm.run("table.connectedPlayers.some(p=>p.playerId==='other-window'&&!p.inLobby)"),'two hosts');
         const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";
