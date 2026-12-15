@@ -15,6 +15,7 @@ type Dependencies = CombatSession & CombatActions & {
   isConnected: boolean;
   fallDamagePromptRef: MutableRefObject<FallDamagePrompt | null>;
   setFallDamagePrompt: (prompt: FallDamagePrompt | null) => void;
+  scheduleTableAction?: (action: () => void, delay: number) => number;
   prevFlyingTokensRef: MutableRefObject<FlyingTokenSnapshot>;
 };
 
@@ -35,6 +36,7 @@ export function useFallDamage({
   fallDamagePromptRef,
   setFallDamagePrompt,
   prevFlyingTokensRef,
+  scheduleTableAction = (action, delay) => window.setTimeout(action, delay),
 }: Dependencies) {
   const localQueue = useRef<FallDamagePrompt[]>([]);
   const emitFallDamagePrompt = useCallback((prompt: FallDamagePrompt | null, previousId = fallDamagePromptRef.current?.id) => {
@@ -79,7 +81,7 @@ export function useFallDamage({
     (tokenId: string, mapId?: string, reason?: string) => {
       const curr = campaignRef.current;
       const targetMap =
-        curr.maps.find((m) => m.id === (mapId || curr.activeMapId)) || curr.maps[0];
+        curr.maps.find((m) => m.id === (mapId || curr.activeMapId)) || (!mapId ? curr.maps[0] : undefined);
       const tok = targetMap?.tokens.find((t) => t.id === tokenId);
       if (!targetMap || !tok) return;
       const heightMeters = Math.max(0, tok.elevationMeters || 0);
@@ -227,23 +229,26 @@ export function useFallDamage({
         const elevation = tok.elevationMeters || 0;
         const hp = linkedChar ? linkedChar.hp : tok.hp;
 
-        const prevEntry = prevMap.get(tok.id);
+        const key = JSON.stringify([m.id, tok.id]);
+        const prevEntry = prevMap.get(key);
         if (canHostCheck && prevEntry && elevation > 0) {
           const lostFlight = prevEntry.flying && !isFlying;
           const droppedToZero = prevEntry.hp > 0 && hp <= 0;
           if (lostFlight || droppedToZero) {
             const reason = droppedToZero ? 'Caiu a 0 PV no ar!' : 'Perdeu a condição Voando no ar!';
-            window.setTimeout(() => {
+            scheduleTableAction(() => {
+              const latest = prevFlyingTokensRef.current.get(key);
+              if (!latest || (latest.flying && latest.hp > 0)) return;
               triggerFallDamageCheck(tok.id, m.id, reason);
             }, 60);
           }
         }
-        nextSnapshot.set(tok.id, { mapId: m.id, flying: isFlying, elevation, hp });
+        nextSnapshot.set(key, { mapId: m.id, flying: isFlying, elevation, hp });
       }
     }
     prevFlyingTokensRef.current = nextSnapshot;
   }, [campaign.characters, campaign.compendium.conditions, campaign.maps, fallDamagePromptRef,
-    isConnected, prevFlyingTokensRef, role, triggerFallDamageCheck]);
+    isConnected, prevFlyingTokensRef, role, scheduleTableAction, triggerFallDamageCheck]);
 
   return {
     setTokenElevation,

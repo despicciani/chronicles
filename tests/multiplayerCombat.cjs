@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.183').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.184').then(r=>r.ok).catch(()=>false),'server');
   const networkProbe = process.argv.includes('--directory') ? `
     import {TopHeader} from './src/components/TopHeader';
     import {PromptDialogHost} from './src/components/PromptDialog';
@@ -223,6 +223,40 @@ app.whenReady().then(async () => {
     } finally {stale.closeAllConnections();stale.close();}
     return;
   }
+  if(process.argv.includes('--roll-boundary')){
+    const version=require('../package.json').version;
+    const read=async()=>await (await fetch(url+'/api/campaign?version='+version)).json();
+    const entry={title:'Teste',rollerName:'Lua',rollerRole:'player',rollerColor:'#feb',d20Natural:20,isCrit:true,total:20,formula:'1d20',rolledDice:[]};
+    const send=id=>'table.sendRoll('+JSON.stringify(entry)+',false,undefined,'+JSON.stringify(id)+')';
+    await player.run(send('previous'));
+    await until(()=>gm.run("table.campaign.rollLog.some(r=>r.id==='previous')"),'old roll received');
+    const before=await read();
+    await gm.run("table.importCampaign({...table.campaign,rollLog:[],name:'Nova aventura'})");
+    await until(()=>player.run("table.campaign.name.startsWith('Nova aventura')"),'new adventure');
+    await wait(850);
+    for(const c of [gm,player])assert.equal(await c.run("table.activeBlackFlash?.id??null"),null,'previous critical crossed the switch');
+    await player.run(send('current')+';'+send('current'));
+    await until(()=>gm.run("table.activeBlackFlash?.id==='bf-current'"),'valid critical');
+    assert.equal((await read()).rollLog.filter(r=>r.id==='current').length,1,'one roll per id');
+    const peer=require('socket.io-client').io(url,{auth:{version},transports:['websocket']});
+    try{
+      await require('node:events').once(peer,'connect');
+      peer.emit('presence:identify',{playerId:'guest',role:'player',inLobby:false});
+      await require('node:events').once(peer,'presence:list');
+      peer.emit('roll:send',{...entry,id:'late'},null,before.id);
+      const next=(await read()).id;
+      peer.emit('roll:send',{...entry,id:'resend'},null,next);
+      peer.emit('roll:send',{...entry,id:'resend'},null,next);
+      peer.emit('presence:identify',{playerId:'guest',role:'player',inLobby:true});
+      peer.emit('roll:send',{...entry,id:'lobby'},null,next);
+      await wait(250);
+      const rolls=(await read()).rollLog;
+      assert.equal(rolls.filter(r=>r.id==='resend').length,1);
+      assert.ok(!rolls.some(r=>['late','lobby'].includes(r.id)));
+    }finally{peer.disconnect();}
+    console.log('PASS delayed critical discarded on switch, live critical preserved, duplicate, stale and lobby rolls rejected');
+    return;
+  }
   if(process.argv.includes('--switch')){
         const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";
     await player.run(openAttack);
@@ -248,7 +282,7 @@ app.whenReady().then(async () => {
     console.log('PASS invalid import and failed reset preserve duel on both clients, copy loads, ownership and movement survive');return;
   }
   if(process.argv.includes('--room-close')||process.argv.includes('--room-timeout')){
-    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.183').then(r=>r.json());
+    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.184').then(r=>r.json());
     const second=await open('gm','other-window');
     await until(()=>gm.run("table.connectedPlayers.some(p=>p.playerId==='other-window'&&!p.inLobby)"),'two hosts');
         const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";

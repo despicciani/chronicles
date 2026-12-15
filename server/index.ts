@@ -430,7 +430,19 @@ function closeRoom(reason:string) {
   io.emit('room:closed', {reason});
 }
 
+const pendingCriticals = new Set<ReturnType<typeof setTimeout>>();
+function scheduleCritical(event: BlackFlashCinematicEvent) {
+  const timer = setTimeout(() => {
+    pendingCriticals.delete(timer);
+    io.emit('cinematic:blackflash', event);
+  }, 680);
+  pendingCriticals.add(timer);
+}
+
 function broadcastEphemeralReset(): void {
+  for (const timer of pendingCriticals) clearTimeout(timer);
+  pendingCriticals.clear();
+  io.emit('table:reset');
   clearLetters();
   roomMusic.clear();
   io.emit('music:resume',null);
@@ -2673,11 +2685,12 @@ io.on('connection', (socket) => {
     }
   );
 
-  socket.on('roll:send', (entry: RollLogEntry, casterId?: string) => {
+  socket.on('roll:send', (entry: RollLogEntry, casterId?: string, campaignId?: string) => {
     try {
-      if (!entry || !entry.id) return;
-      const hero = entry.challengeRoll && campaignState.characters.find(c => c.id === entry.challengeRoll?.characterId);
       const player = connectedPlayers.get(socket.id);
+      if (!entry?.id || !player || player.inLobby || campaignId !== campaignState.id ||
+          campaignState.rollLog.some(r => r.id === entry.id)) return;
+      const hero = entry.challengeRoll && campaignState.characters.find(c => c.id === entry.challengeRoll?.characterId);
       const canContribute = hero && (isSocketGm(socket.id) || (player && hero.ownerPlayerId === player.playerId));
       const previous = campaignState;
       if (canContribute) campaignState = recordChallengeRoll(campaignState, entry);
@@ -2707,7 +2720,7 @@ io.on('connection', (socket) => {
         io.emit('roll:new', entry);
         if (challengeChanged) broadcastCampaignUpdated();
         const critical = criticalCinematic(entry, campaignState.activeMapId);
-        if (critical) setTimeout(() => io.emit('cinematic:blackflash', critical), 680);
+        if (critical) scheduleCritical(critical);
         else if(entry.strikeScene && !entry.isCrit && !previous.rollLog.some(r=>r.id===entry.id)){
           const cue=areaStrike(entry.id,entry.strikeScene,entry.damageTotal,entry.formula,entry.damageType,
             campaignState.maps.find(m=>m.id===campaignState.activeMapId),campaignState.characters,
@@ -4389,7 +4402,7 @@ io.on('connection', (socket) => {
     broadcastCampaignUpdated();
     io.emit('roll:new',entry);
     const critical=criticalCinematic(entry,campaignState.activeMapId);
-    if(critical)setTimeout(()=>io.emit('cinematic:blackflash',critical),680);
+    if(critical)scheduleCritical(critical);
     schedulePersistState(450);
     reply(true);
   });
@@ -4504,7 +4517,7 @@ io.on('connection', (socket) => {
         if(roll){
           io.emit('roll:new',roll);
           const critical=criticalCinematic(roll,campaignState.activeMapId);
-          if(critical)setTimeout(()=>io.emit('cinematic:blackflash',critical),680);
+          if(critical)scheduleCritical(critical);
         }
         schedulePersistState(450);
         reply?.(true);

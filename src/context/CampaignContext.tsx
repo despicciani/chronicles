@@ -317,6 +317,22 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const resetLocalEphemeralStateRef = useRef<(() => void) | null>(null);
   const identifiedSession = useRef('');
   const [guestSession, setGuestSession] = useState('');
+  // A delayed impact belongs to the table that scheduled it, even when a copy
+  // of that campaign has the same token IDs and map coordinates.
+  const tableTimers = useRef(new Set<number>());
+  const scheduleTableAction = useCallback((action: () => void, delay: number) => {
+    const timer = window.setTimeout(() => {
+      tableTimers.current.delete(timer);
+      action();
+    }, delay);
+    tableTimers.current.add(timer);
+    return timer;
+  }, []);
+  const clearTableActions = useCallback(() => {
+    for (const timer of tableTimers.current) window.clearTimeout(timer);
+    tableTimers.current.clear();
+  }, []);
+  useEffect(() => clearTableActions, [clearTableActions]);
   const pendingJoin = useRef<AbortController | null>(null);
   useEffect(() => () => pendingJoin.current?.abort(), []);
   const setInLobby = useCallback((nextInLobby: boolean) => {
@@ -580,11 +596,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const queued = queuedExecutionRef.current;
     if (!queued) return;
     queuedExecutionRef.current = null;
-    const timer = window.setTimeout(() => {
+    const timer = scheduleTableAction(() => {
       launchExecutionLocalRef.current?.(queued);
     }, 120);
-    return () => window.clearTimeout(timer);
-  }, [activeCutIn]);
+    return () => { window.clearTimeout(timer); tableTimers.current.delete(timer); };
+  }, [activeCutIn, scheduleTableAction]);
 
   const broadcastCameraFocus = useCallback((x: number, y: number, label?: string) => {
     const mapId = campaignRef.current.activeMapId;
@@ -1180,8 +1196,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     );
 
+    socket.on('table:reset', () => {
+      if (mounted && !inLobbyRef.current) resetLocalEphemeralStateRef.current?.();
+    });
     socket.on('roll:new', (entry: RollLogEntry) => {
-      if (!mounted) return;
+      if (!mounted || inLobbyRef.current) return;
       // Sync rollLog incrementally so roll:send never overwrites combat economy / movement with a stale campaign snapshot
       setCampaign((prev) => {
         if (prev.rollLog.some((r) => r.id === entry.id)) return prev;
@@ -1194,12 +1213,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (entry.isSecret && roleRef.current !== 'gm') return;
 
       const critical = criticalCinematic(entry, campaignRef.current.activeMapId);
-      if (critical) window.setTimeout(() => {
+      if (critical) scheduleTableAction(() => {
         if (mounted) playBlackFlashLocalRef.current?.(critical);
       }, 720);
 
       const isMyRoll = Boolean(entry.rollerPlayerId && entry.rollerPlayerId === myPlayerId);
-      if(entry.rescued)window.setTimeout(()=>soundEngine.playSfxPreset('heal'),650);
+      if(entry.rescued)scheduleTableAction(()=>soundEngine.playSfxPreset('heal'),650);
       if (isMyRoll) {
         if(entry.requestedCheckId||entry.deathResult||entry.rescued!==undefined||entry.title?.startsWith('Esconder-se /')||entry.title?.startsWith('Empurrar ·'))soundEngine.playSfxPreset('dice');
         if (activeDuelRef.current && !entry.saveDecision) return;
@@ -1265,11 +1284,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     socket.on('spell:ready',(id:string) => {
       socket.emit('spell:take',id,(effect:CounterspellPrompt['paidEffect']) => {
-        if (effect) resumeSpellRef.current(id,effect);
+        if (mounted && !inLobbyRef.current && effect) resumeSpellRef.current(id,effect);
       });
     });
     socket.on('duel:resume-paid', (id: string) => {
-      if (roleRef.current === 'gm') window.setTimeout(() => { if (activeDuelRef.current?.id === id && activeDuelRef.current.deferredCostCommitted) resumePaidDuelRef.current(); }, 150);
+      if (roleRef.current === 'gm') scheduleTableAction(() => { if (activeDuelRef.current?.id === id && activeDuelRef.current.deferredCostCommitted) resumePaidDuelRef.current(); }, 150);
     });
     socket.on('fall:prompt', (prompt: FallDamagePrompt | null) => {
       if (!mounted) return;
@@ -1283,7 +1302,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (previous && (!prompt || (prompt.id === previous.id && prompt.resolved))) {
         const resume = pendingCounterspellActionRef.current;
         pendingCounterspellActionRef.current = null;
-        if (resume && !prompt?.resolved?.countered && !previous.resolved) window.setTimeout(resume, 60);
+        if (resume && !prompt?.resolved?.countered && !previous.resolved) scheduleTableAction(resume, 60);
       }
       counterspellPromptRef.current = prompt;
       setCounterspellPrompt(prompt);
@@ -1324,7 +1343,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             const cx = tok.x + (tok.size || 1) / 2;
             const cy = tok.y + (tok.size || 1) / 2;
             triggerShockwave(cx, cy, evt.color || '#38bdf8', 190);
-            window.setTimeout(() => triggerShockwave(cx, cy, '#ffffff', 120), 120);
+            scheduleTableAction(() => triggerShockwave(cx, cy, '#ffffff', 120), 120);
           }
         }, 3150);
       }
@@ -1804,7 +1823,22 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const showTacticalAlertRef = useRef<((message: string) => void) | null>(null);
 
   const resetLocalEphemeralState = useCallback(() => {
+    clearTableActions();
     cancelPendingDialogs();
+    if (cutInTimerRef.current) window.clearTimeout(cutInTimerRef.current);
+    if (executionTimerRef.current) window.clearTimeout(executionTimerRef.current);
+    queuedExecutionRef.current = null;
+    activeCutInRef.current = null;
+    seenBlackFlashIdsRef.current.clear();
+    lastShownOverlayRollIdRef.current = null;
+    setActiveRestBanner(null);
+    setTempDrawings([]);
+    setInitiativeCeremony(null);
+    setSlashVfx([]);
+    setProjectileVfx([]);
+    setShockwaves([]);
+    setScreenShakeActive(false);
+    setScreenShakeIntensity('none');
     undoHistoryRef.current = [];
     setUndoCount(0);
     clearReels();
@@ -1899,7 +1933,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       if (lateJoinAnnouncements.length > 0) {
-        window.setTimeout(() => {
+        scheduleTableAction(() => {
           lateJoinAnnouncements.forEach((ann) => {
             if (ann.isHidden && roleRef.current !== 'gm') return;
             const bonusText = ann.bonus >= 0 ? `+${ann.bonus}` : `${ann.bonus}`;
@@ -2241,6 +2275,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const sendRoll = useCallback((entry: Omit<RollLogEntry, 'id' | 'timestamp'>, playDiceSound = true, strikeCasterId?:string, linkedEventId?:string) => {
+    if (inLobbyRef.current || (linkedEventId && campaignRef.current.rollLog.some(r => r.id === linkedEventId))) return;
     const full: RollLogEntry = {
       ...entry,
       rollerPlayerId: entry.rollerPlayerId || myPlayerId,
@@ -2275,12 +2310,12 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     if (socketRef.current?.connected) {
-      socketRef.current.emit('roll:send', full, strikeCasterId);
+      socketRef.current.emit('roll:send', full, strikeCasterId, campaignRef.current.id);
     }
 
     const critical = criticalCinematic(full, campaignRef.current.activeMapId);
     if (critical && (!full.isSecret || roleRef.current === 'gm')) {
-      window.setTimeout(() => playBlackFlashLocalRef.current?.(critical), 680);
+      scheduleTableAction(() => playBlackFlashLocalRef.current?.(critical), 680);
     }
 
     // Auto-reveal hidden GM markers with perceptionDc when a hero rolls Percepção >= perceptionDc!
@@ -2311,7 +2346,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setPendingManualRoll((curr) => {
       if (curr?.onCancel) {
         const cancelFn = curr.onCancel;
-        window.setTimeout(() => {
+        scheduleTableAction(() => {
           cancelFn();
         }, 0);
       }
@@ -2323,7 +2358,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setPendingManualRoll((curr) => {
       if (!curr) return null;
       const modeToUse = chosenMode ?? curr.advantageMode;
-      window.setTimeout(() => {
+      scheduleTableAction(() => {
         curr.onExecute(modeToUse, curr.allowOptionalDc && Number.isSafeInteger(optionalDc) ? optionalDc : undefined);
       }, 0);
       return null;
@@ -3144,7 +3179,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             if (isHealing && isSelfRange && dmgTotal > 0) {
               const healTargetId = targetTokIdForSelf || char.id;
               healEventId=newEventId('heal');
-              window.setTimeout(() => {
+              scheduleTableAction(() => {
                 applyDamage(healTargetId, dmgTotal!, true, undefined, 'Cura', undefined, undefined, false, {eventId:healEventId,healerCharacterId:char.id});
                 if (targetTokIdForSelf) triggerSlashVfx(targetTokIdForSelf, 'heal');
               }, 60);
@@ -3549,7 +3584,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   mapId: m.id,
                   createdAt: Date.now(),
                 };
-                window.setTimeout(() => {
+                scheduleTableAction(() => {
                   if (activeCutInRef.current) {
                     queuedExecutionRef.current = execEvt;
                   } else {
@@ -3704,7 +3739,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (!isHeal && finalAmt > 0 && char && char.concentratingSpell && char.hp + delta > 0) {
           const concDc = Math.max(10, Math.floor(finalAmt / 2));
           const charTok = tok || curr.maps.flatMap((m) => m.tokens).find((t) => t.type === 'character' && t.referenceId === char.id);
-          window.setTimeout(() => {
+          scheduleTableAction(() => {
             startConcentrationPromptRef.current?.({
               tokenId: charTok?.id || targetTokenIdParam,
               characterId: char.id,
@@ -3880,7 +3915,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // 4. Apply bonus damage/condition safely after surface update lands
       if (affectedTokens.length > 0) {
         recordCombatStat(actorName, actorColor, { damage: bonusDmg * affectedTokens.length });
-        window.setTimeout(() => {
+        scheduleTableAction(() => {
           affectedTokens.forEach((tok) => {
             applyDamage(
               tok.id,
@@ -5963,7 +5998,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 reason: `${choice.attackerName} conjurou ${choice.actionTitle} em ${defenderToken.name}`,
               };
             }
-            window.setTimeout(() => {
+            scheduleTableAction(() => {
               startTacticalSavePromptRef.current?.({
                 kind: 'aoe',
                 strikeScene: choice.strikeScene ?? matchingAbilityDef?.strikeScene,
@@ -6184,7 +6219,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               });
             });
             if (isOffensiveDebuffTarget && !campaignRef.current.combat.active) {
-              window.setTimeout(() => {
+              scheduleTableAction(() => {
                 startCombatFromMapRef.current?.({
                   openingAttacker: {
                     tokenId: attackerToken?.id || choice.attackerTokenId,
@@ -6362,7 +6397,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             const healEventId=newEventId('heal');
             const healRoll = evaluateFormula(healFormula, stats, char);
             const healAmount = Math.max(1, healRoll.total);
-            window.setTimeout(() => {
+            scheduleTableAction(() => {
               applyDamage(
                 defenderToken.id,
                 healAmount,
@@ -6699,7 +6734,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       if(effectiveIsCrit)recordCombatStat(duel.attackerName,duel.attackerColor,{crits:1});
       // Online, the server owns the reveal and duel:updated plays the impact sound.
-      if(!socketRef.current)window.setTimeout(()=>{
+      if(!socketRef.current)scheduleTableAction(()=>{
         if(activeDuelRef.current!==rollingDuel||socketRef.current)return;
         emitDuelState({...rollingDuel,phase:'attack-result'});
         soundEngine.playSfxPreset(hitSuccess?'sword':'shield');
@@ -6820,7 +6855,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     emitDuelState(nextDuel);
     soundEngine.playSfxPreset('dice');
 
-    window.setTimeout(() => {
+    scheduleTableAction(() => {
       if (activeDuelRef.current?.id === nextDuel.id) {
         emitDuelState({ ...nextDuel, phase: 'damage-result', damageApplied: true });
       }
@@ -6878,7 +6913,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const scheduleAutoCombatAfterDuel = (delayMs: number) => {
       if (!duel.autoStartCombatOnClose || campaignRef.current.combat.active) return;
-      window.setTimeout(() => {
+      scheduleTableAction(() => {
         if (campaignRef.current.combat.active) return;
         startCombatFromMapRef.current?.({
           openingAttacker: {
@@ -6909,7 +6944,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           actorColor:duel.attackerColor, summary:duel.actionTitle,
         });
       }
-      window.setTimeout(() => {
+      scheduleTableAction(() => {
         if (defTok) {
           fireProjectileVfx({
             flightMs: duelFlightMs,
@@ -6931,7 +6966,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         });
 
         // Apply HP damage + slash VFX + elemental combo right when the projectile hits the target!
-        window.setTimeout(() => {
+        scheduleTableAction(() => {
           const needsDiceDur = Boolean(duel.applyConditionId && duel.conditionDurationFormula);
           if (needsDiceDur && duel.applyConditionId && duel.conditionDurationFormula) {
             const condDef = campaignRef.current.compendium.conditions.find(
@@ -6995,7 +7030,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
           if (!isHealing && duel.damageType && defTok) {
             const seedCells = tokenCells(defTok);
-            window.setTimeout(() => {
+            scheduleTableAction(() => {
               triggerElementalComboAtCells(
                 seedCells,
                 duel.damageType,
@@ -7015,7 +7050,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     // Case 2: Attack missed — close modal, fly projectile and show blue Shield Block VFX on map!
     if (duel.phase === 'attack-result' && !duel.hitSuccess && defTok) {
-      window.setTimeout(() => {
+      scheduleTableAction(() => {
         fireProjectileVfx({
           flightMs: duelFlightMs,
           fromToken: atkTok,
@@ -7027,7 +7062,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           outcome: duel.reactionShieldApplied ? 'block' : 'miss',
           isCrit: false,
         });
-        window.setTimeout(() => {
+        scheduleTableAction(() => {
           triggerSlashVfx(duel.defenderTokenId, duel.reactionShieldApplied ? 'block' : 'miss');
           if (duel.reactionShieldApplied) playSyncedAbilitySfx({ explicitSfxPreset: 'shield', title: 'Bloqueado' });
           scheduleAutoCombatAfterDuel(220);
@@ -7043,7 +7078,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       !duel.damageFormula &&
       defTok
     ) {
-      window.setTimeout(() => {
+      scheduleTableAction(() => {
         fireProjectileVfx({
           flightMs: duelFlightMs,
           fromToken: atkTok,
@@ -7061,7 +7096,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           applyConditionId: duel.applyConditionId,
         });
         if (duel.applyConditionId) {
-          window.setTimeout(() => {
+          scheduleTableAction(() => {
             if (duel.conditionDurationFormula) {
               const condDef = campaignRef.current.compendium.conditions.find(
                 (c) => c.id === duel.applyConditionId
@@ -8021,7 +8056,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (queuedAuto && prompt.kind === 'aoe') {
       pendingAutoCombatOnSaveRef.current = null;
       if (!campaignRef.current.combat.active) {
-        window.setTimeout(() => {
+        scheduleTableAction(() => {
           startCombatFromMapRef.current?.({
             openingAttacker: {
               tokenId: queuedAuto.tokenId,
@@ -8200,7 +8235,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (queuedAuto && livePrompt?.kind === 'aoe') {
       pendingAutoCombatOnSaveRef.current = null;
       if (!campaignRef.current.combat.active) {
-        window.setTimeout(() => {
+        scheduleTableAction(() => {
           startCombatFromMapRef.current?.({
             openingAttacker: {
               tokenId: queuedAuto.tokenId,
@@ -8793,7 +8828,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
           // Auto-remove transient AoE template after 4.5s unless persistent
           if (!choice.aoePersistent) {
-            setTimeout(() => {
+            scheduleTableAction(() => {
               updateCampaign((prev) => ({
                 ...prev,
                 maps: prev.maps.map((m) =>
@@ -8883,7 +8918,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               });
               
               if (aoeCells.length > 0) {
-                window.setTimeout(() => {
+                scheduleTableAction(() => {
                   triggerElementalComboAtCells(
                     aoeCells,
                     choice.damageType,
@@ -8901,7 +8936,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                   reason: `${choice.attackerName} conjurou ${choice.actionTitle}`,
                 };
               }
-              window.setTimeout(() => {
+              scheduleTableAction(() => {
                 startTacticalSavePrompt({
                   kind: 'aoe',
                   strikeScene: choice.strikeScene ?? matchingAbilityDef?.strikeScene,
@@ -8951,7 +8986,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             }
 
             if (aoeCells.length > 0) {
-              window.setTimeout(() => {
+              scheduleTableAction(() => {
                 triggerElementalComboAtCells(
                   aoeCells,
                   choice.damageType,
@@ -9020,7 +9055,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             }
 
             if (hitTokens.length > 0) {
-              window.setTimeout(() => {
+              scheduleTableAction(() => {
                 hitTokens.forEach((tok) => {
                   if (hasDamage && totalVal > 0) {
                     applyDamage(
@@ -9049,7 +9084,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             }
 
             if (isOffensiveAoE && hitOtherTokens.length > 0 && !campaignRef.current.combat.active) {
-              window.setTimeout(() => {
+              scheduleTableAction(() => {
                 startCombatFromMapRef.current?.({
                   openingAttacker: {
                     tokenId: aoeCasterTok?.id || choice.attackerTokenId,
@@ -9530,7 +9565,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           kind: choice.vfxKind || 'arcane',
           range: choice.range,
         });
-        window.setTimeout(() => {
+        scheduleTableAction(() => {
           triggerShockwave(destCx, destCy, '#a855f7', 125, activeMap.id);
         }, 130);
         playSyncedAbilitySfx({
@@ -9557,7 +9592,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (choice.aoeShape) {
           const aoeCx = choice.teleportAoeOrigin === 'arrival' ? destCx : origCx;
           const aoeCy = choice.teleportAoeOrigin === 'arrival' ? destCy : origCy;
-          window.setTimeout(() => {
+          scheduleTableAction(() => {
             castAoEAbility(choice, aoeCx, aoeCy, 0, { skipCostAndEconomy: true, paidMapId: activeMap.id });
           }, 180);
         }
@@ -9787,6 +9822,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     fallDamagePromptRef,
     setFallDamagePrompt,
     prevFlyingTokensRef,
+    scheduleTableAction,
   });
 
   const clearInterruptedCombatPrompts = useCallback((duelId?: string) => {
@@ -9803,6 +9839,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     pushCombatLog,
     counterspellPromptRef,
     pendingCounterspellActionRef,
+    scheduleTableAction,
     setCounterspellPrompt,
     clearInterruptedCombatPrompts,
   });
@@ -9891,7 +9928,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const cx = tok.x + (tok.size || 1) / 2;
         const cy = tok.y + (tok.size || 1) / 2;
         triggerShockwave(cx, cy, '#dc2626', 180, m?.id);
-        window.setTimeout(() => triggerShockwave(cx, cy, '#050507', 120, m?.id), 90);
+        scheduleTableAction(() => triggerShockwave(cx, cy, '#050507', 120, m?.id), 90);
       }
       blackFlashTimerRef.current = window.setTimeout(() => {
         setActiveBlackFlash((cur) => (cur?.id === evt.id ? null : cur));
@@ -10015,7 +10052,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             const cx = tok.x + (tok.size || 1) / 2;
             const cy = tok.y + (tok.size || 1) / 2;
             triggerShockwave(cx, cy, color, 190);
-            window.setTimeout(() => triggerShockwave(cx, cy, '#ffffff', 120), 120);
+            scheduleTableAction(() => triggerShockwave(cx, cy, '#ffffff', 120), 120);
           }
         }, 3150);
       }
@@ -10280,7 +10317,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
 
         if (isHpPotion && rolledTotal && rolledTotal > 0) {
-          window.setTimeout(() => {
+          scheduleTableAction(() => {
             applyDamage(charTok?.id || char.id, rolledTotal, true, undefined, 'Cura');
             if (charTok) triggerSlashVfx(charTok.id, 'heal');
           }, 60);

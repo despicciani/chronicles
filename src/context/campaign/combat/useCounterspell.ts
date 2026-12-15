@@ -14,6 +14,7 @@ type Dependencies = CombatSession & Pick<CombatActions,
   'updateCampaign' | 'openManualRoll' | 'sendRoll' | 'pushCombatLog'
 > & {
   counterspellPromptRef: MutableRefObject<CounterspellPrompt | null>;
+  scheduleTableAction?: (action: () => void, delay: number) => number;
   pendingCounterspellActionRef: MutableRefObject<(() => void) | null>;
   setCounterspellPrompt: (prompt: CounterspellPrompt | null) => void;
   clearInterruptedCombatPrompts: (duelId?: string) => void;
@@ -43,6 +44,7 @@ export function useCounterspell({
   pushCombatLog,
   counterspellPromptRef,
   pendingCounterspellActionRef,
+  scheduleTableAction = (action, delay) => window.setTimeout(action, delay),
   setCounterspellPrompt,
   clearInterruptedCombatPrompts,
 }: Dependencies) {
@@ -257,7 +259,7 @@ export function useCounterspell({
             resolved: { countered, reactorName: reactor.name, summary },
           });
           if (!countered && pendingProceed) {
-            window.setTimeout(() => pendingProceed(), 120);
+            scheduleTableAction(() => pendingProceed(), 120);
           }
         }),
       });
@@ -294,7 +296,7 @@ export function useCounterspell({
       const resume=pendingCounterspellActionRef.current;
       pendingCounterspellActionRef.current=null;
       clear();
-      if(resume)window.setTimeout(resume,60);
+      if(resume)scheduleTableAction(resume,60);
     });
   },[claimDecision,counterspellPromptRef,emitCounterspellPrompt,pendingCounterspellActionRef,roleRef,setCounterspellPrompt,socketRef]);
 

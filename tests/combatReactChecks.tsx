@@ -89,6 +89,8 @@ export async function checkCombatActions(check: (condition: boolean, label: stri
       events.filter(({ event }) => event === 'character:deathSave').length === 1,
     'manual death-save changes sync the hero and token and emit one authoritative event');
 
+    await act(async () => { actions.triggerFallDamageCheck(enemyToken.id, 'removed-map'); });
+    check(pendingFall === null, 'a missing map must never drop an identically named token on the first map');
     await act(async () => { actions.triggerFallDamageCheck(enemyToken.id, map.id); });
     const fall = pendingFall as FallDamagePrompt | null;
     check(fall?.diceCount === 3 && currentCampaign.maps.find((entry) => entry.id === map.id)?.tokens[1].elevationMeters === 0,
