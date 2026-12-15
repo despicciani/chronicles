@@ -12,8 +12,8 @@ app.setPath('userData', path.join(temp, 'profile'));
 app.disableHardwareAcceleration();
 app.on('window-all-closed', () => {});
 const wait = ms => new Promise(r => setTimeout(r, ms));
-async function until(fn, label) {
-  for (let i = 0; i < 120; i++) { if (await fn()) return; await wait(60); }
+async function until(fn, label, timeout=7200) {
+  for (let i = 0; i < timeout/60; i++) { if (await fn()) return; await wait(60); }
   throw Error('Timeout: ' + label);
 }
 let server;
@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.176').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.177').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {planTravel} from './src/shared/partyTravel';window.planTravel=planTravel; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -61,6 +61,56 @@ app.whenReady().then(async () => {
     c.combat={active:true,currentTurnIndex:0,round:1,combatants:m.tokens.map((t,i)=>({...t,id:'cb'+i,tokenId:t.id,effects:[],initiative:20-i,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))};return c;
   })`);
   await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
+  if(process.argv.includes('--room-close')||process.argv.includes('--room-timeout')){
+    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.177').then(r=>r.json());
+    const second=await open('gm','other-window');
+    await until(()=>gm.run("table.connectedPlayers.some(p=>p.playerId==='other-window'&&!p.inLobby)"),'two hosts');
+        const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";
+    await player.run(openAttack);
+    await until(()=>gm.run("table.activeDuel?.phase==='ready-attack'"),'pending attack');
+    const original=await player.run("table.activeDuel.id");
+    await second.run('table.leaveLink()');
+    await until(()=>gm.run("table.connectedPlayers.some(p=>p.playerId==='other-window'&&p.inLobby)"),'secondary host left');
+    assert.equal((await status()).open,true,'active host still present');
+    assert.equal(await player.run('table.inLobby'),false);
+    assert.equal(await player.run('table.activeDuel?.id'),original);
+    await player.run('table.setInLobby(true)');
+    await until(()=>player.run("table.inLobby&&!table.activeDuel"),'clean player lobby');
+    await player.run('table.setInLobby(false)');
+    await until(()=>player.run("table.activeDuel?.id==="+JSON.stringify(original)),'same socket resync');
+    if(process.argv.includes('--room-timeout')){
+      gm.w.destroy();
+      await until(async()=>!(await status()).hasGm,'GM away, lobby is not a host');
+      assert.equal((await status()).open,true,'grace interval');
+      const applicant=await open('player','applicant');
+      await until(()=>applicant.run("!!table.campaign.characters[1]"),'hero available');
+      await applicant.run('table.claimCampaignCharacter(table.campaign.characters[1].id)');
+      await until(()=>applicant.run("table.pendingRequests.some(r=>r.requesterPlayerId==='applicant')||table.campaign.characters[1].ownerPlayerId==='applicant'"),'request during grace period');
+      assert.equal(await player.run("table.pendingRequests.length"),0,'other player cannot read the request');
+      assert.notEqual(await applicant.run("table.campaign.characters[1].ownerPlayerId"),'applicant','no automatic claim while the GM reconnects');
+      const returned=await open('gm','gm');
+      await until(()=>returned.run("table.activeDuel?.id==="+JSON.stringify(original)),'host restored attack');
+      await until(async()=>(await status()).hasGm,'host restored');
+      await until(()=>returned.run("table.pendingRequests.some(r=>r.requesterPlayerId==='applicant')"),'GM receives waiting request');
+      const lostAt=Date.now();
+      returned.w.destroy();
+      await until(async()=>!(await status()).open,'expired grace interval',24500);
+      assert.ok(Date.now()-lostAt>=19800,'grace period ended too early');
+    }else await gm.run('table.leaveLink()');
+    await until(()=>player.run('table.inLobby'),'last host closes table');
+    assert.equal((await status()).open,false);
+    assert.equal((await status()).hasGm,false);
+    const reopened=await open('gm','new-host');
+    await until(async()=>(await status()).open,'reopened');
+    const late=await open('player','late');
+    for(const client of [reopened,late]){
+      await until(()=>client.run("table.campaign.combat.combatants[0]?.id==='cb0'"),'combat retained');
+      assert.equal(await client.run("!!table.activeDuel"),false,'closed attack stays closed');
+      assert.equal(await client.run("table.pendingRequests.length"),0,'old requests discarded');
+      assert.equal(await client.run("table.campaign.combat.combatants[0].actionsRemaining"),1);
+    }
+    console.log('PASS host handoff, lobby, final close, fresh window, unpaid attack and saved turn');return;
+  }
   if(process.argv.includes('--drop-roll')){
     const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";
     await player.run(openAttack);
@@ -97,6 +147,33 @@ app.whenReady().then(async () => {
   }
   const voter = await open('player','voter');
   await until(()=>player.run("table.connectedPlayers.some(p=>p.playerId==='voter')"),'recipient online');
+  if(process.argv.includes('--requests')){
+    const vitals="table.campaign.characters.map(h=>[h.hp,h.mp,h.tempHp])";
+    const initial=await gm.run(vitals);
+    const send=async type=>{
+      await player.run("table.sendPlayerRequest("+JSON.stringify(type)+",'Pedido particular','Anotação do jogador')");
+      await until(()=>gm.run("table.pendingRequests.length===1"),'GM gets request');
+      await until(()=>player.run("table.pendingRequests.length===1"),'sender gets request');
+      await wait(100);
+      assert.equal(await voter.run("table.pendingRequests.length"),0,'private note');
+      return gm.run("table.pendingRequests[0].id");
+    };
+    const approve=id=>gm.run("table.resolvePlayerRequest("+JSON.stringify(id)+",true)");
+    await approve(await send('custom'));
+    await until(()=>player.run("!table.pendingRequests.length"),'custom answered');
+    await wait(350);
+    assert.deepEqual(await gm.run(vitals),initial,'custom is not a full heal');
+    const old=await send('heal-mp');
+    await gm.run("table.runGmCommand({kind:'assign',socketId:table.connectedPlayers.find(p=>p.playerId==='player').socketId,characterId:table.campaign.characters[1].id})");
+    await until(()=>player.run("table.myCharacter?.id===table.campaign.characters[1].id&&!table.pendingRequests.length"),'assigned another hero');
+    await approve(old);
+    await wait(350);
+    assert.deepEqual(await gm.run(vitals),initial,'stale approval cannot restore vitals');
+    await approve(await send('short-rest'));
+    await until(()=>player.run("!table.pendingRequests.length&&table.campaign.rollLog[0]?.title==='Pedido particular Aprovado'"),'new hero can rest');
+    assert.deepEqual((await gm.run(vitals))[0],initial[0]);
+    console.log('PASS private custom, no unintended healing, reassignment cancels requests, new owner can request rest');return;
+  }
   if(process.argv.includes('--letters')){
     const assign=(who,index)=>gm.run("table.runGmCommand({kind:'assign',socketId:table.connectedPlayers.find(p=>p.playerId==="+JSON.stringify(who)+").socketId,characterId:table.campaign.characters["+index+"].id})");
     await gm.run("table.sendHandout({title:'Os sinos',text:'Campanário',recipientCharacterIds:[table.campaign.characters[0].id]})");

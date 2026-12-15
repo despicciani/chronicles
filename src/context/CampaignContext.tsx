@@ -317,11 +317,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const resetLocalEphemeralStateRef = useRef<(() => void) | null>(null);
   const setInLobby = useCallback((nextInLobby: boolean) => {
     if (nextInLobby) {
+      resetLocalEphemeralStateRef.current?.();
       setRecovery(null);
-      roomScoreId.current=undefined;
-      soundEngine.stopAmbient();
-      soundEngine.popDomainMusic();
-      setActiveAmbientName(null);
     }
     inLobbyRef.current = nextInLobby;
     const isGmOrHost = roleRef.current === 'gm' || isGmHostSessionRef.current;
@@ -1808,6 +1805,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setPendingRollId(null);
     askingRoll.current=undefined;
     setRequestingRoll(null);
+    setActiveReward(null);
+    setPendingHeroJoinRequest(null);
+    setPendingRequests([]);
+    setSceneView(null);
+    setTacticalAlert(null);
     offlineSaveQueue.current = new SavePromptQueue();
     activeSavePromptRef.current = null;
     setActiveSavePrompt(null);
@@ -2051,7 +2053,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           createdAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
         };
         setPendingHeroJoinRequest(reqPayload);
-        socketRef.current.emit('request:send', reqPayload);
+        socketRef.current.emit('request:send', {...reqPayload,claimCampaignId:campaignRef.current.id});
         return;
       }
 
@@ -2166,7 +2168,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         showTacticalAlertRef.current?.('Este herói já pertence a outro jogador.'); return;
       }
 
-      // Players claiming an existing campaign hero require GM approval ONLY when a GM is online
+      // The server keeps approval pending through the host reconnection interval.
       if (roleRef.current === 'player' && socketRef.current?.connected) {
         setHeroJoinFeedback(null);
         const reqPayload: PlayerRequest = {
@@ -2184,7 +2186,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           createdAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
         };
         setPendingHeroJoinRequest(reqPayload);
-        socketRef.current.emit('request:send', reqPayload);
+        socketRef.current.emit('request:send', {...reqPayload,claimCampaignId:campaignRef.current.id});
         return;
       }
 
@@ -4393,7 +4395,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         createdAt: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
       };
       if (socketRef.current?.connected) {
-        socketRef.current.emit('request:send', reqPayload);
+        socketRef.current.emit('request:send', {...reqPayload,claimCampaignId:campaignRef.current.id});
       } else {
         setPendingRequests((prev) => [...prev, reqPayload]);
       }
@@ -10365,7 +10367,6 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         recovery,
         dismissRecovery: () => setRecovery(prev => prev?.phase === 'back' ? null : prev),
         leaveLink: () => {
-          resetLocalEphemeralState();
           setInLobby(true);
           setServerUrl('');
           serverUrlRef.current = '';

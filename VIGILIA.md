@@ -52,6 +52,14 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 177 · Encerramento da mesa e pedidos
+
+A saída de uma das janelas do mestre mantém a sessão nas demais. Se a última janela perder a conexão, o mestre tem 20 segundos para voltar ao ataque aberto. Durante esse intervalo, os pedidos de entrada aguardam aprovação. Voltar ao menu de propósito encerra a sala quando o último mestre sai.
+
+Ao encerrar, a mesa limpa os pedidos e as decisões temporárias, preservando o combate já registrado. Um ataque que ainda aguardava a primeira rolagem não consome a ação. Ao voltar a uma sessão ainda aberta, o jogador recupera as decisões pendentes.
+
+O mestre vê os pedidos da mesa e cada jogador vê os próprios. Transferir ou remover um jogador cancela seus pedidos anteriores. Aprovar uma solicitação personalizada não restaura os vitais. Os pedidos de cura e descanso continuam vinculados à ficha que os solicitou.
+
 ## Vigília 176 · Correspondência na volta à mesa
 
 Depois do primeiro acesso de cada herói nesta versão, a Vigília compara as quantidades de cartas da mochila ao voltar. Novas cartas e cópias extras geram avisos. Os avisos pendentes sobrevivem ao fechamento do jogo. Ler uma carta retira seu aviso, e guardar os avisos mantém as cartas disponíveis em Ctrl+K → Cartas.

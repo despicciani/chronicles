@@ -185,6 +185,21 @@ const pendingSaveClaims = new Map<string, string>();
 let tacticalSaveQueue = new SavePromptQueue();
 let activeRpSpotlight: RpSpotlightState = { left: null, right: null };
 let pendingRequests: PlayerRequest[] = [];
+// Imported sheets and private notes belong to the requester and active hosts.
+function syncRequests(id:string){
+  const member=connectedPlayers.get(id);
+  const list=gmHostSocketIds.has(id)?pendingRequests:
+    member&&!member.inLobby?pendingRequests.filter(req=>req.requesterPlayerId===member.playerId):[];
+  io.to(id).emit('request:list',list);
+}
+function publishRequests(){
+  for(const id of connectedPlayers.keys())syncRequests(id);
+}
+function answerRequest(req:PlayerRequest,result:object){
+  for(const [id,member] of connectedPlayers){
+    if(gmHostSocketIds.has(id)||member.playerId===req.requesterPlayerId)io.to(id).emit('request:resolved',result);
+  }
+}
 const activePointers = new Map<string, MapPointerState>();
 const signalReceipts=new SignalReceipts();
 const connectedPlayers = new Map<string, ConnectedPlayerInfo>();
@@ -402,6 +417,16 @@ function broadcastSkillCheck(): void {
   }
 }
 
+function closeRoom(reason:string) {
+  if (!gmRoomOpen || gmHostSocketIds.size) return;
+  if (gmDisconnectTimer) clearTimeout(gmDisconnectTimer);
+  gmDisconnectTimer = null;
+  gmRoomOpen = false;
+  roomSession = '';
+  broadcastEphemeralReset();
+  io.emit('room:closed', {reason});
+}
+
 function broadcastEphemeralReset(): void {
   clearLetters();
   roomMusic.clear();
@@ -431,6 +456,8 @@ function broadcastEphemeralReset(): void {
   liveDuel = null;
   clearRollClaim();
   liveCounterspell = null;
+  counterspellClaimed = false;
+  spellOwner = '';
   io.emit('duel:updated', null);
   opportunityQueue = [];
   io.emit('opportunity:queue', opportunityQueue);
@@ -1747,9 +1774,7 @@ app.get('/api/campaign', (req, res) => {
 });
 
 app.get('/api/room-status', (req, res) => {
-  const hasGm =
-    gmHostSocketIds.size > 0 ||
-    Array.from(connectedPlayers.values()).some((p) => p.role === 'gm');
+  const hasGm = gmHostSocketIds.size > 0;
   // Older clients only inspect 'open' and otherwise enter before their socket connects.
   res.set('Cache-Control', 'no-store').json({ open: gmRoomOpen && compatibleVersion(req.query.version), hasGm, version: TABLE_VERSION });
 });
@@ -1938,16 +1963,19 @@ io.on('connection', (socket) => {
   listSavedCharacters()
     .then((list) => socket.emit('characters:saved-updated', list))
     .catch(() => {});
-  // Always emit ephemeral states unconditionally so reconnecting clients clear stale overlays!
-  socket.emit('fall:prompt',fallQueueView(falls,isSocketGm(socket.id)));
+  // A window can return to an active room without reconnecting its socket.
+  function syncDecisions(){
+    socket.emit('fall:prompt',fallQueueView(falls,isSocketGm(socket.id)));
+    socket.emit('duel:updated', liveDuel);
+    socket.emit('duel:pending', duelClaimed && liveDuel?.phase==='ready-attack' ? liveDuel.id : null);
+    socket.emit('counterspell:prompt', liveCounterspell?.resolved ? null : liveCounterspell);
+    socket.emit('save-prompt:updated', tacticalSaveQueue.current);
+
+  }
+  syncDecisions();
   sendReactions(socket.id);
-  socket.emit('duel:updated', liveDuel);
-  socket.emit('duel:pending', duelClaimed && liveDuel?.phase==='ready-attack' ? liveDuel.id : null);
-  socket.emit('counterspell:prompt', liveCounterspell?.resolved ? null : liveCounterspell);
   socket.emit('check:updated', sanitizeSkillCheckForSocket(activeSkillCheck, socket.id));
-  socket.emit('save-prompt:updated', tacticalSaveQueue.current);
   socket.emit('spotlight:updated', {left:null,right:null});
-  socket.emit('request:list', pendingRequests);
   socket.emit('pointer:bulk', Array.from(activePointers.values()));
   socket.emit('tunnel:status', publicTunnelState);
   socket.emit('presence:list', Array.from(connectedPlayers.values()));
@@ -1969,6 +1997,7 @@ io.on('connection', (socket) => {
         characterId: info.characterId,
         characterName: info.characterName,
       });
+      if(!info.inLobby && (!before||before.inLobby))syncDecisions();
       sendStage(socket.id,true);
       sendReactions(socket.id);
       socket.emit('scene:view', interlude.view(info.playerId));
@@ -1982,6 +2011,7 @@ io.on('connection', (socket) => {
         }
         openRoom();
       }
+      if(!before||before.inLobby!==info.inLobby||before.role!==info.role||before.playerId!==info.playerId)syncRequests(socket.id);
       // Send role-accurate state snapshot immediately after identification (so GM sees secrets & players see their whispers/spotted markers!)
       socket.emit('campaign:updated', sanitizeCampaignForSocket(campaignState, socket.id), {
         identified: socket.id, session: gmRoomOpen ? roomSession : ''
@@ -2005,7 +2035,7 @@ io.on('connection', (socket) => {
         campaignState=rest.state;
         pendingRequests=pendingRequests.filter(req=>!cmd.ids.includes(req.characterId)||
           !(req.type==='short-rest'||cmd.mode==='long'&&req.type==='long-rest'));
-        io.emit('request:list',pendingRequests);
+        publishRequests();
         for(const [sid,player] of connectedPlayers){
           if(player.inLobby)continue;
           const personal=rest.report.find(r=>r.id===player.characterId);
@@ -2083,9 +2113,8 @@ io.on('connection', (socket) => {
             client?.disconnect(true);
           }
         }
-        pendingRequests = pendingRequests.filter(r => r.requesterPlayerId !== player.playerId ||
-          (r.type !== 'claim-hero' && r.type !== 'import-hero'));
-        io.emit('request:list', pendingRequests);
+        pendingRequests = pendingRequests.filter(r => r.requesterPlayerId !== player.playerId);
+        publishRequests();
       } else throw new Error('Comando desconhecido.');
       broadcastCampaignUpdated();
       schedulePersistState(450);
@@ -2103,22 +2132,13 @@ io.on('connection', (socket) => {
       gmDisconnectTimer = null;
     }
     openRoom();
+    syncRequests(socket.id);
     socket.emit('campaign:updated', campaignState);
   });
 
   socket.on('room:gm-leave', () => {
-    if (!gmHostSocketIds.has(socket.id) && !isLocalSocket) return;
-    gmHostSocketIds.delete(socket.id);
-    if (gmDisconnectTimer) {
-      clearTimeout(gmDisconnectTimer);
-      gmDisconnectTimer = null;
-    }
-    gmRoomOpen = false;
-    clearLetters();
-    roomMusic.clear();
-    io.emit('room:closed', {
-      reason: 'O Mestre saiu da mesa — a sala foi encerrada automaticamente.',
-    });
+    if (!gmHostSocketIds.delete(socket.id)) return;
+    closeRoom('O Mestre saiu da mesa — a sala foi encerrada automaticamente.');
   });
 
   socket.on('campaign:patch', async (nextState: CampaignState, base?: CombatPatchBase) => {
@@ -3491,12 +3511,18 @@ io.on('connection', (socket) => {
   socket.on('request:send',handleRequest);
   async function handleRequest(reqPayload:PlayerRequest){
     try {
-      if (!reqPayload || !reqPayload.type) return;
+      if (!reqPayload?.type || !reqPayload.id) return;
+      if(reqPayload.claimCampaignId!==campaignState.id){
+        socket.emit('request:resolved',{...reqPayload,approved:false,reason:'A campanha mudou. Abra a ficha atual e tente de novo.'});
+        return;
+      }
       if(reqPayload.type==='claim-hero'||reqPayload.type==='import-hero'){
         const actor=connectedPlayers.get(socket.id);
         if(!actor){earlyClaim=reqPayload;return;}
         if(!actor.playerId||actor.playerId!==reqPayload.requesterPlayerId)return;
-        const hasOnlineGm=gmHostSocketIds.size>0||Array.from(connectedPlayers.values()).some(p=>p.role==='gm');
+        // A disconnected host still owns decisions until the room actually closes.
+        const requiresApproval=gmRoomOpen;
+        if(!requiresApproval&&!isLocalSocket)return;
         reqPayload={...reqPayload,requesterPlayerName:actor.playerName,transferFrom:undefined,
           claimRevision:undefined,claimCampaignId:campaignState.id};
         const reject=(reason:string)=>socket.emit('request:resolved',{...reqPayload,approved:false,reason});
@@ -3505,7 +3531,7 @@ io.on('connection', (socket) => {
           if(!target){reject('Esta ficha não está mais na mesa.');return;}
           const seat=heroSeat(target,actor.playerId,connectedPlayers.values());
           if(seat.kind==='busy'){reject('Este herói já está em uso.');return;}
-          if(seat.kind==='reserved'&&(!hasOnlineGm||!reqPayload.transferRequested)){
+          if(seat.kind==='reserved'&&(!requiresApproval||!reqPayload.transferRequested)){
             reject('Herói reservado. Peça a transferência ao mestre quando ele estiver online.');return;
           }
           reqPayload={...reqPayload,characterName:target.name,characterPortraitUrl:target.portraitUrl,
@@ -3515,7 +3541,7 @@ io.on('connection', (socket) => {
         }else if(matchingHero(campaignState.characters,normalizeHeroCharacter(reqPayload.heroPayload,campaignState),actor.playerId)){
           reject('Esta ficha já está na mesa. Escolha o herói na lista para manter o progresso atual.');return;
         }
-        if (!hasOnlineGm) {
+        if (!requiresApproval) {
           let resolvedCharId = reqPayload.characterId;
           if (reqPayload.type === 'claim-hero') {
             const target = campaignState.characters.find((c) => c.id === reqPayload.characterId);
@@ -3531,7 +3557,7 @@ io.on('connection', (socket) => {
             );
           }
 
-          io.emit('request:resolved', {
+          answerRequest(reqPayload, {
             type: reqPayload.type,
             requesterPlayerId: reqPayload.requesterPlayerId,
             characterId: resolvedCharId,
@@ -3554,17 +3580,21 @@ io.on('connection', (socket) => {
           ),
           reqPayload,
         ];
-        io.emit('request:list', pendingRequests);
+        publishRequests();
         return;
       }
 
+      const actor=connectedPlayers.get(socket.id);
+      const hero=campaignState.characters.find(h=>h.id===reqPayload.characterId);
+      if(!actor||actor.inLobby||!hero||(!gmHostSocketIds.has(socket.id)&&hero.ownerPlayerId!==actor.playerId))return;
+      reqPayload={...reqPayload,requesterPlayerId:actor.playerId,claimRevision:hero.assignmentRevision||0};
       const exists = pendingRequests.some(
         (r) => r.characterId === reqPayload.characterId && r.type === reqPayload.type
       );
       if (!exists) {
         pendingRequests = [...pendingRequests, reqPayload];
       }
-      io.emit('request:list', pendingRequests);
+      publishRequests();
     } catch (err) {
       console.error('[SERVER] Erro em request:send:', err);
     }
@@ -3574,7 +3604,8 @@ io.on('connection', (socket) => {
     if (!payload) return;
     if(earlyClaim&&(payload.requestId===earlyClaim.id||payload.requesterPlayerId===earlyClaim.requesterPlayerId))earlyClaim=undefined;
     const senderInfo = connectedPlayers.get(socket.id);
-    const gm = isSocketGm(socket.id);
+    if(!senderInfo)return;
+    const gm = gmHostSocketIds.has(socket.id);
     pendingRequests = pendingRequests.filter((r) => {
       if (payload.requestId && r.id === payload.requestId) {
         if (!gm && r.requesterPlayerId && senderInfo?.playerId && r.requesterPlayerId !== senderInfo.playerId) {
@@ -3594,15 +3625,15 @@ io.on('connection', (socket) => {
       }
       return true;
     });
-    io.emit('request:list', pendingRequests);
+    publishRequests();
   });
 
   socket.on('request:resolve', async (payload: { requestId: string; approved: boolean }) => {
     try {
-      if (!isSocketGm(socket.id) || !payload?.requestId) return;
+      if (!gmHostSocketIds.has(socket.id) || !payload?.requestId) return;
       const reqItem = pendingRequests.find((r) => r.id === payload.requestId);
       pendingRequests = pendingRequests.filter((r) => r.id !== payload.requestId);
-      io.emit('request:list', pendingRequests);
+      publishRequests();
       if (!reqItem) return;
 
       // 1. GM Approval for Claiming an Existing Campaign Hero
@@ -3614,7 +3645,7 @@ io.on('connection', (socket) => {
             (target.assignmentRevision||0)!==reqItem.claimRevision||seat?.kind==='busy'||
             (seat?.kind==='reserved')!==!!reqItem.transferFrom||
             !Array.from(connectedPlayers.values()).some(p=>p.playerId===reqItem.requesterPlayerId)){
-            io.emit('request:resolved',{type:reqItem.type,requesterPlayerId:reqItem.requesterPlayerId,
+            answerRequest(reqItem,{type:reqItem.type,requesterPlayerId:reqItem.requesterPlayerId,
               characterId:reqItem.characterId,characterName:reqItem.characterName,approved:false,
               reason:'A disponibilidade da ficha mudou. Confira quem está com o herói e tente de novo.'});
             return;
@@ -3623,7 +3654,7 @@ io.on('connection', (socket) => {
             assignHero(target,reqItem.requesterPlayerId,reqItem.requesterPlayerName);
           }
         }
-        io.emit('request:resolved', {
+        answerRequest(reqItem, {
           type: reqItem.type,
           requesterPlayerId: reqItem.requesterPlayerId,
           characterId: reqItem.characterId,
@@ -3639,7 +3670,7 @@ io.on('connection', (socket) => {
         let resolvedCharId = reqItem.characterId;
         if (payload.approved && reqItem.heroPayload && reqItem.requesterPlayerId) {
           if(reqItem.claimCampaignId!==campaignState.id||matchingHero(campaignState.characters,normalizeHeroCharacter(reqItem.heroPayload,campaignState),reqItem.requesterPlayerId)){
-            io.emit('request:resolved',{type:reqItem.type,requesterPlayerId:reqItem.requesterPlayerId,
+            answerRequest(reqItem,{type:reqItem.type,requesterPlayerId:reqItem.requesterPlayerId,
               characterId:reqItem.characterId,characterName:reqItem.characterName,approved:false,
               reason:'A mesa mudou. Escolha a ficha atual na lista de heróis.'});
             return;
@@ -3652,7 +3683,7 @@ io.on('connection', (socket) => {
           );
         }
 
-        io.emit('request:resolved', {
+        answerRequest(reqItem, {
           type: reqItem.type,
           requesterPlayerId: reqItem.requesterPlayerId,
           characterId: resolvedCharId,
@@ -3663,8 +3694,12 @@ io.on('connection', (socket) => {
         return;
       }
 
-      if (payload.approved) {
+      if (payload.approved && reqItem.type!=='custom') {
         const char = campaignState.characters.find((c) => c.id === reqItem.characterId);
+        if(!char||reqItem.claimCampaignId!==campaignState.id||(char.assignmentRevision||0)!==reqItem.claimRevision){
+          answerRequest(reqItem,{...reqItem,approved:false,label:'A ficha mudou. Envie outro pedido.'});
+          return;
+        }
         const isDownOrDead = Boolean(
           char &&
             (char.hp <= 0 ||
@@ -3676,7 +3711,7 @@ io.on('connection', (socket) => {
           isDownOrDead &&
           (reqItem.type === 'long-rest' || reqItem.type === 'short-rest' || reqItem.type === 'heal-mp')
         ) {
-          io.emit('request:resolved', {
+          answerRequest(reqItem, {
             characterId: reqItem.characterId,
             characterName: reqItem.characterName,
             label: `${reqItem.label} bloqueado (${char.name} está caído/morto — use Reviver/Salvar)`,
@@ -3726,7 +3761,7 @@ io.on('connection', (socket) => {
         }
       }
 
-      io.emit('request:resolved', {
+      answerRequest(reqItem, {
         characterId: reqItem.characterId,
         characterName: reqItem.characterName,
         label: reqItem.label,
@@ -4828,7 +4863,7 @@ io.on('connection', (socket) => {
     if (fallClaim === socket.id) fallClaim = undefined;
     for (const [key, owner] of pendingSaveClaims) if (owner === socket.id) pendingSaveClaims.delete(key);
     const leaving = connectedPlayers.get(socket.id);
-    const wasGmHost = gmHostSocketIds.delete(socket.id) || leaving?.role === 'gm';
+    const wasGmHost = gmHostSocketIds.delete(socket.id);
     connectedPlayers.delete(socket.id);
     knownLetters.delete(socket.id);
     sendReceipts();
@@ -4839,29 +4874,13 @@ io.on('connection', (socket) => {
     io.emit('presence:list', Array.from(connectedPlayers.values()));
     io.emit('presence:count', io.engine.clientsCount);
 
-    if (wasGmHost && gmRoomOpen) {
-      const anyOtherGm =
-        gmHostSocketIds.size > 0 ||
-        Array.from(connectedPlayers.values()).some((p) => p.role === 'gm');
-      if (!anyOtherGm) {
-        if (gmDisconnectTimer) clearTimeout(gmDisconnectTimer);
-        // 20s grace period so brief Wi-Fi/Cloudflare tunnel hiccups or F5 refreshes never kick players,
-        // while intentional exit (room:gm-leave) still closes the room immediately!
-        gmDisconnectTimer = setTimeout(() => {
-          gmDisconnectTimer = null;
-          const gmBack =
-            gmHostSocketIds.size > 0 ||
-            Array.from(connectedPlayers.values()).some((p) => p.role === 'gm');
-          if (!gmBack && gmRoomOpen) {
-            gmRoomOpen = false;
-            clearLetters();
-            roomMusic.clear();
-            io.emit('room:closed', {
-              reason: 'O Mestre desconectou — a sala foi encerrada automaticamente.',
-            });
-          }
-        }, 20000);
-      }
+    if (wasGmHost && gmRoomOpen && !gmHostSocketIds.size) {
+      // The host can reconnect during this grace period without losing an active roll.
+      if (gmDisconnectTimer) clearTimeout(gmDisconnectTimer);
+      gmDisconnectTimer = setTimeout(() => {
+        gmDisconnectTimer = null;
+        closeRoom('O Mestre desconectou — a sala foi encerrada automaticamente.');
+      }, 20000);
     }
   });
 });
