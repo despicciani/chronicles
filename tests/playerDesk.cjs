@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.186').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.187').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -2727,9 +2727,9 @@ app.whenReady().then(async () => {
     await until(()=>run("table.activeDuel?.defenderReactionDismissed||(!table.activeDuel?.defenderCanShieldReaction&&!table.activeDuel?.defenderCanUncannyDodge)"),'defense resolved');
     await run('table.rollDuelDamage()');
     await until(()=>gm.run("table.activeDuel?.phase==='damage-result'"),'damage');
-    assert.deepEqual(await gm.run("table.campaign.combatLog.find(r=>r.duelRoll?.title==='Lança do Ocaso').duelRoll.inspiredAttacks"),[6]);
     await run("table.dismissDuel()");
     await until(()=>gm.run("!table.activeDuel"),'final close');
+    assert.deepEqual(await gm.run("table.campaign.combatLog.find(r=>r.duelRoll?.title==='Lança do Ocaso').duelRoll.inspiredAttacks"),[6]);
     console.log('PASS double request one point, cost paid once, stale close and log');return;
   }
   if(process.argv.includes('--inspire')){
@@ -3194,7 +3194,8 @@ app.whenReady().then(async () => {
       assert.equal(await c.run("table.activeDuel.damageTotal"),await c.run("table.activeDuel.damageRolledDice.reduce((s,d)=>s+d.value,0)+Number(table.activeDuel.resolvedDamageFormula.slice(4))"));
     }
     await shot('dano77');
-    await run("table.dismissDuel()");
+    assert.equal(await run("document.querySelector('.duel-receipt button').innerText.trim().toLowerCase()"),'aplicar dano');
+    await click('.duel-receipt button');
     await until(()=>gm.run("!table.activeDuel"),'first duel closed');
     for(const c of [gm,player]){
       const roll=await c.run("table.campaign.combatLog.find(r=>r.duelRoll)?.duelRoll");
@@ -4523,7 +4524,12 @@ app.whenReady().then(async () => {
     if(process.argv.includes('--dodge')){
       await other.run("document.querySelector('[data-guard=dodge]').click()");
       await until(()=>run("table.activeDuel.reactionUncannyDodgeApplied"),'dodge committed');
+      const panel="document.querySelector('.duelist:last-child').innerText";
+      const before=await run(panel);
       await Promise.all([gm.run('table.rollDuelDamage()'),run('table.rollDuelDamage()')]);
+      await until(()=>run("table.activeDuel?.phase==='rolling-damage'"),'dice animation');
+      assert.equal(await run(panel),before);
+      assert.equal(await run("!!document.querySelector('.duel-net, .duel-receipt button')"),false);
       for(const client of [gm,player,other]){
         await until(()=>client.run("table.activeDuel.phase==='damage-result'"),'damage settled');
         const state=await client.run("(()=>{const d=table.activeDuel;return [d.damageRolledDice.map(die=>die.value),d.damageTotal,table.campaign.characters[1].mp,table.campaign.combatLog.filter(e=>e.id==='defense-'+d.id).length]})()");
@@ -4533,15 +4539,26 @@ app.whenReady().then(async () => {
         assert.equal(state[3],1);
         console.log('Dodge',state);
       }
+      assert.equal(await run(panel),before);
+      assert.equal(await run("document.querySelector('.duel-impact').dataset.tone"),'neutral');
+      const amount=await gm.run('table.activeDuel.damageTotal');
+      const identity=await gm.run('table.activeDuel.id');
+      const receipt="table.campaign.combatLog.find(e=>e.eventId==="+JSON.stringify(identity)+"&&e.vitality)?.vitality";
+      assert.equal(await gm.run(receipt),undefined);
+      await other.run('table.dismissDuel()');
+      await wait(180);
+      assert.equal(await gm.run(receipt),undefined);
+      await click('.duel-tray .duel-receipt button');
+      await until(()=>gm.run("!table.activeDuel && !!"+receipt),'confirmed');
       if(split){
-        const amount=await gm.run('table.activeDuel.damageTotal');
         const ice=Math.round(amount/2),fire=amount-ice;
+        const net=await gm.run(receipt);
         for(const user of [other,player]){
-          await until(()=>user.run("document.querySelectorAll('.damage-shares>div').length===2"),'element rows');
-          const parts=await user.run("Array.from(document.querySelectorAll('.damage-shares strong'),s=>Number(s.innerText))");
-          assert.deepEqual(parts,[Math.floor(ice/2),fire*2]);
-          assert.equal(await user.run("document.querySelector('.duel-net strong').innerText"),'−'+(parts[0]+parts[1]-1)+' PV');
+          const publicReceipt=receipt.replaceAll('vitality','publicImpact');
+          await until(()=>user.run('!!'+publicReceipt),'public receipt');
+          assert.deepEqual(await user.run(publicReceipt+'.shares.map(s=>s.after)'),[Math.floor(ice/2),fire*2]);
         }
+        assert.equal(net.hpApplied,-(Math.floor(ice/2)+fire*2-1));
         const captureBreakdown=async (selector,name)=>{
           await run("document.querySelector('"+selector+"').scrollIntoView({block:'center'})");
           for(let i=0;i<6;i++){await w.webContents.capturePage();await wait(160)}
@@ -4549,11 +4566,6 @@ app.whenReady().then(async () => {
           assert.ok(await run("Array.from(document.querySelectorAll('.damage-shares')).every(b=>b.scrollWidth<=b.clientWidth+1)"));
           fs.writeFileSync('release/previews/'+name+'.png',(await w.webContents.capturePage(rect)).toPNG());
         };
-        await captureBreakdown('.duel-tray','partes134');
-        if(process.argv.includes('--history-split')){
-          await click('.duel-tray .duel-receipt button');
-          await until(()=>run("!table.activeDuel"),'concluded');
-        }
         await run("window.chatTest=true;table.setSecretRoll(true)");
         await until(()=>run("!!document.querySelector('details.duel-receipt')"),'history detail');
         if(process.argv.includes('--history-split'))await wait(2400);
@@ -4567,32 +4579,19 @@ app.whenReady().then(async () => {
         console.log('PASS split damage and ward, history and privacy');return;
       }
       if(process.argv.includes('--impact-detail')){
-        const net=await gm.run("table.campaign.combatLog.find(e=>e.eventId===table.activeDuel.id&&e.vitality).vitality");
-        const loss=-net.hpApplied;
+        const net=await gm.run(receipt);
         assert.equal(net.affinity,'resistant');
-        assert.equal(loss,Math.floor(net.amount/2)-1);
+        assert.equal(net.amount,amount);
+        assert.equal(-net.hpApplied,Math.floor(net.amount/2)-1);
         for(const c of [other,player]){
-          const rows=await c.run("Array.from(document.querySelectorAll('.duel-impact dd'),e=>e.innerText)");
-          assert.deepEqual(rows,[String(await c.run("table.activeDuel.preDodgeTotal")),String(net.amount),String(Math.floor(net.amount/2)),'−1']);
-          assert.equal(await c.run("document.querySelector('.duel-net strong').innerText"),(loss?'−':'')+loss+' PV');
           assert.equal(await c.run("table.campaign.combatLog.some(e=>!!e.vitality)"),false);
         }
-        const capture=async file=>{
-          await w.webContents.capturePage();await wait(180);
-          const bounds=await run("(()=>{const r=document.querySelector('.duel-tray').getBoundingClientRect();return {x:Math.floor(r.x)-5,y:Math.floor(r.y)-5,width:Math.ceil(r.width)+10,height:Math.ceil(r.height)+10}})()");
-          fs.writeFileSync('release/previews/'+file+'.png',(await w.webContents.capturePage(bounds)).toPNG());
-        };
-        await capture('impacto39');
-        const previous=await run("document.querySelector('.duel-impact').innerText");
         const hp=await run("table.campaign.characters[1].hp");
         await gm.run("table.applyDamage('t1',2,false);void 0");
         await until(()=>run("table.campaign.characters[1].hp==="+(hp-2)),'another hit');
-        assert.equal(await run("document.querySelector('.duel-impact').innerText"),previous);
+        assert.deepEqual(await gm.run(receipt),net);
         await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t1'?{...t,hideHpFromPlayers:true}:t)}))}))");
-        await until(()=>run("document.querySelector('.duel-impact')?.dataset.tone==='neutral'"),'hide hp');
-        assert.equal(await run("document.querySelectorAll('.duel-impact dd').length"),0);
-        assert.equal(await run("table.campaign.combatLog.some(e=>e.eventTargetId==='t1'&&e.publicImpact)"),false);
-        assert.ok(await run("document.querySelector('.duelist:last-child').innerText.includes('PV ??')"));
+        await until(()=>run("!table.campaign.combatLog.some(e=>e.eventTargetId==='t1'&&e.publicImpact)"),'hide hp');
         console.log('PASS receipt and hidden values');
       }
       console.log('PASS dodge with competing damage rolls on three clients');

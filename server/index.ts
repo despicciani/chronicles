@@ -151,6 +151,29 @@ let opportunityQueue: OpportunityAttackPrompt[] = [];
 let spellOwner = '';
 const paidSpellEffects = new Map<string,{owner:string; effect:NonNullable<CounterspellPrompt['paidEffect']>}>();
 let liveDuel: CombatDuelState | null = null;
+type CombatDamagePayload = {
+  mapId?:string;
+  sourceTokenId?:string; sourceCharacterId?:string;
+  duelImpactId?: string;
+  targetTokenId: string;
+  amount: number;
+  isHeal?: boolean;
+  rollId?: string;
+  damageType?: string;
+  applyConditionId?: string;
+  conditionDurationRounds?: number;
+  isCrit?: boolean;
+  eventId?: string;
+  healerCharacterId?: string;
+  killerName?: string;
+  killerColor?: string;
+  killerPortraitUrl?: string;
+  suppressExecution?: boolean;
+  skipRevivePenalty?: boolean;
+  surfaceTrigger?: SurfaceTrigger;
+  tick?: TickSource;
+};
+let pendingDamage: {payload:CombatDamagePayload;receipt:NonNullable<CombatLogEntry["duelRoll"]>;entry:RollLogEntry}|undefined;
 let pendingImpact:{duelId:string;impact:Impact;mapId?:string}|undefined;
 function sendImpact(impact:Impact,mapId?:string){
   const tok=impactMap(campaignState,impact.tokenId,mapId)?.tokens.find(t=>t.id===impact.tokenId);
@@ -395,6 +418,7 @@ function interruptDuel(duel: CombatDuelState) {
   io.emit('duel:interrupted',duel.id);
   if (liveDuel?.id === duel.id) {
     liveDuel = null;
+    pendingDamage = undefined;
     pendingImpact = undefined;
     clearRollClaim();
   }
@@ -497,6 +521,7 @@ function broadcastEphemeralReset(): void {
   io.emit('spotlight:updated', activeRpSpotlight);
   io.emit('pointer:bulk', []);
   pendingImpact=undefined;
+  pendingDamage=undefined;
   liveDuel = null;
   clearRollClaim();
   liveCounterspell = null;
@@ -2736,28 +2761,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  const applyCombatDamage = (payload: {
-      mapId?:string;
-      sourceTokenId?:string; sourceCharacterId?:string;
-      duelImpactId?: string;
-      targetTokenId: string;
-      amount: number;
-      isHeal?: boolean;
-      rollId?: string;
-      damageType?: string;
-      applyConditionId?: string;
-      conditionDurationRounds?: number;
-      isCrit?: boolean;
-      eventId?: string;
-      healerCharacterId?: string;
-      killerName?: string;
-      killerColor?: string;
-      killerPortraitUrl?: string;
-      suppressExecution?: boolean;
-      skipRevivePenalty?: boolean;
-      surfaceTrigger?: SurfaceTrigger;
-      tick?: TickSource;
-    }, duelRoll?: CombatLogEntry['duelRoll']) => {
+  const applyCombatDamage = (payload: CombatDamagePayload, duelRoll?: CombatLogEntry['duelRoll'], confirmedRoll?: RollLogEntry) => {
       try {
       if (!payload || !payload.targetTokenId || typeof payload.amount !== 'number' || !Number.isFinite(payload.amount)) {
         return;
@@ -3216,7 +3220,7 @@ io.on('connection', (socket) => {
         ...initiative,
         rollLog: isConditionOnlyZeroAmount
           ? updatedRollLog
-          : [sysLog, ...updatedRollLog].slice(0, 120),
+          : [...(confirmedRoll ? [confirmedRoll] : []), sysLog, ...updatedRollLog].slice(0, 120),
         combatLog:
           newBg3Logs.length > 0
             ? [...(campaignState.combatLog || []).slice(-(120 - newBg3Logs.length)), ...newBg3Logs]
@@ -4097,27 +4101,27 @@ io.on('connection', (socket) => {
       duel.autoCritOnHit?(duel.situationalModifiers?.includes('Crítico Automático (Alvo Paralisado adjacente)')?
         'Alvo paralisado adjacente':duel.situationalModifiers?.includes('Crítico Automático (Alvo Inconsciente adjacente)')?
         'Alvo inconsciente adjacente':'Crítico automático'):'Crítico';
-    applyCombatDamage({mapId:map.id,sourceTokenId:duel.attackerTokenId,sourceCharacterId:duel.attackerCharacterId,targetTokenId: duel.defenderTokenId, amount: total, isHeal: heal, damageType: duel.damageType,
+    const payload:CombatDamagePayload={mapId:map.id,sourceTokenId:duel.attackerTokenId,sourceCharacterId:duel.attackerCharacterId,targetTokenId: duel.defenderTokenId, amount: total, isHeal: heal, damageType: duel.damageType,
       applyConditionId: duel.conditionDurationFormula ? undefined : duel.applyConditionId, conditionDurationRounds: duel.conditionDurationRounds,
       isCrit: duel.isCrit, eventId: id, duelImpactId: id, healerCharacterId: heal ? hero?.id : undefined,
-      killerName: duel.attackerName, killerColor: duel.attackerColor, killerPortraitUrl: duel.attackerImageUrl}, {
+      killerName: duel.attackerName, killerColor: duel.attackerColor, killerPortraitUrl: duel.attackerImageUrl};
+    const receipt:NonNullable<CombatLogEntry["duelRoll"]>={
         title:duel.actionTitle, natural, attack:duel.attackTotal, critical, inspiredAttacks:duel.inspiredAttacks,
         multiplier:duel.isCrit?criticalMultiplier(duel.critMultiplier):undefined,
         formula:result.resolvedFormula, dice:result.rolledDice.filter(d=>!d.discarded).map(({sides,value})=>({sides,value})),
         raw:result.total, damageType:duel.damageType, damageTotal:total,
         preDodgeTotal:!heal&&duel.reactionUncannyDodgeApplied?Math.max(1,result.total):undefined
-      });
-    if (!appliedDuelImpacts.has(id)) return;
+      };
     const entry: RollLogEntry = {id: 'damage-roll-' + id, timestamp: new Date().toLocaleTimeString('pt-BR'),
       rollerName: duel.attackerName, rollerColor: duel.attackerColor, rollerRole: isSocketGm(socket.id) ? 'gm' : 'player',
       details: 'Rolagem de ' + (duel.damageType || 'dano') + ' contra ' + duel.defenderName,
       title: 'Dano: ' + duel.actionTitle + ' → ' + duel.defenderName, formula: result.resolvedFormula, individualRolls: result.individualRolls,
       rolledDice: result.rolledDice, diceSkin: duel.diceSkin, total, damageTotal: total, damageType: duel.damageType,
       targetName: duel.defenderName, targetTokenId: duel.defenderTokenId, isSecret: false, applied: true};
-    campaignState = {...campaignState, rollLog: [entry,...campaignState.rollLog].slice(0,120)};
-    liveDuel = {...duel, damageApplied: true, preDodgeTotal:duel.reactionUncannyDodgeApplied?Math.max(1,result.total):undefined, damageRolledDice: result.rolledDice, resolvedDamageFormula: result.resolvedFormula, damageTotal: total, phase: 'rolling-damage'};
+    // Reserve the dice across reconnects. No HP, history or reactions until confirmation.
+    pendingDamage={payload,receipt,entry};
+    liveDuel = {...duel, damageApplied: false, preDodgeTotal:duel.reactionUncannyDodgeApplied?Math.max(1,result.total):undefined, damageRolledDice: result.rolledDice, resolvedDamageFormula: result.resolvedFormula, damageTotal: total, phase: 'rolling-damage'};
     io.emit('duel:updated', liveDuel);
-    io.emit('roll:new', entry);
     setTimeout(() => {
       if (liveDuel?.id !== id || liveDuel.phase !== 'rolling-damage') return;
       liveDuel = {...liveDuel, phase:'damage-result'};
@@ -4126,6 +4130,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('duel:show', (duel: CombatDuelState) => {
+    if(pendingDamage) return void socket.emit('duel:updated',liveDuel);
     if (!duel?.id || appliedDuelImpacts.has(duel.id)) return;
     if (interruptedDuels.has(duel.id)) return void socket.emit('duel:updated',liveDuel);
     if (duelParticipantsChanged(campaignState,duel)) return interruptDuel(duel);
@@ -4177,7 +4182,7 @@ io.on('connection', (socket) => {
     if (openingReaction) publishReactions();
   });
 
-  socket.on('duel:close', (request:string|{id:string;attempt:number}, reply?:(accepted:boolean)=>void) => {
+  socket.on('duel:close', (request:string|{id:string;attempt:number;applyDamage?:boolean}, reply?:(accepted:boolean)=>void) => {
     const id=typeof request==='string'?request:request?.id;
     const attempt=typeof request==='string'?0:request?.attempt;
     // A late close must not dismiss the next attack or dispatch another round of effects.
@@ -4187,6 +4192,28 @@ io.on('connection', (socket) => {
       return;
     }
     const sameParticipants = !duelParticipantsChanged(campaignState,liveDuel);
+    if (pendingDamage) {
+      const {payload,receipt,entry}=pendingDamage;
+      const player=connectedPlayers.get(socket.id);
+      const controller=impactMap(campaignState,payload.targetTokenId,payload.mapId)?.tokens
+        .find(t=>t.id===payload.sourceTokenId)?.controlledByCharacterId;
+      const allowed=isSocketGm(socket.id) || (player?.characterId &&
+        [liveDuel.attackerCharacterId,controller].includes(player.characterId));
+      if (!allowed || payload.duelImpactId!==id || liveDuel.phase!=='damage-result' ||
+          typeof request==='string' || request.applyDamage!==true) {
+        socket.emit('duel:updated',liveDuel);
+        if(typeof reply==='function')reply(false);
+        return;
+      }
+      if(sameParticipants)applyCombatDamage(payload,receipt,entry);
+      if(!appliedDuelImpacts.has(id)){
+        interruptDuel(liveDuel);
+        if(typeof reply==='function')reply(false);
+        return;
+      }
+      pendingDamage=undefined;
+      liveDuel={...liveDuel,damageApplied:true};
+    }
     const strike=sameParticipants && appliedDuelImpacts.has(id)
       ? completedStrike(liveDuel,campaignState.maps,campaignState.compendium.items,campaignState.compendium.monsters,campaignState.characters) : null;
     const pending=pendingImpact?.duelId===id ? pendingImpact : undefined;
@@ -4286,7 +4313,7 @@ io.on('connection', (socket) => {
         // socket between spell:take and duel:show cannot consume the continuation.
         const duel=paidEffect.duel;
         if (interruptedDuels.has(duel.id) || duelParticipantsChanged(campaignState,duel)) return interruptDuel(duel);
-        if (duel.id && duel.phase==='attack-result' && !appliedDuelImpacts.has(duel.id) && liveDuel?.id!==duel.id) {
+        if (!pendingDamage && duel.id && duel.phase==='attack-result' && !appliedDuelImpacts.has(duel.id) && liveDuel?.id!==duel.id) {
           if (duel.hitSuccess && !duel.pendingShieldEffects) {
             const next=applyDuelEffects(campaignState,duel);
             if(next!==campaignState){

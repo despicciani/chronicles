@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.186').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.187').then(r=>r.ok).catch(()=>false),'server');
   const networkProbe = process.argv.includes('--directory') ? `
     import {TopHeader} from './src/components/TopHeader';
     import {PromptDialogHost} from './src/components/PromptDialog';
@@ -256,6 +256,10 @@ app.whenReady().then(async () => {
     await gm.run('table.dismissDuelReaction()');
     await wait(150);
     const before=await gm.run("table.campaign.characters.map(h=>h.hp)");
+    if(process.argv.includes('--pending-damage')){
+      await player.run("table.rollDuelDamage()");
+      await both("table.activeDuel?.phase==='damage-result'",'waiting on confirmation');
+    }
     await change(0);
     await both("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.find(t=>t.id==='t1').referenceId===table.campaign.characters[0].id",'target replaced');
     await player.run('table.rollDuelDamage()');
@@ -289,9 +293,18 @@ app.whenReady().then(async () => {
     await gm.run('table.dismissDuelReaction()');
     await wait(180);
     await both(c=>c.run("table.rollDuelDamage();table.rollDuelDamage()"));
-    await both(c=>until(()=>c.run("table.activeDuel?.phase==='damage-result'"),'damage'));
+    const id=await gm.run('table.activeDuel.id');
+    const untouched="[table.campaign.characters[1].hp,table.campaign.maps.flatMap(m=>m.tokens).find(t=>t.id==='t1').hp,table.campaign.combatLog.some(e=>e.eventId===table.activeDuel.id&&e.category==='damage'),table.campaign.rollLog.some(e=>e.id==='damage-roll-'+table.activeDuel.id)]";
+    for(const phase of ['rolling-damage','damage-result']){
+      await both(c=>until(()=>c.run("table.activeDuel?.phase==="+JSON.stringify(phase)),phase));
+      if(phase==='rolling-damage')await gm.run("table.dismissDuel()");
+      await both(async c=>assert.deepEqual(await c.run(untouched),[hp,hp,false,false]));
+      assert.equal((await read()).characters[1].hp,hp);
+    }
+    await both(c=>c.run("table.dismissDuel()"));
+    await both(c=>until(()=>c.run("!table.activeDuel && table.campaign.characters[1].hp==="+(hp-3)),'confirmed damage'));
     for(const c of pair){
-      assert.deepEqual(await c.run('[table.campaign.characters[0].mp,table.campaign.combat.combatants[0].actionsRemaining,table.campaign.characters[1].hp,table.campaign.combatLog.filter(e=>e.eventId===table.activeDuel.id&&e.category==="damage").length]'),[4,0,hp-3,1]);
+      assert.deepEqual(await c.run('[table.campaign.characters[0].mp,table.campaign.combat.combatants[0].actionsRemaining,table.campaign.characters[1].hp,table.campaign.combatLog.filter(e=>e.eventId==='+JSON.stringify(id)+'&&e.category==="damage").length]'),[4,0,hp-3,1]);
     }
     const state=await read();
     const hit=state.combatLog.find(e=>e.eventId&&e.category==='damage');
@@ -433,7 +446,7 @@ app.whenReady().then(async () => {
     console.log('PASS invalid import and failed reset preserve duel on both clients, copy loads, ownership and movement survive');return;
   }
   if(process.argv.includes('--room-close')||process.argv.includes('--room-timeout')){
-    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.186').then(r=>r.json());
+    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.187').then(r=>r.json());
     const second=await open('gm','other-window');
     await until(()=>gm.run("table.connectedPlayers.some(p=>p.playerId==='other-window'&&!p.inLobby)"),'two hosts');
         const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";
@@ -512,7 +525,12 @@ app.whenReady().then(async () => {
     player.w.destroy();await wait(960);player=await open('player');
     await until(()=>player.run("table.activeDuel?.phase==='damage-result'"),'restored damage');
     await player.run('table.rollDuelDamage()');await wait(250);
-    for(const client of [player,gm])assert.deepEqual(await client.run("[table.campaign.characters[1].hp,table.campaign.combatLog.filter(e=>e.eventId===table.activeDuel.id&&e.category==='damage').length]"),[hp-3,1]);
+    for(const c of [player,gm])assert.equal(await c.run("table.campaign.characters[1].hp"),hp);
+    await player.run("table.dismissDuel()");
+    for(const c of [player,gm]){
+      await until(()=>c.run("!table.activeDuel && table.campaign.characters[1].hp==="+(hp-3)),'confirmed after reconnect');
+      assert.equal(await c.run("table.campaign.combatLog.filter(e=>e.eventId==="+JSON.stringify(roll[0])+"&&e.category==='damage').length"),1);
+    }
     console.log('PASS disconnect during attack and damage keeps the roll, consumes one action and applies one hit');
     return;
   }
@@ -845,16 +863,16 @@ app.whenReady().then(async () => {
   const scoreFor=token=>gm.run("(()=>{const c=table.campaign,s=c.battleBooks?.find(b=>b.mapId===c.activeMapId)?.scores.find(s=>s.source==='"+token+"');return [s?.damage??0,s?.crits??0]})()");
   const [priorDamage,priorCrits]=await scoreFor('t0');
   await Promise.all([gm.run('table.rollDuelDamage()'),player.run('table.rollDuelDamage()')]);
-  const impactCheck = "(()=>{const c=table.campaign, hits=c.combatLog.filter(e=>e.eventId==="+JSON.stringify(duelId)+" && e.category==='damage');return [hits.length,hits[0]?.vitality?.hpApplied ?? -hits[0]?.actualDamage,c.characters[1].hp,c.maps.flatMap(m=>m.tokens).find(t=>t.id==='t1').hp,c.rollLog.filter(r=>r.id===" + JSON.stringify('damage-roll-'+duelId) + ").length]})()";
+  const impactCheck = "(()=>{const c=table.campaign, hits=c.combatLog.filter(e=>e.eventId==="+JSON.stringify(duelId)+" && e.category==='damage');return [hits.length,hits.length?(hits[0]?.vitality?.hpApplied ?? -hits[0]?.actualDamage):null,c.characters[1].hp,c.maps.flatMap(m=>m.tokens).find(t=>t.id==='t1').hp,c.rollLog.filter(r=>r.id===" + JSON.stringify('damage-roll-'+duelId) + ").length]})()";
   for (const client of [gm,player,second]) {
     await until(()=>client.run("table.activeDuel?.phase==='damage-result'"),'one damage roll settled');
     assert.equal(await client.run('table.activeDuel.resolvedDamageFormula'),'3');
-    assert.deepEqual(await client.run(impactCheck),[1,-3,previousPv-3,previousPv-3,1]);
+    assert.deepEqual(await client.run(impactCheck),[0,null,previousPv,previousPv,0]);
   }
   await gm.run('table.dismissDuel()');
   await wait(800);
   for(const c of [gm,player,second])assert.equal(await c.run('table.pixelStrike'),null);
-  assert.deepEqual(await gm.run(impactCheck),[1,-3,previousPv-3,previousPv-3,1]);
+  for(const client of [gm,player,second])assert.deepEqual(await client.run(impactCheck),[1,-3,previousPv-3,previousPv-3,1]);
   assert.deepEqual(await scoreFor('t0'),[priorDamage+3,priorCrits+1]);
   assert.equal(await player.run("table.campaign.battleBooks"),undefined);
   const [priorArea]=await scoreFor('t1');

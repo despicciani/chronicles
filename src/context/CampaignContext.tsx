@@ -5145,7 +5145,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setActiveDuel(duel);
     if (socketRef.current?.connected) {
       if(duel)socketRef.current.emit('duel:show',duel);
-      else if(previous)socketRef.current.emit('duel:close',{id:previous.id,attempt:previous.inspiredAttacks?.length??0},(accepted:boolean)=>{
+      else if(previous)socketRef.current.emit('duel:close',{id:previous.id,attempt:previous.inspiredAttacks?.length??0,applyDamage:!!onClosed && previous.phase==='damage-result'},(accepted:boolean)=>{
         if(accepted)onClosed?.();
       });
     }
@@ -6839,6 +6839,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   resumePaidDuelRef.current = rollDuelAttack;
 
+  const offlineDamage=useRef<{id:string;apply:()=>void}|null>(null);
   const rollDuelDamage = useCallback(() => {
     const duel = activeDuelRef.current;
     if (!duel || duel.phase !== 'attack-result' || !duel.hitSuccess || !duel.damageFormula) return;
@@ -6864,40 +6865,25 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ? Math.max(1, Math.floor(rawDmgTotal / 2))
         : rawDmgTotal;
 
-    const needsDiceDur = Boolean(duel.applyConditionId && duel.conditionDurationFormula);
-    applyDamage(
-      duel.defenderTokenId,
-      dmgTotal,
-      isHealing,
-      undefined,
-      duel.damageType,
-      needsDiceDur ? undefined : duel.applyConditionId,
-      duel.conditionDurationRounds,
-      Boolean(duel.isCrit),
-      {
-        mapId:duel.cost?.mapId,sourceTokenId:duel.attackerTokenId,sourceCharacterId:duel.attackerCharacterId,eventId: duel.id, duelImpactId: duel.id,
-        healerCharacterId: isHealing ? duel.attackerCharacterId : undefined,
-        killerName: duel.attackerName,
-        killerColor: duel.attackerColor,
-        killerPortraitUrl: duel.attackerImageUrl,
-      }
-    );
-    const nextDuel: CombatDuelState = {
-      ...duel,
-      damageRolledDice: dmgRes.rolledDice,
-      preDodgeTotal:duel.reactionUncannyDodgeApplied?rawDmgTotal:undefined,
-      resolvedDamageFormula: dmgRes.resolvedFormula,
-      damageTotal: dmgTotal,
-      damageApplied: true,
-      phase: 'rolling-damage',
-    };
-    emitDuelState(nextDuel);
-    soundEngine.playSfxPreset('dice');
-
-    scheduleTableAction(() => {
-      if (activeDuelRef.current?.id === nextDuel.id) {
-        emitDuelState({ ...nextDuel, phase: 'damage-result', damageApplied: true });
-      }
+    offlineDamage.current={id:duel.id,apply:()=>{
+      const needsDiceDur = Boolean(duel.applyConditionId && duel.conditionDurationFormula);
+      applyDamage(
+        duel.defenderTokenId,
+        dmgTotal,
+        isHealing,
+        undefined,
+        duel.damageType,
+        needsDiceDur ? undefined : duel.applyConditionId,
+        duel.conditionDurationRounds,
+        Boolean(duel.isCrit),
+        {
+          mapId:duel.cost?.mapId,sourceTokenId:duel.attackerTokenId,sourceCharacterId:duel.attackerCharacterId,eventId: duel.id, duelImpactId: duel.id,
+          healerCharacterId: isHealing ? duel.attackerCharacterId : undefined,
+          killerName: duel.attackerName,
+          killerColor: duel.attackerColor,
+          killerPortraitUrl: duel.attackerImageUrl,
+        }
+      );
       sendRoll({
         rollerName: duel.attackerName,
         rollerRole: roleRef.current,
@@ -6918,6 +6904,23 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }.`,
         applied: true,
       }, false);
+    }};
+    const nextDuel: CombatDuelState = {
+      ...duel,
+      damageRolledDice: dmgRes.rolledDice,
+      preDodgeTotal:duel.reactionUncannyDodgeApplied?rawDmgTotal:undefined,
+      resolvedDamageFormula: dmgRes.resolvedFormula,
+      damageTotal: dmgTotal,
+      damageApplied: false,
+      phase: 'rolling-damage',
+    };
+    emitDuelState(nextDuel);
+    soundEngine.playSfxPreset('dice');
+
+    scheduleTableAction(() => {
+      if (activeDuelRef.current?.id === nextDuel.id) {
+        emitDuelState({ ...nextDuel, phase: 'damage-result' });
+      }
     }, 680);
   }, [applyDamage, emitDuelState, sendRoll]);
 
@@ -7226,10 +7229,18 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const duel=activeDuelRef.current;
     setTargetTokenId(null);
     if(!duel)return;
+    if(duel.phase==='rolling-damage' || (socketRef.current && !socketRef.current.connected))return;
+    if(duel.phase==='damage-result' && !socketRef.current){
+      const pending=offlineDamage.current;
+      if(pending?.id!==duel.id)return;
+      offlineDamage.current=null;
+      pending.apply();
+    }
+    const resolved=duel.phase==='damage-result'?{...duel,damageApplied:true}:duel;
     // Everyone closes their overlay immediately. Only the first close presents the shared effects.
     const online=socketRef.current?.connected;
-    emitDuelState(null,()=>presentDuel(duel));
-    if(!online)presentDuel(duel);
+    emitDuelState(null,()=>presentDuel(resolved));
+    if(!online)presentDuel(resolved);
   },[emitDuelState,presentDuel]);
 
   const deleteCharacter = useCallback(

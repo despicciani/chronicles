@@ -105,12 +105,9 @@ export const CombatDuelOverlay: React.FC = () => {
   const confirming=isReadyAttack && pendingRollId===activeDuel.id;
   const paid=activeDuel.deferredCostCommitted || activeDuel.npcManaPaid;
   const blockedReason=isReadyAttack && canRollDuel ? duelUnavailable(campaign,activeDuel) : undefined;
-  const canDismissDuelViaClose =
-    role === 'gm' ||
-    (canRollDuel &&
-      (isReadyAttack ||
-        isDamageResult ||
-        (isAttackResult && (!activeDuel.hitSuccess || !activeDuel.damageFormula))));
+  const canDismissDuelViaClose = !isDamageRolling && !isDamageResult &&
+    (role === 'gm' || (canRollDuel &&
+      (isReadyAttack || (isAttackResult && (!activeDuel.hitSuccess || !activeDuel.damageFormula)))));
   const canActAsDefender =
     role === 'gm' ||
     (role === 'player' &&
@@ -178,8 +175,7 @@ export const CombatDuelOverlay: React.FC = () => {
   const hideEnemyWoundStatus=concealHealth(liveDefenderToken,campaign,role==='gm');
   const hideExactEnemyHp = hideEnemyWoundStatus || (role !== 'gm' && explicitHideHp===undefined &&
     (isDefenderMonster || (isDefenderNpc && defenderNpcDef?.disposition === 'Hostil')));
-  const impact=duelImpact(activeDuel,campaign.combatLog,hideExactEnemyHp);
-  const hpChange=impact.hp;
+  const impact=duelImpact(activeDuel,undefined,true);
 
   return (
     <div
@@ -351,14 +347,7 @@ export const CombatDuelOverlay: React.FC = () => {
             </div>
           </div>
 
-          {/* Defender + Live Ghost-Drain HP Bar + Hit Recoil */}
-          <div
-            className={`duelist flex flex-col items-center text-center gap-2 ${
-              isDamageResult && !isHeal && (hpChange===undefined || hpChange<0)
-                ? 'animate-defender-recoil'
-                : ''
-            }`}
-          >
+          <div className="duelist flex flex-col items-center text-center gap-2">
             <TokenPortrait
               name={displayDefenderName}
               imageUrl={activeDuel.defenderImageUrl}
@@ -394,11 +383,7 @@ export const CombatDuelOverlay: React.FC = () => {
                     <span>
                       PV {currentDefenderHp} / {activeDuel.defenderMaxHp}
                     </span>
-                    {isDamageResult && hpChange !== undefined && (
-                      <span className={isHeal ? 'text-emerald-400' : 'text-red-400'}>
-                        ({hpChange > 0 ? '+' : ''}{hpChange} PV)
-                      </span>
-                    )}
+
                   </div>
                 </>
               )}
@@ -616,6 +601,7 @@ export const CombatDuelOverlay: React.FC = () => {
               {isDamageResult && (
                 <div className="duel-receipt space-y-2.5 animate-ui-enter">
                   <DuelImpact impact={impact}/>
+                  {activeDuel.preDodgeTotal!==undefined && <div>Após esquiva · {activeDuel.damageTotal}</div>}
                   {canRollDuel ? (
                     <button
                       type="button"
@@ -625,12 +611,12 @@ export const CombatDuelOverlay: React.FC = () => {
                       {isHeal ? (
                         <>
                           <Heart className="w-3.5 h-3.5" />
-                          <span>Concluir cura</span>
+                          <span>Aplicar cura</span>
                         </>
                       ) : (
                         <>
                           <Swords className="w-3.5 h-3.5" />
-                          <span>Concluir golpe</span>
+                          <span>Aplicar dano</span>
                         </>
                       )}
                     </button>
