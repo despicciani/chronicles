@@ -59,3 +59,5 @@ import './door.test';
 import './mapTreasure.test';
 import './spotMarkers.test';
 import './stealth.test';
+
+import './letterNotices.test';

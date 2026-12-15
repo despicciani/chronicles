@@ -1,35 +1,36 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useLayoutEffect,useMemo,useState} from 'react';
 import {MailOpen,X} from 'lucide-react';
 import {useCampaignFields} from '../context/campaign/useCampaign';
 import {ownedLetters,openPost,watchLetters} from '../services/letters';
 import type {Character} from '../shared/types';
 import {LetterReader,letterBody} from './LetterReader';
+import {noticeKey,reconcileNotices,restoreNotices} from '../services/letterNotices';
 import './letterArrival.css';
 
 export function LetterArrival({hero,paused}:{hero:Character;paused:boolean}){
-  const {campaign,resolveAssetUrl,activeHandout,pendingManualRoll,activeDuel,activeCutIn,activeReward,
+  const {campaign,myPlayerId,resolveAssetUrl,activeHandout,pendingManualRoll,activeDuel,activeCutIn,activeReward,
     activeBlackFlash,activeExecution,activeSavePrompt,counterspellPrompt,activeSkillCheck,latestRollForOverlay,tacticalAlert,pendingAttackChoice}=
-    useCampaignFields('campaign','resolveAssetUrl','activeHandout','pendingManualRoll','activeDuel','activeCutIn',
+    useCampaignFields('campaign','myPlayerId','resolveAssetUrl','activeHandout','pendingManualRoll','activeDuel','activeCutIn',
       'activeReward','activeBlackFlash','activeExecution','activeSavePrompt','counterspellPrompt','activeSkillCheck','latestRollForOverlay','tacticalAlert','pendingAttackChoice');
   const items=campaign.compendium.items;
   const mail=useMemo(()=>ownedLetters(hero,items),[hero.inventory,items]);
-  // Compare total copies, not stack IDs. Opening an existing hero establishes the baseline.
-  const previous=useRef(mail);
-  const [queue,setQueue]=useState<string[]>([]);
+  // Vigil remounts this component when campaign, player or hero changes.
+  const key=noticeKey(campaign.id,myPlayerId,hero.id);
+  const [saved,save]=useState(()=>restoreNotices(key));
+  const notices=useMemo(()=>reconcileNotices(mail,saved),[mail,saved]);
+  const {queue}=notices;
   const [reading,read]=useState<string>();
-  useEffect(()=>{
-    const before=previous.current;
-    previous.current=mail;
-    const added=[...mail].filter(([id,p])=>p.quantity>(before.get(id)?.quantity||0)).map(([id])=>id);
-    if(added.length||queue.some(id=>!mail.has(id))){
-      setQueue(q=>[...new Set([...q.filter(id=>mail.has(id)),...added])]);
-    }
+  useLayoutEffect(()=>{
+    if(saved!==notices)save(notices);
     if(reading&&!mail.has(reading))read(undefined);
-  },[mail,queue,reading]);
+  },[mail,saved,notices,reading]);
+  useLayoutEffect(()=>{
+    try{localStorage.setItem(key,JSON.stringify(notices))}catch{/* Keep live notices in memory. */}
+  },[key,notices]);
 
-  useEffect(()=>watchLetters(({heroId,itemId},open)=>{
+  useLayoutEffect(()=>watchLetters(({heroId,itemId},open)=>{
     if(heroId!==hero.id||!mail.has(itemId))return;
-    setQueue(q=>q.filter(id=>id!==itemId));
+    save(prev=>prev?.queue.includes(itemId)?{...prev,queue:prev.queue.filter(id=>id!==itemId)}:prev);
     if(open)read(itemId);
   }),[mail,hero.id]);
 
@@ -59,6 +60,6 @@ export function LetterArrival({hero,paused}:{hero:Character;paused:boolean}){
       <b><MailOpen size={15}/>Ler</b>
     </button>
     <button type="button" className="post-later" title="Guardar avisos · Ctrl+K → Cartas"
-      aria-label="Guardar avisos de cartas" onClick={()=>setQueue([])}><X size={16}/></button>
+      aria-label="Guardar avisos de cartas" onClick={()=>save({...notices,queue:[]})}><X size={16}/></button>
   </aside>;
 }

@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.175').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.176').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -1055,6 +1055,29 @@ app.whenReady().then(async () => {
       return {...c,compendium:{...c.compendium,items:[...c.compendium.items,...letters]},characters:c.characters.map((h,i)=>i===1?{...h,ownerPlayerId:'friend',inventory:copies}:h)};
     })`);
     await until(()=>peer.run("table.myCharacter?.inventory[0]?.id==='post0'"),'sender');
+    if(process.argv.includes('--offline-mail')){
+      w.destroy();
+      await peer.run("table.sendParcel(makeParcel(table.campaign,table.myCharacter,table.campaign.characters[0].id,0,{post0:1,post1:1}))");
+      await until(()=>gm.run("table.campaign.characters[0].inventory.some(i=>i.itemId==='mail1')"),'offline parcel');
+      const back=await open('player');
+      const notice="document.querySelector('.post-arrival')?.textContent";
+      await until(()=>back.run(notice+"?.includes('2 cartas')"),'two offline letters');
+      assert.match(await back.run(notice),/Ronda/);
+      await back.run("document.querySelector('.post-open').click()");
+      await until(()=>back.run("!!document.querySelector('.missive article')"),'opened first');
+      back.w.destroy();
+      const again=await open('player');
+      await until(()=>again.run(notice+"?.includes('Lyria')"),'only second letter survives');
+      assert.doesNotMatch(await again.run(notice),/2 cartas/);
+      await again.run("document.querySelector('.post-later').click()");
+      await until(()=>again.run("!document.querySelector('.post-arrival')"),'dismissed');
+      again.w.destroy();
+      const final=await open('player');
+      await until(()=>final.run("table.myCharacter?.inventory.some(e=>e.itemId==='mail1')"),'still owned');
+      await wait(400);
+      for(const client of [final,gm,peer])assert.equal(await client.run(notice),undefined);
+      console.log('PASS offline delivery, pending queue, read, dismiss and return');return;
+    }
     await gm.run("table.sendHandout({title:'Lembrete',text:'Ao cair da noite.',recipientCharacterIds:[table.campaign.characters[0].id]})");
     await until(()=>run("!!table.activeHandout"),'clue');
     await peer.run("table.sendParcel(makeParcel(table.campaign,table.myCharacter,table.campaign.characters[0].id,0,{post0:1,post1:1}))");

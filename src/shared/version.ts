@@ -1,4 +1,4 @@
-export const TABLE_VERSION = '3.3.4-vigilia.175';
+export const TABLE_VERSION = '3.3.4-vigilia.176';
 export const compatibleVersion = (version: unknown) => version === TABLE_VERSION;
 export function versionMessage(host: unknown) {
   const label = typeof host === 'string' ? 'v' + host : 'uma versão anterior sem identificação';

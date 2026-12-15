@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 176 · Correspondência na volta à mesa
+
+Depois do primeiro acesso de cada herói nesta versão, a Vigília compara as quantidades de cartas da mochila ao voltar. Novas cartas e cópias extras geram avisos. Os avisos pendentes sobrevivem ao fechamento do jogo. Ler uma carta retira seu aviso, e guardar os avisos mantém as cartas disponíveis em Ctrl+K → Cartas.
+
+O registro local separa campanha, jogador e herói e guarda apenas identificadores e quantidades. Em outro computador ou após limpar os dados locais, a primeira entrada registra o inventário atual. Trocas que terminam com a mesma quantidade de cópias da mesma carta durante a ausência não geram aviso.
+
 ## Vigília 175 · Entregas do mestre
 
 Em **Escudo do Mestre → Enviar pista**, abra **Entregas desta sessão** para conferir a fila de cada jogador. **Aberta** significa que a pista apareceu na tela, sem garantir que a pessoa leu. **Fechada** indica que ela saiu da fila. O mestre também recebe sua própria prévia.
