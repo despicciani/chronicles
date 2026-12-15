@@ -10,16 +10,22 @@ export function publishCampaignSnapshot(
   serverUrl: string,
   request: typeof fetch = fetch,
   previous?: CampaignState,
-  turnStep?:1|-1
+  turnStep?:1|-1,
+  seenSnapshot?:number
 ): void {
   if (socket?.connected) {
     if (previous) {
       const known = new Set(previous.combatLog?.map(row => row.id));
       const added = state.combatLog?.filter(row => !known.has(row.id)).map(row => row.id) ?? [];
       socket.emit('campaign:patch', state, {
+        seenSnapshot,
         ...(turnStep ? {turnStep:{direction:turnStep,round:previous.combat.round,
           id:previous.combat.combatants[previous.combat.currentTurnIndex]?.id,openingId:previous.combat.openingId}} : {}),
         combatBefore: JSON.stringify(previous.combat)===JSON.stringify(state.combat) ? null : previous.combat,
+        pausedBefore: previous.activeMapId!==state.activeMapId || previous.pausedMapCombats===state.pausedMapCombats
+          ? null : Object.fromEntries(Object.entries(previous.pausedMapCombats??{}).filter(([id,combat])=>
+            JSON.stringify(combat)!==JSON.stringify(state.pausedMapCombats?.[id]))),
+        settingsBefore: previous.settings===state.settings ? null : previous.settings,
         domainChanged: previous.activeDomain!==state.activeDomain,
         combatLogAdded: added,
         combatLogCleared: state.combatLog?.length === 0 && known.size ? [...known] : undefined,

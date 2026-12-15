@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expireTokenConditions } from '../src/shared/flight';
 import {describeMapChanges,mergeMapChanges} from '../src/shared/mapPatch';
-import { mergeCombatEdit, combatOnMap, preserveNewCombatants, switchCombatMap } from '../src/shared/mapCombat';
+import { mergeCombatEdit, mergePausedCombats, combatOnMap, preserveNewCombatants, switchCombatMap } from '../src/shared/mapCombat';
 import { legendaryPreview,settleSaveTarget,trackSaveConditions } from '../src/shared/tacticalSaves';
 import { SavePromptQueue, upsertSaveHistory } from '../src/shared/savePromptQueue';
 import { buildCombatInitiative } from '../src/shared/combatInitiative';
@@ -691,4 +691,26 @@ test('late map patches retain new maps and never recreate deleted maps or tokens
   edit[0].tokens[0].x++;
   const result=mergeMapChanges(live,edit,describeMapChanges(prev,edit));
   assert.deepEqual(result,live);
+});
+
+test('a paused encounter keeps concurrent damage when a reaction is spent and an old map is revisited',()=>{
+  const c=campaignFixture();
+  c.maps[0].tokens=[tokenFixture('one'),tokenFixture('two')];
+  const original={active:true,openingId:'a',round:3,currentTurnIndex:1,combatants:buildCombatInitiative(c,undefined)!.combatants};
+  const id='paused';
+  c.maps.push({...c.maps[0],id});
+  c.pausedMapCombats={[id]:structuredClone(original)};
+  const next=structuredClone(c);
+  const base={mapId:c.activeMapId,tokenIds:[],combatantIds:[],pausedBefore:{[id]:original}};
+  c.pausedMapCombats[id].combatants[0].hp=3;
+  next.pausedMapCombats![id].combatants[1].reactionAvailable=false;
+  const merged=mergePausedCombats(c,next,base)!;
+  assert.equal(merged[id].combatants[0].hp,3);
+  assert.equal(merged[id].combatants[1].reactionAvailable,false);
+  assert.equal(mergePausedCombats(c,next,{...base,pausedBefore:null}),c.pausedMapCombats);
+  const back={...next,activeMapId:id};
+  const resumed=switchCombatMap(c,{...back,pausedMapCombats:mergePausedCombats(c,back,base)});
+  assert.equal(resumed.combat.combatants[0].hp,3);
+  assert.equal(resumed.combat.currentTurnIndex,1);
+  assert.equal(resumed.combat.round,3);
 });

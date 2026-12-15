@@ -87,7 +87,7 @@ app.whenReady().then(async () => {
         super.send(data);
       }
     };void 0`);
-    if(process.argv.includes('--history')||process.argv.includes('--late-sheet')||process.argv.includes('--late-map'))await run(`window.WebSocket=class extends WebSocket {
+    if(process.argv.includes('--history')||process.argv.includes('--late-sheet')||process.argv.includes('--late-map')||process.argv.includes('--peek-sheet'))await run(`window.WebSocket=class extends WebSocket {
       send(data){
         if(window.holdPatch && typeof data==='string' && data.includes('campaign:patch')){
           window.flushPatch=()=>{window.holdPatch=false;super.send(data);};
@@ -126,6 +126,60 @@ app.whenReady().then(async () => {
     c.combat={active:true,currentTurnIndex:0,round:1,combatants:m.tokens.map((t,i)=>({...t,id:'cb'+i,tokenId:t.id,effects:[],initiative:20-i,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))};return c;
   })`);
   await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
+  if(process.argv.includes('--peek-sheet')){
+    const both=async(expr,label)=>Promise.all([gm,player].map(c=>until(()=>c.run(expr),label)));
+    const source=await gm.run('table.campaign.activeMapId');
+    const hold=async name=>{
+      await player.run("window.holdPatch=true;window.flushPatch=null;table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,name:'"+name+"'})}))");
+      await until(()=>player.run('!!window.flushPatch'),'held sheet');
+    };
+    const flush=async name=>{
+      await player.run("window.flushPatch();table.sendChatMessage('done "+name+"');void 0");
+      await until(()=>gm.run("table.chatMessages.at(-1)?.text==='done "+name+"'"),'packet arrived');
+      await both("table.campaign.characters[0].name==='"+name+"'",'edited name '+name);
+    };
+    await gm.run(`table.updateCampaign(c=>({...c,maps:[...c.maps,{...c.maps.find(m=>m.id===c.activeMapId),id:'tower',name:'Torre',tokens:[]}],
+      combat:{...c.combat,currentTurnIndex:1,round:3,combatants:c.combat.combatants.map(a=>({...a,actionAvailable:false,actionsRemaining:0}))}}))`);
+    await both("table.campaign.combat.round===3&&table.campaign.maps.some(m=>m.id==='tower')",'ready');
+    await hold('Sol');
+    await gm.run("table.updateCampaign(c=>({...c,activeMapId:'tower',settings:{...c.settings,mapViewMode:'gm-peek',playerVisibleMapId:c.activeMapId}}))");
+    await both("table.campaign.activeMapId==='tower'&&!table.campaign.combat.active",'peek');
+    await flush('Sol');
+    assert.equal(await player.run('table.viewedMapId'),source);
+    assert.equal(await gm.run("table.campaign.activeMapId"),'tower');
+    const paused="table.campaign.pausedMapCombats["+JSON.stringify(source)+"].combatants[0]";
+    const hp=await gm.run(paused+".hp");
+    await gm.run("window.holdPatch=true;window.flushPatch=null;table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,name:'Nuvem'}:h)}))");
+    await until(()=>gm.run("!!window.flushPatch"),'held GM edit');
+    await player.run("table.applyDamage('t0',2,false,undefined,'Fogo',undefined,undefined,false,{eventId:'delayed-fire',mapId:table.viewedMapId})");
+    await until(()=>gm.run(paused+".hp==="+(hp-2)),'damage in paused encounter');
+    await gm.run('window.flushPatch()');
+    await both("table.campaign.characters[1].name==='Nuvem'",'GM sheet after damage');
+    assert.equal(await gm.run(paused+'.hp'),hp-2,'GM edit reverted damage in paused initiative');
+    await hold('Lua');
+    await gm.run("table.updateCampaign(c=>({...c,activeMapId:c.settings.playerVisibleMapId}))");
+    await both('table.campaign.combat.round===3','back to encounter');
+    await flush('Lua');
+    await both("table.campaign.combat.combatants[0].hp==="+(hp-2)+"&&table.campaign.characters[0].hp==="+(hp-2)+"&&table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.find(t=>t.id==='t0').hp==="+(hp-2),'same HP in sheet, token and initiative');
+    await hold('Aurora');
+    await gm.run("table.updateCampaign(c=>({...c,settings:{...c.settings,mapViewMode:'token-map',flankingMode:'plus2',gridSquareMeters:2}}))");
+    await both("table.campaign.settings.mapViewMode==='token-map'&&table.campaign.settings.flankingMode==='plus2'",'mode changed');
+    await flush('Aurora');
+    for(const c of [gm,player]){
+      assert.equal(await c.run('table.campaign.settings.mapViewMode'),'token-map');
+      assert.equal(await c.run('table.campaign.settings.flankingMode'),'plus2');
+      assert.equal(await c.run('table.campaign.settings.gridSquareMeters'),2);
+      assert.equal(await c.run('table.campaign.activeMapId'),source);
+      assert.deepEqual(await c.run('(()=>{const b=table.campaign.combat;return [b.round,b.currentTurnIndex,b.combatants[1].actionsRemaining]})()'),[3,1,0]);
+    }
+    await hold('Noite');
+    await gm.run("table.runGmCommand({kind:'clock',mapId:table.campaign.activeMapId,title:'Alarme',steps:4})");
+    await both("table.campaign.storyClocks?.some(c=>c.title==='Alarme')",'clock');
+    await flush('Noite');
+    console.log('PASS paused damage in sheet, token and initiative, edit survives unrelated clock');
+    console.log('PASS sheet during GM peek and return, map visibility, original round and spent action');
+    return;
+  }
   if(process.argv.includes('--late-map')){
     const tokens="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens";
     const waitBoth=async(expr,label)=>Promise.all([gm,player].map(c=>until(()=>c.run(expr),label)));

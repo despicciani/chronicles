@@ -54,6 +54,9 @@ export interface CombatPatchBase {
   /** null means the sender did not edit combat. Absent for legacy snapshots. */
   combatBefore?:CombatState|null;
   domainChanged?:boolean;
+  seenSnapshot?:number;
+  pausedBefore?:Record<string,CombatState>|null;
+  settingsBefore?:CampaignState['settings']|null;
   turnStep?:{direction:1|-1;round:number;id:string;openingId?:string};
   combatLogAdded?: string[];
   combatLogCleared?: string[];
@@ -101,6 +104,22 @@ export function mergeCombatEdit(live:CombatState,before:CombatState|null,after:C
     ?live.combatants[live.currentTurnIndex]?.id:target;
   const idx=merged.combatants.findIndex(c=>c.id===acting);
   return {...merged,currentTurnIndex:idx>=0?idx:Math.min(after.currentTurnIndex,Math.max(0,merged.combatants.length-1))};
+}
+
+/** Paused encounters can still take damage or spend reactions. A map
+ * switch uses the server's current encounter on each map. */
+export function mergePausedCombats(live:CampaignState,next:CampaignState,base:CombatPatchBase){
+  const before=base.pausedBefore;
+  if(before===undefined)return next.pausedMapCombats;
+  const current=live.pausedMapCombats;
+  if(!current || before===null || live.activeMapId!==next.activeMapId)return current;
+  const result={...current};
+  for(const [id,previous] of Object.entries(before)){
+    const edit=next.pausedMapCombats?.[id];
+    if(!current[id] || !edit)continue;
+    result[id]=mergeCombatEdit(current[id],previous,edit);
+  }
+  return result;
 }
 
 export function preserveNewCombatants(current: CampaignState, next: CampaignState, base?: CombatPatchBase) {

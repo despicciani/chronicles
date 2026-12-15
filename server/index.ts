@@ -54,7 +54,7 @@ import { clearSavedCondition } from '../src/shared/endTurnTests';
 import { legendarySaveSnapshot, usesSaveVerdict, settleSaveTarget, trackSaveConditions, waitsForInspiration, resolveLegendaryResistance, saveController } from '../src/shared/tacticalSaves';
 import { mergeEditedValue, mergeSheetChanges } from '../src/shared/sheetPatch';
 import {mergeMapChanges} from '../src/shared/mapPatch';
-import { mergeCombatEdit, preserveNewCombatants, switchCombatMap, type CombatPatchBase } from '../src/shared/mapCombat';
+import { mergeCombatEdit, mergePausedCombats, preserveNewCombatants, switchCombatMap, type CombatPatchBase } from '../src/shared/mapCombat';
 import { SavePromptQueue, originalTarget, saveHistoryEntry, upsertSaveHistory, type SavePromptChange } from '../src/shared/savePromptQueue';
 import { criticalCinematic } from '../src/shared/criticalCinematic';
 import { transferParcel, VAULT_ID, vaultStock, type Parcel } from '../src/shared/parcel';
@@ -75,7 +75,7 @@ import fsSync from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import cors from 'cors';
-import { Server } from 'socket.io';
+import { Server,type Socket } from 'socket.io';
 import { Tunnel, bin as cloudflaredBin, install as installCloudflared } from 'cloudflared';
 import { createBlankCampaign, createStarterCampaign } from '../src/shared/starterSeed';
 import {
@@ -447,6 +447,14 @@ function showSaveStrike(_entry:CombatLogEntry,prompt:TacticalSavePrompt){
   if(cue)io.emit('cinematic:strong-hit',cue);
 }
 
+// An optimistic edit needs an echo when another snapshot has replaced it
+// locally in transit, even if the server merged every edited field as sent.
+function sendSnapshot(peer:Socket,identity?:{identified:string;session:string}){
+  const revision=(peer.data.snapshotRevision??0)+1;
+  peer.data.snapshotRevision=revision;
+  peer.emit('campaign:updated',sanitizeCampaignForSocket(campaignState,peer.id),identity,revision);
+}
+
 function broadcastCampaignUpdated(excludeSocketId?: string): void {
   if(falls.length)pruneFalls();
   if(tacticalSaveQueue.current && tacticalSaveQueue.reconcile(campaignState,(prompt,removed)=>{
@@ -477,7 +485,7 @@ function broadcastCampaignUpdated(excludeSocketId?: string): void {
   }
   for (const [sid, s] of io.sockets.sockets) {
     if (excludeSocketId && sid === excludeSocketId) continue;
-    s.emit('campaign:updated', sanitizeCampaignForSocket(campaignState, sid));
+    sendSnapshot(s);
   }
 }
 
@@ -2119,10 +2127,7 @@ io.on('connection', (socket) => {
       }catch{reply(false);}
     });
   }
-  socket.emit(
-    'campaign:updated',
-    sanitizeCampaignForSocket(campaignState, socket.id)
-  );
+  sendSnapshot(socket);
   listSavedCharacters()
     .then((list) => socket.emit('characters:saved-updated', vaultForViewer(list,isLocalSocket)))
     .catch(() => {});
@@ -2181,7 +2186,7 @@ io.on('connection', (socket) => {
       }
       if(!before||before.inLobby!==info.inLobby||before.role!==info.role||before.playerId!==info.playerId)syncRequests(socket.id);
       // Send role-accurate state snapshot immediately after identification (so GM sees secrets & players see their whispers/spotted markers!)
-      socket.emit('campaign:updated', sanitizeCampaignForSocket(campaignState, socket.id), {
+      sendSnapshot(socket,{
         identified: socket.id, session: gmRoomOpen ? roomSession : ''
       });
       socket.emit('check:updated', sanitizeSkillCheckForSocket(activeSkillCheck, socket.id));
@@ -2301,7 +2306,7 @@ io.on('connection', (socket) => {
     }
     openRoom();
     syncRequests(socket.id);
-    socket.emit('campaign:updated', campaignState);
+    sendSnapshot(socket);
   });
 
   socket.on('room:gm-leave', () => {
@@ -2314,7 +2319,7 @@ io.on('connection', (socket) => {
       if (!nextState || !nextState.compendium) return;
       if (!isSocketGm(socket.id) && nextState.maps?.some(map => !campaignState.maps.some(m => m.id === map.id)
           && (!base?.maps || base.maps.added.includes(map.id)))) {
-        socket.emit('campaign:updated', sanitizeCampaignForSocket(campaignState, socket.id));
+        sendSnapshot(socket);
         return;
       }
       // Never allow a stale patch from a previous campaign to overwrite or pollute the newly loaded campaign!
@@ -2322,15 +2327,16 @@ io.on('connection', (socket) => {
       const beforeStep=campaignState;
       if(base?.turnStep && (!acceptsStep(beforeStep,base,isSocketGm(socket.id),connectedPlayers.get(socket.id)?.characterId) ||
           (nextState.travelRevision||0)!==(beforeStep.travelRevision||0))){
-        socket.emit('campaign:updated',sanitizeCampaignForSocket(campaignState,socket.id));
+        sendSnapshot(socket);
         return;
       }
       // A sheet may still be in flight when the party crosses maps. Rebase only
       // the edited fields, never restore the old token layout or paused encounter.
-      const crossed = !!base && (nextState.travelRevision || 0) !== (campaignState.travelRevision || 0);
+      const crossed = !!base && (base.mapId !== campaignState.activeMapId ||
+        (nextState.travelRevision || 0) !== (campaignState.travelRevision || 0));
       if (crossed) {
         if (!base?.sheets) {
-          socket.emit('campaign:updated', sanitizeCampaignForSocket(campaignState, socket.id));
+          sendSnapshot(socket);
           return;
         }
         const changed = base.sheets.changed;
@@ -2341,16 +2347,18 @@ io.on('connection', (socket) => {
           sheets:{...base.sheets,changed:Object.fromEntries(Object.entries(changed).map(([id,fields])=>
             [id,fields.filter(field=>field!=='tokenMapId')]))} };
       }
-      if (!crossed && base && base.mapId !== campaignState.activeMapId && nextState.activeMapId === base.mapId) {
-        socket.emit('campaign:updated', sanitizeCampaignForSocket(campaignState, socket.id));
-        return;
+      let rebasedSettings=false;
+      if(!crossed && base?.settingsBefore!==undefined){
+        const settings=base.settingsBefore===null ? campaignState.settings :
+          mergeEditedValue(campaignState.settings,base.settingsBefore,nextState.settings) as CampaignState['settings'];
+        rebasedSettings=JSON.stringify(settings)!==JSON.stringify(nextState.settings);
+        nextState={...nextState,settings};
       }
-
       let rebasedMaps=false;
       if(base?.maps && !crossed){
         const maps=mergeMapChanges(campaignState.maps,nextState.maps,base.maps);
         if(!maps.some(m=>m.id===nextState.activeMapId)){
-          socket.emit('campaign:updated',sanitizeCampaignForSocket(campaignState,socket.id));
+          sendSnapshot(socket);
           return;
         }
         rebasedMaps=JSON.stringify(maps)!==JSON.stringify(nextState.maps);
@@ -2421,7 +2429,7 @@ io.on('connection', (socket) => {
         const live=isSocketGm(socket.id)?priorCombat:
           playerInitiative(campaignState,initiativeViewers(campaignState,connectedPlayers.get(socket.id)));
         if(!sameDestination(live,base)){
-          socket.emit('campaign:updated',sanitizeCampaignForSocket(campaignState,socket.id));
+          sendSnapshot(socket);
           return;
         }
         const combat=mergeCombatEdit(live,base.combatBefore,nextState.combat);
@@ -2429,6 +2437,11 @@ io.on('connection', (socket) => {
         rebasedCombat=JSON.stringify(combat)!==JSON.stringify(nextState.combat) ||
           JSON.stringify(activeDomain)!==JSON.stringify(nextState.activeDomain);
         nextState={...nextState,combat,activeDomain};
+      }
+      if(!crossed && base && isSocketGm(socket.id)){
+        const pausedMapCombats=mergePausedCombats(campaignState,nextState,base);
+        rebasedCombat ||= JSON.stringify(pausedMapCombats)!==JSON.stringify(nextState.pausedMapCombats);
+        nextState={...nextState,pausedMapCombats};
       }
       const incomingView = isSocketGm(socket.id)
         ? nextState
@@ -2447,7 +2460,7 @@ io.on('connection', (socket) => {
       let protectedMaps = normalized.maps;
       let protectedCombatants = normalized.combat.combatants;
       let protectedBoss = normalized.activeBoss;
-      let restoredAnyAuthoritative = rebasedMaps || rebasedCombat || incomingSafe!==incomingView || crossed || compendiumReconciled || sheetsDiffer || staleLoot || reconciled !== incomingSafe || incomingSafe.combat !== nextState.combat;
+      let restoredAnyAuthoritative = rebasedSettings || rebasedMaps || rebasedCombat || incomingSafe!==incomingView || crossed || compendiumReconciled || sheetsDiffer || staleLoot || reconciled !== incomingSafe || incomingSafe.combat !== nextState.combat;
 
       protectedChars = protectedChars.map(c => {
         const saved = campaignState.characters.find(hero => hero.id === c.id);
@@ -2697,7 +2710,8 @@ io.on('connection', (socket) => {
       const announce=opened.active&&opened.openingId&&opened.openingId!==priorCombat.openingId&&
         opened.round===1&&priorMap===campaignState.activeMapId&&(!priorCombat.active||isSocketGm(socket.id));
       if(base?.turnStep?.direction===1 && firstVisit(beforeStep,campaignState))resolveTurnEffects(beforeStep);
-      if (base?.turnStep||restoredAnyAuthoritative||announce||report||clocksChanged) {
+      const superseded=base?.seenSnapshot!==undefined && base.seenSnapshot!==socket.data.snapshotRevision;
+      if (superseded||base?.turnStep||restoredAnyAuthoritative||announce||report||clocksChanged) {
         broadcastCampaignUpdated();
       } else {
         broadcastCampaignUpdated(socket.id);
@@ -3432,7 +3446,7 @@ io.on('connection', (socket) => {
     if (payload.rollId) {
       const recorded = recordedImpact(campaignState,payload.rollId,payload.targetTokenId,payload.amount,!!payload.isHeal);
       if (!recorded || !isSocketGm(socket.id)) {
-        socket.emit('campaign:updated',sanitizeCampaignForSocket(campaignState,socket.id));
+        sendSnapshot(socket);
         return;
       }
       applyCombatDamage({...payload,...recorded,eventId:payload.rollId});

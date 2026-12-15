@@ -679,6 +679,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const roleRef = useRef(role);
   const activeCharRef = useRef(activeCharacterId);
   const campaignRef = useRef(campaign);
+  const seenSnapshot=useRef<number|undefined>(undefined);
   const { cancelPendingMoves, moveTokensLive, setLocallyDraggedTokenIds, locallyDraggedTokensRef } =
     useTokenMovement({ socketRef, campaignRef, setCampaign });
   const serverUrlRef = useRef(serverUrl);
@@ -1122,7 +1123,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (mounted && st?.status) setPublicTunnel(st);
     });
 
-    socket.on('campaign:updated', (next: CampaignState, identity?: {identified:string; session:string}) => {
+    socket.on('campaign:updated', (next: CampaignState, identity?: {identified:string; session:string}, revision?: number) => {
       if (mounted && next && next.compendium) {
         // Until presence is confirmed, the handshake only contains the anonymous view.
         const identified = Boolean(socket.id && identity?.identified === socket.id);
@@ -1152,6 +1153,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           cancelPendingMoves();
           resetLocalEphemeralStateRef.current?.();
         }
+        seenSnapshot.current=revision;
         const synced = interrupted ? syncCampaignDerivedCharacterStats(next)
           : reconcileCampaignSnapshot(next, campaignRef.current, locallyDraggedTokensRef.current, pendingLocalRolls.current);
         if (interrupted) {
@@ -1928,7 +1930,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       campaignRef.current = next;
       setCampaign(next);
 
-      publishCampaignSnapshot(next, socketRef.current, serverUrlRef.current, fetch, prev, turnStep);
+      publishCampaignSnapshot(next, socketRef.current, serverUrlRef.current, fetch, prev, turnStep, seenSnapshot.current);
 
       const knownIds = new Set(savedHeroesRef.current.map((h) => h.id));
       const charsToSync = next.characters.filter(
