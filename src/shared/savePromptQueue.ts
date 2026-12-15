@@ -30,6 +30,16 @@ export class SavePromptQueue {
     onClosed?:(entry:CombatLogEntry,prompt:TacticalSavePrompt)=>void){
     let changed=false;
     this.items=this.items.flatMap(p=>{
+      if(p.kind==='concentration' && p.focusCheck){
+        const target=p.targets[0];
+        const hero=c.characters.find(h=>h.id===target?.characterId);
+        if(target && !target.applied && target.characterId && hero?.concentratingSpell!==p.focusCheck.spell){
+          this.rememberClosed(p.id);
+          onRemoved({...p,targets:[]},[target.tokenId]);
+          changed=true;
+          return [];
+        }
+      }
       if(p.kind!=='aoe' && p.kind!=='trap')return [p];
       const removed=p.targets.filter(t=>!t.applied && !originalTarget(c,p,t)).map(t=>t.tokenId);
       if(!removed.length)return [p];

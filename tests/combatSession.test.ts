@@ -73,6 +73,35 @@ test('area queue preserves resolved results and movement, drops replaced targets
   assert.equal(q.update(null,{previousId:'focus'}),null);
 });
 
+test('retiring a concentration check is scoped to its caster and cannot reopen on a delayed roll',()=>{
+  const c=campaignFixture();
+  const hero=c.characters[0];
+  hero.concentratingSpell='Voo';
+  c.characters.push({...hero,id:'second'});
+  const make=(id:string,characterId:string):TacticalSavePrompt=>({
+    id,kind:'concentration',title:'Concentração: Voo',saveLabel:'Fortitude',saveSkillId:'fortitude',dc:10,
+    focusCheck:{spell:'Voo',damage:3,absorbed:0},
+    targets:[{characterId,tokenId:'token-'+characterId,name:hero.name,color:'',type:'character',status:'pending',damageToApply:0}]
+  });
+  const q=new SavePromptQueue();
+  const first=make('one',hero.id);
+  q.update(first);
+  q.update(make('two','second'));
+  q.update(make('three',hero.id));
+  assert.equal(q.reconcile(c,()=>assert.fail()),false);
+  const removed:string[]=[];
+  hero.concentratingSpell='Bênção';
+  q.reconcile(c,p=>removed.push(p.id));
+  assert.deepEqual(removed,['one','three']);
+  assert.equal(q.current?.id,'two');
+  q.update({...first,targets:[{...first.targets[0],status:'failed',applied:true}]});
+  assert.equal(q.update(null,{previousId:'two'}),null);
+  q.update(make('four','second'));
+  c.characters.find(h=>h.id==='second')!.concentratingSpell=null;
+  q.reconcile(c,p=>removed.push(p.id));
+  assert.equal(q.current,null);
+});
+
 test('two concurrent saves settle independently before queued concentration; stale close cannot erase it', () => {
   const queue = new SavePromptQueue();
   const area: TacticalSavePrompt = { id: 'area', kind: 'aoe', title: 'Fogo', saveSkillId: 'des', saveLabel: 'DES', dc: 15,

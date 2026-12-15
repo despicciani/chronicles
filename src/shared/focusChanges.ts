@@ -1,5 +1,17 @@
+import {tokenCenter,type SceneEffect} from './sceneEffects';
 import type { CampaignState, Character } from './types';
 import { normalizeAbilityKey, removeTrackedEffectsFromState } from './trackedEffects';
+
+export function focusEffects(c:CampaignState,hero:Character,kind:'held'|'broken',id:string,tokenId?:string){
+  const ids=new Set(hero.activeTrackedEffects?.filter(e=>e.isConcentration).flatMap(e=>e.targetTokenIds));
+  const effects:SceneEffect[]=[];
+  for(const map of c.maps){
+    const caster=map.tokens.find(t=>t.type==='character'&&t.referenceId===hero.id&&(!tokenId||t.id===tokenId));
+    if(caster)effects.push({kind,id:id+'-'+map.id,mapId:map.id,origin:tokenCenter(caster),
+      color:hero.playerColor||'#e8c266',targets:map.tokens.filter(t=>ids.has(t.id)&&t.id!==caster.id).map(tokenCenter)});
+  }
+  return effects;
+}
 
 export function changeFocus(state:CampaignState, id:string, spell:string|null) {
   const hero = state.characters.find(c=>c.id===id);

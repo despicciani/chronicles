@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.188').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.189').then(r=>r.ok).catch(()=>false),'server');
   const networkProbe = process.argv.includes('--directory') ? `
     import {TopHeader} from './src/components/TopHeader';
     import {PromptDialogHost} from './src/components/PromptDialog';
@@ -56,6 +56,15 @@ app.whenReady().then(async () => {
     const run=code=>w.webContents.executeJavaScript(code).catch(error=>{throw new Error(code,{cause:error});});
     await run("localStorage.setItem('rpg_role',"+JSON.stringify(role)+"); localStorage.setItem('rpg_player_id',"+JSON.stringify(id)+")");
     if(remembered)await run("localStorage.setItem('rpg_server_url',"+JSON.stringify(remembered)+")");
+    if(process.argv.includes('--late-focus') && role==='player')await run(`window.WebSocket=class extends WebSocket {
+      send(data){
+        if(window.delayFocus && typeof data==='string' && data.includes('save-prompt:update')){
+          window.sendLateFocus=()=>{window.delayFocus=false;super.send(data);};
+          return;
+        }
+        super.send(data);
+      }
+    };void 0`);
     if(process.argv.includes('--history'))await run(`window.WebSocket=class extends WebSocket {
       send(data){
         if(window.holdPatch && typeof data==='string' && data.includes('campaign:patch')){
@@ -230,6 +239,76 @@ app.whenReady().then(async () => {
       assert.equal(await guest.run('table.myCharacter.id'),await gm.run('table.campaign.characters[0].id'));
       console.log('PASS stale address ignored, slow join cancelled, same hero on both returns');
     } finally {stale.closeAllConnections();stale.close();}
+    return;
+  }
+  if(process.argv.includes('--focus-change')){
+    const both=async(expr,label)=>Promise.all([gm,player].map(c=>until(()=>c.run(expr),label)));
+    const spell="table.campaign.characters[0].concentratingSpell";
+    const focus=name=>gm.run("table.setCharacterConcentration(table.campaign.characters[0].id,"+JSON.stringify(name)+")");
+    const hit=n=>gm.run("table.applyDamage('t0',"+n+",false,undefined,'Fogo',undefined,undefined,false,{eventId:'hit-"+n+"'})");
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,inspirationPoints:0,hasInspiration:false})}))");
+    if(process.argv.includes('--focus-fall')){
+      await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,concentratingSpell:'Voo',activeConditionIds:['cond-voando'],activeTrackedEffects:[{abilityKey:'voo',abilityName:'Voo',isConcentration:true,conditionId:'cond-voando',targetTokenIds:['t0'],targetCharacterIds:[h.id],targetNames:[h.name]}]}),maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t0'?{...t,elevationMeters:6}:t)}))}))");
+      await both(spell+"==='Voo'&&table.campaign.characters[0].activeConditionIds.includes('cond-voando')",'in flight');
+      await wait(200);
+      await hit(1);
+      await both("table.activeSavePrompt?.focusCheck?.spell==='Voo'",'focus in flight');
+      const hp=await gm.run("table.campaign.characters[0].hp");
+      await gm.run("Math.random=()=>0;table.rollAllPendingSaveTargets();void 0");
+      await both("!"+spell+" && table.fallDamagePrompt?.diceCount===2",'6m fall');
+      await gm.run("table.dismissSavePrompt();table.rollFallDamageNow()");
+      await until(()=>gm.run("!!table.pendingManualRoll?.fallId"),'fall die');
+      await gm.run("table.executeManualRoll('normal');void 0");
+      await both("!table.fallDamagePrompt && table.campaign.characters[0].hp<"+hp+" && table.campaign.characters[0].activeConditionIds.includes('cond-caido')",'fall damage and prone');
+      console.log('PASS damage breaks flight, 6m fall causes 2d6 damage and prone for both clients');
+      return;
+    }
+    await focus('Voo');
+    await both(spell+"==='Voo'",'flying');
+    await hit(1);
+    await both("table.activeSavePrompt?.focusCheck?.spell==='Voo'",'focus');
+    await player.run("table.rollSavePromptTarget('t0')");
+    await until(()=>player.run("!!table.pendingManualRoll"),'die');
+    await hit(2);
+    const delayed=process.argv.includes('--late-focus');
+    if(delayed){
+      await player.run("window.delayFocus=true;Math.random=()=>0;table.executeManualRoll('normal');void 0");
+      await until(()=>player.run("!!window.sendLateFocus"),'held failed roll');
+      assert.equal(await gm.run(spell),'Voo');
+    }
+    await focus('Bênção');
+    await both(spell+"==='Bênção'",'replaced spell');
+    await both("!table.pendingManualRoll&&!table.activeSavePrompt",'stale focus and queued check closed');
+    const inspire=process.argv.includes('--focus-inspire');
+    if(inspire){
+      await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,inspirationPoints:2})}))");
+      await both("table.campaign.characters[0].inspirationPoints===2",'points');
+    }
+    await hit(3);
+    await both("table.activeSavePrompt?.focusCheck?.spell==='Bênção'",'new spell');
+    if(delayed){
+      await player.run("window.sendLateFocus()");
+      await wait(240);
+      for(const c of [gm,player])assert.deepEqual(await c.run("["+spell+",table.activeSavePrompt?.focusCheck?.spell,table.activeSavePrompt?.targets[0].status]"),['Bênção','Bênção','pending']);
+    }
+    await player.run("table.rollSavePromptTarget('t0')");
+    await until(()=>player.run("!!table.pendingManualRoll"),'new die');
+    await player.run("Math.random=()=>0;table.executeManualRoll('normal');void 0");
+    if(inspire){
+      const held="table.activeSavePrompt?.targets[0].status==='failed' && !table.activeSavePrompt.targets[0].applied && "+spell+"==='Bênção'";
+      await both(held,'failed awaiting inspiration');
+      await player.run("table.rerollSaveWithInspiration('t0')");
+      await until(()=>player.run("!!table.pendingManualRoll && table.myCharacter.inspirationPoints===1"),'inspired die');
+      await player.run("Math.random=()=>0;table.executeManualRoll('normal');void 0");
+      await both(held,'failed again');
+      await Promise.all([gm,player].map(c=>c.run("table.acceptFailedSaveTarget('t0')")));
+    }
+    await both("!"+spell+" && table.campaign.combatLog.some(e=>e.eventId==='hit-3'&&e.concentrationState==='lost')",'confirmed failure');
+    for(const c of [gm,player]){
+      assert.equal(await c.run("table.campaign.combatLog.filter(e=>e.concentrationState==='lost').length"),1);
+      assert.equal(await c.run("table.campaign.combatLog.some(e=>e.concentrationState==='pending')"),false);
+    }
+    console.log('PASS new focus cancels open and queued dice, legitimate failure linked to its impact once');
     return;
   }
   if(process.argv.includes('--area-change')){
@@ -477,7 +556,7 @@ app.whenReady().then(async () => {
     console.log('PASS invalid import and failed reset preserve duel on both clients, copy loads, ownership and movement survive');return;
   }
   if(process.argv.includes('--room-close')||process.argv.includes('--room-timeout')){
-    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.188').then(r=>r.json());
+    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.189').then(r=>r.json());
     const second=await open('gm','other-window');
     await until(()=>gm.run("table.connectedPlayers.some(p=>p.playerId==='other-window'&&!p.inLobby)"),'two hosts');
         const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";

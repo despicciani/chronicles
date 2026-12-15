@@ -36,7 +36,7 @@ import {landWithFeather,fallQueueView} from '../src/shared/featherFall';
 import { npcMana, npcManaError } from '../src/shared/npcMana';
 import {criticalMultiplier,criticalThreshold} from '../src/shared/criticalDice';
 import { duelParticipantsChanged, duelUnavailable } from '../src/shared/duelAvailability';
-import { removeTrackedEffectsFromState } from '../src/shared/trackedEffects';
+import {changeFocus,focusChanges,focusEffects} from '../src/shared/focusChanges';
 import {changeStoryClock,roundClocks} from '../src/shared/storyClock';
 import {crossPassage,passageInfo,type Crossing} from '../src/shared/passage';
 import {controlsMiniature,opportunityPair,opportunityView,travelInterruption} from '../src/shared/opportunityMap';
@@ -3303,7 +3303,7 @@ io.on('connection', (socket) => {
               (e) => e.isConcentration
             );
             if (updatedTargetChar) {
-              campaignState = removeTrackedEffectsFromState(campaignState, updatedTargetChar.id, trackedConcEffects);
+              campaignState = changeFocus(campaignState, updatedTargetChar.id, null);
             }
             const affectedNames = trackedConcEffects.flatMap((e) => e.targetNames).filter(Boolean);
             const concLog: CombatLogEntry = {
@@ -4689,8 +4689,53 @@ io.on('connection', (socket) => {
     reply(allowed.map(t => t.tokenId));
   });
   socket.on('save-prompt:update', (prompt: TacticalSavePrompt | null, change?: SavePromptChange) => {
-    const previousId = tacticalSaveQueue.current?.id;
+    const active=tacticalSaveQueue.current;
+    const previousId = active?.id;
     if (!prompt && change?.previousId !== previousId) return;
+    // A damage check belongs to the cast that took the hit. Commit its
+    // verdict and focus change in a single server turn, before publishing.
+    if(active?.kind==='concentration' && active.focusCheck && (!prompt || prompt.id===active.id)){
+      const target=active.targets[0];
+      const reject=()=>socket.emit('save-prompt:updated',active);
+      if(!prompt){
+        if(!target?.applied)return void reject();
+      }else{
+        const roll=prompt.targets.find(t=>t.tokenId===target?.tokenId);
+        const hero=campaignState.characters.find(h=>h.id===target?.characterId);
+        const owner=connectedPlayers.get(socket.id)?.characterId;
+        if(!target || target.applied || !hero || hero.concentratingSpell!==active.focusCheck.spell ||
+            (!isSocketGm(socket.id)&&owner!==hero.id) || !roll || roll.status==='pending' ||
+            (roll.inspirationHistory?.length??0)!==(target.inspirationHistory?.length??0))return void reject();
+        const key=active.id+'/'+target.tokenId;
+        const claimed=pendingSaveClaims.get(key);
+        const abandoned=target.status==='pending' && roll.status==='failed' && roll.applied && roll.d20===undefined;
+        if(claimed!==socket.id && (claimed || !abandoned && target.status!=='failed'))return void reject();
+        const result=target.status==='failed'?{...target,applied:true}:
+          {...target,d20:roll.d20,bonus:roll.bonus,extraDice:roll.extraDice,total:roll.total,status:roll.status,applied:roll.applied};
+        prompt={...active,targets:[result]};
+        change={changedTargets:[target.tokenId]};
+        if(result.applied){
+          const failed=result.status==='failed';
+          for(const effect of focusEffects(campaignState,hero,failed?'broken':'held',active.id,failed?undefined:target.tokenId)){
+            io.emit('vfx:scene',effect);
+          }
+          if(failed){
+            const names=[...new Set(focusChanges(campaignState,hero,null).filter(row=>!row.kept).map(row=>row.name))];
+            const entry:CombatLogEntry={
+              id:'focus-loss-'+active.id,timestamp:new Date().toISOString(),eventId:active.parentEventId,
+              eventTargetId:active.parentEventId?target.tokenId:undefined,category:'condition',
+              actorName:hero.name,actorKind:'hero',actorColor:hero.playerColor||hero.tokenColor,
+              summary:(abandoned?'abandonou o teste de concentração em ':'perdeu a concentração em ')+
+                active.focusCheck.spell+(names.length?' — efeito removido de '+names.join(', '):'')
+            };
+            const next=syncCampaignDerivedCharacterStats(changeFocus(campaignState,hero.id,null),campaignState);
+            campaignState={...next,combatLog:[...(next.combatLog||[]).slice(-119),entry]};
+          }
+        }
+      }
+    }else if(prompt?.kind==='concentration' && prompt.focusCheck){
+      return void socket.emit('save-prompt:updated',active);
+    }
     for (const key of pendingSaveClaims.keys()) {
       if (!prompt && previousId && key.startsWith(previousId + '/')) pendingSaveClaims.delete(key);
     }

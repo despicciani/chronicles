@@ -118,7 +118,7 @@ import {
 } from '../shared/rulesEngine';
 import { useSpellSwitch } from './campaign/useSpellSwitch';
 import type { SpellSwitch } from '../shared/castReview';
-import { changeFocus, focusChanges } from '../shared/focusChanges';
+import {changeFocus,focusChanges,focusEffects} from '../shared/focusChanges';
 import { createStarterCampaign } from '../shared/starterSeed';
 import {
   normalizeAbilityKey,
@@ -7385,18 +7385,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const camp = campaignRef.current;
     const hero = camp.characters.find(c => c.id === characterId);
     if (!hero?.concentratingSpell) return;
-    for (const map of camp.maps) {
-      const caster = map.tokens.find(t => t.type === 'character' && t.referenceId === characterId && (!tokenId || t.id === tokenId));
-      if (!caster) continue;
-      const ids = new Set(hero.activeTrackedEffects?.filter(e => e.isConcentration).flatMap(e => e.targetTokenIds));
-      emitSceneEffect({ kind, id: crypto.randomUUID?.() || Math.random().toString(36), mapId: map.id,
-        origin: tokenCenter(caster), color: hero.playerColor || '#e8c266',
-        targets: map.tokens.filter(t => ids.has(t.id) && t.id !== caster.id).map(tokenCenter) });
-    }
+    for(const effect of focusEffects(camp,hero,kind,newEventId('focus'),tokenId))emitSceneEffect(effect);
   }, [emitSceneEffect]);
 
   const setCharacterConcentration = useCallback(
     (characterId: string, spellName: string | null, broken = false, source?:TacticalSavePrompt, abandoned=false) => {
+      // The host settles damage checks together with the save receipt. A late
+      // client must never send a separate sheet edit clearing a newer spell.
+      if(source?.focusCheck && (socketRef.current ||
+        campaignRef.current.characters.find(c=>c.id===characterId)?.concentratingSpell!==source.focusCheck.spell))return;
       if (broken) showConcentrationResult(characterId, 'broken');
       const currChar = campaignRef.current.characters.find((c) => c.id === characterId);
       const prevSpell = currChar?.concentratingSpell || null;
@@ -7699,7 +7696,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
           const total = d20 + bonus + extraSaveDiceTotal;
           const passed = d20 === 20 || (d20 !== 1 && total >= livePrompt.dc);
-          if (passed && livePrompt.kind === 'concentration' && liveEntry.characterId)
+          if (passed && livePrompt.kind === 'concentration' && liveEntry.characterId && !(livePrompt.focusCheck && socketRef.current))
             showConcentrationResult(liveEntry.characterId, 'held', tokenId);
           const rawDmg = livePrompt.rolledRawDamage || 0;
           const dmgToApply =
@@ -7877,7 +7874,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             : rawDmg
           : 0;
       const held = waitsForInspiration(passed, targetChar);
-      if (prompt.kind === 'concentration' && passed && t.characterId) showConcentrationResult(t.characterId, 'held', t.tokenId);
+      if (prompt.kind === 'concentration' && passed && t.characterId && !(prompt.focusCheck && socketRef.current)) showConcentrationResult(t.characterId, 'held', t.tokenId);
       if (!held && prompt.kind === 'concentration' && !passed && t.characterId) {
         brokenConcCharIds.push(t.characterId);
       }
