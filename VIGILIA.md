@@ -52,6 +52,14 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 179 · Cofre de Heróis
+
+Se a campanha for gravada e a cópia de uma ficha falhar, o mestre vê **Cofre de Heróis pendente**. As outras fichas continuam sendo atualizadas. Mantenha a mesa aberta, verifique o espaço livre ou o arquivo bloqueado e use **Tentar salvar**. A nova tentativa usa a última versão da ficha. O fechamento normal aguarda a confirmação.
+
+Salvar manualmente exige confirmação do destino. Se apenas uma das cópias for salva, o aviso informa qual. Uma exclusão rejeitada mantém a ficha visível. Ao excluir uma cópia do cofre, ela permanece fora da lista nos próximos salvamentos, inclusive após reiniciar. Salvar explicitamente volta a vincular o herói. A exclusão local não remove a ficha da campanha.
+
+Ao jogar em outra mesa, o catálogo do mestre fica separado do cache local. A lista enviada pela rede contém apenas as fichas da campanha ativa.
+
 ## Vigília 178 · Abertura do jogo
 
 Se a carga dos dados demorar mais de um minuto, a Vigília oferece continuar esperando no mesmo processo ou cancelar. A abertura distingue falha nos dados, porta ocupada e mesa anterior ainda em uso. A verificação rejeita respostas inválidas e confere a versão e a instância do servidor iniciado.

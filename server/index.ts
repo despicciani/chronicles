@@ -173,11 +173,13 @@ function clearRollClaim() {
 let counterspellClaimed: string | false = false;
 let liveCounterspell: CounterspellPrompt | null = null;
 let lastSaveFailed=false;
+let vaultOnlyFailure=false;
 const localMonitors=new Set<string>();
-function reportSave(failed:boolean){
-  if(lastSaveFailed===failed)return;
+function reportSave(failed:boolean,vaultOnly=false){
+  if(lastSaveFailed===failed&&vaultOnlyFailure===vaultOnly)return;
   lastSaveFailed=failed;
-  for(const id of localMonitors)io.to(id).emit('storage:failed',failed);
+  vaultOnlyFailure=vaultOnly;
+  for(const id of localMonitors)io.to(id).emit('storage:failed',failed,vaultOnly);
 }
 let saveQueue: Promise<void> = Promise.resolve();
 let activeSkillCheck: SkillCheckRequest | null = null;
@@ -759,6 +761,16 @@ function isExternalTunnelRequest(req: express.Request): boolean {
   );
 }
 
+function vaultForViewer(list:SavedHeroEntry[],local:boolean){
+  return local?list:list.filter(entry=>entry.originCampaignId===campaignState.id);
+}
+function publishVault(list:SavedHeroEntry[]){
+  const current=vaultForViewer(list,false);
+  for(const [id,client] of io.sockets.sockets){
+    client.emit('characters:saved-updated',localMonitors.has(id)?list:current);
+  }
+}
+
 async function listSavedCharacters(): Promise<SavedHeroEntry[]> {
   await fs.mkdir(CHARACTERS_DIR, { recursive: true });
   const files = await fs.readdir(CHARACTERS_DIR);
@@ -779,14 +791,29 @@ async function listSavedCharacters(): Promise<SavedHeroEntry[]> {
   return entries;
 }
 
+// Serialize explicit saves and removals with automatic campaign mirrors.
+let vaultQueue=Promise.resolve();
+function withVault<T>(operation:()=>Promise<T>):Promise<T>{
+  const job=vaultQueue.then(operation);
+  vaultQueue=job.then(()=>{},()=>{});
+  return job;
+}
+const pendingVault=new Map<string,{char:Character;camp:CampaignState}>();
+function vaultKey(char:Character){
+  return (char.vaultId||char.id).replace(/[^a-zA-Z0-9_-]/g,'_');
+}
+function vaultHash(char:Character,camp:CampaignState){
+  const {lastSyncedAt,...stable}=char;
+  return JSON.stringify([camp.id,camp.name,stable]);
+}
+
 async function upsertSavedCharacter(
   char: Character,
   meta?: { originCampaignId?: string; originCampaignName?: string },
   sourceCampaign?: CampaignState
 ): Promise<SavedHeroEntry> {
   await fs.mkdir(CHARACTERS_DIR, { recursive: true });
-  const vaultId = (char.vaultId || char.id).replace(/[^a-zA-Z0-9_-]/g, '_');
-  deletedVaultHeroIds.delete(vaultId);
+  const vaultId = vaultKey(char);
   const now = new Date().toISOString();
   const targetFile = getSavedHeroFilePath(vaultId);
   const campRef = sourceCampaign || campaignState;
@@ -817,32 +844,29 @@ async function upsertSavedCharacter(
     originCampaignName: existingCampName || campRef.name,
   };
   await atomicWriteFile(targetFile, JSON.stringify(entry, null, 2));
-  const { lastSyncedAt: _ignored, ...stableChar } = normalizedChar;
-  lastSyncedVaultHash.set(vaultId, JSON.stringify(stableChar));
+  if(deletedVaultHeroIds.delete(vaultId))await fs.unlink(targetFile+'.removed').catch(()=>{});
+  pendingVault.delete(vaultId);
+  lastSyncedVaultHash.set(vaultId,vaultHash(char,campRef));
   return entry;
 }
 
 async function syncVaultLinkedCharactersToDisk(camp: CampaignState): Promise<boolean> {
-  await fs.mkdir(CHARACTERS_DIR, { recursive: true });
-  let changed = false;
-
-  for (const ch of camp.characters || []) {
-    if (!ch || !ch.id || !ch.name) continue;
-    const vaultId = (ch.vaultId || ch.id).replace(/[^a-zA-Z0-9_-]/g, '_');
-    // Respect explicit vault deletions — never resurrect deleted vault heroes on unrelated map saves!
-    if (deletedVaultHeroIds.has(vaultId)) continue;
-    const { lastSyncedAt: _ignored, ...stableChar } = ch;
-    const hash = JSON.stringify(stableChar);
-    if (lastSyncedVaultHash.get(vaultId) === hash) continue;
-    await upsertSavedCharacter(
-      ch,
-      {
-        originCampaignId: camp.id,
-        originCampaignName: camp.name,
-      },
-      camp
-    );
-    changed = true;
+  // A retry uses the latest hero. One locked file must not starve the rest.
+  for(const char of camp.characters){
+    if(!char?.id||!char.name)continue;
+    const id=vaultKey(char);
+    if(deletedVaultHeroIds.has(id))continue;
+    if(lastSyncedVaultHash.get(id)===vaultHash(char,camp))pendingVault.delete(id);
+    else pendingVault.set(id,{char,camp});
+  }
+  let changed=false;
+  for(const [id,entry] of pendingVault){
+    try{
+      await upsertSavedCharacter(entry.char,{originCampaignId:entry.camp.id,originCampaignName:entry.camp.name},entry.camp);
+      changed=true;
+    }catch(error){
+      console.error('[SERVER] Ficha pendente no cofre:',id,error);
+    }
   }
   return changed;
 }
@@ -1039,6 +1063,11 @@ async function ensureDataLoaded() {
   await fs.mkdir(CAMPAIGNS_DIR, { recursive: true });
   await fs.mkdir(CHARACTERS_DIR, { recursive: true });
   await fs.mkdir(UPLOADS_DIR, { recursive: true });
+  const vaultFiles=new Set(await fs.readdir(CHARACTERS_DIR));
+  for(const name of vaultFiles){
+    if(name.endsWith('.json.removed')&&!vaultFiles.has(name.slice(0,-8)))
+      deletedVaultHeroIds.add(name.slice(0,-13));
+  }
   restoredCampaigns=await recoverCampaignFiles(CAMPAIGNS_DIR);
 
   // Migrate legacy single file if campaigns directory is empty
@@ -1090,7 +1119,7 @@ function assignHero(target:Character,ownerPlayerId:string,name?:string){
   campaignState=normalizeCampaign({...campaignState,
     characters:campaignState.characters.map(h=>h.id===target.id?claimed:h)});
   // An explicit claim reconnects the hero to the vault. persistState serializes both writes.
-  deletedVaultHeroIds.delete(vaultId.replace(/[^a-zA-Z0-9_-]/g,''));
+  deletedVaultHeroIds.delete(vaultKey(claimed));
   void persistState();
   broadcastCampaignUpdated();
 }
@@ -1106,16 +1135,16 @@ function persistState(): Promise<void> {
       await saveCampaignFile(targetFile, JSON.stringify(snapshot, null, 2));
       await atomicWriteFile(ACTIVE_ID_FILE, snapshot.id);
       try {
-        const vaultSynced = await syncVaultLinkedCharactersToDisk(snapshot);
+        const vaultSynced = await withVault(()=>syncVaultLinkedCharactersToDisk(snapshot));
         if (vaultSynced && io.engine.clientsCount > 0) {
           const list = await listSavedCharacters();
-          io.emit('characters:saved-updated', list);
+          publishVault(list);
         }
-      } catch {
-        // non-fatal vault sync error
+      } catch (error) {
+        console.error('[SERVER] Falha ao atualizar a lista do cofre:',error);
       }
     });
-  saveQueue = job.then(()=>reportSave(false),(err) => {
+  saveQueue = job.then(()=>reportSave(pendingVault.size>0,pendingVault.size>0),(err) => {
     reportSave(true);
     console.error('[SERVER] Erro ao persistir campanha:', err);
   });
@@ -1140,6 +1169,8 @@ async function flushPendingPersist(): Promise<void> {
     await saveQueue;
     if(lastSaveFailed)await persistState();
   }
+  await vaultQueue;
+  if(pendingVault.size)throw Error("Ainda há fichas pendentes no cofre.");
 }
 
 let closing=false;
@@ -1855,10 +1886,10 @@ app.post('/api/campaign/import', async (req, res) => {
 });
 
 // Character Vault (Persistent Desktop + Online Sync)
-app.get('/api/characters/saved', async (_req, res) => {
+app.get('/api/characters/saved', async (req, res) => {
   try {
     const list = await listSavedCharacters();
-    res.json({ characters: list });
+    res.json({ characters: vaultForViewer(list,isLoopbackRequest(req)) });
   } catch (err) {
     res.status(500).json({ error: String(err) });
   }
@@ -1871,21 +1902,16 @@ app.post('/api/characters/save', async (req, res) => {
       originCampaignId?: string;
       originCampaignName?: string;
     };
-    if (!character || !character.name) {
+    if (!character?.name || typeof character.id!=='string' || !character.id.trim() || (character.vaultId&&typeof character.vaultId!=='string')) {
       res.status(400).json({ error: 'Dados de personagem inválidos.' });
       return;
     }
-    const entry = await upsertSavedCharacter(
-      character,
-      {
-        originCampaignId,
-        originCampaignName,
-      },
-      campaignState
-    );
+    const source=campaignState;
+    const entry = await withVault(()=>upsertSavedCharacter(character,{originCampaignId,originCampaignName},source));
+    if(vaultOnlyFailure&&!pendingVault.size)reportSave(false);
     const list = await listSavedCharacters();
-    io.emit('characters:saved-updated', list);
-    res.json({ ok: true, entry, characters: list });
+    publishVault(list);
+    res.json({ ok: true, entry, characters: vaultForViewer(list,isLoopbackRequest(req)) });
   } catch (err) {
     res.status(500).json({ error: String(err) });
   }
@@ -1898,18 +1924,26 @@ app.delete('/api/characters/saved/:id', async (req, res) => {
   }
   try {
     const safeVaultId = String(req.params.id || '').replace(/[^a-zA-Z0-9_-]/g, '_');
-    if (safeVaultId) {
+    if(!safeVaultId){res.sendStatus(400);return;}
+    await withVault(async()=>{
+      const targetFile=getSavedHeroFilePath(safeVaultId);
+      // A removal only survives restart when the JSON is actually gone.
+      const marker=targetFile+'.removed';
+      await atomicWriteFile(marker,'');
+      try{await fs.unlink(targetFile);}
+      catch(error){
+        if((error as NodeJS.ErrnoException).code!=='ENOENT'){
+          await fs.unlink(marker).catch(()=>{});
+          throw error;
+        }
+      }
       deletedVaultHeroIds.add(safeVaultId);
       lastSyncedVaultHash.delete(safeVaultId);
-    }
-    const targetFile = getSavedHeroFilePath(req.params.id);
-    try {
-      await fs.unlink(targetFile);
-    } catch {
-      // ignore if already deleted
-    }
+      pendingVault.delete(safeVaultId);
+      if(vaultOnlyFailure&&!pendingVault.size)reportSave(false);
+    });
     const list = await listSavedCharacters();
-    io.emit('characters:saved-updated', list);
+    publishVault(list);
     res.json({ ok: true, characters: list });
   } catch (err) {
     res.status(500).json({ error: String(err) });
@@ -1951,7 +1985,7 @@ io.on('connection', (socket) => {
   if(isLocalSocket){
     localMonitors.add(socket.id);
     socket.once('disconnect',()=>localMonitors.delete(socket.id));
-    socket.emit('storage:failed',lastSaveFailed);
+    socket.emit('storage:failed',lastSaveFailed,vaultOnlyFailure);
     socket.on('storage:retry',async reply=>{
       if(typeof reply!=='function')return;
       try{
@@ -1965,7 +1999,7 @@ io.on('connection', (socket) => {
     sanitizeCampaignForSocket(campaignState, socket.id)
   );
   listSavedCharacters()
-    .then((list) => socket.emit('characters:saved-updated', list))
+    .then((list) => socket.emit('characters:saved-updated', vaultForViewer(list,isLocalSocket)))
     .catch(() => {});
   // A window can return to an active room without reconnecting its socket.
   function syncDecisions(){
@@ -3488,17 +3522,8 @@ io.on('connection', (socket) => {
       combat: nextCombatState,
     });
     broadcastCampaignUpdated();
+    deletedVaultHeroIds.delete(vaultKey(finalChar));
     schedulePersistState(300);
-    await upsertSavedCharacter(
-      finalChar,
-      {
-        originCampaignId: campaignState.id,
-        originCampaignName: campaignState.name,
-      },
-      campaignState
-    ).catch(() => {});
-    const savedList = await listSavedCharacters().catch(() => []);
-    io.emit('characters:saved-updated', savedList);
     return finalCharId;
   };
 

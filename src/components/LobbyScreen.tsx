@@ -138,7 +138,7 @@ export const LobbyScreen: React.FC = () => {
           openAlertDialog('Arquivo de herói inválido. Selecione um .hero.json exportado pelo CHRONICLES.', 'Arquivo Inválido');
           return;
         }
-        await saveCharacterToVault(hero);
+        if(!await saveCharacterToVault(hero))return;
         setHeroVaultToast(`${hero.name} salvo no Cofre de Heróis!`);
         window.setTimeout(() => setHeroVaultToast(null), 3000);
       } catch {

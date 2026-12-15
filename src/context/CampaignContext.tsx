@@ -331,6 +331,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
   const [loading, setLoading] = useState(true);
   const [saveFailed,setSaveFailed]=useState(false);
+  const [vaultSaveFailed,setVaultSaveFailed]=useState(false);
   const [isConnected, setIsConnected] = useState(false);
   const [connectedClients, setConnectedClients] = useState(1);
   const [connectedPlayers, setConnectedPlayers] = useState<ConnectedPlayerInfo[]>([]);
@@ -886,52 +887,40 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     savedHeroesRef.current = savedHeroes;
   }, [savedHeroes]);
 
+  // A remote catalogue must never replace the local library or its offline cache.
+  const localVault=useRef(savedHeroes);
+  const guestVault=useRef<SavedHeroEntry[]>([]);
+  const vaultRead=useRef(0);
+  const guestRead=useRef(0);
+  const displayVault=useCallback((local?:SavedHeroEntry[],remote?:SavedHeroEntry[])=>{
+    if(local){
+      localVault.current=local;
+      writeLocalHeroVault(local);
+    }
+    if(remote)guestVault.current=remote;
+    setSavedHeroes(mergeSavedHeroLists(localVault.current,guestVault.current)
+      .filter(h=>!deletedHeroIdsRef.current.has(h.id)));
+  },[]);
   const refreshSavedHeroes = useCallback(async () => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    let localServerList: SavedHeroEntry[] | null = null;
-    let remoteServerList: SavedHeroEntry[] | null = null;
-
-    try {
-      const resLocal = await fetch('/api/characters/saved');
-      if (resLocal.ok) {
-        const data = (await resLocal.json()) as { characters: SavedHeroEntry[] };
-        if (Array.isArray(data.characters)) localServerList = data.characters;
-      }
-    } catch {
-      // ignore
-    }
-
-    const remoteBase = serverUrlRef.current?.trim().replace(/\/+$/, '');
-    if (remoteBase && remoteBase !== origin) {
-      try {
-        const resRemote = await fetch(`${remoteBase}/api/characters/saved`);
-        if (resRemote.ok) {
-          const data = (await resRemote.json()) as { characters: SavedHeroEntry[] };
-          if (Array.isArray(data.characters)) remoteServerList = data.characters;
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    const collected: SavedHeroEntry[][] = [];
-    if (localServerList) collected.push(localServerList);
-    if (remoteServerList) collected.push(remoteServerList);
-    // Only fall back to localStorage cache when neither server responded (prevents resurrecting server-deleted heroes!)
-    if (collected.length === 0) {
-      collected.push(readLocalHeroVault());
-    }
-
-    const merged = mergeSavedHeroLists(...collected).filter(
-      (h) => !deletedHeroIdsRef.current.has(h.id)
-    );
-    writeLocalHeroVault(merged);
-    setSavedHeroes(merged);
-  }, []);
+    const ticket=++vaultRead.current;
+    const guestTicket=++guestRead.current;
+    const base=serverUrlRef.current?.trim().replace(/\/+$/,'');
+    const read=async (server:string):Promise<SavedHeroEntry[]|undefined>=>{
+      try{
+        const res=await fetch(server+'/api/characters/saved');
+        if(!res.ok)return;
+        const data=await res.json();
+        if(Array.isArray(data.characters))return data.characters;
+      }catch{/* Preserve the last confirmed library when offline. */}
+    };
+    const [local,remote]=await Promise.all([read(''),base&&base!==window.location.origin?read(base):[]]);
+    displayVault(ticket===vaultRead.current?local:undefined,guestTicket===guestRead.current?remote:undefined);
+  }, [displayVault]);
 
   useEffect(() => {
     let mounted = true;
     const base = serverUrl || '';
+    displayVault(undefined,[]);
     let receivedSnapshot = false;
     let interrupted: CampaignState | null = null;
     let session = '';
@@ -987,7 +976,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const socket = base ? io(base, socketOpts) : io(socketOpts);
     socketRef.current = socket;
     setSaveFailed(false);
-    if(!base)socket.on('storage:failed',failed=>{if(mounted)setSaveFailed(failed===true);});
+    setVaultSaveFailed(false);
+    if(!base)socket.on('storage:failed',(failed:boolean,vault?:boolean)=>{
+      if(mounted){setSaveFailed(failed===true);setVaultSaveFailed(vault===true);}
+    });
     setSceneView(null);
     socket.on('scene:view', view => { if (mounted) setSceneView(view); });
 
@@ -1071,9 +1063,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     socket.on('characters:saved-updated', (serverList: SavedHeroEntry[]) => {
       if (!mounted || !Array.isArray(serverList)) return;
-      const filtered = serverList.filter((h) => !deletedHeroIdsRef.current.has(h.id));
-      writeLocalHeroVault(filtered);
-      setSavedHeroes(filtered);
+      if(base&&base!==window.location.origin){++guestRead.current;displayVault(undefined,serverList);}
+      else {
+        ++vaultRead.current;
+        displayVault(serverList,[]);
+      }
     });
 
     socket.on('tunnel:status', (st: { status: 'idle' | 'starting' | 'active' | 'error'; url: string; error?: string }) => {
@@ -1707,69 +1701,44 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (char: Character, opts?: { silent?: boolean; localMirror?:boolean }) => {
       const now = new Date().toISOString();
       const vaultId = char.vaultId || char.id;
-      const stampedChar: Character = {
-        ...char,
-        vaultId,
-        lastSyncedAt: now,
+      const remote=serverUrlRef.current?.trim().replace(/\/+$/,'');
+      const distinct=!!remote&&remote!==window.location.origin;
+      if(opts?.localMirror&&!distinct)return true;
+      if(!opts?.silent)setLastSavedHeroFeedback(null);
+      const body=JSON.stringify({character:{...char,vaultId,lastSyncedAt:now},
+        originCampaignId:campaignRef.current.id,originCampaignName:campaignRef.current.name});
+      const send=async(base:string):Promise<SavedHeroEntry|undefined>=>{
+        try{
+          const response=await fetch(base+'/api/characters/save',{method:'POST',headers:{'Content-Type':'application/json'},body});
+          if(!response.ok)return;
+          const data=await response.json();
+          if(data.ok&&data.entry?.id&&data.entry.character?.name)return data.entry;
+        }catch{/* Show the failed destination below. */}
       };
-      const newEntry: SavedHeroEntry = {
-        id: vaultId,
-        character: stampedChar,
-        savedAt: now,
-        updatedAt: now,
-        originCampaignId: campaignRef.current.id,
-        originCampaignName: campaignRef.current.name,
-      };
-
-      setSavedHeroes((prev) => {
-        const existing = prev.find((x) => x.id === vaultId);
-        const merged = mergeSavedHeroLists(prev, [
-          { ...newEntry, savedAt: existing?.savedAt || now },
-        ]);
-        writeLocalHeroVault(merged);
-        return merged;
-      });
-
-      const payload = JSON.stringify({
-        character: stampedChar,
-        originCampaignId: campaignRef.current.id,
-        originCampaignName: campaignRef.current.name,
-      });
-
-      const origin = typeof window !== 'undefined' ? window.location.origin : '';
-      // Campaign persistence already updates the host vault in order. Only mirror to a distinct local vault.
-      if(opts?.localMirror&&(!serverUrlRef.current||serverUrlRef.current.replace(/\/+$/, '')===origin))return;
-      try {
-        await fetch('/api/characters/save', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: payload,
-        });
-      } catch {
-        // ignore
+      const needsRemote=distinct&&!opts?.localMirror;
+      const [local,online]=await Promise.all([send(''),needsRemote?send(remote):undefined]);
+      if(local){
+        ++vaultRead.current;
+        deletedHeroIdsRef.current.delete(vaultId);
+        displayVault(mergeSavedHeroLists(localVault.current,[local]));
       }
-
-      const remoteBase = serverUrlRef.current?.trim().replace(/\/+$/, '');
-      if (!opts?.localMirror && remoteBase && remoteBase !== origin) {
-        try {
-          await fetch(`${remoteBase}/api/characters/save`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: payload,
-          });
-        } catch {
-          // ignore
-        }
+      if(!local||(needsRemote&&!online)){
+        const warning=!local&&online?'A cópia da mesa foi salva, mas o cofre deste computador não foi atualizado.':
+          local?'A ficha está salva neste computador. A mesa não confirmou a sincronização.':
+          'Não foi possível salvar a ficha. Confira o espaço em disco e tente novamente.';
+        if(opts?.silent)showTacticalAlertRef.current?.(warning);
+        else void openAlertDialog(warning,'Cofre de Heróis');
+        return false;
       }
-
       if (!opts?.silent) {
         setLastSavedHeroFeedback({ id: vaultId, name: char.name, syncedAt: now });
         window.setTimeout(() => {
           setLastSavedHeroFeedback((curr) => (curr?.syncedAt === now ? null : curr));
         }, 3200);
       }
+      return true;
     },
-    []
+    [displayVault]
   );
 
   const undoHistoryRef = useRef<CampaignState[]>([]);
@@ -1870,6 +1839,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const charsToSync = next.characters.filter(
         (ch) =>
           !deletedHeroIdsRef.current.has(ch.vaultId || ch.id) &&
+          (roleRef.current==='gm'||ch.ownerPlayerId===myPlayerId) &&
           (Boolean(ch.vaultId) || knownIds.has(ch.id))
       );
       if(autoSyncTimerRef.current!==null)window.clearTimeout(autoSyncTimerRef.current);
@@ -1880,7 +1850,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const latest=campaignRef.current;
           if(latest.id!==next.id)return;
           for(const h of latest.characters){
-            if(ids.has(h.id)&&!deletedHeroIdsRef.current.has(h.vaultId||h.id)){
+            if(ids.has(h.id)&&(roleRef.current==='gm'||h.ownerPlayerId===myPlayerId)&&!deletedHeroIdsRef.current.has(h.vaultId||h.id)){
               persistHeroToVault(h,{silent:true,localMirror:true}).catch(()=>{});
             }
           }
@@ -1963,9 +1933,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const saveCharacterToVault = useCallback(
     async (char: Character, opts?: { silent?: boolean }) => {
-      await persistHeroToVault(char, opts);
+      const campaignId=campaignRef.current.id;
+      if(!await persistHeroToVault(char, opts))return false;
       // Stamp vaultId on campaign character if not yet linked so future edits auto-sync
-      if (!char.vaultId) {
+      if (!char.vaultId&&campaignId===campaignRef.current.id) {
         const targetVaultId = char.id;
         const inCamp = campaignRef.current.characters.some((c) => c.id === char.id);
         if (inCamp) {
@@ -1979,36 +1950,22 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }));
         }
       }
+      return true;
     },
     [persistHeroToVault, updateCampaign]
   );
 
   const deleteSavedHero = useCallback(async (heroId: string) => {
-    deletedHeroIdsRef.current.add(heroId);
-    setSavedHeroes((prev) => {
-      const next = prev.filter((h) => h.id !== heroId);
-      writeLocalHeroVault(next);
-      return next;
-    });
-    try {
-      await fetch(`/api/characters/saved/${encodeURIComponent(heroId)}`, {
-        method: 'DELETE',
-      });
-    } catch {
-      // ignore
+    try{
+      const response=await fetch('/api/characters/saved/'+encodeURIComponent(heroId),{method:'DELETE'});
+      if(!response.ok||!(await response.json()).ok)throw Error('delete');
+      ++vaultRead.current;
+      deletedHeroIdsRef.current.add(heroId);
+      displayVault(localVault.current.filter(h=>h.id!==heroId));
+    }catch{
+      void openAlertDialog('Não foi possível remover a ficha do cofre deste computador. Confira as permissões e tente novamente.','Cofre de Heróis');
     }
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const remoteBase = serverUrlRef.current?.trim().replace(/\/+$/, '');
-    if (remoteBase && remoteBase !== origin) {
-      try {
-        await fetch(`${remoteBase}/api/characters/saved/${encodeURIComponent(heroId)}`, {
-          method: 'DELETE',
-        });
-      } catch {
-        // ignore
-      }
-    }
-  }, []);
+  }, [displayVault]);
 
   const clearHeroJoinFeedback = useCallback(() => {
     setHeroJoinFeedback(null);
@@ -10359,6 +10316,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setInLobby,
         loading,
         isConnected,
+        vaultSaveFailed,
         retrySave:saveFailed?()=>new Promise<boolean>(resolve=>{
           const socket=socketRef.current;
           if(!socket?.connected){resolve(false);return;}

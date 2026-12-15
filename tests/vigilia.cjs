@@ -24,7 +24,7 @@ app.whenReady().then(async () => {
   const url = 'http://127.0.0.1:' + port;
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHRONICLES_DIST_DIR:path.resolve('dist'),PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:dataDir}});
   server.stderr.pipe(process.stderr);
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.178').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.179').then(r=>r.ok).catch(()=>false),'server');
 
   const w=new BrowserWindow({width:1366,height:820,show:false,webPreferences:{backgroundThrottling:false,...(legacy?{preload:path.resolve('electron/legacy-preload.cjs')}:{})}});
   if(legacy)require('../electron/legacy-library.cjs').installLibrary(require('electron').ipcMain,w,url,temp);
@@ -51,6 +51,30 @@ app.whenReady().then(async () => {
   await w.webContents.insertCSS('.v-live,.v-ballot i {animation:none!important}');
   await click('button[data-role=master]');
   await until(()=>run("!!document.querySelector('.campaign-volume-actions button')"),'starter campaign with heroes');
+  if(process.argv.includes('--vault-close')){
+    const id=fs.readFileSync(path.join(dataDir,'active-campaign.txt'),'utf8').trim();
+    const file=path.join(dataDir,'campaigns',id+'.json');
+    const state=JSON.parse(fs.readFileSync(file,'utf8'));
+    const hero=state.characters[0];
+    const target=path.join(dataDir,'characters',(hero.vaultId||hero.id)+'.json');
+    const original=fs.readFileSync(target,'utf8');
+    fs.renameSync(target,target+'.held');
+    fs.mkdirSync(target);
+    hero.name='A última estrela';
+    const response=await fetch(url+'/api/campaign/update',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(state)});
+    assert.equal(response.status,200);
+    await until(()=>run("document.querySelector('.save-warning')?.innerText.includes('Cofre de Heróis pendente')"),'vault warning');
+    assert.ok(await run("document.querySelector('.save-warning')?.innerText.includes('Campanha salva')"));
+    assert.equal(JSON.parse(fs.readFileSync(file,'utf8')).characters[0].name,hero.name);
+    assert.equal(fs.readFileSync(target+'.held','utf8'),original);
+    await click('.save-warning button');
+    await until(()=>run("document.querySelector('.save-warning strong')?.innerText.includes('ainda está pendente')"),'still blocked');
+    fs.rmdirSync(target);fs.renameSync(target+'.held',target);
+    await click('.save-warning button');
+    await until(()=>run("!document.querySelector('.save-warning')"),'vault write recovered');
+    assert.equal(JSON.parse(fs.readFileSync(target,'utf8')).character.name,hero.name);
+    console.log('PASS real vault warning, retry while blocked, latest hero on disk');return;
+  }
   if(process.argv.includes('--save-close')){
     const post=(route,data)=>fetch(url+'/api/'+route,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
     const id=fs.readFileSync(path.join(dataDir,'active-campaign.txt'),'utf8').trim();
@@ -189,7 +213,7 @@ app.whenReady().then(async () => {
   await wait(2800);
 
   if(process.argv.includes('--compact')){w.setContentSize(1024,640);await wait(300);}
-  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.178').then(r=>r.json());
+  const snapshot=async()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.179').then(r=>r.json());
   const beforeWave=await snapshot();
   if(process.argv.includes('--clues')){
     const {io}=require('socket.io-client');
@@ -520,7 +544,7 @@ app.whenReady().then(async () => {
   const resultMap=waveMap(await snapshot());
   assert.equal(resultMap.tokens.length,originalCount+4);
   assert.equal(resultMap.tokens.filter(t=>t.id.startsWith('wave-')&&t.isHidden).length,4);
-  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.178&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
+  assert.equal(waveMap(await fetch(url+'/api/campaign?version=3.3.4-vigilia.179&role=player').then(r=>r.json())).tokens.some(t=>t.id.startsWith('wave-')),false);
   console.log('PASS preview, move one, save, reopen and deploy four hidden reinforcements');
   await run("window.dispatchEvent(new Event('vigilia:deploy'))");
   await click('.v-rank-reveal');

@@ -95,7 +95,7 @@ export interface CampaignContextValue {
   refreshSavedCampaigns: () => Promise<void>;
   savedHeroes: SavedHeroEntry[];
   refreshSavedHeroes: () => Promise<void>;
-  saveCharacterToVault: (char: Character, opts?: { silent?: boolean }) => Promise<void>;
+  saveCharacterToVault: (char: Character, opts?: { silent?: boolean }) => Promise<boolean>;
   deleteSavedHero: (heroId: string) => Promise<void>;
   importSavedHeroIntoCampaign: (hero: Character) => void;
   claimCampaignCharacter: (characterId: string, transfer?: boolean) => void;
@@ -105,6 +105,7 @@ export interface CampaignContextValue {
   setInLobby: (v: boolean) => void;
   loading: boolean;
   isConnected: boolean;
+  vaultSaveFailed?:boolean;
   retrySave?:()=>Promise<boolean>;
   recovery: import('../../shared/sessionRecovery').Recovery | null;
   dismissRecovery: () => void;

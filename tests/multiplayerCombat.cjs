@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.178').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.179').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {planTravel} from './src/shared/partyTravel';window.planTravel=planTravel; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -62,7 +62,7 @@ app.whenReady().then(async () => {
   })`);
   await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
   if(process.argv.includes('--room-close')||process.argv.includes('--room-timeout')){
-    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.178').then(r=>r.json());
+    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.179').then(r=>r.json());
     const second=await open('gm','other-window');
     await until(()=>gm.run("table.connectedPlayers.some(p=>p.playerId==='other-window'&&!p.inLobby)"),'two hosts');
         const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";
@@ -147,6 +147,31 @@ app.whenReady().then(async () => {
   }
   const voter = await open('player','voter');
   await until(()=>player.run("table.connectedPlayers.some(p=>p.playerId==='voter')"),'recipient online');
+  if(process.argv.includes('--vault-feedback')){
+    const target=path.join(temp,'campaign','characters','vault-ui.json');
+    const save="table.saveCharacterToVault({...table.myCharacter,id:'vault-ui',vaultId:'vault-ui',name:'Cofre UI'})";
+    const shown="table.savedHeroes.some(h=>h.id==='vault-ui')";
+    const confirmed="table.lastSavedHeroFeedback?.id==='vault-ui'";
+    fs.mkdirSync(target);
+    assert.equal(await player.run(save),false);
+    await wait(160);
+    assert.equal(await player.run(shown),false);
+    assert.equal(await player.run(confirmed),false);
+    fs.rmdirSync(target);
+    assert.equal(await player.run(save),true);
+    await until(()=>player.run(shown+"&&"+confirmed),'saved with feedback');
+    fs.renameSync(target,target+'.held');
+    fs.mkdirSync(target);
+    await player.run("table.deleteSavedHero('vault-ui')");
+    await wait(160);
+    assert.equal(await player.run(shown),true);
+    fs.rmdirSync(target);fs.renameSync(target+'.held',target);
+    await player.run("table.deleteSavedHero('vault-ui')");
+    await until(()=>player.run("!"+shown),'removed after confirmation');
+    assert.equal(await player.run(save),true);
+    await until(()=>player.run(shown),'same ID saved again');
+    console.log('PASS failed save has no false confirmation, failed delete keeps entry, manual restore visible');return;
+  }
   if(process.argv.includes('--requests')){
     const vitals="table.campaign.characters.map(h=>[h.hp,h.mp,h.tempHp])";
     const initial=await gm.run(vitals);
