@@ -58,7 +58,7 @@ import { TokenPortrait } from './TokenPortrait';
 export const InitiativeBar: React.FC = () => {
   const {
     campaign,
-    role,
+    role, isConnected,
     myCharacter,
     viewedMapId,
     targetTokenId,
@@ -76,7 +76,7 @@ export const InitiativeBar: React.FC = () => {
     startCombatFromMap,
     endCombatWithSummary,
   } = useCampaignFields(
-    'campaign', 'role', 'myCharacter', 'viewedMapId', 'targetTokenId', 'setTargetTokenId',
+    'campaign', 'role', 'isConnected', 'myCharacter', 'viewedMapId', 'targetTokenId', 'setTargetTokenId',
     'setActiveCharacterId', 'updateCampaign', 'sendRoll', 'applyDamage', 'pushCombatLog',
     'triggerSlashVfx', 'startTacticalSavePrompt', 'playCharacterTheme', 'opportunityPrompt', 'opportunityQueueCount',
     'activeSavePrompt', 'fallDamagePrompt', 'counterspellPrompt', 'activeDuel', 'pendingAttackChoice', 'showTacticalAlert',
@@ -170,7 +170,11 @@ export const InitiativeBar: React.FC = () => {
     let resolvedExpiredCondIds: Array<{ charId?: string; tokenId?: string; condId: string }> = [];
 
     updateCampaign((prev) => {
-      if (!prev.combat.combatants.length) return prev;
+      if (!prev.combat.active || prev.combat.round!==combat.round ||
+          prev.combat.combatants[prev.combat.currentTurnIndex]?.id!==combat.combatants[combat.currentTurnIndex]?.id) {
+        navigationOnly=true;
+        return prev;
+      }
       if(role==='player'&&direction===1&&prev.combat.privateSuccessor){
         const combatants=[...prev.combat.combatants];
         const wrap=prev.combat.privateSuccessor==='next-round';
@@ -366,9 +370,10 @@ export const InitiativeBar: React.FC = () => {
           combatants: updatedCombatants,
         },
       };
-    });
+    }, direction);
 
-    if (navigationOnly) return;
+    // Connected rooms resolve consequences once, on the accepted server transition.
+    if (navigationOnly || isConnected) return;
     if (expiredDomainName) {
       pushCombatLog({
         category: 'system',

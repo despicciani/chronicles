@@ -385,7 +385,7 @@ export interface CampaignContextValue {
   }) => Promise<void>;
 
   // Gameplay Actions
-  updateCampaign: (updater: (prev: CampaignState) => CampaignState) => void;
+  updateCampaign: (updater: (prev: CampaignState) => CampaignState, turnStep?:1|-1) => void;
   moveTokensLive: (
     mapId: string,
     moves: Array<{ id: string; x: number; y: number }>,

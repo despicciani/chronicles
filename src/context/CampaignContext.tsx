@@ -1908,7 +1908,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   resetLocalEphemeralStateRef.current = resetLocalEphemeralState;
 
   const updateCampaign = useCallback(
-    (updater: (prev: CampaignState) => CampaignState) => {
+    (updater: (prev: CampaignState) => CampaignState, turnStep?:1|-1) => {
       if (socketRef.current && !socketRef.current.connected) { showTacticalAlertRef.current?.('Conexão interrompida. Aguarde a reconexão para alterar a mesa.'); return; }
       const prev = campaignRef.current;
       const view = resolveViewedMapId(prev, roleRef.current, prev.characters.find(c => c.ownerPlayerId === myPlayerId)?.id);
@@ -1928,7 +1928,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       campaignRef.current = next;
       setCampaign(next);
 
-      publishCampaignSnapshot(next, socketRef.current, serverUrlRef.current, fetch, prev);
+      publishCampaignSnapshot(next, socketRef.current, serverUrlRef.current, fetch, prev, turnStep);
 
       const knownIds = new Set(savedHeroesRef.current.map((h) => h.id));
       const charsToSync = next.characters.filter(

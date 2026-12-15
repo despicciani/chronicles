@@ -8,13 +8,16 @@ export function publishCampaignSnapshot(
   socket: Pick<Socket, 'connected' | 'emit'> | null,
   serverUrl: string,
   request: typeof fetch = fetch,
-  previous?: CampaignState
+  previous?: CampaignState,
+  turnStep?:1|-1
 ): void {
   if (socket?.connected) {
     if (previous) {
       const known = new Set(previous.combatLog?.map(row => row.id));
       const added = state.combatLog?.filter(row => !known.has(row.id)).map(row => row.id) ?? [];
       socket.emit('campaign:patch', state, {
+        ...(turnStep ? {turnStep:{direction:turnStep,round:previous.combat.round,
+          id:previous.combat.combatants[previous.combat.currentTurnIndex]?.id,openingId:previous.combat.openingId}} : {}),
         combatLogAdded: added,
         combatLogCleared: state.combatLog?.length === 0 && known.size ? [...known] : undefined,
         vitalityRevision: previous.vitalityRevision ?? 0,

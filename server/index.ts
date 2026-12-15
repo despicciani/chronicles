@@ -15,8 +15,9 @@ import {payBattle} from '../src/shared/battleRewards';
 import {creditImpact,reviseCredit,finalizeReport} from './battleRecord';
 import { advanceTimers } from '../src/shared/effectClock';
 import { validWave } from '../src/shared/surfaceWave';
-import { tickReceipt, type TickSource } from '../src/shared/turnTicks';
-import { surfaceSummary, type SurfaceTrigger } from '../src/shared/groundSurface';
+import { acceptsStep,firstVisit,participant,conditionChecks,rainAtTurnStart } from '../src/shared/turnResolution';
+import { turnTicks,tickReceipt, type TickSource } from '../src/shared/turnTicks';
+import { groundSurface,surfaceFormula,surfaceSummary, type SurfaceTrigger } from '../src/shared/groundSurface';
 import {heroSeat,matchingHero} from '../src/shared/heroSeat';
 import {playerInitiative,privateTurnId} from '../src/shared/initiativeVisibility';
 import {changeStage,stageView,type StageChange} from '../src/shared/spotlight';
@@ -2314,6 +2315,12 @@ io.on('connection', (socket) => {
       }
       // Never allow a stale patch from a previous campaign to overwrite or pollute the newly loaded campaign!
       if (nextState.id && nextState.id !== campaignState.id) return;
+      const beforeStep=campaignState;
+      if(base?.turnStep && (!acceptsStep(beforeStep,base,isSocketGm(socket.id),connectedPlayers.get(socket.id)?.characterId) ||
+          (nextState.travelRevision||0)!==(beforeStep.travelRevision||0))){
+        socket.emit('campaign:updated',sanitizeCampaignForSocket(campaignState,socket.id));
+        return;
+      }
       // A sheet may still be in flight when the party crosses maps. Rebase only
       // the edited fields, never restore the old token layout or paused encounter.
       const crossed = !!base && (nextState.travelRevision || 0) !== (campaignState.travelRevision || 0);
@@ -2661,7 +2668,8 @@ io.on('connection', (socket) => {
       const opened=campaignState.combat;
       const announce=opened.active&&opened.openingId&&opened.openingId!==priorCombat.openingId&&
         opened.round===1&&priorMap===campaignState.activeMapId&&(!priorCombat.active||isSocketGm(socket.id));
-      if (restoredAnyAuthoritative||announce||report||clocksChanged) {
+      if(base?.turnStep?.direction===1 && firstVisit(beforeStep,campaignState))resolveTurnEffects(beforeStep);
+      if (base?.turnStep||restoredAnyAuthoritative||announce||report||clocksChanged) {
         broadcastCampaignUpdated();
       } else {
         broadcastCampaignUpdated(socket.id);
@@ -4626,6 +4634,58 @@ io.on('connection', (socket) => {
     broadcastCampaignUpdated();
     schedulePersistState(100);
   };
+  function resolveTurnEffects(before:CampaignState){
+    const outgoing=participant(before);
+    const incoming=participant(campaignState);
+    if(before.activeDomain && !campaignState.activeDomain){
+      const entry:CombatLogEntry={id:crypto.randomUUID(),timestamp:new Date().toISOString(),category:'system',
+        actorName:'Domínio',actorKind:'system',summary:'O Domínio "'+before.activeDomain.name+'" atingiu sua duração máxima e se dissipou!'};
+      campaignState={...campaignState,combatLog:[...(campaignState.combatLog||[]).slice(-119),entry]};
+    }
+    if(incoming){
+      const {actor,tok}=incoming;
+      const old=before.combat.combatants.find(c=>c.id===actor.id);
+      const labels=advanceTimers(old?.effects||[]).ended.map(e=>e.label);
+      if(labels.length){
+        const name=isTokenNameHiddenFromPlayers(tok,campaignState)?'???':actor.name;
+        const entry:RollLogEntry={id:crypto.randomUUID(),timestamp:new Date().toLocaleTimeString('pt-BR'),
+          rollerName:'Rastreador',rollerRole:'gm',title:'Efeito Expirado (Rodada '+campaignState.combat.round+')',
+          formula:'Duração',individualRolls:[],total:0,isSecret:!!(actor.isHidden||tok.isHidden),
+          details:'Terminou: '+labels.join(', ')+'. Turno de '+name+'.'};
+        campaignState={...campaignState,rollLog:[entry,...campaignState.rollLog].slice(0,120)};
+        for(const [sid,peer] of io.sockets.sockets)if(!entry.isSecret||isSocketGm(sid))peer.emit('roll:new',entry);
+      }
+    }
+    function ticks(state:CampaignState,body:NonNullable<typeof outgoing>,phase:'start'|'end'){
+      for(const tick of turnTicks(state,body.ids,phase,state.combat.round,body.hero)){
+        const id=crypto.randomUUID();
+        applyCombatDamage({mapId:body.map.id,targetTokenId:body.tok.id,amount:tick.amount,isHeal:tick.heal,
+          damageType:tick.type,tick:tick.source,eventId:id,duelImpactId:id,suppressExecution:true});
+      }
+    }
+    if(outgoing && outgoing.actor.hp>0){
+      const checks=conditionChecks(campaignState,outgoing);
+      for(const check of checks){
+        applySaveResults(check,check.targets.filter(t=>t.type!=='character'));
+        tacticalSaveQueue.update(check,{},showSaveStrike,recordSaveResults);
+      }
+      if(checks.length)io.emit('save-prompt:updated',tacticalSaveQueue.current);
+      ticks(before,outgoing,'end');
+    }
+    // Re-read after end damage, especially when a single actor wraps the round.
+    const current=participant(campaignState);
+    if(!current || current.actor.hp<=0)return;
+    ticks(campaignState,current,'start');
+    const {map,tok}=current;
+    const surface=groundSurface(map,tok,[tok]);
+    if(surface==='fire'||surface==='acid'){
+      const id=crypto.randomUUID();
+      applyCombatDamage({mapId:map.id,targetTokenId:tok.id,amount:Math.max(1,evaluateFormula(surfaceFormula(surface,map.surfaceConfig)).total),
+        damageType:surface==='fire'?'Fogo':'Ácido',surfaceTrigger:'turn',eventId:id,duelImpactId:id});
+      if(!tok.isHidden&&!current.actor.isHidden)io.emit('vfx:slash',{tokenId:tok.id,kind:'hit'});
+    }
+    campaignState=rainAtTurnStart(campaignState,current);
+  }
   function publishTraps(prompts:TacticalSavePrompt[]){
     for(const p of prompts)tacticalSaveQueue.update(p,{},showSaveStrike,recordSaveResults);
     if(prompts.length)io.emit('save-prompt:updated',tacticalSaveQueue.current);

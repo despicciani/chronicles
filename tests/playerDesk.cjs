@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.192').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.193').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -3568,12 +3568,14 @@ app.whenReady().then(async () => {
       }
       console.log('PASS turn preview without roll, hidden next, owner and GM');
     }
-    await click('[aria-keyshortcuts=Space]');
+    if(process.argv.includes('--race')){
+      await Promise.all([gm,player].map(c=>c.run("window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space',cancelable:true}));void 0")));
+    }else await click('[aria-keyshortcuts=Space]');
     await wait(850);
     for(const c of [gm,player]){
       const rows=await c.run(ticks);
+      assert.equal(rows.length,2,JSON.stringify(rows.map(r=>r.turnEffect)));
       assert.deepEqual(await c.run("Array.from(document.querySelectorAll('.v-impact-source'),n=>n.textContent).sort()"),['Envenenado','Inspirado']);
-      assert.equal(rows.length,2);
       assert.deepEqual(rows.map(e=>e.turnEffect?.phase),['end','start']);
       assert.deepEqual(await c.run(hp),[before[0]-3,before[1]+2]);
       assert.equal(await c.run('table.campaign.characters[0].tempHp'),0);
@@ -3591,6 +3593,19 @@ app.whenReady().then(async () => {
       await until(()=>c.run("table.campaign.characters[0].hp==="+(before[0]-1)),'corrected with resistance');
       assert.equal(await c.run(ticks+".filter(e=>e.correctionOf&&e.turnEffect?.phase==='end').length"),1);
       assert.equal(await c.run("table.campaign.characters[0].tempHp"),0);
+    }
+    if(process.argv.includes('--race')){
+      const index='table.campaign.combat.currentTurnIndex';
+      const changed=await gm.run(hp);
+      await gm.run("document.querySelector('button[title=\"Turno Anterior\"]').click()");
+      await until(()=>run(index+'===0'),'previous turn');
+      await gm.run("document.querySelector('button[title*=Espaço]').click()");
+      await until(()=>run(index+'===1'),'revisited turn');
+      await wait(650);
+      for(const c of [gm,player]){
+        assert.deepEqual(await c.run(hp),changed);
+        assert.equal(await c.run(ticks+".filter(e=>!e.correctionOf).length"),2);
+      }
     }
     console.log('PASS one receipt per condition, resistance, ward, capped heal and correction on both clients');return;
   }
