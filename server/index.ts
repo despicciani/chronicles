@@ -32,7 +32,7 @@ import {takeTreasure,preserveTreasure,type TreasureReply,type TreasureChoice} fr
 import { expireTokenConditions } from '../src/shared/flight';
 import {counterspellBlock} from '../src/shared/counterspell';
 import {applyDuelEffects,decideDefense,type DefenseChoice} from '../src/shared/duelDefense';
-import {landWithFeather,fallQueueView} from '../src/shared/featherFall';
+import {landWithFeather,fallQueueView,fallTarget,fallDice,fallRoll} from '../src/shared/featherFall';
 import { npcMana, npcManaError } from '../src/shared/npcMana';
 import {criticalMultiplier,criticalThreshold} from '../src/shared/criticalDice';
 import { duelParticipantsChanged, duelUnavailable } from '../src/shared/duelAvailability';
@@ -146,7 +146,12 @@ function broadcastFalls(){
   const master=fallQueueView(falls,true),player=fallQueueView(falls,false);
   for(const [id,peer] of io.sockets.sockets)peer.emit('fall:prompt',isSocketGm(id)?master:player);
 }
-let fallClaim: string | undefined;
+const recentFalls=new Set<string>();
+function pruneFalls(){
+  const length=falls.length;
+  for(let i=length-1;i>=0;i--)if(!fallTarget(campaignState,falls[i]))falls.splice(i,1);
+  if(falls.length!==length)broadcastFalls();
+}
 let opportunityQueue: OpportunityAttackPrompt[] = [];
 let spellOwner = '';
 const paidSpellEffects = new Map<string,{owner:string; effect:NonNullable<CounterspellPrompt['paidEffect']>}>();
@@ -438,6 +443,7 @@ function showSaveStrike(_entry:CombatLogEntry,prompt:TacticalSavePrompt){
 }
 
 function broadcastCampaignUpdated(excludeSocketId?: string): void {
+  if(falls.length)pruneFalls();
   if(tacticalSaveQueue.current && tacticalSaveQueue.reconcile(campaignState,(prompt,removed)=>{
     for(const tokenId of removed)pendingSaveClaims.delete(prompt.id+'/'+tokenId);
     const row=saveHistoryEntry(prompt);
@@ -526,7 +532,7 @@ function broadcastEphemeralReset(): void {
   pendingSaveClaims.clear();
   paidSpellEffects.clear();
   falls.length = 0;
-  fallClaim = undefined;
+  recentFalls.clear();
   appliedDuelImpacts.clear();
   recentDamageAuthority.clear();
   recentMoveAuthority.clear();
@@ -4281,29 +4287,46 @@ io.on('connection', (socket) => {
 
   socket.on('fall:claim', (id: string, casterId: string | null, reply: (ok: boolean) => void) => {
     if (typeof reply !== 'function') return;
-    const prompt = falls[0];
-    const hero = connectedPlayers.get(socket.id)?.characterId;
-    if (!prompt || prompt.id !== id || fallClaim || (!isSocketGm(socket.id) && (!hero || hero !== (casterId || prompt.characterId))) ||
-        (casterId && !prompt.featherCasters?.some(c => c.id === casterId))) return reply(false);
-    if (casterId) {
+    pruneFalls();
+    const prompt=falls[0];
+    const member=connectedPlayers.get(socket.id);
+    const gm=isSocketGm(socket.id);
+    if(!prompt || prompt.id!==id || !member || member.inLobby ||
+       (!gm && (!member.characterId || member.characterId!==(casterId||prompt.characterId))))return reply(false);
+    if(casterId){
       const next=landWithFeather(campaignState,prompt,casterId);
       if(next===campaignState)return reply(false);
       campaignState=next;
       falls.shift();
       broadcastCampaignUpdated();
-      broadcastFalls();
       schedulePersistState(450);
-      return reply(true);
+    }else{
+      // Resolve before acknowledging. A dropped socket cannot leave a reserved
+      // fall, emit a second die or send damage to a replacement token.
+      const roll:RollLogEntry={...fallRoll(campaignState,prompt,gm?'gm':'player'),
+        rollerPlayerId:member.playerId,id:'roll-'+id,timestamp:new Date().toLocaleTimeString('pt-BR')};
+      const prone=campaignState.compendium.conditions.some(c=>c.id==='cond-caido');
+      applyCombatDamage({mapId:prompt.mapId,targetTokenId:prompt.tokenId,amount:roll.total,
+        damageType:roll.damageType,applyConditionId:prone?'cond-caido':undefined,
+        eventId:id,duelImpactId:id},undefined,roll);
+      if(!appliedDuelImpacts.has(id))return reply(false);
+      if(falls[0]?.id===id)falls.shift();
+      io.emit('roll:new',roll);
     }
-    fallClaim = socket.id;
+    broadcastFalls();
     reply(true);
   });
   socket.on('fall:prompt', (prompt: FallDamagePrompt | null, previousId?: string) => {
-    if (prompt && !falls.some(p => p.id === prompt.id)) falls.push(prompt);
-    else if (!prompt && previousId && falls[0]?.id === previousId && (fallClaim === socket.id || (!fallClaim && isSocketGm(socket.id)))) {
-      falls.shift();
-      fallClaim = undefined;
-    }
+    if(!isSocketGm(socket.id))return;
+    if(prompt){
+      const diceCount=fallDice(prompt.heightMeters);
+      const target=fallTarget(campaignState,prompt);
+      if(!target||!diceCount||!prompt.id||recentFalls.has(prompt.id)||falls.some(p=>p.id===prompt.id))return;
+      recentFalls.add(prompt.id);
+      if(recentFalls.size>512)recentFalls.delete(recentFalls.values().next().value!);
+      falls.push({...prompt,diceCount,characterId:target.type==='character'?target.referenceId:undefined,
+        originalTarget:{type:target.type,referenceId:target.referenceId}});
+    }else if(previousId && falls[0]?.id===previousId)falls.shift();
     broadcastFalls();
   });
 
@@ -5055,7 +5078,7 @@ io.on('connection', (socket) => {
     }
     if (duelClaimed === socket.id) clearRollClaim();
     if (counterspellClaimed === socket.id) counterspellClaimed = false;
-    if (fallClaim === socket.id) fallClaim = undefined;
+
     for (const [key, owner] of pendingSaveClaims) if (owner === socket.id) pendingSaveClaims.delete(key);
     const leaving = connectedPlayers.get(socket.id);
     const wasGmHost = gmHostSocketIds.delete(socket.id);

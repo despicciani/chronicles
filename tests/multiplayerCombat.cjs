@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.189').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.190').then(r=>r.ok).catch(()=>false),'server');
   const networkProbe = process.argv.includes('--directory') ? `
     import {TopHeader} from './src/components/TopHeader';
     import {PromptDialogHost} from './src/components/PromptDialog';
@@ -56,6 +56,17 @@ app.whenReady().then(async () => {
     const run=code=>w.webContents.executeJavaScript(code).catch(error=>{throw new Error(code,{cause:error});});
     await run("localStorage.setItem('rpg_role',"+JSON.stringify(role)+"); localStorage.setItem('rpg_player_id',"+JSON.stringify(id)+")");
     if(remembered)await run("localStorage.setItem('rpg_server_url',"+JSON.stringify(remembered)+")");
+    if(process.argv.includes('--drop-fall') && role==='player')await run(`window.WebSocket=class extends WebSocket {
+      send(data){
+        if(typeof data==='string' && data.includes('fall:claim')){
+          super.send(data);
+          this.close();
+          window.fallSocketClosed=this.readyState>=2;
+          return;
+        }
+        super.send(data);
+      }
+    };void 0`);
     if(process.argv.includes('--late-focus') && role==='player')await run(`window.WebSocket=class extends WebSocket {
       send(data){
         if(window.delayFocus && typeof data==='string' && data.includes('save-prompt:update')){
@@ -239,6 +250,56 @@ app.whenReady().then(async () => {
       assert.equal(await guest.run('table.myCharacter.id'),await gm.run('table.campaign.characters[0].id'));
       console.log('PASS stale address ignored, slow join cancelled, same hero on both returns');
     } finally {stale.closeAllConnections();stale.close();}
+    return;
+  }
+  if(process.argv.includes('--fall-change')){
+    const pair=[gm,player];
+    const both=(expr,label)=>Promise.all(pair.map(c=>until(()=>c.run(expr),label)));
+    const vitals="table.campaign.characters.map(h=>h.hp)";
+    const hp=await gm.run(vitals);
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>({...t,elevationMeters:3}))}))}))");
+    await both("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[0].elevationMeters===3",'elevated');
+    await gm.run("table.triggerFallDamageCheck('t0');table.triggerFallDamageCheck('t1')");
+    await both("table.fallDamagePrompt?.queueCount===2",'two falls');
+    const id=await gm.run("table.fallDamagePrompt.id");
+    await Promise.all(pair.map(c=>c.run("table.rollFallDamageNow()")));
+    await both("!!table.pendingManualRoll?.fallId",'manual roll');
+    if(process.argv.includes('--drop-fall')){
+      await player.run("table.executeManualRoll('normal');void 0");
+      await until(()=>gm.run("table.fallDamagePrompt?.tokenId==='t1'"),'server finished after disconnect');
+      assert.equal(await player.run('window.fallSocketClosed'),true);
+      player.w.destroy();
+      await wait(300);
+      player=await open('player');
+      await until(()=>player.run("table.fallDamagePrompt?.tokenId==='t1' && !!table.myCharacter"),'reconnected at second fall');
+      for(const c of [gm,player]){
+        const rolls=await c.run("table.campaign.rollLog.filter(r=>r.title?.startsWith('Dano de Queda')).map(r=>r.total)");
+        assert.equal(rolls.length,1);
+        assert.equal(await c.run("table.campaign.characters[0].hp"),hp[0]-rolls[0]);
+      }
+      console.log('PASS connection lost immediately after roll, exact HP restored, no repeated fall');
+      return;
+    }
+    if(process.argv.includes('--fall-race')){
+      await Promise.all(pair.map(c=>c.run("table.executeManualRoll('normal');void 0")));
+      await both("table.fallDamagePrompt?.tokenId==='t1' && !table.pendingManualRoll",'second after roll');
+      await wait(200);
+      for(const c of pair){
+        const result=await c.run("table.campaign.rollLog.filter(r=>r.title?.startsWith('Dano de Queda')).map(r=>r.total)");
+        assert.equal(result.length,1);
+        assert.ok(result[0]>=1 && result[0]<=6);
+        assert.equal(await c.run("table.campaign.characters[0].hp"),hp[0]-result[0]);
+        assert.equal(await c.run("table.campaign.combatLog.filter(e=>e.category==='damage' && e.eventId==="+JSON.stringify(id)+").length"),1);
+      }
+      console.log('PASS simultaneous fall rolls spend one die, one HP change, one receipt');
+      return;
+    }
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t0'?{...t,referenceId:c.characters[1].id,name:'Substituto'}:t)}))}))");
+    await both("table.fallDamagePrompt?.tokenId==='t1' && table.fallDamagePrompt.queueCount===1 && !table.pendingManualRoll",'replacement advances queue');
+    await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.filter(t=>t.id!=='t1')}))}))");
+    await both("!table.fallDamagePrompt",'last removed');
+    for(const c of pair)assert.deepEqual(await c.run(vitals),hp);
+    console.log('PASS replacement clears open fall dice, removal releases queue, HP unchanged');
     return;
   }
   if(process.argv.includes('--focus-change')){
@@ -556,7 +617,7 @@ app.whenReady().then(async () => {
     console.log('PASS invalid import and failed reset preserve duel on both clients, copy loads, ownership and movement survive');return;
   }
   if(process.argv.includes('--room-close')||process.argv.includes('--room-timeout')){
-    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.189').then(r=>r.json());
+    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.190').then(r=>r.json());
     const second=await open('gm','other-window');
     await until(()=>gm.run("table.connectedPlayers.some(p=>p.playerId==='other-window'&&!p.inLobby)"),'two hosts');
         const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";

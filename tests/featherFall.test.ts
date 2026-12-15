@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {campaignFixture,tokenFixture} from './fixtures';
-import {featherChoice,landWithFeather,fallQueueView,featherOptions} from '../src/shared/featherFall';
+import {fallTarget,fallDice,fallRoll,featherChoice,landWithFeather,fallQueueView,featherOptions} from '../src/shared/featherFall';
 import type {FallDamagePrompt} from '../src/shared/types';
 
 function setup(){
@@ -17,6 +17,37 @@ function setup(){
     characterId:hero.id,diceCount:8,canFeatherFall:true,featherCasters:[hero,ally].map(({id,name})=>({id,name}))};
   return {c,m,p,hero,ally};
 }
+test('trocar a criatura de uma miniatura invalida a queda e preserva os recursos do aliado',()=>{
+  const {c,m,p,ally}=setup();
+  p.heightMeters=6;
+  p.diceCount=2;
+  const t=m.tokens[0];
+  p.originalTarget={type:t.type,referenceId:t.referenceId};
+  t.x+=1;
+  assert.equal(fallTarget(c,p),t);
+  assert.ok(featherChoice(c,p,ally.id));
+  t.referenceId=ally.id;
+  assert.equal(fallTarget(c,p),undefined);
+  assert.equal(landWithFeather(c,p,ally.id),c);
+  const npc={...p,characterId:undefined,originalTarget:{type:'npc' as const,referenceId:'npc-a'}};
+  t.type='npc';
+  t.referenceId='npc-a';
+  assert.equal(fallTarget(c,npc),t);
+  t.referenceId='npc-b';
+  assert.equal(fallTarget(c,npc),undefined);
+  assert.equal(fallTarget(c,{...npc,mapId:'another'}),undefined);
+});
+
+test('queda calcula os dados pela altura original e limita o total a vinte dados',()=>{
+  const {c,p}=setup();
+  assert.deepEqual([NaN,-1,0,2.9,3,5.9,6,60,120].map(fallDice),[0,0,0,0,1,1,2,20,20]);
+  const roll=fallRoll(c,{...p,heightMeters:9,diceCount:8},'gm');
+  assert.equal(roll.rolledDice?.length,3);
+  assert.equal(roll.total,roll.rolledDice?.reduce((sum,d)=>sum+d.value,0));
+  assert.equal(roll.damageTotal,roll.total);
+  assert.equal(roll.applied,true);
+});
+
 test('Queda Suave acompanha o próprio herói acima de 18 m e mede aliados em três dimensões',()=>{
   const {c,m,p,hero,ally}=setup();
   assert.ok(featherChoice(c,p,hero.id));

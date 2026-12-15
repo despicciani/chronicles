@@ -1,11 +1,12 @@
-import {featherChoice,featherOptions,landWithFeather,fallQueueView} from '../../../shared/featherFall';
+import {eventId} from '../../../utils/eventId';
+import {fallTarget,fallDice,fallRoll,featherChoice,featherOptions,landWithFeather,fallQueueView} from '../../../shared/featherFall';
 import { hasFlight } from '../../../shared/flight';
 import { useCallback, useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import {
-  buildPreviewDiceForFormula, evaluateFormula,
+  buildPreviewDiceForFormula,
 } from '../../../shared/rulesEngine';
-import type { CampaignState, DiceSkin, FallDamagePrompt, UserRole } from '../../../shared/types';
+import type { CampaignState, FallDamagePrompt, UserRole } from '../../../shared/types';
 import { soundEngine } from '../../../utils/soundEngine';
 import type { CombatActions, CombatSession, FlyingTokenSnapshot } from './types';
 
@@ -54,7 +55,11 @@ export function useFallDamage({
     const socket = socketRef.current;
     if (!socket) return Promise.resolve(fallDamagePromptRef.current?.id === id);
     if (!socket.connected) return Promise.resolve(false);
-    return new Promise<boolean>(resolve => socket.emit('fall:claim', id, casterId, resolve));
+    return new Promise<boolean>(resolve => socket.timeout(8000).emit('fall:claim',id,casterId,
+      (error:Error|null,accepted:boolean)=>{
+        if(error && fallDamagePromptRef.current?.id===id)showTacticalAlert('Queda sem confirmação. Confira a conexão e o painel de queda.');
+        resolve(!error && accepted);
+      }));
   };
   const setTokenElevation = useCallback(
     (mapId: string, tokenId: string, nextElevationMeters: number) => {
@@ -103,7 +108,7 @@ export function useFallDamage({
       }));
 
       // D&D 5e: 1d6 bludgeoning per 3m (10 ft), max 20d6
-      const diceCount = Math.min(20, Math.floor(heightMeters / 3));
+      const diceCount = fallDice(heightMeters);
       if (diceCount <= 0) {
         pushCombatLog({
           category: 'system',
@@ -119,7 +124,8 @@ export function useFallDamage({
       const featherCasters=options.map(({hero})=>({id:hero.id,name:hero.name}));
 
       emitFallDamagePrompt({
-        id: `fall-${tok.id}-${Date.now()}`,
+        id: eventId('fall'),
+        originalTarget:{type:tok.type,referenceId:tok.referenceId},
         mapId: targetMap.id,
         tokenId: tok.id,
         characterId: tok.type === 'character' ? tok.referenceId : undefined,
@@ -137,7 +143,7 @@ export function useFallDamage({
 
   const rollFallDamageNow = useCallback(() => {
     const prompt = fallDamagePromptRef.current;
-    if (!prompt || !campaignRef.current.maps.some(m=>m.id===prompt.mapId&&m.tokens.some(t=>t.id===prompt.tokenId))) return;
+    if (!prompt || !fallTarget(campaignRef.current,prompt)) return;
     const formula = String(prompt.diceCount)+'d6';
     const prone=campaignRef.current.compendium.conditions.some(c=>c.id==='cond-caido');
     const char = prompt.characterId
@@ -152,39 +158,24 @@ export function useFallDamage({
       previewDice: buildPreviewDiceForFormula(formula, 'normal'),
       rollerName: prompt.name,
       rollerColor: prompt.color,
-      diceSkin: (char?.diceSkin || 'crimson') as DiceSkin,
+      diceSkin: char?.diceSkin || 'blood',
       allowAdvantageToggle: false,
       advantageMode: 'normal',
       onExecute: async () => {
+        const remote=!!socketRef.current;
         if (!await claimFall(prompt.id)) return;
-        const res = evaluateFormula(formula);
-        const dmg = Math.max(1, res.total);
-        const proneCondId = campaignRef.current.compendium.conditions.some(
-          (c) => c.id === 'cond-caido'
-        )
-          ? 'cond-caido'
-          : undefined;
-        applyDamage(prompt.tokenId, dmg, false, undefined, 'Contusão', proneCondId, undefined, false, { mapId:prompt.mapId,eventId: prompt.id, duelImpactId: prompt.id });
-        triggerSlashVfx(prompt.tokenId, 'hit');
+        if(remote){
+          soundEngine.playSfxPreset('dice');
+        }else{
+          if(fallDamagePromptRef.current?.id!==prompt.id || !fallTarget(campaignRef.current,prompt))return;
+          const roll=fallRoll(campaignRef.current,prompt,roleRef.current);
+          applyDamage(prompt.tokenId,roll.total,false,undefined,'Contusão',prone?'cond-caido':undefined,
+            undefined,false,{mapId:prompt.mapId,eventId:prompt.id,duelImpactId:prompt.id});
+          sendRoll(roll);
+          emitFallDamagePrompt(null,prompt.id);
+        }
+        triggerSlashVfx(prompt.tokenId,'hit');
         soundEngine.playSfxPreset('impact');
-        sendRoll({
-          rollerName: prompt.name,
-          rollerRole: roleRef.current,
-          rollerColor: prompt.color,
-          diceSkin: (char?.diceSkin || 'crimson') as DiceSkin,
-          title: `Dano de Queda (${prompt.heightMeters}m)`,
-          formula: res.resolvedFormula,
-          individualRolls: res.individualRolls,
-          rolledDice: res.rolledDice,
-          total: dmg,
-          damageTotal: dmg, applied: true,
-          damageType: 'Contusão',
-          targetName: prompt.name,
-          targetTokenId: prompt.tokenId,
-          isSecret: false,
-          details: `Queda de ${prompt.heightMeters}m: ${dmg} de Contusão${proneCondId?' e aterrissou Caído':''}.`,
-        });
-        emitFallDamagePrompt(null, prompt.id);
       },
     });
   }, [applyDamage, campaignRef, emitFallDamagePrompt, fallDamagePromptRef, openManualRoll, roleRef, sendRoll, triggerSlashVfx]);
@@ -212,9 +203,19 @@ export function useFallDamage({
     emitFallDamagePrompt(null);
   }, [emitFallDamagePrompt]);
 
+  useEffect(()=>{
+    if(socketRef.current || !localQueue.current.length)return;
+    const kept=localQueue.current.filter(p=>fallTarget(campaign,p));
+    if(kept.length===localQueue.current.length)return;
+    localQueue.current=kept;
+    const next=fallQueueView(kept,roleRef.current==='gm');
+    fallDamagePromptRef.current=next;
+    setFallDamagePrompt(next);
+  },[campaign.maps,fallDamagePromptRef,roleRef,setFallDamagePrompt,socketRef]);
+
   // Watch for elevated tokens losing flight or dropping to 0 HP.
   useEffect(() => {
-    const canHostCheck = role === 'gm' || !isConnected;
+    const canHostCheck = socketRef.current ? isConnected && role==='gm' : true;
     const prevMap = prevFlyingTokensRef.current;
     const nextSnapshot: FlyingTokenSnapshot = new Map();
 
@@ -229,7 +230,7 @@ export function useFallDamage({
         const elevation = tok.elevationMeters || 0;
         const hp = linkedChar ? linkedChar.hp : tok.hp;
 
-        const key = JSON.stringify([m.id, tok.id]);
+        const key = JSON.stringify([m.id, tok.id, tok.type, tok.referenceId]);
         const prevEntry = prevMap.get(key);
         if (canHostCheck && prevEntry && elevation > 0) {
           const lostFlight = prevEntry.flying && !isFlying;
@@ -239,6 +240,8 @@ export function useFallDamage({
             scheduleTableAction(() => {
               const latest = prevFlyingTokensRef.current.get(key);
               if (!latest || (latest.flying && latest.hp > 0)) return;
+              const current=campaignRef.current.maps.find(map=>map.id===m.id)?.tokens.find(t=>t.id===tok.id);
+              if(current?.type!==tok.type || current.referenceId!==tok.referenceId)return;
               triggerFallDamageCheck(tok.id, m.id, reason);
             }, 60);
           }
@@ -248,7 +251,7 @@ export function useFallDamage({
     }
     prevFlyingTokensRef.current = nextSnapshot;
   }, [campaign.characters, campaign.compendium.conditions, campaign.maps, fallDamagePromptRef,
-    isConnected, prevFlyingTokensRef, role, scheduleTableAction, triggerFallDamageCheck]);
+    isConnected, prevFlyingTokensRef, role, scheduleTableAction, triggerFallDamageCheck, socketRef, campaignRef]);
 
   return {
     setTokenElevation,

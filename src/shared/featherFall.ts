@@ -1,14 +1,38 @@
 import {checkAbilityUsesRemaining,checkCharacterResource,deductCharacterResource,decrementAbilityUse} from './abilityResources';
-import {areTokensAllied,getToken3DDistance,isTokenIncapacitated} from './rulesEngine';
-import type {CampaignState,CombatLogEntry,CombatState,FallDamagePrompt} from './types';
+import {evaluateFormula,areTokensAllied,getToken3DDistance,isTokenIncapacitated} from './rulesEngine';
+import type {CampaignState,CombatLogEntry,CombatState,FallDamagePrompt,RollLogEntry,UserRole} from './types';
 
-type Fall=Pick<FallDamagePrompt,'mapId'|'tokenId'|'heightMeters'>;
+type Fall=Pick<FallDamagePrompt,'mapId'|'tokenId'|'heightMeters'|'originalTarget'|'characterId'>;
+
+export function fallTarget(c:CampaignState,p:Fall){
+  const t=c.maps.find(m=>m.id===p.mapId)?.tokens.find(t=>t.id===p.tokenId);
+  if(!t || (p.characterId && (t.type!=='character'||t.referenceId!==p.characterId)))return;
+  if(p.originalTarget && (p.originalTarget.type!==t.type || p.originalTarget.referenceId!==t.referenceId))return;
+  return t;
+}
+
+export function fallDice(height:number){
+  return Number.isFinite(height)?Math.min(20,Math.max(0,Math.floor(height/3))):0;
+}
+
+export function fallRoll(c:CampaignState,p:FallDamagePrompt,role:UserRole):Omit<RollLogEntry,'id'|'timestamp'>{
+  const res=evaluateFormula(fallDice(p.heightMeters)+'d6');
+  const prone=c.compendium.conditions.some(cond=>cond.id==='cond-caido');
+  return {
+    rollerName:p.name,rollerRole:role,rollerColor:p.color,
+    diceSkin:c.characters.find(h=>h.id===p.characterId)?.diceSkin||'blood',
+    title:'Dano de Queda ('+p.heightMeters+'m)',formula:res.resolvedFormula,
+    individualRolls:res.individualRolls,rolledDice:res.rolledDice,total:res.total,
+    damageTotal:res.total,applied:true,damageType:'Contusão',targetName:p.name,targetTokenId:p.tokenId,
+    isSecret:false,details:'Queda de '+p.heightMeters+'m: '+res.total+' de Contusão'+(prone?' e aterrissou Caído':'')+'.'
+  };
+}
 
 // The map already displays the landing position while the reaction is pending.
 // Use the original altitude for both ends when the falling hero is the caster.
 export function featherOptions(c:CampaignState,p:Fall){
   const map=c.maps.find(m=>m.id===p.mapId);
-  const target=map?.tokens.find(t=>t.id===p.tokenId);
+  const target=fallTarget(c,p);
   if(!map||!target)return [];
   const airborne={...target,elevationMeters:p.heightMeters};
   const combat=map.id===c.activeMapId?c.combat:c.pausedMapCombats?.[map.id];

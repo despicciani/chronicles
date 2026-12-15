@@ -1410,6 +1410,7 @@ export interface SkillCheckRequest {
 }
 
 export interface FallDamagePrompt {
+  originalTarget?:Pick<MapToken,'type'|'referenceId'>;
   upcoming?:{name:string;heightMeters:number;diceCount:number}[];
   queueCount?:number;
   id: string;
