@@ -1176,7 +1176,7 @@ const io = new Server(server, {
 });
 
 // Health & Network Info
-app.get('/api/health', (_req, res) => {
+app.get('/api/health', (req, res) => {
   res.json({
     version: TABLE_VERSION,
     ok: true,
@@ -1185,6 +1185,7 @@ app.get('/api/health', (_req, res) => {
     clients: io.engine.clientsCount,
     port: PORT,
     pid: process.pid,
+    ...(isLoopbackRequest(req)?{roomOpen:gmRoomOpen,instance:process.env.CHRONICLES_INSTANCE}:{}),
     distDir: DIST_DIR,
     addresses: getLocalNetworkAddresses(),
   });
@@ -1196,7 +1197,9 @@ app.post('/api/internal-shutdown', async (req, res) => {
     res.sendStatus(403);
     return;
   }
-  if(closing){res.sendStatus(409);return;}
+  const expected=req.headers['x-chronicles-pid'];
+  const active=()=>req.headers['x-chronicles-idle']==='1'&&(gmRoomOpen||io.engine.clientsCount>0);
+  if(closing||(expected!==undefined&&expected!==String(process.pid))||active()){res.sendStatus(409);return;}
   closing=true;
   try {
     // A player may finish a turn while the first disk write is in flight.
@@ -1212,6 +1215,7 @@ app.post('/api/internal-shutdown', async (req, res) => {
       if(res.destroyed)return;
       if(pending!==saveQueue||debouncedPersistTimer||apiWrites)continue;
       if(lastSaveFailed)throw Error('Gravação pendente');
+      if(active()){res.sendStatus(409);return;}
       sealed=true;
       break;
     }
@@ -4894,7 +4898,7 @@ server.on('error', (err: NodeJS.ErrnoException) => {
   if (err.code === 'EADDRINUSE') {
     console.error(`[SERVER] Porta ${PORT} já está em uso.`);
   }
-  process.exit(1);
+  process.exit(err.code==='EADDRINUSE'?3:1);
 });
 
 ensureDataLoaded().then(() => {
@@ -4902,4 +4906,7 @@ ensureDataLoaded().then(() => {
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`[SERVER] Crônicas d20 rodando em http://localhost:${PORT}`);
   });
+}).catch(error=>{
+  console.error('[SERVER] Falha ao carregar os dados da mesa:',error);
+  process.exit(2);
 });
