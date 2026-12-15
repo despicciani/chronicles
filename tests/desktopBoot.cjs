@@ -20,11 +20,11 @@ async function run(){
   await new Promise(resolve=>socket.close(resolve));
   try{
     await fs.writeFile(path.join(dir,'package.json'),JSON.stringify({name:'vigilia-boot-test',version,main:'boot.cjs'}));
-    for(const file of ['backend.cjs','main.cjs','close-session.cjs','legacy-library.cjs','legacy-preload.cjs']){
+    for(const file of ['backend.cjs','main.cjs','close-session.cjs','legacy-library.cjs','legacy-preload.cjs','legacy-notes.cjs']){
       let source=asar.extractFile(pkg,'electron/'+file).toString();
       if(file==='main.cjs'){
-        assert.match(source,/const SERVER_PORT = 31371;/);
-        source=source.replace('const SERVER_PORT = 31371;','const SERVER_PORT = '+port+';')
+        assert.match(source,/const SERVER_PORT = 3001;/);
+        source=source.replace('const SERVER_PORT = 3001;','const SERVER_PORT = '+port+';')
           .replace('show: true','show: false').replace('mainWindow.show();','').replace('mainWindow.focus();','');
       }
       await fs.writeFile(path.join(dir,file),source);
@@ -63,7 +63,7 @@ async function run(){
     const [code]=await once(child,'close');
     assert.equal(code,0);
     assert.equal(await fs.readFile(path.join(dir,'opened.txt'),'utf8'),'http://localhost:'+port+'/');
-    const data=path.join(dir,'Chronicles Vigilia','data');
+    const data=path.join(dir,'Chronicles','data');
     const id=(await fs.readFile(path.join(data,'active-campaign.txt'),'utf8')).trim();
     const campaign=JSON.parse(await fs.readFile(path.join(data,'campaigns',id+'.json'),'utf8'));
     assert.equal(campaign.id,id);

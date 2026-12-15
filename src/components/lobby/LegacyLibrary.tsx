@@ -8,6 +8,7 @@ type Index={list:Entry[];invalid:number};
 declare global {
   interface Window {
     legacyLibrary?:{
+      notes?:()=>Promise<{key:string;data:string}[]|{error:string}>;
       list:()=>Promise<Index|{error:string}>;
       copy:(key:string)=>Promise<{id:string}|{error:string}>;
     }
@@ -27,7 +28,7 @@ export function LegacyLibrary({refresh,open}:{refresh:()=>Promise<unknown>;open:
       const result=await window.legacyLibrary!.list();
       if('error' in result)setError(result.error);
       else setIndex(result);
-    }catch{setError('Não foi possível consultar a biblioteca principal.')}
+    }catch{setError('Não foi possível consultar a biblioteca da Vigília.')}
     finally{setBusy('')}
   }
   useEffect(()=>{void read()},[]);
@@ -45,10 +46,10 @@ export function LegacyLibrary({refresh,open}:{refresh:()=>Promise<unknown>;open:
   }
   return <OrnateFrame className="legacy-shelf rpg-glass-panel">
     <header>
-      <div><small>Arquivo local</small><h2>Mesas do Chronicles</h2></div>
+      <div><small>Arquivo local</small><h2>Mesas da Vigília</h2></div>
       <button type="button" onClick={read} disabled={!!busy}><RefreshCw/>Atualizar</button>
     </header>
-    <p>Escolha uma campanha da edição principal deste computador. A cópia terá progresso próprio na Vigília.</p>
+    <p>Escolha uma campanha da Vigília neste computador. Você poderá continuar a cópia no Chronicles sem alterar a original.</p>
     {error&&<p role="alert">{error}</p>}
     {busy==='read'&&<p role="status">Procurando campanhas…</p>}
     {index?.invalid? <p role="status">{count(index.invalid,'arquivo ilegível','arquivos ilegíveis')} na pasta de origem.</p>:null}
@@ -62,7 +63,7 @@ export function LegacyLibrary({refresh,open}:{refresh:()=>Promise<unknown>;open:
         <span><Image/>{count(entry.files,'arquivo de mídia','arquivos de mídia')}</span>
       </div>
       {entry.missing>0&&<p className="legacy-warning">{count(entry.missing,'arquivo ausente','arquivos ausentes')}. A cópia ficará sem essa mídia.</p>}
-      {entry.copied?<footer><span role="status"><Check/>Cópia na Vigília</span>
+      {entry.copied?<footer><span role="status"><Check/>Cópia no Chronicles</span>
         <button className="rpg-btn-primary" type="button" disabled={!!busy} onClick={()=>bring(entry)}><BookOpen/>Abrir cópia</button></footer>
         :selected===entry.key?<section>
           <p>“{entry.name} · Cópia” terá fichas próprias no cofre. Ao entrar, os jogadores precisam escolher os heróis de novo. A mesa original fica intacta.</p>

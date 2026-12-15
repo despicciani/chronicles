@@ -16,8 +16,8 @@ async function directory(parent, name, create = false) {
 }
 
 function library(appData){
-  const source=()=>directory(appData,'Chronicles').then(root=>root&&directory(root,'data'));
-  const destination=async()=>directory(await directory(appData,'Chronicles Vigilia',true),'data',true);
+  const source=()=>directory(appData,'Chronicles Vigilia').then(root=>root&&directory(root,'data'));
+  const destination=async()=>directory(await directory(appData,'Chronicles',true),'data',true);
   const hash=raw=>createHash('sha256').update(raw).digest('hex').slice(0,32);
   const idFor=key=>'legacy-'+key;
   // Keys identify the exact reviewed snapshot. Never accept a renderer-supplied path.
@@ -121,7 +121,9 @@ function library(appData){
 
 function installLibrary(ipcMain,win,origin,appData){
   const archive=library(appData);
-  for(const method of ['list','copy']){
+  let snapshot;
+  archive.notes=()=>snapshot??=(require('./legacy-notes.cjs').readVigilNotes(appData));
+  for(const method of ['list','copy','notes']){
     const channel='chronicles:legacy-'+method;
     ipcMain.handle(channel,async(event,key)=>{
       if(event.sender!==win.webContents || event.senderFrame!==win.webContents.mainFrame ||

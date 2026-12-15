@@ -1,6 +1,9 @@
-# Chronicles · Vigília
+# Chronicles v4.0.0
 
-Abra o Chronicles.exe desta pasta. Para voltar à v3.3.4, feche a Vigília e abra o executável original. A edição experimental guarda os dados em `%APPDATA%\Chronicles Vigilia` e usa as portas 31371 e 31372. Todos na mesa precisam da mesma edição. Os dados de uma edição não são sincronizados com a outra.
+O executável principal usa a biblioteca do Chronicles e as portas 3001 e 3002.
+Para trazer uma campanha experimental, abra **Mestrar → Trazer da Vigília**.
+Consulte as notas locais de ambos os perfis em **Anotações antigas**.
+As seções de versões anteriores descrevem o histórico da edição experimental.
 
 ## Primeiros cinco minutos
 

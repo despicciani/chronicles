@@ -12,21 +12,21 @@ function launch(file,args,options){
 }
 const path = require('node:path');
 
-const SERVER_PORT = 31371;
+const SERVER_PORT = 3001;
 const ROOT_DIR = path.resolve(__dirname, '..');
 
 let mainWindow = null;
 let serverProc = null;
 
-app.setName('Chronicles Vigilia');
-const profile = path.join(app.getPath('appData'), 'Chronicles Vigilia');
+app.setName('Chronicles');
+const profile = path.join(app.getPath('appData'), 'Chronicles');
 let profileReady = false;
 try {
   fs.mkdirSync(profile, { recursive: true });
   app.setPath('userData', profile);
   profileReady = true;
 } catch (error) {
-  dialog.showErrorBox('Chronicles — Pasta indisponível','Confira o acesso à pasta da Vigília e o espaço livre em disco.\n\n'+profile);
+  dialog.showErrorBox('Chronicles — Pasta indisponível','Confira o acesso à pasta do Chronicles e o espaço livre em disco.\n\n'+profile);
 }
 const gotLock = profileReady && app.requestSingleInstanceLock();
 if (!gotLock) {
@@ -43,17 +43,17 @@ if (!gotLock) {
 
 function startupError(reason, code) {
   const message = reason==='active'
-    ? 'Outra mesa da Vigília ainda está aberta. Feche a sessão anterior antes de iniciar outra versão.'
+    ? 'Outra mesa do Chronicles ainda está aberta. Feche a sessão anterior antes de iniciar outra versão.'
     : reason==='occupied'||code===3
-    ? 'A porta 31371 está ocupada. Confira se outra janela da Vigília está aberta e tente de novo.'
+    ? 'A porta 3001 está ocupada. Confira se outra janela do Chronicles está aberta e tente de novo.'
     : reason==='timeout'
-    ? 'A porta 31371 não respondeu a tempo. Aguarde o encerramento da sessão anterior e tente de novo.'
+    ? 'A porta 3001 não respondeu a tempo. Aguarde o encerramento da sessão anterior e tente de novo.'
     : reason==='save'
     ? 'A sessão anterior ainda não confirmou o encerramento. Confira a gravação da mesa e o espaço em disco.'
     : code===2
     ? 'Não foi possível abrir os dados da mesa. Confira o espaço livre e o acesso à pasta de dados.'
-    : 'O servidor local não iniciou. Confira os arquivos da Vigília e o espaço livre em disco.';
-  dialog.showErrorBox('Chronicles — Não foi possível abrir a mesa',message+'\n\nPasta da Vigília\n'+app.getPath('userData'));
+    : 'O servidor local não iniciou. Confira os arquivos do Chronicles e o espaço livre em disco.';
+  dialog.showErrorBox('Chronicles — Não foi possível abrir a mesa',message+'\n\nPasta do Chronicles\n'+app.getPath('userData'));
   return false;
 }
 

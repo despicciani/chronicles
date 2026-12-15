@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.193').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=4.0.0').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -5690,6 +5690,7 @@ app.whenReady().then(async () => {
     await run("for(const anim of document.querySelector('.v-pixel-strike').getAnimations()){anim.pause();anim.currentTime=650;}void 0");
     await shot('golpe-personalizado',140);
     await click('div.v-chronicle-toggle button');
+    await until(()=>run("!!document.querySelector('.session-chronicle')"),'chronicle open');
     const opened=await bounds('.session-chronicle');
     assert.ok(opened[0]>350&&opened[3]>=8&&opened[4]<=0,JSON.stringify(opened));
     await shot('golpe-personalizado-cronica',100);

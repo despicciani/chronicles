@@ -128,8 +128,8 @@ import {
 
 import { Interlude, publicDraft, type SceneCommand, type Memory } from '../src/shared/interlude';
 const interlude = new Interlude();
-const PORT = Number(process.env.PORT || 31371);
-const DISCOVERY_UDP_PORT = Number(process.env.DISCOVERY_UDP_PORT || 31372);
+const PORT = Number(process.env.PORT || 3001);
+const DISCOVERY_UDP_PORT = Number(process.env.DISCOVERY_UDP_PORT || 3002);
 const DATA_DIR = process.env.CHRONICLES_DATA_DIR
   ? path.resolve(process.env.CHRONICLES_DATA_DIR)
   : path.resolve(process.cwd(), 'server', 'data');

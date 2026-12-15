@@ -44,7 +44,7 @@ async function inspect(port, timeout=1500) {
   const data = result.data;
   if (data?.ok !== true || data.port !== port || !Number.isSafeInteger(data.pid) || data.pid<=0 ||
       !Number.isSafeInteger(data.clients) || data.clients<0 ||
-      typeof data.version !== 'string' || !/^\d+\.\d+\.\d+-vigilia\.\d+$/.test(data.version) ||
+      typeof data.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(data.version) ||
       typeof data.campaignId !== 'string' || !data.campaignId ||
       typeof data.distDir !== 'string' || !path.isAbsolute(data.distDir)) return {kind:'occupied'};
   return {kind:'chronicles',data};

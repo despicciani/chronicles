@@ -1,42 +1,10 @@
-﻿CHRONICLES  •  Levar uma mesa para a Vigília
+CHRONICLES v4.0.0  •  Campanhas e anotações
 
-Quem faz isso é o mestre, no computador que hospeda a campanha.
-Os jogadores só precisam entrar com a mesma versão do mestre.
+O Chronicles usa a mesma biblioteca da edição principal v3.3.4.
+Para continuar uma mesa da Vigília, o mestre pode abrir Mestrar → Trazer da Vigília
+e criar uma cópia. A campanha original fica na edição experimental.
 
-Se a sessão já começou, salve e feche o jogo antes de mexer nas pastas.
-Não mova os arquivos originais. Trabalhe com cópias.
-
-PARA CONTINUAR A CAMPANHA DA EDIÇÃO PRINCIPAL
-
-1. Feche as duas edições do Chronicles.
-2. Aperte Win + R, digite %APPDATA%\Chronicles e pressione Enter.
-   Confirme que a pasta data contém campaigns com as mesas antigas.
-3. Em outra janela, abra %APPDATA%\Chronicles Vigilia
-   Se houver uma pasta data, renomeie-a para data-backup.
-   Se esse nome já existir, escolha outro, como data-backup-2.
-4. Na primeira janela, copie a pasta data inteira com Ctrl + C.
-   Na segunda janela, cole com Ctrl + V.
-   Confira se agora existe %APPDATA%\Chronicles Vigilia\data\campaigns
-   Evite criar uma pasta data dentro de outra data.
-5. Abra a Vigília, escolha Mestrar e confira a campanha, os mapas,
-   os retratos e as fichas antes de convidar o grupo.
-
-SE VOCÊ JÁ COPIOU AS TRÊS PASTAS
-
-Se a mesa abriu, está tudo certo. Se faltou uma campanha, as duas edições
-podem ter usado o mesmo arquivo. Renomear só o JSON não resolve, porque o
-Chronicles também lê o identificador gravado dentro dele. Siga os passos
-acima para trabalhar com a biblioteca completa da edição principal.
-
-COMO VOLTAR
-
-Para abrir a biblioteca anterior da Vigília, feche o jogo. Em
-%APPDATA%\Chronicles Vigilia renomeie a pasta data atual para um nome livre,
-como data-sessao, e devolva o nome data à pasta de backup.
-Apenas a pasta chamada data fica ativa. Guarde ambas as cópias.
-
-Cada edição salva o progresso separadamente. O que o grupo fizer na Vigília
-não será sincronizado com a edição principal. As notas locais de cada
-jogador podem ficar no perfil do aplicativo, fora dessa cópia.
-
-Não publique a pasta data no GitHub. Ela contém dados privados da mesa.
+Os jogadores precisam usar a mesma versão do mestre. As notas são privadas
+e ficam no perfil do Windows de cada jogador. No caderno, abra Anotações
+antigas para consultar outras sessões ou copiar uma nota da Vigília.
+Use a exportação do caderno para guardar uma cópia antes de mudar de PC.

@@ -293,7 +293,7 @@ export const LobbyScreen: React.FC = () => {
             </button>
             {window.legacyLibrary&&<button data-legacy-tab type="button" aria-pressed={gmTab==='legacy'}
               onClick={()=>setGmTab('legacy')} className="px-5 py-2.5 rounded-md text-xs font-display font-bold flex items-center gap-2 cursor-pointer">
-              <Download size={16}/>Trazer do Chronicles
+              <Download size={16}/>Trazer da Vigília
             </button>}
           </div>
 
