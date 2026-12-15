@@ -2,7 +2,8 @@ import {eventId} from '../utils/eventId';
 import {parseNotes} from './notebook';
 
 type Disk=Pick<Storage,'getItem'|'setItem'|'removeItem'>;
-const mirror=(key:string)=>'chronicles.notebook.copy.'+key;
+export const mirrorPrefix='chronicles.notebook.copy.';
+const mirror=(key:string)=>mirrorPrefix+key;
 
 export function readCopy(disk:Disk,key:string){
   try{
@@ -17,8 +18,13 @@ export function writeNotebook(disk:Disk,key:string,json:string){
   try{disk.setItem(key,json);}
   catch(error){
     if((error as Error)?.name!=='QuotaExceededError'||!disk.getItem(backup))throw error;
+    const previous=disk.getItem(backup)!;
     disk.removeItem(backup);
-    disk.setItem(key,json);
+    try{disk.setItem(key,json);}
+    catch(retryError){
+      try{if(disk.getItem(backup)===null)disk.setItem(backup,previous);}catch{/* Keep the primary intact. */}
+      throw retryError;
+    }
   }
   try{disk.setItem(backup,json);}
   catch{
@@ -28,9 +34,11 @@ export function writeNotebook(disk:Disk,key:string,json:string){
 }
 
 export function restoreNotebook(disk:Disk,key:string,expected:string|null,copy:string){
-  if(expected===null||disk.getItem(key)!==expected||readCopy(disk,key)!==copy)return false;
-  try{parseNotes(expected);return false;}catch{/* Only replace a damaged notebook. */}
-  disk.setItem('chronicles.notebook.damaged.'+eventId('copy')+'.'+key,expected);
+  if(disk.getItem(key)!==expected||readCopy(disk,key)!==copy)return false;
+  if(expected!==null){
+    try{parseNotes(expected);return false;}catch{/* Only replace a damaged notebook. */}
+    disk.setItem('chronicles.notebook.damaged.'+eventId('copy')+'.'+key,expected);
+  }
   if(disk.getItem(key)!==expected)return false;
   disk.setItem(key,copy);
   return true;

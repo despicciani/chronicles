@@ -40,3 +40,24 @@ test('Cópia privada restaura só o original danificado e respeita edições em 
   assert.throws(()=>restoreNotebook(disk,'a','[',raw));
   assert.equal(db.get('a'),'[');
 });
+
+import {privateNotesPrefix,readLocalNotes} from '../src/shared/privateNotes';
+test('Arquivo recupera cópia órfã sem duplicar o original ou reverter edições de outra janela',()=>{
+  const key=privateNotesPrefix+'table:hero',mirror='chronicles.notebook.copy.'+key;
+  const raw=JSON.stringify([sample]);
+  const db=new Map([[mirror,raw]]);
+  const disk={get length(){return db.size;},key:(i:number)=>[...db.keys()][i],getItem:(k:string)=>db.get(k)??null,setItem:(k:string,v:string)=>{db.set(k,v);},removeItem:(k:string)=>{db.delete(k);}};
+  assert.deepEqual(readLocalNotes(disk).notes.map(n=>n.key),[key]);
+  assert.equal(restoreNotebook(disk,key,null,raw),true);
+  db.set(key,'[]');
+  assert.equal(restoreNotebook(disk,key,null,raw),false);
+  assert.equal(readLocalNotes(disk).notes.length,0);
+  db.set(key,'{');
+  assert.equal(readLocalNotes(disk).notes[0].content,sample.content);
+  db.set(key,raw);
+  assert.equal(readLocalNotes(disk).notes.length,1);
+  disk.setItem=(k,v)=>{if(k===key)throw new DOMException('quota','QuotaExceededError');db.set(k,v);};
+  assert.throws(()=>writeNotebook(disk,key,'[]'));
+  assert.equal(db.get(mirror),raw);
+  assert.equal(db.get(key),raw);
+});

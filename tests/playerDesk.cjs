@@ -1949,6 +1949,11 @@ app.whenReady().then(async () => {
     await click('.private-book .book-warning button:last-child');
     await until(()=>run("document.querySelector('.private-book textarea')?.value.includes('nunca termina')"),'local restore from mirror');
     assert.equal(await run("Object.keys(localStorage).some(k=>k.startsWith('chronicles.notebook.damaged.')&&localStorage.getItem(k)==='malformed')"),true);
+    await run("localStorage.removeItem(noteKey);window.dispatchEvent(new StorageEvent('storage',{key:noteKey}));void 0");
+    await until(()=>run("!document.querySelector('.private-book textarea')&&!!document.querySelector('.book-warning')"),'missing primary protected');
+    assert.equal(await run('localStorage.getItem(noteKey)'),null);
+    await click('.private-book .book-warning button:last-child');
+    await until(()=>run("document.querySelector('.private-book textarea')?.value.includes('nunca termina')"),'orphan mirror restored');
     console.log('PASS notebook search, undo, archive copy, real file export, invalid file, deduplication, quota, concurrent merge, privacy and corrupt data');return;
   }
   if(process.argv.includes('--cues')){

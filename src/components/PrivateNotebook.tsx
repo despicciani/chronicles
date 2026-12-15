@@ -28,11 +28,12 @@ export function PrivateNotebook({notebook:{key,book,store},name,archive,close}:P
   useEffect(()=>{current.current?.scrollIntoView({block:'nearest',inline:'nearest'});ask(undefined);},[book.active,query]);
   function exportFile(){
     try{
-      const data=book.problem==='unreadable'?localStorage.getItem(key):backupNotes(book.notes);
+      const original=book.problem==='unreadable'?localStorage.getItem(key):null;
+      const data=original??(book.problem==='unreadable'?(book.copy?backupNotes(parseNotes(book.copy)):null):backupNotes(book.notes));
       if(data===null)throw Error();
       const link=document.createElement('a');
       link.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));
-      link.download=(book.problem==='unreadable'?'Original-':'Caderno-')+name.replace(/[^\p{L}\d-]+/gu,'-')+'.json';
+      link.download=(original!==null?'Original-':'Caderno-')+name.replace(/[^\p{L}\d-]+/gu,'-')+'.json';
       link.click();window.setTimeout(()=>URL.revokeObjectURL(link.href),30000);
     }catch{notify('Não foi possível criar a cópia.');}
   }
@@ -62,7 +63,7 @@ export function PrivateNotebook({notebook:{key,book,store},name,archive,close}:P
       <button onClick={close} title="Fechar caderno"><X/></button>
     </header>
     {book.problem&&<div className="book-warning" role="alert">
-      {book.problem==='unreadable'?<>O caderno não pôde ser lido. O original foi preservado.<button onClick={store.refresh}>Tentar ler</button>
+      {book.problem==='unreadable'?<>{book.copy?'Encontramos uma cópia local do caderno. Você pode restaurá-la ou exportá-la.':'Não foi possível ler o caderno. Nenhuma alteração foi feita.'}<button onClick={store.refresh}>Tentar ler</button>
         {book.copy&&<button onClick={()=>notify(store.restore()?'Caderno recuperado.':'Não foi possível restaurar. Confira o espaço disponível e tente ler novamente.')}><History/>Restaurar cópia local</button>}</>:
         book.problem==='changed'?<>Há outra versão salva. Suas alterações estão na memória.<button onClick={store.merge}>Juntar sem substituir</button></>:
         <>Falha ao salvar. Exporte uma cópia antes de sair.<button onClick={store.retry}>Tentar novamente</button></>}

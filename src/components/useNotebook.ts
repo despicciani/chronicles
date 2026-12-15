@@ -17,6 +17,10 @@ function notebook(key:string){
     try{
       raw=null;
       raw=localStorage.getItem(key);
+      if(raw===null){
+        const copy=readCopy(localStorage,key);
+        if(copy)return {notes:[],active:'',problem:'unreadable',copy};
+      }
       const notes=raw===null?[]:parseNotes(raw);
       if(!notes.length)notes.push(newNote());
       let active=notes[0].id;

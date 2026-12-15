@@ -33,8 +33,12 @@ async function readVigilNotes(appData){
   const view=new WebContentsView({webPreferences:{session:sandbox,sandbox:true,nodeIntegration:false,contextIsolation:true}});
   try{
     await view.webContents.loadURL('http://localhost:31371/');
-    const rows=await view.webContents.executeJavaScript(`Object.keys(localStorage).filter(k=>k.startsWith('${prefix}')).map(k=>
-      [k,localStorage.getItem(k),localStorage.getItem('chronicles.notebook.copy.'+k)])`);
+    const rows=await view.webContents.executeJavaScript(`(()=>{
+      const mirror='chronicles.notebook.copy.';
+      const keys=Object.keys(localStorage).map(k=>k.startsWith(mirror)?k.slice(mirror.length):k)
+        .filter(k=>k.startsWith('${prefix}'));
+      return [...new Set(keys)].map(k=>[k,localStorage.getItem(k),localStorage.getItem(mirror+k)]);
+    })()`);
     return rows.map(([key,raw,backup])=>{
       const valid=s=>{try{return Array.isArray(JSON.parse(s))}catch{return false}};
       const data=valid(raw)||!valid(backup)?raw:backup;
