@@ -1,4 +1,5 @@
-import type { Character } from './types';
+import {getCharacterCustomResourceState} from './rulesEngine';
+import type { Character,CustomResourceDef } from './types';
 
 const record = (v: unknown): v is Record<string, unknown> => Boolean(v && typeof v === 'object' && !Array.isArray(v));
 const keyed = (v: unknown[]): v is Array<Record<string, unknown> & {id: string}> =>
@@ -58,7 +59,7 @@ export function describeSheetChanges(before: Character[], after: Character[]): S
     const dirty = fields.filter(key => prev[key] !== hero[key] && JSON.stringify(prev[key]) !== JSON.stringify(hero[key]));
     if (dirty.length) {
       patch.changed[hero.id] = dirty;
-      (patch.baseline ??= {})[hero.id] = Object.fromEntries(dirty.filter(k => k === 'gold' || (prev[k] && typeof prev[k] === 'object')).map(k => [k, prev[k]]));
+      (patch.baseline ??= {})[hero.id] = Object.fromEntries(dirty.filter(k => k === 'gold' || k === 'mp' || (prev[k] && typeof prev[k] === 'object')).map(k => [k, prev[k]]));
     }
   }
   return patch;
@@ -78,7 +79,27 @@ function mergeLootInventory(live: Character['inventory'], before: Character['inv
   return merged.filter(item => item.quantity > 0);
 }
 
-export function mergeSheetChanges(current: Character[], incoming: Character[], patch: SheetPatch, staleLoot = false): Character[] {
+// A missing entry means a full resource pool, including on the very first cast.
+function mergeResources(hero:Character,source:Character,before:Character['customResourceValues'],defs:CustomResourceDef[]){
+  const values={...mergeEditedValue(hero.customResourceValues??{},before??{},source.customResourceValues??{}) as NonNullable<Character['customResourceValues']>};
+  for(const def of defs){
+    const id=def.id;
+    const edit=source.customResourceValues?.[id];
+    const live=hero.customResourceValues?.[id];
+    if(!edit || !live || !values[id])continue;
+    const old=getCharacterCustomResourceState({level:hero.level,customResourceValues:before},def);
+    if(!before?.[id] && edit.maxOverride===undefined && live.maxOverride!==undefined){
+      values[id]={...values[id],maxOverride:live.maxOverride};
+    }
+    if(live.current===old.current)continue;
+    const max=getCharacterCustomResourceState({level:source.level,customResourceValues:values},def).max;
+    const current=Math.max(0,Math.min(max,live.current+edit.current-old.current));
+    values[id]={...values[id],current};
+  }
+  return values;
+}
+
+export function mergeSheetChanges(current: Character[], incoming: Character[], patch: SheetPatch, staleLoot = false, resources:CustomResourceDef[]=[]): Character[] {
   const byId = new Map(incoming.map(hero => [hero.id, hero]));
   const merged = current.filter(hero => !patch.removed.includes(hero.id)).map(hero => {
     const source = byId.get(hero.id);
@@ -87,8 +108,12 @@ export function mergeSheetChanges(current: Character[], incoming: Character[], p
     const next = { ...hero };
     for (const field of fields as (keyof Character)[]) {
       const previous = patch.baseline?.[hero.id]?.[field];
-      if (field === 'gold' && typeof previous === 'number' && hero.gold !== previous) {
-        next.gold = Math.max(0,(hero.gold || 0) + (source.gold || 0) - previous);
+      if ((field==='gold'||field==='mp') && typeof previous==='number' && hero[field]!==previous) {
+        next[field]=Math.max(0,(hero[field]??0)+(source[field]??0)-previous);
+        continue;
+      }
+      if(field==='customResourceValues' && source.customResourceValues){
+        next.customResourceValues=mergeResources(hero,source,previous as Character['customResourceValues'],resources);
         continue;
       }
       if (field === 'inventory' && staleLoot && Array.isArray(previous)) {

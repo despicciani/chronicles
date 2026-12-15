@@ -2365,18 +2365,23 @@ io.on('connection', (socket) => {
         nextState={...nextState,maps};
       }
       let compendiumReconciled = false;
-      if (isSocketGm(socket.id) && base?.editedNpcManaIds) {
+      if (isSocketGm(socket.id) && (base?.npcManaBefore || base?.editedNpcManaIds)) {
+        const before=new Map(base.npcManaBefore?.map(n=>[n.id,n]));
         const edited = new Set(base.editedNpcManaIds);
         nextState = { ...nextState, npcs: nextState.npcs.map(n => {
-          const live = !edited.has(n.id) && campaignState.npcs.find(p => p.id === n.id);
-          if (!live || (live.mp === n.mp && live.maxMp === n.maxMp)) return n;
-          compendiumReconciled = true;
-          return { ...n, mp: live.mp, maxMp: live.maxMp };
+          const live=campaignState.npcs.find(p=>p.id===n.id);
+          if(!live || edited.has(n.id))return n;
+          const old=before.get(n.id);
+          const maxMp=old && npcMana(n).max!==old.max ? n.maxMp : live.maxMp;
+          const mp=old ? Math.max(0,Math.min(maxMp??10,npcMana(live).current+npcMana(n).current-old.current)) : live.mp;
+          if(mp===n.mp && maxMp===n.maxMp)return n;
+          compendiumReconciled=true;
+          return {...n,mp,maxMp};
         }) };
       }
       if (typeof base?.compendiumChanged === 'boolean') {
         const merged = base.compendiumChanged ? mergeEditedValue(campaignState.compendium, base.previousCompendium, nextState.compendium) as CampaignState['compendium'] : campaignState.compendium;
-        compendiumReconciled = JSON.stringify(merged) !== JSON.stringify(nextState.compendium);
+        compendiumReconciled ||= JSON.stringify(merged) !== JSON.stringify(nextState.compendium);
         nextState = { ...nextState, compendium: merged };
       }
       if (!isSocketGm(socket.id) || base?.questChanged === false) {
@@ -2403,7 +2408,7 @@ io.on('connection', (socket) => {
       }
       nextState={...nextState,campRevision:campaignState.campRevision};
       const staleLoot = (nextState.lootRevision || 0) < (campaignState.lootRevision || 0);
-      const mergedSheets = base?.sheets && mergeSheetChanges(campaignState.characters, nextState.characters, base.sheets, staleLoot);
+      const mergedSheets = base?.sheets && mergeSheetChanges(campaignState.characters, nextState.characters, base.sheets, staleLoot, nextState.compendium.customResources);
       const sheetsDiffer = Boolean(mergedSheets && JSON.stringify(mergedSheets) !== JSON.stringify(nextState.characters));
       if (mergedSheets) nextState = { ...nextState, characters: mergedSheets };
       if (staleLoot) {

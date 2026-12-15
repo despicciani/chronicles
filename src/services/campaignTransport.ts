@@ -1,3 +1,4 @@
+import {npcMana} from '../shared/npcMana';
 import {describeMapChanges} from '../shared/mapPatch';
 import { describeSheetChanges } from '../shared/sheetPatch';
 import type { Socket } from 'socket.io-client';
@@ -30,10 +31,10 @@ export function publishCampaignSnapshot(
         combatLogAdded: added,
         combatLogCleared: state.combatLog?.length === 0 && known.size ? [...known] : undefined,
         vitalityRevision: previous.vitalityRevision ?? 0,
-        editedNpcManaIds: state.npcs.filter(n => {
-          const old = previous.npcs.find(p => p.id === n.id);
-          return !old || old.mp !== n.mp || old.maxMp !== n.maxMp;
-        }).map(n => n.id),
+        npcManaBefore: state.npcs.flatMap(n=>{
+          const old=previous.npcs.find(p=>p.id===n.id);
+          return old && (old.mp!==n.mp || old.maxMp!==n.maxMp) ? [{id:n.id,...npcMana(old)}] : [];
+        }),
         compendiumChanged: previous.compendium !== state.compendium,
         previousCompendium: previous.compendium !== state.compendium ? previous.compendium : undefined,
         questChanged: previous.questLog !== state.questLog,

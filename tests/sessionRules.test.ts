@@ -301,3 +301,25 @@ test('Inspiração na salvaguarda preserva outros alvos e recusa uma decisão da
   assert.equal(inspireSave(second.campaign,failed,'t0',1),undefined);
   assert.equal(h.inspirationPoints,2);
 });
+
+test('mana and Ki edits apply relative to what the editor saw, even on first use',()=>{
+  const hero={...campaignFixture().characters[0],mp:6,customResourceValues:undefined};
+  const defs=[{id:'ki',name:'Ki',shortName:'Ki',color:'#fff',baseMax:6,perLevel:0,resetOn:'short' as const}];
+  const live={...hero,mp:4,customResourceValues:{ki:{current:4,maxOverride:7},stamina:{current:2}}};
+  const edit={...hero,mp:5,customResourceValues:{ki:{current:5}}};
+  const [result]=mergeSheetChanges([live],[edit],describeSheetChanges([hero],[edit]),false,defs);
+  assert.equal(result.mp,3);
+  assert.deepEqual(result.customResourceValues,{ki:{current:3,maxOverride:7},stamina:{current:2}});
+  assert.equal(live.customResourceValues.ki.current,4);
+  assert.equal(edit.customResourceValues.ki.current,5);
+});
+
+test('concurrent recharge stays within the new Ki limit and a debit never creates negative mana',()=>{
+  const hero={...campaignFixture().characters[0],mp:6,customResourceValues:{ki:{current:2}}};
+  const defs=[{id:'ki',name:'Ki',shortName:'Ki',color:'#fff',baseMax:6,perLevel:0,resetOn:'short' as const}];
+  const live={...hero,mp:1,customResourceValues:{ki:{current:4}}};
+  const edit={...hero,mp:2,customResourceValues:{ki:{current:5,maxOverride:5}}};
+  const [result]=mergeSheetChanges([live],[edit],describeSheetChanges([hero],[edit]),false,defs);
+  assert.equal(result.mp,0);
+  assert.deepEqual(result.customResourceValues?.ki,{current:5,maxOverride:5});
+});

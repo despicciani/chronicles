@@ -87,7 +87,7 @@ app.whenReady().then(async () => {
         super.send(data);
       }
     };void 0`);
-    if(process.argv.includes('--history')||process.argv.includes('--late-sheet')||process.argv.includes('--late-map')||process.argv.includes('--peek-sheet'))await run(`window.WebSocket=class extends WebSocket {
+    if(process.argv.includes('--history')||process.argv.includes('--late-sheet')||process.argv.includes('--late-map')||process.argv.includes('--peek-sheet')||process.argv.includes('--mana-race'))await run(`window.WebSocket=class extends WebSocket {
       send(data){
         if(window.holdPatch && typeof data==='string' && data.includes('campaign:patch')){
           window.flushPatch=()=>{window.holdPatch=false;super.send(data);};
@@ -126,6 +126,58 @@ app.whenReady().then(async () => {
     c.combat={active:true,currentTurnIndex:0,round:1,combatants:m.tokens.map((t,i)=>({...t,id:'cb'+i,tokenId:t.id,effects:[],initiative:20-i,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))};return c;
   })`);
   await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
+  if(process.argv.includes('--mana-race')){
+    const both=async(expr,label)=>Promise.all([gm,player].map(c=>until(()=>c.run(expr),label)));
+    const attack="{const c=table.campaign,m=c.maps.find(m=>m.id===c.activeMapId),a=c.characters[0];table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de magia',attackFormula:'1d20+3',damageFormula:'1d6',damageType:'Fogo',range:'18m',actionCost:'Padrão',costMp:2,diceSkin:'gold'},m.tokens[1])}";
+    const balance="[table.campaign.characters[0].mp,table.campaign.combat.combatants[0].actionsRemaining]";
+    await player.run(attack);
+    await both("table.activeDuel?.phase==='ready-attack'",'ready');
+    await gm.run("table.dismissDuel()");
+    await both("!table.activeDuel",'cancelled');
+    for(const c of [gm,player])assert.deepEqual(await c.run(balance),[6,1]);
+    await player.run(attack);
+    await both("table.activeDuel?.phase==='ready-attack'",'second attack');
+    await gm.run("window.holdPatch=true;window.flushPatch=null;table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,mp:h.mp-1})}))");
+    await until(()=>gm.run('!!window.flushPatch'),'held MP');
+    await player.run('table.rollDuelAttack()');
+    await both("!!table.counterspellPrompt&&table.campaign.characters[0].mp===4",'paid once');
+    await gm.run("window.flushPatch();table.sendChatMessage('Mana edit');void 0");
+    await both("table.chatMessages.at(-1)?.text==='Mana edit'",'packet arrived');
+    await gm.run("table.dismissCounterspellPrompt()");
+    await both("table.activeDuel?.phase==='attack-result'",'reaction passed');
+    for(const c of [gm,player])assert.deepEqual(await c.run(balance),[3,0],'MP edit must not refund the spell');
+    await gm.run("table.dismissDuel()");
+    await both('!table.activeDuel','closed');
+    await gm.run("table.updateCampaign(c=>({...c,npcs:[...c.npcs,{id:'mage',name:'Nuvem',mp:6,maxMp:8,revealedToPlayers:true,combatEnabled:true}]}))");
+    const npc="table.campaign.npcs.find(n=>n.id==='mage')";
+    await both(npc+"?.mp===6",'npc');
+    await gm.run("window.holdPatch=true;window.flushPatch=null;table.updateCampaign(c=>({...c,npcs:c.npcs.map(n=>n.id==='mage'?{...n,mp:n.mp+1}:n)}))");
+    await until(()=>gm.run('!!window.flushPatch'),'held NPC MP');
+    assert.equal(await gm.run("table.spendNpcMana('mage',3)"),true);
+    await both(npc+".mp===3",'npc cost');
+    await gm.run("window.flushPatch();table.sendChatMessage('NPC edit');void 0");
+    await both("table.chatMessages.at(-1)?.text==='NPC edit'",'NPC patch');
+    for(const c of [gm,player])assert.equal(await c.run(npc+".mp"),4,'NPC spell plus GM recharge');
+    console.log('PASS NPC debit and concurrent recharge');
+    await gm.run("table.updateCampaign(c=>({...c,compendium:{...c.compendium,customResources:[{id:'ki',name:'Ki',shortName:'Ki',baseMax:6,perLevel:0,resetOn:'short',color:'#fff'}]},combat:{...c.combat,combatants:c.combat.combatants.map(b=>({...b,actionAvailable:true,actionsRemaining:1}))}}))");
+    await both("table.campaign.compendium.customResources?.[0]?.id==='ki'&&table.campaign.combat.combatants[0].actionAvailable",'Ki available');
+    await player.run(attack.replace("costMp:2","costMp:2,costResourceId:'ki'"));
+    await both("table.activeDuel?.phase==='ready-attack'",'Ki duel');
+    await gm.run("window.holdPatch=true;window.flushPatch=null;table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,customResourceValues:{ki:{current:5}}})}))");
+    await until(()=>gm.run('!!window.flushPatch'),'held Ki');
+    await player.run("table.rollDuelAttack()");
+    const ki="table.campaign.characters[0].customResourceValues?.ki?.current";
+    await both(ki+"===4",'Ki spent');
+    await gm.run("window.flushPatch();table.sendChatMessage('Ki edit');void 0");
+    await both("table.chatMessages.at(-1)?.text==='Ki edit'",'Ki packet');
+    for(const c of [gm,player]){
+      assert.equal(await c.run(ki),3,'concurrent Ki debit');
+      assert.deepEqual(await c.run(balance),[3,0]);
+    }
+    console.log('PASS implicit custom resource balance, independent mana and one action');
+    console.log('PASS cancellation free and delayed GM debit preserved alongside spell and action');
+    return;
+  }
   if(process.argv.includes('--peek-sheet')){
     const both=async(expr,label)=>Promise.all([gm,player].map(c=>until(()=>c.run(expr),label)));
     const source=await gm.run('table.campaign.activeMapId');

@@ -62,6 +62,7 @@ export interface CombatPatchBase {
   combatLogCleared?: string[];
   vitalityRevision?: number;
   editedNpcManaIds?: string[];
+  npcManaBefore?:{id:string;current:number;max:number}[];
   compendiumChanged?: boolean;
   previousCompendium?: CampaignState['compendium'];
   questChanged?: boolean;
