@@ -52,6 +52,10 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 181 · Trocar de mesa sem ficar preso no convite anterior
+
+O menu abre localmente mesmo se o último endereço do mestre estiver fora do ar. Em **Jogar**, use o convite atual. Durante a conexão você pode clicar em **Cancelar**, voltar ou escolher outra mesa. A verificação do convite e a leitura inicial da campanha têm um limite conjunto de 20 segundos. Voltar ao menu encerra a conexão remota e preserva o vínculo do jogador com a ficha.
+
 ## Vigília 180 · Voltar com o mesmo herói
 
 Com o mesmo perfil, a ficha já vinculada abre ao entrar. Se o perfil mudou, escolha a ficha na lista da mesa. Para uma reserva com o mesmo nome de jogador, use **Retomar com o mestre**. Para outro nome, use **Pedir transferência**. O mestre confirma a troca e o jogo mantém a ficha da mesa, com o mesmo progresso. Não é preciso baixar ou reenviar um JSON. Uma janela no menu não ocupa o herói. Um jogador que ainda está na mesa mantém o controle.

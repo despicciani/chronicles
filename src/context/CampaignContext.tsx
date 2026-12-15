@@ -315,8 +315,17 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const resumePaidDuelRef = useRef<() => void>(() => {});
   const pendingCounterspellActionRef = useRef<(() => void) | null>(null);
   const resetLocalEphemeralStateRef = useRef<(() => void) | null>(null);
+  const pendingJoin = useRef<AbortController | null>(null);
+  useEffect(() => () => pendingJoin.current?.abort(), []);
   const setInLobby = useCallback((nextInLobby: boolean) => {
+    pendingJoin.current?.abort();
     if (nextInLobby) {
+      if (serverUrlRef.current) {
+        serverUrlRef.current = '';
+        setServerUrlState('');
+        setIsConnected(false);
+        setConnectionId('');
+      }
       resetLocalEphemeralStateRef.current?.();
       setRecovery(null);
     }
@@ -345,9 +354,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     error?: string;
   }>({ status: 'idle', url: '' });
 
-  const [serverUrl, setServerUrlState] = useState<string>(() => {
-    return localStorage.getItem('rpg_server_url') || '';
-  });
+  // A previous invitation is not an active session. Always boot on this origin.
+  const [serverUrl, setServerUrlState] = useState('');
 
   const [myPlayerId] = useState<string>(() => getOrCreatePlayerId());
   const [myPlayerName, setMyPlayerNameState] = useState<string>(() => {
@@ -756,7 +764,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       cleaned = `http://${cleaned}`;
     }
     setServerUrlState(cleaned);
-    localStorage.setItem('rpg_server_url', cleaned);
+    serverUrlRef.current = cleaned;
   }, []);
 
   const startPublicTunnel = useCallback(async () => {
@@ -921,6 +929,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     let mounted = true;
     const base = serverUrl || '';
     displayVault(undefined,[]);
+    const initialRequest = new AbortController();
+    const initialTimeout = window.setTimeout(() => initialRequest.abort(), 15000);
     let receivedSnapshot = false;
     let interrupted: CampaignState | null = null;
     let session = '';
@@ -929,7 +939,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setRecovery(null);
     const initRole = roleRef.current === 'gm' || isGmHostSessionRef.current ? 'gm' : 'player';
 
-    fetch(`${base}/api/campaign?version=${TABLE_VERSION}&role=${initRole}&playerId=${encodeURIComponent(myPlayerId)}`)
+    fetch(`${base}/api/campaign?version=${TABLE_VERSION}&role=${initRole}&playerId=${encodeURIComponent(myPlayerId)}`, {signal: initialRequest.signal})
       .then((res) => (res.ok ? res.json() : null))
       .then((data: CampaignState | null) => {
         if (mounted && !receivedSnapshot && data && data.compendium) {
@@ -940,6 +950,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       })
       .catch(() => {})
       .finally(() => {
+        window.clearTimeout(initialTimeout);
         if (mounted) setLoading(false);
       });
 
@@ -1661,6 +1672,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     return () => {
       mounted = false;
+      window.clearTimeout(initialTimeout);
+      initialRequest.abort();
       socket.io.off('reconnect_attempt',countRetry);
       socket.disconnect();
     };
@@ -4219,11 +4232,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const enterTableAsPlayer = useCallback(
-    async (params: { targetServerUrl: string; playerName: string; playerColor: string }) => {
+    async (params: { targetServerUrl: string; playerName: string; playerColor: string; signal?: AbortSignal }) => {
+      pendingJoin.current?.abort();
+      const request = new AbortController();
+      pendingJoin.current = request;
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20000), ...(params.signal ? [params.signal] : [])]);
       const base = params.targetServerUrl.trim().replace(/\/+$/, '');
       let joined: CampaignState;
       try {
-        const statusRes = await fetch(`${base}/api/room-status?version=${TABLE_VERSION}`);
+        const statusRes = await fetch(`${base}/api/room-status?version=${TABLE_VERSION}`, { signal });
         if (!statusRes.ok) {
           await openAlertDialog(versionMessage(undefined), 'Versão da mesa não confirmada');
           return;
@@ -4240,19 +4257,23 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           );
           return;
         }
-        const snapshot = await fetch(`${base}/api/campaign?version=${TABLE_VERSION}&role=player&playerId=${encodeURIComponent(myPlayerId)}`);
+        const snapshot = await fetch(`${base}/api/campaign?version=${TABLE_VERSION}&role=player&playerId=${encodeURIComponent(myPlayerId)}`, { signal });
         if (snapshot.status === 426) {
           await openAlertDialog(versionMessage((await snapshot.json()).version), 'Versões diferentes');
           return;
         }
         if (!snapshot.ok) throw new Error('campaign unavailable');
         joined = syncCampaignDerivedCharacterStats(await snapshot.json());
+        signal.throwIfAborted();
       } catch {
+        if (request.signal.aborted || params.signal?.aborted) return;
         await openAlertDialog(
           `Não foi possível alcançar o servidor "${base || 'local'}". Verifique o endereço/link da sala e se o Mestre abriu a mesa.`,
           'Servidor Inacessível'
         );
         return;
+      } finally {
+        if (pendingJoin.current === request) pendingJoin.current = null;
       }
       resetLocalEphemeralState();
       setMyPlayerName(params.playerName.trim() || 'Aventureiro');

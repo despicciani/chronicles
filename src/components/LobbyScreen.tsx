@@ -104,6 +104,15 @@ export const LobbyScreen: React.FC = () => {
   const [scanFailed, setScanFailed] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [joinError, setJoinError] = useState('');
+  const [joining, setJoining] = useState(false);
+  const invitation = useRef<AbortController | null>(null);
+  useEffect(() => () => invitation.current?.abort(), []);
+  const cancelInvitation = () => {
+    invitation.current?.abort();
+    invitation.current = null;
+    setJoining(false);
+    setJoinError('');
+  };
 
   const scanRooms = useCallback(async () => {
     setScanning(true);
@@ -173,11 +182,23 @@ export const LobbyScreen: React.FC = () => {
       setJoinError('Por favor, informe o seu nome antes de entrar na mesa.');
       return;
     }
-    await enterTableAsPlayer({
-      targetServerUrl: targetUrl,
-      playerName: playerNameInput.trim(),
-      playerColor: playerColorInput,
-    });
+    invitation.current?.abort();
+    const request = new AbortController();
+    invitation.current = request;
+    setJoining(true);
+    try {
+      await enterTableAsPlayer({
+        targetServerUrl: targetUrl,
+        playerName: playerNameInput.trim(),
+        playerColor: playerColorInput,
+        signal: request.signal,
+      });
+    } finally {
+      if (invitation.current === request) {
+        invitation.current = null;
+        setJoining(false);
+      }
+    }
   };
 
   const handleJoinByCode = async (e: React.FormEvent) => {
@@ -206,7 +227,7 @@ export const LobbyScreen: React.FC = () => {
         <div className="relative z-10 flex items-center justify-between px-6 py-4">
           <button
             type="button"
-            onClick={() => { soundEngine.playSfxPreset('lobby-page'); setScreen('title'); }}
+            onClick={() => { soundEngine.playSfxPreset('lobby-page'); cancelInvitation(); setScreen('title'); }}
             className="rpg-glass-panel px-3.5 py-2 rounded text-xs font-display font-bold flex items-center gap-1.5 cursor-pointer hover:border-[#d4ad5c]/65 transition"
           >
             <ArrowLeft className="w-4 h-4 lobby-accent" />
@@ -679,6 +700,12 @@ export const LobbyScreen: React.FC = () => {
               </button>
             </form>
 
+            {joining && (
+              <div className="flex items-center justify-between gap-2">
+                <span role="status">Conectando à mesa…</span>
+                <button type="button" className="rpg-btn px-3 py-1" onClick={cancelInvitation}>Cancelar</button>
+              </div>
+            )}
             <RoomDirectory rooms={rooms} scanning={scanning} failed={scanFailed} refresh={scanRooms} join={handleJoinUrl}/>
 
             {/* Player Saved Hero Vault Strip */}

@@ -39,14 +39,16 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.180').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.181').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {planTravel} from './src/shared/partyTravel';window.planTravel=planTravel; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
-  const open = async (role, id = role) => {
+  const open = async (role, id = role, remembered = '') => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
     await w.loadURL(url+'/api/network-info');
     const run=code=>w.webContents.executeJavaScript(code).catch(error=>{throw new Error(code,{cause:error});});
     await run("localStorage.setItem('rpg_role',"+JSON.stringify(role)+"); localStorage.setItem('rpg_player_id',"+JSON.stringify(id)+")");
+    if(remembered)await run("localStorage.setItem('rpg_server_url',"+JSON.stringify(remembered)+")");
     await run(result.outputFiles[0].text);
+    if(remembered)return {run,w};
     await until(()=>run('Boolean(window.table?.isConnected)'),role+' connected');
     await run('table.setInLobby(false)');
     return {run,w};
@@ -61,6 +63,45 @@ app.whenReady().then(async () => {
     c.combat={active:true,currentTurnIndex:0,round:1,combatants:m.tokens.map((t,i)=>({...t,id:'cb'+i,tokenId:t.id,effects:[],initiative:20-i,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))};return c;
   })`);
   await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
+  if(process.argv.includes('--join-return')){
+    const pending=[];
+    const stale=require('node:http').createServer((req,res)=>{
+      res.setHeader('Access-Control-Allow-Origin','*');
+      pending.push({req,res});
+    });
+    await new Promise(resolve=>stale.listen(0,'127.0.0.1',resolve));
+    const old='http://127.0.0.1:'+stale.address().port;
+    try {
+      player.w.destroy();
+      const guest=await open('player','player',old);
+      await until(()=>guest.run('Boolean(window.table && !table.loading)'),'start without previous GM');
+      assert.equal(pending.length,0);
+      const join=address=>'table.enterTableAsPlayer({targetServerUrl:'+JSON.stringify(address)+',playerName:"Lua",playerColor:"#abcdef"})';
+      await guest.run('window.late='+join(old)+';void 0');
+      await until(()=>pending.length>0,'first room waiting');
+      await guest.run(join(url));
+      await until(()=>guest.run('table.isConnected && !table.inLobby && !!table.myCharacter && table.serverUrl===location.origin'),'direct return');
+      await until(()=>pending[0].res.destroyed,'old invitation cancelled');
+      await guest.run('window.late');
+      assert.equal(await guest.run('table.myCharacter.id'),await gm.run('table.campaign.characters[0].id'));
+      await guest.run('table.setInLobby(true)');
+      await until(()=>guest.run('table.inLobby && !table.serverUrl && table.isConnected'),'back to local menu');
+      await guest.run('window.cancel=new AbortController();window.waiting='+join(old).replace('})',',signal:window.cancel.signal})')+';void 0');
+      await until(()=>pending.length===2,'second status request');
+      const status=await fetch(url+pending[1].req.url);
+      pending[1].res.end(await status.text());
+      await until(()=>pending.length===3,'campaign snapshot waiting');
+      assert.match(pending[2].req.url,/^\/api\/campaign\?/);
+      await guest.run('window.cancel.abort();window.waiting');
+      await until(()=>pending[2].res.destroyed,'snapshot cancelled');
+      assert.ok(await guest.run('table.inLobby && !table.serverUrl'));
+      await guest.run(join(url));
+      await until(()=>guest.run('table.isConnected && !table.inLobby && !!table.myCharacter'),'second return');
+      assert.equal(await guest.run('table.myCharacter.id'),await gm.run('table.campaign.characters[0].id'));
+      console.log('PASS stale address ignored, slow join cancelled, same hero on both returns');
+    } finally {stale.closeAllConnections();stale.close();}
+    return;
+  }
   if(process.argv.includes('--switch')){
         const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";
     await player.run(openAttack);
@@ -86,7 +127,7 @@ app.whenReady().then(async () => {
     console.log('PASS invalid import and failed reset preserve duel on both clients, copy loads, ownership and movement survive');return;
   }
   if(process.argv.includes('--room-close')||process.argv.includes('--room-timeout')){
-    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.180').then(r=>r.json());
+    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.181').then(r=>r.json());
     const second=await open('gm','other-window');
     await until(()=>gm.run("table.connectedPlayers.some(p=>p.playerId==='other-window'&&!p.inLobby)"),'two hosts');
         const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";

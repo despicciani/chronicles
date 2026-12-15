@@ -378,6 +378,7 @@ export interface CampaignContextValue {
   deleteSavedCampaign: (id: string) => Promise<void>;
   enterTableAsPlayer: (params: {
     targetServerUrl: string;
+    signal?: AbortSignal;
     playerName: string;
     playerColor: string;
   }) => Promise<void>;
