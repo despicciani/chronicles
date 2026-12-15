@@ -1829,6 +1829,7 @@ app.whenReady().then(async () => {
   }
   if(process.argv.includes('--fall-panel')){
     await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>({...h,ownerPlayerId:i===1?'rescue':h.ownerPlayerId,customAbilities:[{id:'feather',name:'Queda Suave',actionType:'Reação',costMp:i?2:3}]})),maps:c.maps.map(m=>({...m,tokens:m.tokens.map((t,i)=>({...t,faction:'ally',elevationMeters:i?3:9}))}))}))");
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,customAbilities:h.customAbilities.map(a=>({...a,range:'12 m'}))}:h)}))");
     const other=await open('player','rescue');
     await until(()=>other.run("table.myCharacter?.mp===6"),'ally');
     const hp=await run("table.myCharacter.hp");
@@ -1843,6 +1844,7 @@ app.whenReady().then(async () => {
       assert.equal(await client.run("!!document.querySelector('.fall-queue')"),false);
     }
     assert.ok(await other.run("document.querySelector('.fall-panel section button').innerText.includes('6 → 4')"));
+    assert.ok(await other.run("document.querySelector('.fall-panel section button').innerText.includes('de 12 m')"));
     const snapFall=async(client,name)=>{
       for(let i=0;i<4;i++){await client.w.webContents.capturePage();await wait(160)}
       const rect=await client.run("(()=>{const r=document.querySelector('.fall-panel').getBoundingClientRect();return {x:Math.floor(r.left)-10,y:Math.floor(r.top)-10,width:Math.ceil(r.width)+20,height:Math.ceil(r.height)+20}})()");
@@ -4279,10 +4281,21 @@ app.whenReady().then(async () => {
     assert.equal(await run(camera),origin);
     assert.equal(await gm.run(who),'Vigia dos Portões');
     await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,currentTurnIndex:0,combatants:[c.combat.combatants[0],c.combat.combatants[2],{...c.combat.combatants[1],actionsRemaining:0,actionAvailable:false,effects:[{id:'test',label:'Foco',remainingRounds:2}]}]}}))");
+    await gm.run(`table.updateCampaign(c=>{
+      const m=c.maps.find(m=>m.id===c.activeMapId);
+      const flight={id:'wing-legacy',name:'Voo do vigia',description:'',modifiers:[]};
+      const tokens=m.tokens.map(t=>t.id==='spy'?{...t,elevationMeters:6,activeConditionIds:[flight.id]}:t);
+      return {...c,compendium:{...c.compendium,conditions:[...c.compendium.conditions,flight]},
+        maps:[...c.maps.map(map=>map.id===m.id?{...map,tokens}:map),{...m,id:'other-spy',tokens:tokens.filter(t=>t.id==='spy')}],
+        combat:{...c.combat,combatants:c.combat.combatants.map(b=>b.id==='spy-card'?{...b,effects:[{id:'old-wing',label:flight.name,remainingRounds:1}]}:b)}};
+    })`);
     await until(()=>run("table.campaign.combat.privateSuccessor==='same-round'&&!!document.querySelector('[aria-keyshortcuts=Space]')"),'wait for actual player turn');
     await run("window.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',cancelable:true}));void 0");
     await until(()=>gm.run("table.campaign.combat.combatants[table.campaign.combat.currentTurnIndex]?.id==='spy-card'"),'space advances to unseen actor');
     assert.deepEqual(await gm.run("(()=>{const c=table.campaign.combat,b=c.combatants[2];return [c.round,b.id,b.actionsRemaining,b.effects[0]?.remainingRounds]})()"),[1,'cb1',0,2]);
+    const spyHeight="id=>table.campaign.maps.find(m=>m.id===id).tokens.find(t=>t.id==='spy').elevationMeters";
+    assert.deepEqual(await gm.run("["+["table.campaign.activeMapId","'other-spy'"].map(id=>"("+spyHeight+")("+id+")").join(',')+"]"),[0,6],'legacy flight expires only on active map');
+    assert.equal(await gm.run("!!table.fallDamagePrompt"),false);
     for(const client of [player,witness])await until(()=>client.run(who+"==='Combatente oculto'&&!document.querySelector('[aria-keyshortcuts=Space]')"),'no false active player');
     await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,currentTurnIndex:2,combatants:[c.combat.combatants[1],c.combat.combatants[2],c.combat.combatants[0]]}}))");
     await until(()=>run("table.campaign.combat.privateSuccessor==='next-round' && !!document.querySelector('[aria-keyshortcuts=Space]')"),'private round start');

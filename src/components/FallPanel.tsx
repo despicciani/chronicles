@@ -42,7 +42,7 @@ export function FallPanel(){
         {campaign.compendium.conditions.some(c=>c.id==='cond-caido')&&<span>Caído</span>}</div>
       {!!options.length&&<section>
         <h3><Feather/>Queda Suave<small>{gm?availableCount+' de '+options.length+' disponíveis':'Reação'}</small></h3>
-        {options.map(({hero,token,ability,cost,blocked,distance,self})=>{
+        {options.map(({hero,token,ability,cost,blocked,distance,limit,self})=>{
           const {label,available,warning}=planCost(hero,campaign,ability.costResourceId||'mp',cost);
           const uses=getAbilityUsesRemaining(hero,ability);
           const resource=label||(ability.costResourceId&&ability.costResourceId!=='mp'?'un.':'PM');
@@ -52,7 +52,7 @@ export function FallPanel(){
             <TokenPortrait sizePx={32} name={hero.name} imageUrl={hero.portraitUrl||token.imageUrl}
               frameStyle={hero.tokenFrameStyle} playerColor={hero.playerColor}/>
             <span><strong>{hero.name}</strong>
-              <small>{self?'Em si mesmo':distance.toLocaleString('pt-BR',{maximumFractionDigits:1})+' m de 18 m'}
+              <small>{self?'Em si mesmo':distance.toLocaleString('pt-BR',{maximumFractionDigits:1})+' m de '+limit.toLocaleString('pt-BR')+' m'}
                 {uses!==null?' · '+uses+(uses===1?' uso':' usos'):''}</small>
               <small>{cost?cost+' '+resource+balance:'Sem custo adicional'}</small>
             </span>

@@ -1,5 +1,6 @@
 import {checkAbilityUsesRemaining,checkCharacterResource,deductCharacterResource,decrementAbilityUse} from './abilityResources';
-import {evaluateFormula,areTokensAllied,getToken3DDistance,isTokenIncapacitated} from './rulesEngine';
+import {attackRange} from './attackRange';
+import {resolveViewedMapId,evaluateFormula,areTokensAllied,getToken3DDistance,isTokenIncapacitated} from './rulesEngine';
 import type {CampaignState,CombatLogEntry,CombatState,FallDamagePrompt,RollLogEntry,UserRole} from './types';
 
 type Fall=Pick<FallDamagePrompt,'mapId'|'tokenId'|'heightMeters'|'originalTarget'|'characterId'>;
@@ -9,6 +10,21 @@ export function fallTarget(c:CampaignState,p:Fall){
   if(!t || (p.characterId && (t.type!=='character'||t.referenceId!==p.characterId)))return;
   if(p.originalTarget && (p.originalTarget.type!==t.type || p.originalTarget.referenceId!==t.referenceId))return;
   return t;
+}
+
+// A hero can have a miniature on several saved maps. Only the one in play
+// determines the fall, even if an older map appears first in the campaign.
+export function heroFallOrigin(c:CampaignState,heroId:string){
+  const view=resolveViewedMapId(c,'player',heroId);
+  const assigned=c.characters.find(h=>h.id===heroId)?.tokenMapId;
+  const copies=c.maps.flatMap(map=>map.tokens
+    .filter(t=>t.type==='character'&&t.referenceId===heroId)
+    .map(token=>({mapId:map.id,token})));
+  for(const id of [view,assigned,c.activeMapId]){
+    const match=copies.find(copy=>copy.mapId===id);
+    if(match)return match;
+  }
+  return copies[0];
 }
 
 export function fallDice(height:number){
@@ -46,14 +62,16 @@ export function featherOptions(c:CampaignState,p:Fall){
       .find(a=>a&&/queda suave|feather fall/i.test(a.name)) ||
       hero.customAbilities.find(a=>/queda suave|feather fall/i.test(a.name));
     if(!ability)return [];
+    const range=ability.range?.trim();
+    const limit=/\b(pessoal|self)\b/i.test(range||'')?0:attackRange(range,'ranged').meters;
     const cost=Math.max(0,ability.costMp??1);
     const resource=checkCharacterResource(hero,cost,ability.costResourceId,c);
     const distance=self?0:getToken3DDistance(token,airborne,c.settings.gridSquareMeters||1.5).meters3D;
     const cb=combat?.active?combat.combatants.find(b=>b.tokenId===token.id||(!b.tokenId&&b.type==='character'&&b.referenceId===hero.id)):undefined;
     const blocked=hero.hp<=0||isTokenIncapacitated(token,hero,c.compendium.conditions)?'Sem condições de reagir':
-      distance>18.05?'Fora de alcance · 18 m':cb?.reactionAvailable===false?'Reação já usada':
+      (!self && !limit)?'Apenas em si mesmo':distance>limit+0.05?'Fora de alcance · '+limit.toLocaleString('pt-BR')+' m':cb?.reactionAvailable===false?'Reação já usada':
       !checkAbilityUsesRemaining(hero,ability).ok?'Sem usos restantes':!resource.ok?resource.error:undefined;
-    return [{hero,token,ability,cost,blocked,distance,self}];
+    return [{hero,token,ability,cost,blocked,distance,limit,self}];
   });
 }
 

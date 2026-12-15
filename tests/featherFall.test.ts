@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {campaignFixture,tokenFixture} from './fixtures';
-import {fallTarget,fallDice,fallRoll,featherChoice,landWithFeather,fallQueueView,featherOptions} from '../src/shared/featherFall';
+import {heroFallOrigin,fallTarget,fallDice,fallRoll,featherChoice,landWithFeather,fallQueueView,featherOptions} from '../src/shared/featherFall';
 import type {FallDamagePrompt} from '../src/shared/types';
 
 function setup(){
@@ -100,4 +100,38 @@ test('o custo e o alcance de Queda Suave são reavaliados sem gastar recursos',(
   hero.mp=2;
   assert.equal(featherChoice(c,p,hero.id)?.blocked,undefined);
   assert.equal(hero.mp,2);
+});
+
+test('Queda Suave usa a distância da técnica e mantém 18 m para fichas antigas',()=>{
+  const {c,p,ally,hero}=setup();
+  const ability=ally.customAbilities[0];
+  ability.range='30 metros';
+  assert.ok(featherChoice(c,p,ally.id));
+  p.heightMeters=9;
+  ability.range='6 m';
+  assert.equal(landWithFeather(c,p,ally.id),c);
+  ability.range='9,5 m';
+  assert.ok(featherChoice(c,p,ally.id));
+  ability.range='';
+  assert.equal(featherChoice(c,p,ally.id)?.limit,18);
+  p.heightMeters=0;
+  ability.range='Pessoal';
+  hero.customAbilities[0].range='Pessoal';
+  assert.equal(featherChoice(c,p,ally.id),undefined);
+  assert.ok(featherChoice(c,p,hero.id));
+});
+
+test('A altura do herói respeita o mapa do jogador enquanto o mestre consulta outro mapa',()=>{
+  const {c,m,hero}=setup();
+  const copy={...m,id:'copy',tokens:m.tokens.map(t=>({...t,elevationMeters:12}))};
+  c.maps=[copy,m];
+  c.activeMapId=copy.id;
+  c.settings.mapViewMode='gm-peek';
+  c.settings.playerVisibleMapId=m.id;
+  assert.equal(heroFallOrigin(c,hero.id)?.token.elevationMeters,0);
+  c.settings.mapViewMode='token-map';
+  hero.tokenMapId=m.id;
+  assert.equal(heroFallOrigin(c,hero.id)?.mapId,m.id);
+  c.settings.mapViewMode='follow-gm';
+  assert.equal(heroFallOrigin(c,hero.id)?.token.elevationMeters,12);
 });

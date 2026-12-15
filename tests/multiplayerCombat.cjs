@@ -140,6 +140,10 @@ app.whenReady().then(async () => {
     if(switching){
       await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,concentratingSpell:'Voo'}),combat:{...c.combat,combatants:c.combat.combatants.map((b,i)=>i?b:{...b,concentratingSpell:'Voo'})}}))");
       await both("table.campaign.characters[0].concentratingSpell==='Voo'",'previous focus');
+      if(process.argv.includes('--altitude')){
+        await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,activeConditionIds:['cond-voando'],activeTrackedEffects:[{abilityKey:'voo',abilityName:'Voo',isConcentration:true,conditionId:'cond-voando',targetTokenIds:['t0'],targetCharacterIds:[h.id],targetNames:[h.name]}]}),maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t0'?{...t,elevationMeters:6}:t)}))}))");
+        await both("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[0].elevationMeters===6",'at altitude');
+      }
     }
     await cast(kind);
     if(switching){
@@ -164,6 +168,15 @@ app.whenReady().then(async () => {
       for(const c of [gm,player]){
         assert.deepEqual(await c.run(focus),initial);
         assert.deepEqual(await c.run(balances),[4,0]);
+      }
+    }
+    if(process.argv.includes('--altitude')){
+      const air="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[0].elevationMeters";
+      if(process.argv.includes('--pass')){
+        await both("table.fallDamagePrompt?.diceCount===2 && "+air+"===0",'early replacement ends Voo');
+      }else{
+        await wait(250);
+        await both("!table.fallDamagePrompt && table.campaign.characters[0].activeConditionIds.includes('cond-voando') && "+air+"===6",'Voo still at 6m');
       }
     }
     console.log('PASS counterspell focus gate',kind,process.argv.includes('--pass')?'passed':'countered');
@@ -732,12 +745,32 @@ app.whenReady().then(async () => {
     if(process.argv.includes('--focus-fall')){
       await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,concentratingSpell:'Voo',activeConditionIds:['cond-voando'],activeTrackedEffects:[{abilityKey:'voo',abilityName:'Voo',isConcentration:true,conditionId:'cond-voando',targetTokenIds:['t0'],targetCharacterIds:[h.id],targetNames:[h.name]}]}),maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t0'?{...t,elevationMeters:6}:t)}))}))");
       await both(spell+"==='Voo'&&table.campaign.characters[0].activeConditionIds.includes('cond-voando')",'in flight');
+      if(process.argv.includes('--duplicate-map')){
+        await gm.run("table.updateCampaign(c=>({...c,maps:[{...c.maps.find(m=>m.id===c.activeMapId),id:'archive-map',tokens:c.maps.find(m=>m.id===c.activeMapId).tokens.map(t=>({...t,elevationMeters:t.id==='t0'?12:0}))},...c.maps]}))");
+        await both("table.campaign.maps.some(m=>m.id==='archive-map')",'copied map');
+        if(process.argv.includes('--grounded')){
+          await gm.run("table.setTokenElevation(table.campaign.activeMapId,'t0',0)");
+          await both("!table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[0].elevationMeters",'grounded');
+        }
+      }
       await wait(200);
       await hit(1);
       await both("table.activeSavePrompt?.focusCheck?.spell==='Voo'",'focus in flight');
       const hp=await gm.run("table.campaign.characters[0].hp");
       await gm.run("Math.random=()=>0;table.rollAllPendingSaveTargets();void 0");
-      await both("!"+spell+" && table.fallDamagePrompt?.diceCount===2",'6m fall');
+      if(process.argv.includes('--grounded')){
+        await both("!"+spell+" && table.campaign.maps.every(m=>!m.tokens.find(t=>t.id==='t0')?.elevationMeters)",'archived copy landed');
+        await wait(250);
+        for(const c of [gm,player])assert.deepEqual(await c.run("[!!table.fallDamagePrompt,table.campaign.characters[0].hp]"),[false,hp]);
+        console.log('PASS ground-level hero ignores archived altitude');
+        return;
+      }
+      await both("!"+spell+" && !!table.fallDamagePrompt",'fall');
+      await wait(220);
+      for(const client of [player,gm]){
+        assert.deepEqual(await client.run("[table.fallDamagePrompt.queueCount,table.fallDamagePrompt.mapId===table.campaign.activeMapId,table.fallDamagePrompt.diceCount]"),[1,true,2],'one fall at the actual map height');
+        assert.ok(await client.run("table.campaign.maps.every(m=>!m.tokens.find(t=>t.id==='t0')?.elevationMeters)"),'all copies landed');
+      }
       await gm.run("table.dismissSavePrompt();table.rollFallDamageNow()");
       await until(()=>gm.run("!!table.pendingManualRoll?.fallId"),'fall die');
       await gm.run("table.executeManualRoll('normal');void 0");

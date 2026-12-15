@@ -1,12 +1,12 @@
 import {eventId} from '../../../utils/eventId';
-import {fallTarget,fallDice,fallRoll,featherChoice,featherOptions,landWithFeather,fallQueueView} from '../../../shared/featherFall';
+import {heroFallOrigin,fallTarget,fallDice,fallRoll,featherChoice,featherOptions,landWithFeather,fallQueueView} from '../../../shared/featherFall';
 import { hasFlight } from '../../../shared/flight';
 import { useCallback, useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import {
   buildPreviewDiceForFormula,
 } from '../../../shared/rulesEngine';
-import type { CampaignState, FallDamagePrompt, UserRole } from '../../../shared/types';
+import type { CampaignState, FallDamagePrompt, MapToken, UserRole } from '../../../shared/types';
 import { soundEngine } from '../../../utils/soundEngine';
 import type { CombatActions, CombatSession, FlyingTokenSnapshot } from './types';
 
@@ -83,29 +83,28 @@ export function useFallDamage({
   );
 
   const triggerFallDamageCheck = useCallback(
-    (tokenId: string, mapId?: string, reason?: string) => {
+    (tokenId: string, mapId?: string, reason?: string, landingHero?:string) => {
       const curr = campaignRef.current;
       const targetMap =
         curr.maps.find((m) => m.id === (mapId || curr.activeMapId)) || (!mapId ? curr.maps[0] : undefined);
       const tok = targetMap?.tokens.find((t) => t.id === tokenId);
       if (!targetMap || !tok) return;
       const heightMeters = Math.max(0, tok.elevationMeters || 0);
-      if (heightMeters <= 0) return;
+      if (heightMeters <= 0 && !landingHero) return;
 
-      // Drop token to ground immediately
-      updateCampaign((prev) => ({
+      // Automatic loss of flight affects the shared sheet. Ground all its copies
+      // in one update. Explicit GM drops still address just the chosen miniature.
+      updateCampaign(prev=>({
         ...prev,
-        maps: prev.maps.map((m) =>
-          m.id !== targetMap.id
-            ? m
-            : {
-                ...m,
-                tokens: m.tokens.map((t) =>
-                  t.id === tok.id ? { ...t, elevationMeters: 0 } : t
-                ),
-              }
-        ),
+        maps:prev.maps.map(m=>{
+          const lands=(t:MapToken)=>landingHero
+            ? t.type==='character' && t.referenceId===landingHero
+            : m.id===targetMap.id && t.id===tok.id;
+          if(!m.tokens.some(t=>lands(t)&&t.elevationMeters))return m;
+          return {...m,tokens:m.tokens.map(t=>lands(t)?{...t,elevationMeters:0}:t)};
+        }),
       }));
+      if(heightMeters<=0)return;
 
       // D&D 5e: 1d6 bludgeoning per 3m (10 ft), max 20d6
       const diceCount = fallDice(heightMeters);
@@ -218,6 +217,7 @@ export function useFallDamage({
     const canHostCheck = socketRef.current ? isConnected && role==='gm' : true;
     const prevMap = prevFlyingTokensRef.current;
     const nextSnapshot: FlyingTokenSnapshot = new Map();
+    const scheduledHeroes=new Set<string>();
 
     for (const m of campaign.maps) {
       for (const tok of m.tokens) {
@@ -235,14 +235,19 @@ export function useFallDamage({
         if (canHostCheck && prevEntry && elevation > 0) {
           const lostFlight = prevEntry.flying && !isFlying;
           const droppedToZero = prevEntry.hp > 0 && hp <= 0;
-          if (lostFlight || droppedToZero) {
+          if ((lostFlight || droppedToZero) && (!linkedChar || !scheduledHeroes.has(linkedChar.id))) {
+            if(linkedChar)scheduledHeroes.add(linkedChar.id);
+            const origin=linkedChar?heroFallOrigin(campaign,linkedChar.id):undefined;
+            const source=origin?.token??tok;
+            const sourceMap=origin?.mapId??m.id;
+            const sourceKey=JSON.stringify([sourceMap,source.id,source.type,source.referenceId]);
             const reason = droppedToZero ? 'Caiu a 0 PV no ar!' : 'Perdeu a condição Voando no ar!';
             scheduleTableAction(() => {
-              const latest = prevFlyingTokensRef.current.get(key);
+              const latest = prevFlyingTokensRef.current.get(sourceKey);
               if (!latest || (latest.flying && latest.hp > 0)) return;
-              const current=campaignRef.current.maps.find(map=>map.id===m.id)?.tokens.find(t=>t.id===tok.id);
+              const current=campaignRef.current.maps.find(map=>map.id===sourceMap)?.tokens.find(t=>t.id===source.id);
               if(current?.type!==tok.type || current.referenceId!==tok.referenceId)return;
-              triggerFallDamageCheck(tok.id, m.id, reason);
+              triggerFallDamageCheck(source.id,sourceMap,reason,linkedChar?.id);
             }, 60);
           }
         }

@@ -13,7 +13,7 @@ import {impactMap,originalToken,authorityKey,recordedImpact} from '../src/shared
 import {editBattle,rememberBattle} from '../src/shared/battleArchive';
 import {payBattle} from '../src/shared/battleRewards';
 import {creditImpact,reviseCredit,finalizeReport} from './battleRecord';
-import { advanceTimers } from '../src/shared/effectClock';
+import { advanceTimers, normalizeTimers } from '../src/shared/effectClock';
 import { validWave } from '../src/shared/surfaceWave';
 import { acceptsStep,sameDestination,firstVisit,participant,conditionChecks,rainAtTurnStart } from '../src/shared/turnResolution';
 import { turnTicks,tickReceipt, type TickSource } from '../src/shared/turnTicks';
@@ -628,21 +628,25 @@ function preserveGmSecretsOnPlayerPatch(
   const incCombatants=(incoming.combat?.combatants||[]).filter(cb=>cb.id!==privateTurnId);
   const hasPrivate=authVisible.length!==authCombatants.length||sawPrivateTurn;
 
-  const expired = new Map<string, string[]>();
+  const expiredTokens = new Map<string, string[]>();
+  const expiredHeroes = new Map<string, string[]>();
   const refreshCombatantForTurnStart = (
     cb: Combatant,
     roundAdvanced: boolean,
     nextRound: number
   ): Combatant => {
     const baseCb = roundAdvanced ? { ...cb, reactionAvailable: true } : cb;
-    const allTokens = mergedMaps.flatMap((m) => m.tokens || []);
+    const allTokens = mergedMaps.find(m=>m.id===authoritative.activeMapId)?.tokens??[];
     const charForCb =
       baseCb.type === 'character'
         ? (incoming.characters || []).find((c) => c.id === baseCb.referenceId)
         : undefined;
-    const {kept:effects,ended}=advanceTimers(baseCb.effects || []);
+    const {kept:effects,ended}=advanceTimers(normalizeTimers(authoritative,baseCb.effects || []));
     const removed=ended.flatMap(e=>e.conditionId?[e.conditionId]:[]);
-    if (cb.tokenId && removed.length) expired.set(cb.tokenId, removed);
+    if (removed.length) {
+      if (charForCb) expiredHeroes.set(charForCb.id,removed);
+      else if (cb.tokenId) expiredTokens.set(cb.tokenId,removed);
+    }
     const curCondIds = (
       baseCb.type === 'character'
         ? charForCb?.activeConditionIds || []
@@ -803,10 +807,16 @@ function preserveGmSecretsOnPlayerPatch(
     gmNotes: authoritative.gmNotes,
     npcs: mergedNpcs,
     characters: incoming.characters.map(hero => {
-      const token = mergedMaps.flatMap(m => m.tokens).find(t => t.referenceId === hero.id && expired.has(t.id));
-      return token ? { ...hero, activeConditionIds: hero.activeConditionIds.filter(id => !expired.get(token.id)!.includes(id)) } : hero;
+      const ids=expiredHeroes.get(hero.id);
+      return ids?{...hero,activeConditionIds:hero.activeConditionIds.filter(id=>!ids.includes(id))}:hero;
     }),
-    maps: !expired.size ? mergedMaps : mergedMaps.map(m => ({ ...m, tokens: m.tokens.map(t => expired.has(t.id) ? expireTokenConditions(t, expired.get(t.id)!, incoming.compendium.conditions, incoming.characters.find(c => c.id === t.referenceId)?.activeConditionIds ?? t.activeConditionIds) : t) })),
+    maps: !expiredTokens.size && !expiredHeroes.size ? mergedMaps : mergedMaps.map(m => ({
+      ...m,tokens:m.tokens.map(t=>{
+        const hero=t.type==='character'?incoming.characters.find(c=>c.id===t.referenceId):undefined;
+        const ids=hero?expiredHeroes.get(hero.id):m.id===authoritative.activeMapId?expiredTokens.get(t.id):undefined;
+        return ids?expireTokenConditions(t,ids,authoritative.compendium.conditions,hero?.activeConditionIds??t.activeConditionIds):t;
+      }),
+    })),
     combat: mergedCombat,
   };
 }
