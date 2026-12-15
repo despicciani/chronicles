@@ -52,6 +52,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
     importSavedHeroIntoCampaign,
     claimCampaignCharacter,
     connectedPlayers,
+    isConnected,
     pendingHeroJoinRequest,
     heroJoinFeedback,
     clearHeroJoinFeedback,
@@ -60,7 +61,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
     'campaign', 'setInLobby', 'hasGmPrivilege', 'setRole', 'myPlayerId', 'myPlayerName',
     'myPlayerColor', 'setMyPlayerColor', 'updateCampaign', 'setActiveCharacterId', 'savedHeroes',
     'refreshSavedHeroes', 'saveCharacterToVault', 'deleteSavedHero', 'importSavedHeroIntoCampaign',
-    'claimCampaignCharacter', 'connectedPlayers', 'pendingHeroJoinRequest', 'heroJoinFeedback',
+    'claimCampaignCharacter', 'connectedPlayers', 'isConnected', 'pendingHeroJoinRequest', 'heroJoinFeedback',
     'clearHeroJoinFeedback', 'cancelHeroJoinRequest'
   );
 
@@ -77,7 +78,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
     >();
 
     campaign.characters.forEach((ch) => {
-      const key = ch.vaultId || ch.id;
+      const key = 'campaign/'+ch.id;
       byKey.set(key, {
         source: 'campaign',
         hero: ch,
@@ -89,8 +90,8 @@ export const PlayerCharacterSetupModal: React.FC = () => {
       // Only include Vault heroes that belong to THIS campaign (avoid leaking heroes from unrelated campaigns!)
       if (entry.originCampaignId && entry.originCampaignId !== campaign.id) return;
       const key = entry.character.vaultId || entry.character.id || entry.id;
-      if (!byKey.has(key)&&!campaign.characters.some(ch=>ch.id===entry.character.id)) {
-        byKey.set(key, {
+      if (!campaign.characters.some(ch=>ch.id===entry.character.id||(ch.vaultId||ch.id)===key)) {
+        byKey.set('vault/'+key, {
           source: 'vault',
           hero: entry.character,
           vaultEntryId: entry.id,
@@ -197,7 +198,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!charName.trim()) return;
+    if (!charName.trim()||!isConnected||pendingHeroJoinRequest) return;
 
     const charId = `char-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
     const newChar: Character = {
@@ -347,6 +348,9 @@ export const PlayerCharacterSetupModal: React.FC = () => {
         </div>
 
         {/* Pending GM Approval Waiting Banner (when player requested to join as an existing/saved hero) */}
+        {!isConnected&&<p role="status" className="text-sm text-amber-200 text-center">
+          Conectando à mesa… Aguarde a confirmação para escolher seu herói.
+        </p>}
         {pendingHeroJoinRequest && (
           <div role="status" className="selection-pending my-4 p-4 rounded-lg bg-amber-950/55 border border-amber-400/70 flex flex-wrap items-center justify-between gap-3 shadow-lg">
             <div className="flex items-center gap-3 min-w-0">
@@ -428,13 +432,13 @@ export const PlayerCharacterSetupModal: React.FC = () => {
                   <span>Mesa e cofre do mestre</span>
                 </div>
                 <p className="text-[11px] opacity-75">
-                  O mestre pode transferir uma ficha reservada se o dono estiver offline.
+                  Já jogou aqui? Escolha sua ficha abaixo. Se estiver reservada, peça a transferência ao mestre.
                 </p>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={!!pendingHeroJoinRequest}
+                  disabled={!isConnected||!!pendingHeroJoinRequest}
                   onClick={() => jsonInputRef.current?.click()}
                   className="rpg-card px-3 py-1.5 rounded-md font-display font-bold flex items-center gap-1.5 cursor-pointer hover:border-amber-400/60"
                 >
@@ -529,7 +533,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
                       <div className="flex flex-col items-end gap-1.5 shrink-0">
                         <button
                           type="button"
-                          disabled={Boolean(pendingHeroJoinRequest) || isOccupied}
+                          disabled={!isConnected || Boolean(pendingHeroJoinRequest) || isOccupied}
                           onClick={() => {
                             if (item.source === 'campaign') {
                               claimCampaignCharacter(h.id,reserved);
@@ -543,7 +547,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
                             ? 'Em Uso'
                             : pendingHeroJoinRequest?.characterId === h.id
                               ? 'Aguardando Mestre...'
-                              : reserved?'Pedir transferência':'Pedir para entrar'}
+                              : reserved?(item.suggested?'Retomar com o mestre':'Pedir transferência'):'Pedir para entrar'}
                         </button>
                         <div className="flex items-center gap-1">
                           <button
@@ -869,7 +873,7 @@ export const PlayerCharacterSetupModal: React.FC = () => {
             </span>
             <button
               type="submit"
-              disabled={!charName.trim()}
+              disabled={!isConnected||!!pendingHeroJoinRequest||!charName.trim()}
               className="rpg-btn-primary px-6 py-2.5 rounded-xl text-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <UserCheck className="w-4 h-4" />

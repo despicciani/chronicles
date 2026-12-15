@@ -220,6 +220,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
         openAlertDialog('Erro ao importar arquivo JSON da campanha.', 'Erro de Importação');
       }
     };
+    reader.onerror=()=>void openAlertDialog('Não foi possível ler o arquivo selecionado.','Importar campanha');
     reader.readAsText(file);
     e.target.value = '';
   };
@@ -840,7 +841,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
                         className="w-full px-2.5 py-1.5 rounded rpg-btn-ghost flex items-center gap-2 text-xs cursor-pointer text-left"
                       >
                         <Upload className="w-3.5 h-3.5 text-[#d4ad5c]" />
-                        <span>Importar Campanha (JSON)</span>
+                        <span>Importar cópia (JSON)</span>
                       </button>
                       <button
                         type="button"
@@ -848,8 +849,8 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
                           setShowSettingsMenu(false);
                           if (
                             await openConfirmDialog(
-                              'Restaurar esta campanha para o pacote inicial padrão?',
-                              'Restaurar Campanha'
+                              'Abrir uma nova campanha com o conteúdo inicial? A campanha atual continuará salva na lista do mestre.',
+                              'Abrir campanha inicial'
                             )
                           ) {
                             resetCampaign();
@@ -858,7 +859,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
                         className="w-full px-2.5 py-1.5 rounded hover:bg-[#3a1215] border border-transparent hover:border-[#9e2427]/50 text-[#e07a7d] flex items-center gap-2 text-xs cursor-pointer text-left transition"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Restaurar Seed Inicial</span>
+                        <span>Abrir campanha inicial</span>
                       </button>
                     </div>
                   </>

@@ -65,6 +65,7 @@ import type { GmTableCommand, VitalityRecord } from '../src/shared/types';
 import express from 'express';
 import http from 'node:http';
 import dgram from 'node:dgram';
+import {independentCampaign,validCampaignImport} from './campaignImport';
 import {atomicWriteFile,recoverCampaignFiles,saveCampaignFile} from './campaignFiles';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
@@ -1051,12 +1052,9 @@ async function listSavedCampaigns(): Promise<CampaignSummary[]> {
 }
 
 async function unusedStarter(){
-  const starter=createStarterCampaign();
   const files=await fs.readdir(CAMPAIGNS_DIR);
-  if(files.some(name=>name.toLowerCase()===starter.id.toLowerCase()+'.json')){
-    starter.id='campanha-inicial-'+crypto.randomUUID();
-  }
-  return normalizeCampaign(starter);
+  const starter=createStarterCampaign();
+  return normalizeCampaign(files.length?independentCampaign(starter,files,true):starter);
 }
 
 async function ensureDataLoaded() {
@@ -1112,16 +1110,29 @@ async function ensureDataLoaded() {
   }
 }
 
+function releaseFormerHero(hero:Character,owner:string):Character{
+  if(hero.ownerPlayerId!==owner)return hero;
+  return {...hero,ownerPlayerId:undefined,assignmentRevision:(hero.assignmentRevision||0)+1};
+}
+
 function assignHero(target:Character,ownerPlayerId:string,name?:string){
   const vaultId=target.vaultId||target.id;
   const claimed:Character={...target,vaultId,ownerPlayerId,playerName:name?.trim()||target.playerName,
     assignmentRevision:(target.assignmentRevision||0)+1,lastSyncedAt:new Date().toISOString()};
   campaignState=normalizeCampaign({...campaignState,
-    characters:campaignState.characters.map(h=>h.id===target.id?claimed:h)});
+    characters:campaignState.characters.map(h=>h.id===target.id?claimed:releaseFormerHero(h,ownerPlayerId))});
   // An explicit claim reconnects the hero to the vault. persistState serializes both writes.
   deletedVaultHeroIds.delete(vaultKey(claimed));
   void persistState();
   broadcastCampaignUpdated();
+}
+
+async function mirrorCampaign(snapshot:CampaignState){
+  const changed=await withVault(()=>syncVaultLinkedCharactersToDisk(snapshot));
+  if(changed&&io.engine.clientsCount>0){
+    try{publishVault(await listSavedCharacters());}
+    catch(error){console.error('[SERVER] Falha ao atualizar a lista do cofre:',error);}
+  }
 }
 
 function persistState(): Promise<void> {
@@ -1134,15 +1145,7 @@ function persistState(): Promise<void> {
     .then(async () => {
       await saveCampaignFile(targetFile, JSON.stringify(snapshot, null, 2));
       await atomicWriteFile(ACTIVE_ID_FILE, snapshot.id);
-      try {
-        const vaultSynced = await withVault(()=>syncVaultLinkedCharactersToDisk(snapshot));
-        if (vaultSynced && io.engine.clientsCount > 0) {
-          const list = await listSavedCharacters();
-          publishVault(list);
-        }
-      } catch (error) {
-        console.error('[SERVER] Falha ao atualizar a lista do cofre:',error);
-      }
+      await mirrorCampaign(snapshot);
     });
   saveQueue = job.then(()=>reportSave(pendingVault.size>0,pendingVault.size>0),(err) => {
     reportSave(true);
@@ -1591,7 +1594,7 @@ app.get('/api/discover-rooms', async (req, res) => {
 // Multi-Campaign Management
 app.get('/api/campaigns', async (req, res) => {
   try {
-    if (isExternalTunnelRequest(req)) {
+    if (!isLoopbackRequest(req)) {
       res.json({
         activeId: campaignState.id,
         campaigns: [
@@ -1613,6 +1616,53 @@ app.get('/api/campaigns', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: String(err) });
   }
+});
+
+// Prepare the destination before exposing a different campaign to the room.
+// During slow writes, abort if a turn was played against the current snapshot.
+async function activateCampaign(next:CampaignState,fresh:boolean,removeCurrent=false){
+  const previous=campaignState;
+  const priorWrites=saveQueue;
+  const destination=getCampaignFilePath(next.id);
+  if(removeCurrent&&destination.toLowerCase()===getCampaignFilePath(previous.id).toLowerCase())throw Error('Campanha substituta inválida.');
+  let pointerChanged=false;
+  let created=false;
+  try{
+    if(fresh){
+      if(fsSync.existsSync(destination)||fsSync.existsSync(destination+'.previous'))throw Error('A campanha já existe.');
+      await saveCampaignFile(destination,JSON.stringify(next,null,2));
+      created=true;
+    }
+    if(previous!==campaignState||saveQueue!==priorWrites||debouncedPersistTimer)throw Error('A mesa mudou. Tente de novo.');
+    await atomicWriteFile(ACTIVE_ID_FILE,next.id);
+    pointerChanged=true;
+    if(previous!==campaignState||saveQueue!==priorWrites||debouncedPersistTimer)throw Error('A mesa mudou. Tente de novo.');
+    // Do not yield between removing the old file and publishing the new state.
+    if(removeCurrent)fsSync.unlinkSync(getCampaignFilePath(previous.id));
+    campaignState=next;
+  }catch(error){
+    if(pointerChanged)await atomicWriteFile(ACTIVE_ID_FILE,previous.id);
+    if(created){
+      await fs.unlink(destination).catch(()=>{});
+      await fs.unlink(destination+'.previous').catch(()=>{});
+    }
+    throw error;
+  }
+  broadcastEphemeralReset();
+  broadcastCampaignUpdated();
+  await mirrorCampaign(next);
+  if(campaignState===next&&saveQueue===priorWrites)reportSave(pendingVault.size>0,pendingVault.size>0);
+}
+
+let changingCampaign=false;
+app.use(['/api/campaigns','/api/campaign/import','/api/campaign/reset'],(req,res,next)=>{
+  if(req.method!=='POST'&&req.method!=='DELETE')return next();
+  if(changingCampaign){res.status(409).json({error:'Aguarde a troca de campanha atual.'});return;}
+  changingCampaign=true;
+  const release=()=>{res.off('finish',release);res.off('close',release);changingCampaign=false;};
+  res.once('finish',release);
+  res.once('close',release);
+  next();
 });
 
 app.post('/api/campaigns/create', async (req, res) => {
@@ -1641,16 +1691,7 @@ app.post('/api/campaigns/create', async (req, res) => {
         maxTrainedSkills,
       })
     );
-    const prevState = campaignState;
-    campaignState = next;
-    try {
-      await persistState();
-    } catch (persistErr) {
-      campaignState = prevState;
-      throw persistErr;
-    }
-    broadcastEphemeralReset();
-    broadcastCampaignUpdated();
+    await activateCampaign(next,true);
     res.json(campaignState);
   } catch (err) {
     console.error('[SERVER] Erro ao criar campanha:', err);
@@ -1679,15 +1720,11 @@ app.post('/api/campaigns/load/:id', async (req, res) => {
     return;
   }
 
-  const prevState = campaignState;
   try {
-    campaignState = parsedCampaign;
-    await persistState();
-    broadcastEphemeralReset();
-    broadcastCampaignUpdated();
+    if(parsedCampaign.id!==req.params.id)throw Error('Identificador de campanha divergente.');
+    await activateCampaign(parsedCampaign.id===campaignState.id?campaignState:parsedCampaign,false);
     res.json(campaignState);
   } catch (persistErr) {
-    campaignState = prevState;
     console.error('[SERVER] Erro ao salvar campanha ativa ao carregar:', persistErr);
     res.status(500).json({ error: `Erro ao ativar campanha: ${String(persistErr)}` });
   }
@@ -1702,29 +1739,23 @@ app.delete('/api/campaigns/:id', async (req, res) => {
     await flushPendingPersist();
     const targetId = req.params.id;
     const file = getCampaignFilePath(targetId);
-    await fs.unlink(file);
+    const target=parseSavedCampaign(await fs.readFile(file,'utf8'));
+    if(target.id!==targetId)throw Error('Identificador de campanha divergente.');
+    if (campaignState.id === targetId) {
+      let replacement:CampaignState|undefined;
+      for (const rem of await listSavedCampaigns()) {
+        if(rem.id===targetId)continue;
+        try {
+          const parsed=parseSavedCampaign(await fs.readFile(getCampaignFilePath(rem.id),'utf8'));
+          if(parsed.id!==rem.id)continue;
+          replacement=normalizeCampaign(parsed);
+          break;
+        } catch { /* Try the next readable campaign. */ }
+      }
+      await activateCampaign(replacement??await unusedStarter(),!replacement,true);
+    }else await fs.unlink(file);
     await fs.unlink(file+'.previous').catch(()=>{});
     restoredCampaigns.delete(targetId);
-    if (campaignState.id === targetId) {
-      const remaining = await listSavedCampaigns();
-      let loadedNext = false;
-      for (const rem of remaining) {
-        try {
-          const raw = await fs.readFile(getCampaignFilePath(rem.id), 'utf-8');
-          campaignState = normalizeCampaign(parseSavedCampaign(raw));
-          loadedNext = true;
-          break;
-        } catch {
-          // try next remaining campaign
-        }
-      }
-      if (!loadedNext) {
-        campaignState = await unusedStarter();
-      }
-      broadcastEphemeralReset();
-      await persistState();
-      broadcastCampaignUpdated();
-    }
     res.json({ ok: true, activeId: campaignState.id });
   } catch (err) {
     res.status(500).json({ error: String(err) });
@@ -1821,7 +1852,7 @@ app.post('/api/campaign/update', async (req, res) => {
       return;
     }
     const next = req.body as CampaignState;
-    if (!next || !next.compendium || !next.maps) {
+    if (!next?.id || !next.compendium || !next.maps) {
       res.status(400).json({ error: 'Dados de campanha inválidos.' });
       return;
     }
@@ -1848,10 +1879,7 @@ app.post('/api/campaign/reset', async (req, res) => {
   }
   try {
     await flushPendingPersist();
-    campaignState = normalizeCampaign(createStarterCampaign());
-    broadcastEphemeralReset();
-    await persistState();
-    broadcastCampaignUpdated();
+    await activateCampaign(await unusedStarter(),true);
     res.json(campaignState);
   } catch (err) {
     console.error('[SERVER] Erro ao resetar campanha:', err);
@@ -1866,19 +1894,12 @@ app.post('/api/campaign/import', async (req, res) => {
   }
   try {
     await flushPendingPersist();
-    const imported = req.body as CampaignState;
-    if (!imported || !imported.compendium || !Array.isArray(imported.characters)) {
-      res.status(400).json({ error: 'Arquivo JSON de campanha inválido.' });
+    if(!validCampaignImport(req.body)){
+      res.status(400).json({error:'Confira os mapas, as fichas e o compêndio do arquivo de campanha.'});
       return;
     }
-    const safeId =
-      typeof imported.id === 'string' && imported.id.trim()
-        ? imported.id.trim()
-        : `camp-${Date.now()}`;
-    campaignState = normalizeCampaign({ ...imported, id: safeId });
-    broadcastEphemeralReset();
-    await persistState();
-    broadcastCampaignUpdated();
+    const imported=independentCampaign(req.body,await fs.readdir(CAMPAIGNS_DIR));
+    await activateCampaign(normalizeCampaign(imported),true);
     res.json(campaignState);
   } catch (err) {
     res.status(500).json({ error: String(err) });
@@ -2580,9 +2601,9 @@ io.on('connection', (socket) => {
   // Lightweight live token coordinate delta (~80 bytes) so multiple users can drag tokens simultaneously with zero lag
   socket.on(
     'token:move',
-    (payload: { mapId: string; moves: Array<{ id: string; x: number; y: number }> }) => {
+    (payload: { campaignId:string; mapId: string; moves: Array<{ id: string; x: number; y: number }> }) => {
       try {
-        if (!payload?.mapId || !Array.isArray(payload.moves) || payload.moves.length === 0) return;
+        if (payload?.campaignId!==campaignState.id || !payload?.mapId || !Array.isArray(payload.moves) || payload.moves.length === 0) return;
         const targetMap = campaignState.maps.find((m) => m.id === payload.mapId);
         if (!targetMap) return;
 
@@ -2627,7 +2648,7 @@ io.on('connection', (socket) => {
           schedulePersistState(900);
         }
         if (sanitizedMoves.length > 0) {
-          socket.broadcast.emit('token:moved', { mapId: payload.mapId, moves: sanitizedMoves });
+          socket.broadcast.emit('token:moved', { campaignId:campaignState.id,mapId: payload.mapId, moves: sanitizedMoves });
         }
       } catch (err) {
         console.error('[SERVER] Erro em token:move:', err);
@@ -3401,7 +3422,7 @@ io.on('connection', (socket) => {
     finalChar.hp = Math.max(0, Math.min(stats.maxHp, finalChar.hp ?? stats.maxHp));
     finalChar.mp = Math.max(0, Math.min(stats.maxMp, finalChar.mp ?? stats.maxMp));
 
-    const nextChars = [...campaignState.characters, finalChar];
+    const nextChars = [...campaignState.characters.map(h=>releaseFormerHero(h,requesterPlayerId)), finalChar];
 
     const nextMaps = campaignState.maps.map((m) => {
       if (m.id !== campaignState.activeMapId) return m;
@@ -3673,7 +3694,7 @@ io.on('connection', (socket) => {
           if (!target||reqItem.claimCampaignId!==campaignState.id||!reqItem.requesterPlayerId||
             (target.assignmentRevision||0)!==reqItem.claimRevision||seat?.kind==='busy'||
             (seat?.kind==='reserved')!==!!reqItem.transferFrom||
-            !Array.from(connectedPlayers.values()).some(p=>p.playerId===reqItem.requesterPlayerId)){
+            !Array.from(connectedPlayers.values()).some(p=>p.playerId===reqItem.requesterPlayerId&&!p.inLobby&&p.role==='player')){
             answerRequest(reqItem,{type:reqItem.type,requesterPlayerId:reqItem.requesterPlayerId,
               characterId:reqItem.characterId,characterName:reqItem.characterName,approved:false,
               reason:'A disponibilidade da ficha mudou. Confira quem está com o herói e tente de novo.'});
@@ -3698,7 +3719,8 @@ io.on('connection', (socket) => {
       if (reqItem.type === 'import-hero') {
         let resolvedCharId = reqItem.characterId;
         if (payload.approved && reqItem.heroPayload && reqItem.requesterPlayerId) {
-          if(reqItem.claimCampaignId!==campaignState.id||matchingHero(campaignState.characters,normalizeHeroCharacter(reqItem.heroPayload,campaignState),reqItem.requesterPlayerId)){
+          if(!Array.from(connectedPlayers.values()).some(p=>p.playerId===reqItem.requesterPlayerId&&!p.inLobby&&p.role==='player')||
+             reqItem.claimCampaignId!==campaignState.id||matchingHero(campaignState.characters,normalizeHeroCharacter(reqItem.heroPayload,campaignState),reqItem.requesterPlayerId)){
             answerRequest(reqItem,{type:reqItem.type,requesterPlayerId:reqItem.requesterPlayerId,
               characterId:reqItem.characterId,characterName:reqItem.characterName,approved:false,
               reason:'A mesa mudou. Escolha a ficha atual na lista de heróis.'});

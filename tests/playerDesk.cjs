@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.179').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.180').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -3035,9 +3035,14 @@ app.whenReady().then(async () => {
     await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i===1?{...h,ownerPlayerId:'absent',playerName:'Áurea'}:h)}))");
     await until(()=>gm.run("table.campaign.characters[1].ownerPlayerId==='absent'"),'reserved hero');
     const guest=await open('player','guest');
+    await guest.run("table.setInLobby(true)");
+    const join="table.enterTableAsPlayer({targetServerUrl:"+JSON.stringify(url)+",playerName:'Áurea',playerColor:'#f59e0b'})";
+    await guest.run(join);
+    await until(()=>guest.run("table.isConnected&&!table.inLobby&&table.myPlayerName==='Áurea'"),'direct join with old name and new profile');
     const ask="document.querySelector('[data-seat-state=reserved] .rpg-btn-primary:enabled')";
     const approval="document.querySelector('[data-transfer]')";
     await until(()=>guest.run("!!"+ask),'reserved choice');
+    await until(()=>guest.run(ask+"?.textContent.includes('Retomar')"),'resume option for a different profile');
     assert.ok(await guest.run("!!document.querySelector('[data-seat-state=busy] button:disabled')"));
     const hp=await gm.run("table.campaign.characters[1].hp");
     await guest.run("table.importSavedHeroIntoCampaign({...table.campaign.characters[1],hp:1});void 0");
@@ -3051,13 +3056,25 @@ app.whenReady().then(async () => {
     await gm.run(approval+'.click()');
     await until(()=>guest.run("!table.pendingHeroJoinRequest && !!document.querySelector('[data-seat-state=busy]')"),'cancel transfer');
     assert.equal(await gm.run("table.campaign.characters[1].ownerPlayerId"),'absent');
-    old.w.destroy();
+    await old.run("table.setInLobby(true)");
+    await until(()=>guest.run("table.connectedPlayers.some(p=>p.playerId==='absent'&&p.inLobby)"),'former profile in lobby');
+    assert.ok(await guest.run("!!"+ask),'a window in the lobby must not occupy a hero');
+    const before=await gm.run("table.campaign.characters.map(h=>h.id)");
     await until(()=>guest.run("!!"+ask),'transfer possible again');
     await guest.run(ask+'.click()');
     await until(()=>gm.run("!!"+approval),'approve offline transfer');
     await gm.run(approval+'.click()');
     await until(()=>guest.run("table.myCharacter?.ownerPlayerId==='guest'"),'new owner');
     assert.equal(await guest.run("table.myCharacter.hp"),hp);
+    assert.deepEqual(await guest.run("table.campaign.characters.map(h=>h.id)"),before);
+    old.w.destroy();
+    guest.w.destroy();
+    const returning=await open('player','guest');
+    await returning.run('table.setInLobby(true)');
+    await returning.run(join);
+    await until(()=>returning.run("table.myCharacter?.id===table.campaign.characters[1].id"),'direct return after restart');
+    assert.equal(await returning.run("table.myCharacter.hp"),hp);
+    assert.equal(await gm.run("table.pendingRequests.length"),0);
     console.log('PASS reserved hero, duplicate import, reconnect and approved transfer');return;
   }
   if(process.argv.includes('--post-hit')){

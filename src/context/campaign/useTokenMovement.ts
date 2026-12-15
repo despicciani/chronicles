@@ -12,6 +12,7 @@ interface TokenMovementDependencies {
 export function useTokenMovement({ socketRef, campaignRef, setCampaign }: TokenMovementDependencies) {
   const locallyDraggedTokensRef = useRef<Set<string>>(new Set());
   const pendingTokenMovesRef = useRef<{
+    campaignId:string;
     mapId: string;
     moves: Map<string, { x: number; y: number }>;
   } | null>(null);
@@ -41,7 +42,7 @@ export function useTokenMovement({ socketRef, campaignRef, setCampaign }: TokenM
     pendingTokenMovesRef.current = null;
     lastTokenMoveEmitRef.current = Date.now();
     if (socketRef.current?.connected) {
-      socketRef.current.emit('token:move', { mapId, moves: movesArr });
+      socketRef.current.emit('token:move', { campaignId:pending.campaignId,mapId, moves: movesArr });
     }
   }, [socketRef]);
 
@@ -49,6 +50,7 @@ export function useTokenMovement({ socketRef, campaignRef, setCampaign }: TokenM
     (mapId: string, moves: Array<{ id: string; x: number; y: number }>, flushNow = false) => {
       if (!socketRef.current?.connected || !mapId || moves.length === 0) return;
 
+      const campaignId=campaignRef.current.id;
       const moveById = new Map<string, { x: number; y: number }>();
       for (const mv of moves) {
         moveById.set(mv.id, { x: mv.x, y: mv.y });
@@ -56,6 +58,7 @@ export function useTokenMovement({ socketRef, campaignRef, setCampaign }: TokenM
 
       // Immediate local UI update without emitting a 215KB campaign:patch
       setCampaign((prev) => {
+        if(prev.id!==campaignId)return prev;
         let anyChanged = false;
         const nextMaps = prev.maps.map((m) => {
           if (m.id !== mapId) return m;
@@ -76,11 +79,11 @@ export function useTokenMovement({ socketRef, campaignRef, setCampaign }: TokenM
       });
 
       // Merge into throttled ~45ms delta queue (or flush immediately on drop)
-      if (!pendingTokenMovesRef.current || pendingTokenMovesRef.current.mapId !== mapId) {
+      if (!pendingTokenMovesRef.current || pendingTokenMovesRef.current.mapId !== mapId || pendingTokenMovesRef.current.campaignId!==campaignId) {
         if (pendingTokenMovesRef.current) {
           flushPendingTokenMoves();
         }
-        pendingTokenMovesRef.current = { mapId, moves: new Map() };
+        pendingTokenMovesRef.current = { campaignId,mapId, moves: new Map() };
       }
       for (const mv of moves) {
         pendingTokenMovesRef.current.moves.set(mv.id, { x: mv.x, y: mv.y });

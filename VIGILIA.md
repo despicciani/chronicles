@@ -52,6 +52,14 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 180 · Voltar com o mesmo herói
+
+Com o mesmo perfil, a ficha já vinculada abre ao entrar. Se o perfil mudou, escolha a ficha na lista da mesa. Para uma reserva com o mesmo nome de jogador, use **Retomar com o mestre**. Para outro nome, use **Pedir transferência**. O mestre confirma a troca e o jogo mantém a ficha da mesa, com o mesmo progresso. Não é preciso baixar ou reenviar um JSON. Uma janela no menu não ocupa o herói. Um jogador que ainda está na mesa mantém o controle.
+
+A escolha aguarda a conexão. A aprovação de uma nova ficha libera a anterior. Fichas antigas com o mesmo vínculo ao cofre continuam aparecendo separadamente na lista da campanha.
+
+**Importar cópia (JSON)** preserva a mesa salva quando o identificador coincide e separa as fichas no cofre. **Abrir campanha inicial** cria uma mesa independente. A troca só é anunciada depois de salvar o destino. Se a gravação falhar, a mesa e os pedidos em andamento continuam abertos. A exclusão da campanha ativa prepara a substituta antes de remover o arquivo atual.
+
 ## Vigília 179 · Cofre de Heróis
 
 Se a campanha for gravada e a cópia de uma ficha falhar, o mestre vê **Cofre de Heróis pendente**. As outras fichas continuam sendo atualizadas. Mantenha a mesa aberta, verifique o espaço livre ou o arquivo bloqueado e use **Tentar salvar**. A nova tentativa usa a última versão da ficha. O fechamento normal aguarda a confirmação.

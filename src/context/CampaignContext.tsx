@@ -1090,6 +1090,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
           session = identity.session;
         }
+        if(next.id!==campaignRef.current.id){
+          cancelPendingMoves();
+          resetLocalEphemeralStateRef.current?.();
+        }
         const synced = interrupted ? syncCampaignDerivedCharacterStats(next)
           : reconcileCampaignSnapshot(next, campaignRef.current, locallyDraggedTokensRef.current);
         if (interrupted) {
@@ -1111,8 +1115,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     socket.on(
       'token:moved',
-      (payload: { mapId: string; moves: Array<{ id: string; x: number; y: number }> }) => {
-        if (!mounted || !payload?.mapId || !Array.isArray(payload.moves) || payload.moves.length === 0) {
+      (payload: { campaignId:string; mapId: string; moves: Array<{ id: string; x: number; y: number }> }) => {
+        if (!mounted || payload?.campaignId!==campaignRef.current.id || !payload?.mapId || !Array.isArray(payload.moves) || payload.moves.length === 0) {
           return;
         }
         const moveById = new Map<string, { x: number; y: number }>();
@@ -1775,6 +1779,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     askingRoll.current=undefined;
     setRequestingRoll(null);
     setActiveReward(null);
+    setHeroJoinFeedback(null);
     setPendingHeroJoinRequest(null);
     setPendingRequests([]);
     setSceneView(null);
@@ -1989,6 +1994,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const normalized = normalizeHeroCharacter(rawHero, camp);
       const vaultId = normalized.vaultId || normalized.id;
 
+      if(roleRef.current==='player'&&!socketRef.current?.connected){
+        setHeroJoinFeedback({status:'rejected',message:'Aguarde a conexão com o mestre e escolha sua ficha de novo.'});
+        return;
+      }
       if(roleRef.current==='player'&&matchingHero(camp.characters,normalized,myPlayerId)){
         setHeroJoinFeedback({status:'rejected',message:'Esta ficha já está na mesa. Escolha o herói na lista para usar o progresso atual.'});
         return;
@@ -2121,6 +2130,10 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     (characterId: string, transfer=false) => {
       const target = campaignRef.current.characters.find((c) => c.id === characterId);
       if (!target) return;
+      if(roleRef.current==='player'&&!socketRef.current?.connected){
+        setHeroJoinFeedback({status:'rejected',message:'Aguarde a conexão com o mestre e escolha sua ficha de novo.'});
+        return;
+      }
       if (roleRef.current === 'player' && target.ownerPlayerId && target.ownerPlayerId !== myPlayerId && !(transfer&&socketRef.current?.connected)) {
         showTacticalAlertRef.current?.('Este herói já pertence a outro jogador.'); return;
       }
@@ -4258,51 +4271,38 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [myPlayerId, refreshSavedHeroes, resetLocalEphemeralState, setInLobby, setIsGmHostSession, setMyPlayerName, setRole, setServerUrl]
   );
 
-  const resetCampaign = useCallback(async () => {
+  const changeCampaign = useCallback(async (operation:'reset'|'import',input?:CampaignState) => {
     if (roleRef.current !== 'gm' && !isGmHostSessionRef.current) return;
-    resetLocalEphemeralState();
-    try {
-      const base = serverUrlRef.current || '';
-      const res = await fetch(`${base}/api/campaign/reset`, { method: 'POST' });
-      if (res.ok) {
-        const next = await res.json();
-        const synced = syncCampaignDerivedCharacterStats(next);
-        campaignRef.current = synced;
-        setCampaign(synced);
-        return;
-      }
-    } catch {
-      // ignore
-    }
-    const starter = createStarterCampaign();
-    campaignRef.current = starter;
-    setCampaign(starter);
-  }, [resetLocalEphemeralState]);
-
-  const importCampaign = useCallback(async (next: CampaignState) => {
-    if (roleRef.current !== 'gm' && !isGmHostSessionRef.current) return;
-    resetLocalEphemeralState();
-    try {
-      const base = serverUrlRef.current || '';
-      const res = await fetch(`${base}/api/campaign/import`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(next),
+    const title=operation==='reset'?'Abrir campanha inicial':'Importar campanha';
+    const before=campaignRef.current.id;
+    try{
+      const res=await fetch((serverUrlRef.current||'')+'/api/campaign/'+operation,{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(input)
       });
-      if (res.ok) {
-        const updated = await res.json();
-        const synced = syncCampaignDerivedCharacterStats(updated);
-        campaignRef.current = synced;
-        setCampaign(synced);
+      if(!res.ok){
+        const detail=res.status===400?'Confira os mapas, as fichas e o compêndio do arquivo.':
+          res.status===409?'Aguarde a conclusão da troca em andamento.':
+          res.status===413?'O arquivo ultrapassa o limite de 80 MB.':
+          'Confira o espaço livre e as permissões da pasta de dados.';
+        void openAlertDialog('Não foi possível abrir a campanha. '+detail,title);
         return;
       }
-    } catch {
-      // ignore
+      const next:CampaignState=await res.json();
+      // Socket updates may already contain newer edits than the HTTP response.
+      if(campaignRef.current.id===before){
+        const synced=syncCampaignDerivedCharacterStats(next);
+        cancelPendingMoves();
+        resetLocalEphemeralState();
+        campaignRef.current=synced;
+        setCampaign(synced);
+      }
+      await refreshSavedCampaigns();
+    }catch{
+      void openAlertDialog('A mesa não confirmou a troca. Confira a lista de campanhas antes de tentar de novo.',title);
     }
-    const synced = syncCampaignDerivedCharacterStats(next);
-    campaignRef.current = synced;
-    setCampaign(synced);
-  }, [resetLocalEphemeralState]);
+  },[cancelPendingMoves,resetLocalEphemeralState,refreshSavedCampaigns]);
+  const resetCampaign=useCallback(()=>changeCampaign('reset'),[changeCampaign]);
+  const importCampaign=useCallback((next:CampaignState)=>changeCampaign('import',next),[changeCampaign]);
 
   const markClueOpen=useCallback((id:string)=>{
     const socket=socketRef.current;

@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.179').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.180').then(r=>r.ok).catch(()=>false),'server');
   const result = await build({stdin:{contents:"import React from 'react'; import {createRoot} from 'react-dom/client'; import {CampaignProvider} from './src/context/CampaignContext'; import {useCampaign} from './src/context/campaign/useCampaign'; import {campaignFixture} from './tests/fixtures'; import {planTravel} from './src/shared/partyTravel';window.planTravel=planTravel; window.fixture=campaignFixture; function Probe(){window.table=useCampaign();return null} createRoot(document.body.appendChild(document.createElement('div'))).render(React.createElement(CampaignProvider,null,React.createElement(Probe)));",resolveDir:process.cwd()},bundle:true,platform:'browser',write:false,define:{'process.env.NODE_ENV':'"production"'}});
   const open = async (role, id = role) => {
     const w=new BrowserWindow({show:false,webPreferences:{partition:'test-'+id,backgroundThrottling:false}});
@@ -61,8 +61,32 @@ app.whenReady().then(async () => {
     c.combat={active:true,currentTurnIndex:0,round:1,combatants:m.tokens.map((t,i)=>({...t,id:'cb'+i,tokenId:t.id,effects:[],initiative:20-i,actionAvailable:true,actionsRemaining:1,reactionAvailable:true}))};return c;
   })`);
   await until(()=>player.run("table.myCharacter && table.campaign.combat.combatants[0]?.id==='cb0'"),'player hero');
+  if(process.argv.includes('--switch')){
+        const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";
+    await player.run(openAttack);
+    await until(()=>gm.run("table.activeDuel?.phase==='ready-attack'"),'unpaid attack');
+    const original=await gm.run("[table.campaign.id,table.activeDuel.id,table.campaign.name]");
+    const unchanged=async()=>{
+      for(const c of [gm,player])assert.deepEqual(await c.run("[table.campaign.id,table.activeDuel?.id,table.campaign.name]"),original);
+    };
+    await gm.run("table.importCampaign({...table.campaign,maps:[],name:'Inválida'})");
+    await unchanged();
+    const pointer=path.join(temp,'campaign','active-campaign.txt');
+    fs.renameSync(pointer,pointer+'.held');fs.mkdirSync(pointer);
+    await gm.run("table.resetCampaign()");
+    await unchanged();
+    fs.rmdirSync(pointer);fs.renameSync(pointer+'.held',pointer);
+    await gm.run("table.importCampaign({...table.campaign,name:'A nova rota'})");
+    for(const c of [gm,player])await until(()=>c.run("table.campaign.name.startsWith('A nova rota')&&!table.activeDuel"),'switch synchronized');
+    assert.notEqual(await gm.run("table.campaign.id"),original[0]);
+    assert.equal(await gm.run("table.campaign.id"),await player.run("table.campaign.id"));
+    assert.equal(await player.run("table.myCharacter?.id===table.campaign.characters[0].id"),true);
+    await player.run("table.moveTokensLive(table.campaign.activeMapId,[{id:'t0',x:3,y:3}],true)");
+    await until(()=>gm.run("table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens[0].y===3"),'movement after import');
+    console.log('PASS invalid import and failed reset preserve duel on both clients, copy loads, ownership and movement survive');return;
+  }
   if(process.argv.includes('--room-close')||process.argv.includes('--room-timeout')){
-    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.179').then(r=>r.json());
+    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.180').then(r=>r.json());
     const second=await open('gm','other-window');
     await until(()=>gm.run("table.connectedPlayers.some(p=>p.playerId==='other-window'&&!p.inLobby)"),'two hosts');
         const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";
@@ -638,6 +662,7 @@ app.whenReady().then(async () => {
   assert.equal(await gm.run("new Set(table.pendingRequests.filter(r=>r.type==='claim-hero').map(r=>r.id)).size"),2,'same-instant claims need separate ids');
   await gm.run("for(const r of table.pendingRequests.filter(r=>r.type==='claim-hero').sort((a,b)=>b.requesterPlayerId.localeCompare(a.requesterPlayerId))) table.resolvePlayerRequest(r.id,true)");
   for(const client of [gm,player,second]) await checkClaims(client,"table.campaign.characters[2].ownerPlayerId==='player' && !table.pendingRequests.some(r=>r.type==='claim-hero')",'first approved owner retained');
+  await until(()=>player.run("table.myCharacter?.id===table.campaign.characters[2].id&&table.campaign.characters.filter(c=>c.ownerPlayerId==='player').length===1"),'approved character owns the only active seat');
   await until(()=>fs.existsSync(path.join(temp,'vault-writes')),'slow vault reached');
   fs.writeFileSync(path.join(temp,'release-write'),'ok');
   const vaultId=await gm.run("table.campaign.characters[2].vaultId");
@@ -677,6 +702,12 @@ app.whenReady().then(async () => {
     return c;
   })`);
   await until(()=>player.run("table.campaign.combat.round===5 && table.campaign.combat.combatants[0]?.tokenId==='guard'"),'reinforcement setup');
+  // The earlier transfer increments assignmentRevision. A stale fixture cannot undo it.
+  // Put the player back on the guard through the same command used by the GM.
+  const guard=await gm.run("table.campaign.characters[0].id");
+  assert.notEqual(await player.run("table.myCharacter?.id"),guard,'stale fixture must not override approved transfer');
+  await gm.run("table.runGmCommand({kind:'assign',socketId:table.connectedPlayers.find(p=>p.playerId==='player').socketId,characterId:table.campaign.characters[0].id})");
+  await until(()=>player.run("table.myCharacter?.id===table.campaign.characters[0].id&&table.campaign.characters.filter(c=>c.ownerPlayerId==='player').length===1"),'GM reassigns guard before travel');
   assert.equal(await player.run("table.campaign.savedEncounters?.length||0"),0);
   const wave=await gm.run("({kind:'deploy',mapId:table.campaign.activeMapId,id:'test-wave',hidden:true,cells:[5,6].map(x=>({x,y:4,size:1,monsterId:table.campaign.compendium.monsters[0].id}))})");
   const sendWave=cmd=>"table.runGmCommand("+JSON.stringify(cmd)+").then(()=>true,()=>false)";

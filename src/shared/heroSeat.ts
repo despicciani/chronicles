@@ -2,8 +2,9 @@ import type {Character,ConnectedPlayerInfo} from './types';
 
 export function heroSeat(hero:Character,playerId:string,players:Iterable<ConnectedPlayerInfo>){
   const owner=hero.ownerPlayerId;
-  const holder=Array.from(players).find(p=>p.playerId!==playerId&&
-    (p.playerId===owner||(p.role==='player'&&p.characterId===hero.id)));
+  // Presence in the menu (or a GM inspecting a sheet) is not control of a hero.
+  const holder=Array.from(players).find(p=>!p.inLobby&&p.role==='player'&&p.playerId!==playerId&&
+    (owner?p.playerId===owner:p.characterId===hero.id));
   if(holder)return {kind:'busy',name:holder.playerName||hero.playerName} as const;
   if(owner&&owner!==playerId)return {kind:'reserved',name:hero.playerName||'Jogador anterior'} as const;
   return {kind:'available',name:hero.playerName} as const;
