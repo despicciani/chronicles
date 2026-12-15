@@ -1472,6 +1472,7 @@ export interface CardRewardNotification {
 }
 
 export interface TacticalSaveTargetEntry {
+  conditionInstance?:string;
   originalReferenceId?:string;
   legendarySuccess?:boolean;
   inspirationHistory?:number[];

@@ -45,11 +45,11 @@ import { applyXp, eligibleForPartyReward } from '../shared/partyRewards';
 import { applyDuelEffects, decideDefense, defenseOptions, type DefenseChoice } from '../shared/duelDefense';
 import {inspireDuel} from '../shared/duelInspiration';
 import {inspireSave} from '../shared/saveInspiration';
-import { isAreaSave,trackSaveConditions,tokenSaveBonus, saveController, findShield, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../shared/tacticalSaves';
+import { usesSaveVerdict,trackSaveConditions,tokenSaveBonus, saveController, findShield, resolveLegendaryResistance, legendarySaveSnapshot, tacticalSaveDice, waitsForInspiration } from '../shared/tacticalSaves';
 import {itemCharges} from '../shared/rulesEngine';
 import {consumableAccess,consumableEffect,consumptionProblem} from '../shared/consumables';
 import { combatOnMap, switchCombatMap } from '../shared/mapCombat';
-import { clearSavedCondition } from '../shared/endTurnTests';
+import { clearSavedCondition, conditionInstance } from '../shared/endTurnTests';
 import { SavePromptQueue, upsertSaveHistory } from '../shared/savePromptQueue';
 import { criticalCinematic } from '../shared/criticalCinematic';
 import { applyChallengeCommand, recordChallengeRoll } from '../shared/skillChallenge';
@@ -7295,7 +7295,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     triggerSlashVfx,
   });
 
-  const hostResolvesSave = (p:TacticalSavePrompt)=>!!socketRef.current && isAreaSave(p);
+  const hostResolvesSave = (p:TacticalSavePrompt)=>!!socketRef.current && usesSaveVerdict(p);
   const emitSavePromptState = useCallback((prompt: TacticalSavePrompt | null, die?:Omit<RollLogEntry,'id'|'timestamp'>) => {
     const previous = activeSavePromptRef.current;
     const change = { previousId: previous?.id, changedTargets: previous?.id === prompt?.id
@@ -7310,10 +7310,15 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     activeSavePromptRef.current = visible;
     setActiveSavePrompt(visible);
     if (connected) {
-      if(prompt && isAreaSave(prompt) && prompt.targets.some(t=>t.applied &&
+      if(prompt && usesSaveVerdict(prompt) && prompt.targets.some(t=>t.applied &&
         (t.damageToApply || (t.status==='failed' && prompt.applyConditionId)) &&
         (!change.changedTargets || change.changedTargets.includes(t.tokenId))))pushUndoSnapshot(campaignRef.current,true);
-      socketRef.current!.emit('save-prompt:update', prompt, change, die);
+      const socket=socketRef.current!;
+      if(die?.checkPassed && prompt?.removeConditionOnPassId && !prompt.conditionSeries){
+        socket.timeout(8000).emit('save-prompt:update',prompt,change,die,(err:Error|null,resolved:boolean)=>{
+          if(!err && resolved)showTacticalAlertRef.current?.(die.rollerName+' passou e se livrou da condição!');
+        });
+      }else socket.emit('save-prompt:update',prompt,change,die);
       if(die)soundEngine.playSfxPreset('dice');
     }
   }, [updateCampaign,pushUndoSnapshot]);
@@ -7460,7 +7465,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const passedRemoveCondTokens: MapToken[] = [];
       const shouldAutoApplyKind = params.kind === 'aoe' || params.kind === 'trap';
 
+      const mapId=campaignRef.current.maps.find(m=>m.tokens.includes(params.tokens[0]))?.id??
+        impactMap(campaignRef.current,params.tokens[0].id,viewedMapId)?.id??impactMap(campaignRef.current,params.tokens[0].id)?.id;
       const entries: TacticalSaveTargetEntry[] = params.tokens.map((tok) => {
+        const source=params.kind==='condition-save' && params.removeConditionOnPassId
+          ?conditionInstance(campaignRef.current,tok.id,mapId,params.removeConditionOnPassId):undefined;
         const isMonsterOrNpc = tok.type !== 'character';
         if (isMonsterOrNpc) {
           const bonus = getTokenSaveBonus(tok, params.saveSkillId);
@@ -7487,6 +7496,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return {
             tokenId: tok.id,
             originalReferenceId: tok.referenceId,
+            conditionInstance:source,
             characterId: tok.type === 'character' ? tok.referenceId : undefined,
             name: tok.name,
             type: tok.type,
@@ -7507,6 +7517,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return {
           tokenId: tok.id,
           characterId: tok.referenceId,
+          conditionInstance:source,
           name: tok.name,
           type: tok.type,
           color: tok.color,
@@ -7520,8 +7531,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
 
       const prompt: TacticalSavePrompt = {
-        mapId:campaignRef.current.maps.find(m=>m.tokens.includes(params.tokens[0]))?.id??
-          impactMap(campaignRef.current,params.tokens[0].id,viewedMapId)?.id??impactMap(campaignRef.current,params.tokens[0].id)?.id,
+        mapId,
         id: params.conditionSeries?.steps[params.conditionSeries.index]?.id ?? newEventId('sp'),
         conditionSeries:params.conditionSeries,
         offerLegendary:params.kind==='condition-save' && params.tokens.some(t=>
@@ -7551,7 +7561,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
       if (!hostResolvesSave(prompt) && passedRemoveCondTokens.length && params.removeConditionOnPassId) {
         const targets=passedRemoveCondTokens.map(t=>({tokenId:t.id}));
-        updateCampaign(prev=>clearSavedCondition(prev,params.removeConditionOnPassId!,targets));
+        updateCampaign(prev=>clearSavedCondition(prev,params.removeConditionOnPassId!,targets,prompt.mapId));
       }
       emitSavePromptState(prompt);
       if(!params.conditionSeries?.index) soundEngine.playSfxPreset(params.kind === 'trap' ? 'sword' : 'dice');
@@ -7733,12 +7743,11 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 : t
             ),
           };
-          // The server sends a campaign snapshot when recording a save. Send the
-          // cleanup first so this snapshot cannot restore the old condition locally.
+          // Local saves have no server to apply the condition change.
           if(applyCond && !canHoldForInspiration && !hostResolvesSave(livePrompt))
             updateCampaign(prev=>trackSaveConditions(prev,updated,updated.targets.filter(t=>t.tokenId===tokenId)));
           if (passed && livePrompt.removeConditionOnPassId && !hostResolvesSave(livePrompt)) {
-            updateCampaign(prev=>clearSavedCondition(prev,livePrompt.removeConditionOnPassId!,[liveEntry]));
+            updateCampaign(prev=>clearSavedCondition(prev,livePrompt.removeConditionOnPassId!,[liveEntry],livePrompt.mapId));
             if(!livePrompt.conditionSeries) showTacticalAlert(liveEntry.name+' passou e se livrou da condição!');
           }
           if(!canHoldForInspiration && livePrompt.kind==='concentration' && !passed && liveEntry.characterId){
@@ -7868,7 +7877,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
 
     if (!hostResolvesSave(prompt) && passedRemoveCondEntries.length && prompt.removeConditionOnPassId) {
-      updateCampaign(prev=>clearSavedCondition(prev,prompt.removeConditionOnPassId!,passedRemoveCondEntries));
+      updateCampaign(prev=>clearSavedCondition(prev,prompt.removeConditionOnPassId!,passedRemoveCondEntries,prompt.mapId));
     }
 
     if(!hostResolvesSave(prompt) && failedTrackedEntries.length)

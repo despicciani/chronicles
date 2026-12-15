@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
     fs.writeFileSync(path.join(temp,'campaign','campaigns','legacy.json'),JSON.stringify(legacy));
   }
   server = spawn(process.execPath,[path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.191').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.192').then(r=>r.ok).catch(()=>false),'server');
   const reconnect = process.argv.includes('--music-return') || process.argv.includes('--reconnect') || process.argv.includes('--local-impacts');
   const sockets = new Set();
   let offline = false;
@@ -2787,6 +2787,27 @@ app.whenReady().then(async () => {
     await gm.run("window.watchMap=true;table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t1'?{...t,isBoss:true,legendaryResistancesRemaining:2,legendaryResistancesMax:2}:t)}))}))");
     const boss="table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.find(t=>t.id==='t1')";
     await until(()=>run(boss+".isBoss"),'boss synced');
+    if(process.argv.includes('--legend-condition')){
+      await gm.run("table.updateCampaign(c=>({...c,maps:c.maps.map(m=>({...m,tokens:m.tokens.map(t=>t.id==='t1'?{...t,activeConditionIds:['cond-cego','cond-caido']}:t)}))}))");
+      await until(()=>gm.run(boss+".activeConditionIds.includes('cond-cego')"),'blind boss');
+      const start="Math.random=()=>0;table.startTacticalSavePrompt({kind:'condition-save',title:'Resistir',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:20,removeConditionOnPassId:'cond-cego',tokens:["+boss+"]});void 0";
+      await gm.run(start);
+      await until(()=>gm.run("!!document.querySelector('.legend-open')"),'legendary condition choice');
+      const first=await gm.run("table.activeSavePrompt.id");
+      await gm.run(start.replace('cond-cego','cond-caido'));
+      await until(()=>gm.run("table.campaign.combatLog.filter(r=>r.conditionVerdict==='kept').length===2"),'both failed');
+      assert.equal(await gm.run('table.activeSavePrompt.id'),first);
+      await gm.run("document.querySelector('.legend-open').click()");
+      await until(()=>gm.run("!!document.querySelector('.legend-actions .rpg-btn-primary')"),'confirm');
+      await gm.run("document.querySelector('.legend-actions .rpg-btn-primary').click()");
+      for(const user of [gm,player]){
+        await until(()=>user.run("table.activeSavePrompt?.removeConditionOnPassId==='cond-caido'"),'second released');
+        assert.equal(await user.run(boss+'.legendaryResistancesRemaining'),1);
+        assert.deepEqual(await user.run(boss+'.activeConditionIds'),['cond-caido']);
+        assert.equal(await user.run("table.campaign.combatLog.find(r=>r.id==="+JSON.stringify('save-log-'+first)+").conditionVerdict"),'ended');
+      }
+      console.log('PASS legendary resistance ends the first condition and retains the next decision');return;
+    }
     await gm.run("Math.random=()=>0.25;table.startTacticalSavePrompt({kind:'aoe',title:'Tempestade de Cinzas',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:25,damageType:'Fogo',damageFormula:'10',halfOnSuccess:true,applyConditionId:'cond-caido',conditionDurationRounds:2,tokens:["+boss+"]});void 0");
     await until(()=>gm.run("!!document.querySelector('.legend-open')"),'legendary failure');
     await until(()=>gm.run(boss+".hp===12 && "+boss+".activeConditionIds.includes('cond-caido')"),'damage and condition');

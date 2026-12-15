@@ -1,12 +1,13 @@
 import {normalizeAbilityKey,upsertTrackedEffectOnCharacter} from './trackedEffects';
+import {originalTarget} from './savePromptQueue';
 import {impactMap} from './impactTarget';
 import { checkCharacterResource, checkAbilityUsesRemaining } from './abilityResources';
 import { adjustedDamage } from './damageAffinity';
 import { computeCharacterStats, getHeroInspirationPoints, resolveDamageWithAffinities, type ComputedCharacterStats } from './rulesEngine';
 import type { AbilityDef, CampaignState, ConnectedPlayerInfo, Character, CharacterCustomAbility, MapToken, TacticalSavePrompt } from './types';
 
-export function isAreaSave(p:TacticalSavePrompt){
-  return p.kind==='aoe'||p.kind==='trap';
+export function usesSaveVerdict(p:TacticalSavePrompt){
+  return p.kind==='aoe'||p.kind==='trap'||p.kind==='condition-save';
 }
 
 type SaveTarget=TacticalSavePrompt['targets'][number];
@@ -126,7 +127,7 @@ export function legendaryPreview(curr: CampaignState, prompt: TacticalSavePrompt
   if (rem <= 0) return;
 
   const entry = prompt.targets.find((t) => t.tokenId === tokenId);
-  if (!entry || entry.status !== 'failed' || prompt.kind === 'concentration') return;
+  if (!entry || entry.status !== 'failed' || prompt.kind === 'concentration' || !originalTarget(curr,prompt,entry)) return;
   const rawDmg = prompt.rolledRawDamage || 0;
   const record=entry.applied?curr.combatLog?.find(row=>row.eventId===prompt.id&&row.eventTargetId===tokenId&&
     row.category==='damage'&&!row.correctionOf&&row.vitality)?.vitality:undefined;

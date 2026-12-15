@@ -1,6 +1,6 @@
 import {creatureStatPlan,editCreatureStat} from '../src/shared/creatureVitals';
 import {turnTicks,tickReceipt} from '../src/shared/turnTicks';
-import {endTurnTests} from '../src/shared/endTurnTests';
+import {endTurnTests,conditionInstance,clearSavedCondition} from '../src/shared/endTurnTests';
 import {closingEffects,closeEncounter} from '../src/shared/combatClosure';
 import {advanceTimers,clockRows,setTimer,normalizeTimers,endClockRow} from '../src/shared/effectClock';
 import { changeFocus } from '../src/shared/focusChanges';
@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expireTokenConditions } from '../src/shared/flight';
 import { combatOnMap, preserveNewCombatants, switchCombatMap } from '../src/shared/mapCombat';
-import { settleSaveTarget,trackSaveConditions } from '../src/shared/tacticalSaves';
+import { legendaryPreview,settleSaveTarget,trackSaveConditions } from '../src/shared/tacticalSaves';
 import { SavePromptQueue, upsertSaveHistory } from '../src/shared/savePromptQueue';
 import { buildCombatInitiative } from '../src/shared/combatInitiative';
 import { computeCharacterStats, isTokenInsideAoE, resolveViewedMapId, syncCampaignDerivedCharacterStats } from '../src/shared/rulesEngine';
@@ -354,6 +354,42 @@ test('clock keeps initiative ties in upcoming order and refuses edits based on a
   assert.equal(setTimer(edited,rows[0],1,'old'),edited);
   assert.equal(setTimer(state,rows[0],0,'bad'),state);
   assert.equal(clockRows(state,[combatants[0]]).length,1);
+});
+
+test('condition saves use the original encounter even when a second map reuses a token id',()=>{
+  const c=campaignFixture();
+  const condition='cond-cego';
+  const here=c.maps.find(m=>m.id===c.activeMapId)!;
+  here.tokens=[tokenFixture('guard',{activeConditionIds:[condition]})];
+  const other={...here,id:'paused',tokens:[tokenFixture('guard',{activeConditionIds:[condition]})]};
+  c.maps.push(other);
+  const combatants=buildCombatInitiative(c,undefined)!.combatants;
+  combatants[0].effects=[{id:'effect',conditionId:condition,label:'Cego',remainingRounds:2,sourceEventId:'active'}];
+  c.combat={active:true,round:2,currentTurnIndex:0,combatants};
+  const paused=structuredClone(c.combat);
+  paused.combatants[0].effects[0].sourceEventId='old';
+  c.pausedMapCombats={paused};
+  const origin=conditionInstance(c,'guard','paused',condition);
+  assert.notEqual(origin,conditionInstance(c,'guard',here.id,condition));
+  paused.combatants[0].effects[0].remainingRounds=1;
+  assert.equal(conditionInstance(c,'guard','paused',condition),origin);
+  const result=clearSavedCondition(c,condition,[{tokenId:'guard'}],'paused');
+  assert.equal(conditionInstance(result,'guard','paused',condition),undefined);
+  assert.equal(result.pausedMapCombats?.paused.combatants[0].effects.length,0);
+  assert.deepEqual(result.maps.find(m=>m.id===here.id)!.tokens[0].activeConditionIds,[condition]);
+  assert.equal(result.combat.combatants[0].effects[0].sourceEventId,'active');
+});
+
+test('a replacement boss cannot spend resistance or receive an old damage refund',()=>{
+  const c=campaignFixture(),map=c.maps.find(m=>m.id===c.activeMapId)!;
+  const token=tokenFixture('boss',{isBoss:true,legendaryResistancesRemaining:2,referenceId:'old',hp:8,maxHp:20});
+  map.tokens=[token];
+  const prompt:TacticalSavePrompt={id:'s',kind:'aoe',title:'Fogo',mapId:map.id,saveSkillId:'des',saveLabel:'DES',dc:12,
+    rolledRawDamage:8,halfOnSuccess:true,targets:[{tokenId:token.id,originalReferenceId:'old',name:'Chefe',type:'monster',
+    color:'',status:'failed',applied:true,damageToApply:8,hpBeforeSave:16}]};
+  assert.equal(legendaryPreview(c,prompt,token.id)?.hpAfter,12);
+  token.referenceId='new';
+  assert.equal(legendaryPreview(c,prompt,token.id),undefined);
 });
 
 test('end saves are unique, ordered and a legendary choice holds the next condition',()=>{

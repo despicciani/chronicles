@@ -39,7 +39,7 @@ app.whenReady().then(async () => {
   `);
   server = spawn(process.execPath,['--require',slowVault,path.resolve('dist-server/server.cjs')],{windowsHide:true,env:{...process.env,ELECTRON_RUN_AS_NODE:'1',PORT:String(port), DISCOVERY_UDP_PORT:'0',CHRONICLES_DATA_DIR:path.join(temp,'campaign')}});
   server.stderr.on('data',chunk=>console.error(String(chunk).slice(0,500)));
-  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.191').then(r=>r.ok).catch(()=>false),'server');
+  await until(()=>fetch(url+'/api/campaign?version=3.3.4-vigilia.192').then(r=>r.ok).catch(()=>false),'server');
   const networkProbe = process.argv.includes('--directory') ? `
     import {TopHeader} from './src/components/TopHeader';
     import {PromptDialogHost} from './src/components/PromptDialog';
@@ -56,7 +56,7 @@ app.whenReady().then(async () => {
     const run=code=>w.webContents.executeJavaScript(code).catch(error=>{throw new Error(code,{cause:error});});
     await run("localStorage.setItem('rpg_role',"+JSON.stringify(role)+"); localStorage.setItem('rpg_player_id',"+JSON.stringify(id)+")");
     if(remembered)await run("localStorage.setItem('rpg_server_url',"+JSON.stringify(remembered)+")");
-    if(process.argv.includes('--drop-save') && role==='player')await run(`window.WebSocket=class extends WebSocket {
+    if((process.argv.includes('--drop-save') || process.argv.includes('--end-condition')) && role==='player')await run(`window.WebSocket=class extends WebSocket {
       send(data){
         if(window.dropSave && typeof data==='string' && data.includes('save-prompt:update')){
           if(window.afterVerdict)super.send(data);
@@ -261,6 +261,48 @@ app.whenReady().then(async () => {
       assert.equal(await guest.run('table.myCharacter.id'),await gm.run('table.campaign.characters[0].id'));
       console.log('PASS stale address ignored, slow join cancelled, same hero on both returns');
     } finally {stale.closeAllConnections();stale.close();}
+    return;
+  }
+  if(process.argv.includes('--end-condition')){
+    const after=process.argv.includes('--after-verdict');
+    const check=async(expr,label)=>Promise.all([gm,player].map(c=>until(()=>c.run(expr),label)));
+    const blind="table.campaign.characters[0].activeConditionIds.includes('cond-cego')";
+    await gm.run("table.updateCampaign(c=>({...c,characters:c.characters.map((h,i)=>i?h:{...h,inspirationPoints:0,hasInspiration:false,activeConditionIds:['cond-cego','cond-caido']}),combat:{...c.combat,combatants:c.combat.combatants.map((b,i)=>i?b:{...b,effects:[{id:'old',sourceEventId:'spell-a',conditionId:'cond-cego',label:'Cego',remainingRounds:2}]})}}))");
+    await check(blind,'condition applied');
+    const start="table.startTacticalSavePrompt({kind:'condition-save',title:'Resistir Cego',saveSkillId:'fortitude',saveLabel:'Fortitude',dc:15,removeConditionOnPassId:'cond-cego',tokens:table.campaign.maps.find(m=>m.id===table.campaign.activeMapId).tokens.filter(t=>t.id==='t0')})";
+    await gm.run(start);
+    await check("table.activeSavePrompt?.title==='Resistir Cego'",'condition prompt');
+    const id=await gm.run("table.activeSavePrompt.id");
+    await player.run("table.rollSavePromptTarget('t0')");
+    await until(()=>player.run("!!table.pendingManualRoll"),'die open');
+    if(process.argv.includes('--replace-effect')){
+      await gm.run(start.replace('cond-cego','cond-caido').replace('Resistir Cego','Resistir Caído'));
+      await gm.run("table.updateCampaign(c=>({...c,combat:{...c.combat,combatants:c.combat.combatants.map((b,i)=>i?b:{...b,effects:[{id:'new',sourceEventId:'spell-b',conditionId:'cond-cego',label:'Cego',remainingRounds:4}]})}}))");
+      await check("!table.pendingManualRoll && table.activeSavePrompt?.title==='Resistir Caído'",'next save when spell replaced');
+      await gm.run("Math.random=()=>0.99;table.rollAllPendingSaveTargets();void 0");
+      await check(blind+" && !table.campaign.characters[0].activeConditionIds.includes('cond-caido') && table.campaign.combat.combatants[0].effects[0].sourceEventId==='spell-b'",'new blindness preserved');
+      console.log('PASS replacing a timed condition preserves the new spell and releases the next test');
+      return;
+    }
+    await player.run("window.dropSave=true;window.afterVerdict="+after+";Math.random=()=>0.99;table.executeManualRoll('normal');void 0");
+    await until(()=>player.run("window.lostSave"),'interrupted die');
+    player.w.destroy();
+    await wait(300);
+    if(!after){
+      assert.equal(await gm.run("table.activeSavePrompt.targets[0].status"),'pending');
+      assert.equal(await gm.run(blind),true,'condition lost before verdict');
+      await gm.run("Math.random=()=>0;table.rollAllPendingSaveTargets();void 0");
+    }
+    await until(()=>gm.run("table.activeSavePrompt?.targets[0]?.applied"),'verdict');
+    player=await open('player');
+    await check('table.activeSavePrompt?.targets[0]?.applied','restored');
+    for(const c of [player,gm]){
+      assert.equal(await c.run(blind),!after);
+      assert.equal(await c.run("table.campaign.combat.combatants[0].effects.some(e=>e.id==='old')"),!after);
+      assert.equal(await c.run("table.campaign.combatLog.find(r=>r.id==="+JSON.stringify('save-log-'+id)+").conditionVerdict"),after?'ended':'kept');
+      assert.equal(await c.run("table.campaign.rollLog.filter(e=>e.title?.startsWith('Resistir Cego —')).length"),after?1:0);
+    }
+    console.log('PASS condition save connection lost',after?'after die':'before die','correct timer, history and character');
     return;
   }
   if(process.argv.includes('--drop-save')){
@@ -659,7 +701,7 @@ app.whenReady().then(async () => {
     console.log('PASS invalid import and failed reset preserve duel on both clients, copy loads, ownership and movement survive');return;
   }
   if(process.argv.includes('--room-close')||process.argv.includes('--room-timeout')){
-    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.191').then(r=>r.json());
+    const status=()=>fetch(url+'/api/room-status?version=3.3.4-vigilia.192').then(r=>r.json());
     const second=await open('gm','other-window');
     await until(()=>gm.run("table.connectedPlayers.some(p=>p.playerId==='other-window'&&!p.inLobby)"),'two hosts');
         const openAttack="Math.random=()=>0.65;{const c=table.campaign,a=c.characters[0],m=c.maps.find(m=>m.id===c.activeMapId);table.startCombatDuel({attackerCharacterId:a.id,attackerTokenId:'t0',attackerName:a.name,attackerColor:'#fff',actionTitle:'Teste de queda',attackFormula:'1d20+99',damageFormula:'3',damageType:'Corte',range:'1m',actionCost:'Padrão',costMp:0,isWeaponAttack:true,diceSkin:'gold'},m.tokens[1])}";

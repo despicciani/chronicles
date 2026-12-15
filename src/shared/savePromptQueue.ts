@@ -1,3 +1,4 @@
+import {conditionInstance} from './endTurnTests';
 import {impactMap} from './impactTarget';
 import type { CampaignState, CombatLogEntry, TacticalSavePrompt, TacticalSaveTargetEntry } from './types';
 
@@ -8,6 +9,10 @@ export interface SavePromptChange {
 
 export function originalTarget(c:CampaignState,p:TacticalSavePrompt,t:TacticalSaveTargetEntry){
   const token=impactMap(c,t.tokenId,p.mapId)?.tokens.find(row=>row.id===t.tokenId);
+  if(p.kind==='condition-save' && p.removeConditionOnPassId){
+    const instance=conditionInstance(c,t.tokenId,p.mapId,p.removeConditionOnPassId);
+    if(instance===undefined || (t.conditionInstance!==undefined && instance!==t.conditionInstance))return false;
+  }
   const ref=t.originalReferenceId??t.characterId;
   return !!token && token.type===t.type && (ref===undefined || token.referenceId===ref);
 }
@@ -42,9 +47,18 @@ export class SavePromptQueue {
           return [];
         }
       }
-      if(p.kind!=='aoe' && p.kind!=='trap')return [p];
+      if(p.kind==='concentration')return [p];
       const removed=p.targets.filter(t=>!t.applied && !originalTarget(c,p,t)).map(t=>t.tokenId);
-      if(!removed.length)return [p];
+      if(!removed.length){
+        // A boss may still spend resistance after a failed automatic roll.
+        // Keep that roll in history if the original effect is no longer active.
+        if(p.offerLegendary && p.targets.some(t=>t.status==='failed') &&
+            !p.targets.some(t=>t.status==='failed'&&originalTarget(c,p,t))){
+          changed=true;
+          return [{...p,offerLegendary:false}];
+        }
+        return [p];
+      }
       changed=true;
       const next={...p,targets:p.targets.filter(t=>!removed.includes(t.tokenId))};
       onRemoved(next,removed);
@@ -73,7 +87,7 @@ export class SavePromptQueue {
           const incoming = prompt.targets.find(t => t.tokenId === target.tokenId);
           if (!incoming || (changed && !changed.includes(target.tokenId))) return target;
           if (!changed && target.status !== 'pending' && incoming.status === 'pending') return target;
-          return {...incoming,characterId:target.characterId,originalReferenceId:target.originalReferenceId,type:target.type};
+          return {...incoming,characterId:target.characterId,conditionInstance:target.conditionInstance,originalReferenceId:target.originalReferenceId,type:target.type};
         }) };
       }
       const saved = this.items[index < 0 ? this.items.length - 1 : index];

@@ -52,6 +52,12 @@ Durante a apresentação, cada participante ouve a faixa em loop no seu volume l
 - Use o alfinete na barra esquerda e clique no mapa. Escolha **Perigo**, **Investigar**, **Reagrupar** ou **Por aqui** com o mouse ou teclas de 1 a 4. Shift + clique mantém o sinal breve. Clique na seta de um sinal distante para centralizar sua própria câmera.
 - As edições experimentais 1 a 29 usam a mesma pasta de dados entre si. Faça uma cópia da campanha antes de voltar à edição anterior. A versão principal usa outro perfil.
 
+## Vigília 192 · Condições de fim de turno
+
+O servidor encerra a condição junto com a confirmação do teste. Se a conexão cair antes de o resultado chegar, a condição continua ativa e o mestre pode retomar a rolagem. Se cair depois, o histórico e a ficha recuperam o resultado confirmado.
+
+O teste acompanha a aplicação original da condição. Uma magia nova com outro contador substitui o teste antigo e libera o próximo da fila. O contador é removido no combate do mapa correto, inclusive quando a iniciativa está pausada. Resistência Lendária também confere se o chefe continua sendo o alvo original.
+
 ## Vigília 191 · Salvaguardas durante uma desconexão
 
 A mesa resolve o teste de área ou armadilha, o dano e as condições a partir do mesmo resultado. Se a conexão cair antes de o resultado chegar ao servidor, o alvo continua pendente com os mesmos PV. O mestre pode retomar o teste. Se o resultado já chegou, a reconexão recupera o dado e os PV correspondentes.
