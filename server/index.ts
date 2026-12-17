@@ -44,6 +44,8 @@ import {controlsMiniature,opportunityPair,opportunityView,travelInterruption} fr
 import {travelParty} from '../src/shared/partyTravel';
 import {deployGroup} from '../src/shared/encounter';
 import { addLateCombatants } from '../src/shared/lateCombatants';
+import {SessionRecorder} from './sessionRecorder';
+import type {RecordingCommand,RecordingReply} from '../src/shared/recording';
 import { TABLE_VERSION, compatibleVersion } from '../src/shared/version';
 import {validRoute,routeVisible} from '../src/shared/mapRoute';
 import {computeDarknessLitCells} from '../src/shared/mapLighting';
@@ -146,6 +148,7 @@ const DIST_DIR = process.env.CHRONICLES_DIST_DIR
 let campaignState: CampaignState = createStarterCampaign();
 const falls: FallDamagePrompt[] = [];
 function broadcastFalls(){
+  recording.event('falls',p=>falls.map(f=>p.fall(f)),true);
   const master=fallQueueView(falls,true),player=fallQueueView(falls,false);
   for(const [id,peer] of io.sockets.sockets)peer.emit('fall:prompt',isSocketGm(id)?master:player);
 }
@@ -341,6 +344,7 @@ function sanitizeCampaignForPlayer(
 ): CampaignState {
   const viewerPlayerId = viewer?.playerId;
   const viewerCharIds=initiativeViewers(state,viewer);
+  const privateNpcs=new Map((state.npcs || []).filter(n=>!n.revealedToPlayers).map(n=>[n.id,n]));
 
   return {
     ...state,
@@ -366,7 +370,17 @@ function sanitizeCampaignForPlayer(
           gm.revealed ||
           (gm.visibleToCharacterIds || []).some((cid) => viewerCharIds.has(cid))
       ),
-      tokens: (m.tokens || []).filter(t=>seesMapToken(t,viewerCharIds)),
+      tokens: (m.tokens || []).filter(t=>seesMapToken(t,viewerCharIds)).map(t=>{
+        // Private diary entries are omitted, so resolve their display settings here.
+        const npc=t.type==='npc' && t.referenceId ? privateNpcs.get(t.referenceId) : undefined;
+        if(!npc)return t;
+        return {...t,
+          hideNameFromPlayers:t.hideNameFromPlayers ?? npc.hideNameFromPlayers,
+          hideHpFromPlayers:t.hideHpFromPlayers ?? npc.hideHpFromPlayers,
+          hideAcFromPlayers:t.hideAcFromPlayers ?? npc.hideAcFromPlayers ??
+            (npc.disposition==='Hostil' ? !state.settings.showEnemyAcToPlayers : undefined),
+        };
+      }),
     })),
     combat: state.combat ? playerInitiative(state,viewerCharIds)
       : state.combat,
@@ -405,6 +419,7 @@ function sendReactions(sid:string){
 }
 
 function publishReactions(){
+  recording.event('opportunities',p=>p.opportunities(opportunityQueue),true);
   for(const sid of io.sockets.sockets.keys())sendReactions(sid);
 }
 
@@ -425,6 +440,7 @@ const interruptedDuels = new Set<string>();
 function interruptDuel(duel: CombatDuelState) {
   interruptedDuels.add(duel.id);
   if (interruptedDuels.size > 512) interruptedDuels.delete(interruptedDuels.values().next().value!);
+  recording.event('duel.interrupt',p=>({id:p.id(duel.id)}));
   io.emit('duel:interrupted',duel.id);
   if (liveDuel?.id === duel.id) {
     liveDuel = null;
@@ -439,7 +455,7 @@ function interruptDuel(duel: CombatDuelState) {
     spellOwner = '';
     io.emit('counterspell:prompt',null);
   }
-  io.emit('duel:updated',liveDuel);
+  publishDuel(liveDuel);
 }
 
 function showSaveStrike(_entry:CombatLogEntry,prompt:TacticalSavePrompt){
@@ -464,7 +480,7 @@ function broadcastCampaignUpdated(excludeSocketId?: string): void {
     campaignState={...campaignState,combatLog:prompt.targets.length
       ? upsertSaveHistory(history,row) : history.filter(e=>e.id!==row.id)};
   },showSaveStrike)){
-    io.emit('save-prompt:updated',tacticalSaveQueue.current);
+    publishSave(tacticalSaveQueue.current);
     schedulePersistState(100);
   }
   if (liveDuel && !appliedDuelImpacts.has(liveDuel.id) && duelParticipantsChanged(campaignState,liveDuel)) {
@@ -483,6 +499,7 @@ function broadcastCampaignUpdated(excludeSocketId?: string): void {
     activeRpSpotlight=stageView(campaignState,activeRpSpotlight,true,'');
     for(const sid of connectedPlayers.keys())sendStage(sid);
   }
+  recording.capture();
   for (const [sid, s] of io.sockets.sockets) {
     if (excludeSocketId && sid === excludeSocketId) continue;
     sendSnapshot(s);
@@ -502,6 +519,7 @@ function sanitizeSkillCheckForSocket(
 }
 
 function broadcastSkillCheck(): void {
+  recording.event('check',p=>activeSkillCheck?p.check(activeSkillCheck):null,true);
   for (const [sid, s] of io.sockets.sockets) {
     s.emit('check:updated', sanitizeSkillCheckForSocket(activeSkillCheck, sid));
   }
@@ -527,6 +545,7 @@ function scheduleCritical(event: BlackFlashCinematicEvent) {
 }
 
 function broadcastEphemeralReset(): void {
+  void recording.stop();
   for (const timer of pendingCriticals) clearTimeout(timer);
   pendingCriticals.clear();
   io.emit('table:reset');
@@ -550,7 +569,7 @@ function broadcastEphemeralReset(): void {
   recentDamageAuthority.clear();
   recentMoveAuthority.clear();
   io.emit('check:updated', null);
-  io.emit('save-prompt:updated', null);
+  publishSave(null);
   io.emit('request:list', []);
   io.emit('spotlight:updated', activeRpSpotlight);
   io.emit('pointer:bulk', []);
@@ -561,7 +580,7 @@ function broadcastEphemeralReset(): void {
   liveCounterspell = null;
   counterspellClaimed = false;
   spellOwner = '';
-  io.emit('duel:updated', null);
+  publishDuel(null);
   opportunityQueue = [];
   io.emit('opportunity:queue', opportunityQueue);
   io.emit('fall:prompt', null);
@@ -586,6 +605,9 @@ function preserveGmSecretsOnPlayerPatch(
     return {
       ...inc,
       secretNotes: authNpc.secretNotes,
+      hideNameFromPlayers:authNpc.hideNameFromPlayers,
+      hideHpFromPlayers:authNpc.hideHpFromPlayers,
+      hideAcFromPlayers:authNpc.hideAcFromPlayers,
       mp: authNpc.mp,
       maxMp: authNpc.maxMp,
       revealedToPlayers: authNpc.revealedToPlayers,
@@ -596,7 +618,18 @@ function preserveGmSecretsOnPlayerPatch(
   const mergedMaps = authoritative.maps.map(authMap => {
     const incMap = incomingMaps.get(authMap.id);
     if (!incMap) return authMap;
-    const incTokenIds = new Set((incMap.tokens || []).map((t) => t.id));
+    // A player snapshot must never turn inherited visibility into a permanent override.
+    const originalTokens=new Map(authMap.tokens.map(t=>[t.id,t]));
+    const tokens=(incMap.tokens || []).map(t=>{
+      const original=originalTokens.get(t.id);
+      if(original?.type!=='npc')return t;
+      return {...t,
+        hideNameFromPlayers:original.hideNameFromPlayers,
+        hideHpFromPlayers:original.hideHpFromPlayers,
+        hideAcFromPlayers:original.hideAcFromPlayers,
+      };
+    });
+    const incTokenIds = new Set(tokens.map(t=>t.id));
     const missingHiddenTokens = (authMap.tokens || []).filter(
       (t) => t.isHidden && !incTokenIds.has(t.id)
     );
@@ -615,7 +648,7 @@ function preserveGmSecretsOnPlayerPatch(
       ...incMap,
       name: authMap.name,
       soundSources: authMap.soundSources,
-      tokens: [...(incMap.tokens || []), ...missingHiddenTokens],
+      tokens: [...tokens, ...missingHiddenTokens],
       gmMarkers: [...markers, ...missingHiddenMarkers],
     };
   });
@@ -1319,6 +1352,18 @@ const io = new Server(server, {
   },
 });
 
+const recording=new SessionRecorder(path.join(DATA_DIR,'datasets'),()=>campaignState,
+  ()=>Array.from(connectedPlayers.values()),(sid,status)=>io.to(sid).emit('recording:status',status),
+  (sid,row,labels)=>io.sockets.sockets.get(sid)?.emit('recording:copy',row,labels));
+function publishDuel(duel:CombatDuelState|null){
+  recording.event('duel',p=>duel?p.duel(duel):null,true);
+  io.emit('duel:updated',duel);
+}
+function publishSave(prompt:TacticalSavePrompt|null|undefined){
+  recording.event('save',p=>prompt?p.save(prompt):null,true);
+  io.emit('save-prompt:updated',prompt);
+}
+
 // Health & Network Info
 app.get('/api/health', (req, res) => {
   res.json({
@@ -1370,6 +1415,7 @@ app.post('/api/internal-shutdown', async (req, res) => {
   } finally {
     closing=sealed;
   }
+  await recording.flush();
   stopPublicTunnel();
   res.json({ ok: true });
   setTimeout(() => {
@@ -2180,6 +2226,7 @@ io.on('connection', (socket) => {
         characterId: info.characterId,
         characterName: info.characterName,
       });
+      recording.sync();
       if(!info.inLobby && (!before||before.inLobby))syncDecisions();
       sendStage(socket.id,true);
       sendReactions(socket.id);
@@ -2207,6 +2254,14 @@ io.on('connection', (socket) => {
       io.emit('presence:list', Array.from(connectedPlayers.values()));
     }
   );
+
+  socket.on('recording:command',async (cmd:RecordingCommand,ack:(reply:RecordingReply)=>void)=>{
+    if(typeof ack!=='function')return;
+    try{
+      const localHost=isLocalSocket&&gmHostSocketIds.has(socket.id)&&gmRoomOpen;
+      ack(await recording.command(socket.id,localHost,cmd));
+    }catch{ack({error:'Não foi possível atualizar o registro.'});}
+  });
 
   socket.on('gm:table-command', (cmd: GmTableCommand & { campaignId: string }, reply: (error: string | null) => void) => {
     if (typeof reply !== 'function') return;
@@ -2792,6 +2847,9 @@ io.on('connection', (socket) => {
           schedulePersistState(900);
         }
         if (sanitizedMoves.length > 0) {
+          recording.event('movement',p=>({map:p.id(payload.mapId),player:p.id(connectedPlayers.get(socket.id)?.playerId),
+            moves:sanitizedMoves.map(t=>[p.id(t.id),t.x,t.y])}));
+          recording.capture();
           const hidden=new Map(targetMap.tokens.filter(t=>t.isHidden&&moveById.has(t.id)).map(t=>[t.id,t]));
           const update={campaignId:campaignState.id,mapId:payload.mapId,moves:sanitizedMoves};
           if(!hidden.size)socket.broadcast.emit('token:moved',update);
@@ -2844,6 +2902,7 @@ io.on('connection', (socket) => {
           }
         }
       } else {
+        recording.capture();
         io.emit('roll:new', entry);
         if (challengeChanged) broadcastCampaignUpdated();
         const critical = criticalCinematic(entry, campaignState.activeMapId);
@@ -3258,7 +3317,7 @@ io.on('connection', (socket) => {
           eventId: payload.eventId, eventTargetId: targetTokenId,
           id: `clog-die-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
           timestamp: nowIsoLog,
-          category: 'death',
+          category: 'death', mapId:originMap?.id,
           actorName: targetName,
           actorKind: actorKindForLog,
           actorColor: targetChar?.playerColor || foundToken?.color,
@@ -3278,7 +3337,7 @@ io.on('connection', (socket) => {
         newBg3Logs.push({
           id: `clog-rev-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
           timestamp: nowIsoLog,
-          category: 'revive',
+          category: 'revive', mapId:originMap?.id, eventTargetId:foundToken?.id || targetTokenId,
           recovery: targetChar ? {characterId:targetChar.id, healerName:campaignState.characters.find(c=>c.id===payload.healerCharacterId)?.name} : undefined,
           actorName: targetName,
           actorKind: actorKindForLog,
@@ -3435,7 +3494,7 @@ io.on('connection', (socket) => {
                 }],
               };
               // One check per actual impact, even if the owner is reconnecting or another roll is open.
-              io.emit('save-prompt:updated', tacticalSaveQueue.update(check,{},showSaveStrike));
+              publishSave(tacticalSaveQueue.update(check,{},showSaveStrike));
             } else io.emit('concentration:trigger', {
               eventId: payload.eventId,
               tokenId: targetTokenId,
@@ -4001,6 +4060,15 @@ io.on('connection', (socket) => {
     if (typeof reply !== 'function') return;
     const player = connectedPlayers.get(socket.id);
     if (!player || !interlude.apply(command, isSocketGm(socket.id), player.playerId, campaignState.sceneMemories)) return reply(false);
+    recording.event('scene',p=>{
+      const scene=interlude.view(player.playerId);
+      const published=command.kind==='open'||command.kind==='advance';
+      return {kind:command.kind,id:p.id(scene?.id??('id' in command?command.id:undefined)),
+        count:scene?.options.length,totals:scene?.totals,participation:scene?.participation,
+        choice:command.kind==='advance'?command.choice:undefined,
+        story:p.options.scenes&&published&&scene?{title:p.publicText(scene.title),text:p.publicText(scene.text),
+          options:scene.options.map(p.publicText)}:undefined};
+    });
     if (command.kind === 'open' || command.kind === 'advance' || command.kind === 'reveal') {
       const scene = interlude.view(player.playerId)!;
       const summary = scene.totals ? scene.options.map((s,i)=>s+' · '+scene.totals![i]).join('  /  ') : scene.text;
@@ -4046,7 +4114,7 @@ io.on('connection', (socket) => {
       n === npc ? { ...n, mp: npcMana(n).current - cost } : n) };
     if(payingDuel){
       liveDuel={...payingDuel,npcManaPaid:true};
-      io.emit('duel:updated',liveDuel);
+      publishDuel(liveDuel);
     }
     broadcastCampaignUpdated();
     void persistState().catch(console.error);
@@ -4065,6 +4133,8 @@ io.on('connection', (socket) => {
     }catch(e){return reply(e instanceof Error?e.message:'Confira o conteúdo da entrega.');}
     const receipt=campaignState.combatLog!.at(-1)!;
     broadcastCampaignUpdated();
+    recording.event('parcel',p=>({from:p.id(parcel.from),to:p.id(parcel.to),gold:parcel.gold,
+      items:parcel.lines.map(l=>[p.id(l.entry.itemId),l.quantity])}));
     const receiver=campaignState.characters.find(h=>h.id===parcel.to);
     for(const [sid,p] of connectedPlayers){
       if(receiver && !p.inLobby && p.playerId===receiver.ownerPlayerId && p.characterId===receiver.id)
@@ -4082,6 +4152,8 @@ io.on('connection', (socket) => {
       h.id===player.characterId && h.ownerPlayerId===player.playerId))) return reply(false);
     const next = claimLoot(campaignState, claim, player.characterId, isSocketGm(socket.id));
     if (next === campaignState) return reply(false);
+    recording.event('loot',p=>({hero:p.id(player.characterId),chest:p.id(claim.chestId),operation:claim.kind,item:p.id(claim.itemId),
+      distribution:claim.kind==='assign'?claim.shares.map(s=>[p.id(s.heroId),s.quantity]):undefined}));
     campaignState = next;
     broadcastCampaignUpdated();
     void persistState().catch(console.error);
@@ -4096,6 +4168,8 @@ io.on('connection', (socket) => {
       return reply({error:'Escolha um herói nesta sala.'});
     const {state,result}=operateDoor(campaignState,cmd,gm,gm?undefined:hero?.id,crypto.randomUUID());
     if(state!==campaignState){
+      recording.event('door',p=>({map:p.id(cmd.mapId),marker:p.id(cmd.id),hero:p.id(hero?.id),from:cmd.from,
+        to:cmd.to,opened:result.opened,die:result.roll?.die,passed:result.roll?.passed}));
       campaignState=state;
       broadcastCampaignUpdated();
       void persistState().catch(console.error);
@@ -4111,6 +4185,8 @@ io.on('connection', (socket) => {
       return reply({error:'Escolha um herói nesta sala.'});
     const outcome=takeTreasure(campaignState,mapId,markerId,heroId,gm,choice);
     if(outcome.state!==campaignState){
+      recording.event('treasure',p=>({map:p.id(mapId),marker:p.id(markerId),hero:p.id(heroId),kind:choice.kind,
+        item:choice.kind==='all'?undefined:p.id(choice.itemId),quantity:choice.kind==='all'?undefined:choice.quantity}));
       campaignState=outcome.state;
       broadcastCampaignUpdated();
       if(outcome.receipt){
@@ -4133,7 +4209,7 @@ io.on('connection', (socket) => {
     campaignState=result.campaign;
     liveDuel=result.duel;
     broadcastCampaignUpdated();
-    io.emit('duel:updated',liveDuel);
+    publishDuel(liveDuel);
     schedulePersistState(100);
     reply(true);
   });
@@ -4176,13 +4252,14 @@ io.on('connection', (socket) => {
       target.referenceId!==player.characterId))return reply(false);
     const result=decideDefense(campaignState,duel,choice);
     if(!result)return reply(false);
+    recording.event('defense',p=>({duel:p.id(id),choice}));
     liveDuel=result.duel;
     if(result.campaign!==campaignState){
       campaignState=syncCampaignDerivedCharacterStats(result.campaign,campaignState);
       broadcastCampaignUpdated();
       schedulePersistState(450);
     }
-    io.emit('duel:updated',liveDuel);
+    publishDuel(liveDuel);
     reply(true);
   });
 
@@ -4225,11 +4302,11 @@ io.on('connection', (socket) => {
     // Reserve the dice across reconnects. No HP, history or reactions until confirmation.
     pendingDamage={payload,receipt,entry};
     liveDuel = {...duel, damageApplied: false, preDodgeTotal:duel.reactionUncannyDodgeApplied?Math.max(1,result.total):undefined, damageRolledDice: result.rolledDice, resolvedDamageFormula: result.resolvedFormula, damageTotal: total, phase: 'rolling-damage'};
-    io.emit('duel:updated', liveDuel);
+    publishDuel(liveDuel);
     setTimeout(() => {
       if (liveDuel?.id !== id || liveDuel.phase !== 'rolling-damage') return;
       liveDuel = {...liveDuel, phase:'damage-result'};
-      io.emit('duel:updated',liveDuel);
+      publishDuel(liveDuel);
     },680);
   });
 
@@ -4274,13 +4351,14 @@ io.on('connection', (socket) => {
     if (duel.id !== liveDuel?.id || duel.phase !== 'ready-attack' || liveDuel.phase !== 'ready-attack') clearRollClaim();
     pendingImpact=undefined;
     liveDuel = duel;
+    recording.event('duel',p=>p.duel(duel),true);
     socket.broadcast.emit('duel:updated', duel);
     // The die is already resolved. Reveal that exact snapshot even if the roller leaves.
     if(duel.phase==='rolling-attack'){
       setTimeout(()=>{
         if(liveDuel!==duel||liveDuel.phase!=='rolling-attack')return;
         liveDuel={...duel,phase:'attack-result'};
-        io.emit('duel:updated',liveDuel);
+        publishDuel(liveDuel);
       },680);
     }
     if (openingReaction) publishReactions();
@@ -4318,6 +4396,7 @@ io.on('connection', (socket) => {
       pendingDamage=undefined;
       liveDuel={...liveDuel,damageApplied:true};
     }
+    recording.event('duel.close',p=>liveDuel?p.duel(liveDuel):null);
     const strike=sameParticipants && appliedDuelImpacts.has(id)
       ? completedStrike(liveDuel,campaignState.maps,campaignState.compendium.items,campaignState.compendium.monsters,campaignState.characters) : null;
     const pending=pendingImpact?.duelId===id ? pendingImpact : undefined;
@@ -4353,6 +4432,7 @@ io.on('connection', (socket) => {
   socket.on('opportunity:advance', (id: string) => {
     const head=opportunityQueue[0];
     if(!head||head.id!==id||!canReact(socket.id,head))return;
+    recording.event('opportunity.pass',p=>({id:p.id(id)}));
     opportunityQueue.shift();
     publishReactions();
   });
@@ -4415,6 +4495,7 @@ io.on('connection', (socket) => {
       if (!reactor || counterspellBlock(campaignState,liveCounterspell,reactor) ||
           (!isSocketGm(socket.id) && connectedPlayers.get(socket.id)?.characterId !== reactor.characterId)) return reply(false);
     } else if (!isSocketGm(socket.id)) return reply(false);
+    recording.event('counter.claim',p=>({id:p.id(id),reactor:p.id(tokenId)}));
     counterspellClaimed = socket.id;
     reply(true);
   });
@@ -4445,7 +4526,7 @@ io.on('connection', (socket) => {
           clearRollClaim();
           pendingImpact=undefined;
           liveDuel=duel;
-          io.emit('duel:updated',duel);
+          publishDuel(duel);
         }
       } else {
         paidSpellEffects.set(id,{owner:spellOwner,effect:paidEffect});
@@ -4457,6 +4538,7 @@ io.on('connection', (socket) => {
     if (liveCounterspell?.duelId === liveDuel?.id && liveDuel?.deferredCostCommitted && (!prompt || prompt.resolved)) clearRollClaim();
     if (liveCounterspell?.duelId && liveDuel?.id === liveCounterspell.duelId && !liveCounterspell.resolved && (!prompt || (prompt.resolved && !prompt.resolved.countered))) io.emit('duel:resume-paid', liveDuel.id);
     liveCounterspell = prompt;
+    recording.event('counterspell',p=>prompt?p.counter(prompt):null,true);
     io.emit('counterspell:prompt', prompt);
   };
   socket.on('counterspell:prompt',(prompt:CounterspellPrompt|null)=>{
@@ -4740,7 +4822,7 @@ io.on('connection', (socket) => {
         applySaveResults(check,check.targets.filter(t=>t.type!=='character'));
         tacticalSaveQueue.update(check,{},showSaveStrike,recordSaveResults);
       }
-      if(checks.length)io.emit('save-prompt:updated',tacticalSaveQueue.current);
+      if(checks.length)publishSave(tacticalSaveQueue.current);
       ticks(before,outgoing,'end');
     }
     // Re-read after end damage, especially when a single actor wraps the round.
@@ -4759,7 +4841,7 @@ io.on('connection', (socket) => {
   }
   function publishTraps(prompts:TacticalSavePrompt[]){
     for(const p of prompts)tacticalSaveQueue.update(p,{},showSaveStrike,recordSaveResults);
-    if(prompts.length)io.emit('save-prompt:updated',tacticalSaveQueue.current);
+    if(prompts.length)publishSave(tacticalSaveQueue.current);
     else broadcastCampaignUpdated();
     schedulePersistState(100);
   }
@@ -4767,6 +4849,7 @@ io.on('connection', (socket) => {
     try{
       const hit=stepOnTraps(campaignState,path,roomHeroId(),()=>crypto.randomUUID());
       if(!hit.prompts.length)return;
+      recording.event('trap',p=>({map:p.id(path.mapId),actor:p.id(path.tokenId),triggers:hit.prompts.length}));
       campaignState=hit.state;
       publishTraps(hit.prompts);
     }catch(e){console.error('[trap:steps]',e);}
@@ -4780,6 +4863,7 @@ io.on('connection', (socket) => {
       const {state,result,prompt}=disarm(campaignState,q,owner,crypto.randomUUID());
       if(state!==campaignState){
         campaignState=state;
+        recording.event('disarm',p=>({map:p.id(q.mapId),marker:p.id(q.id),hero:p.id(owner),die:result.die,passed:result.passed}));
         publishTraps(prompt?[prompt]:[]);
       }
       reply(result);
@@ -4810,7 +4894,7 @@ io.on('connection', (socket) => {
     if(!result)return reply(false);
     campaignState=result.campaign;
     const next=tacticalSaveQueue.update(result.prompt,{changedTargets:[t.tokenId]},showSaveStrike,recordSaveResults);
-    io.emit('save-prompt:updated',next);
+    publishSave(next);
     reply(true);
   });
 
@@ -4821,7 +4905,7 @@ io.on('connection', (socket) => {
     if (result) {
       campaignState = syncCampaignDerivedCharacterStats(result.state, campaignState);
       // Record the verdict before the condition removal can release the next prompt.
-      io.emit('save-prompt:updated', tacticalSaveQueue.update(result.prompt, {changedTargets:[request.tokenId]}, showSaveStrike, recordSaveResults));
+      publishSave(tacticalSaveQueue.update(result.prompt, {changedTargets:[request.tokenId]}, showSaveStrike, recordSaveResults));
       schedulePersistState(100);
     }
     if (typeof ack === 'function') ack(!!result);
@@ -4889,7 +4973,7 @@ io.on('connection', (socket) => {
         if(token?.isBoss)Object.assign(settled,legendarySaveSnapshot(campaignState,token,active.damageType));
         changed.push(settled);
         if(die && target.status==='pending' && die.d20Natural===settled.d20 && die.total===settled.total){
-          receipt={...die,id:'save-die-'+active.id+'-'+target.tokenId+'-'+(target.inspirationHistory?.length??0),
+          receipt={...die,rollerCharacterId:target.characterId,id:'save-die-'+active.id+'-'+target.tokenId+'-'+(target.inspirationHistory?.length??0),
             timestamp:new Date().toLocaleTimeString('pt-BR'),rollerPlayerId:player.playerId,
             difficulty:active.dc,checkPassed:settled.status==='passed',saveDecision:settled.applied?undefined:
               {promptId:active.id,tokenId:target.tokenId}};
@@ -4956,7 +5040,7 @@ io.on('connection', (socket) => {
       if (!prompt && previousId && key.startsWith(previousId + '/')) pendingSaveClaims.delete(key);
     }
     if (prompt) for (const t of prompt.targets) if (t.status !== 'pending' && pendingSaveClaims.get(prompt.id + '/' + t.tokenId) === socket.id) pendingSaveClaims.delete(prompt.id + '/' + t.tokenId);
-    io.emit('save-prompt:updated', tacticalSaveQueue.update(prompt, change, showSaveStrike, recordSaveResults));
+    publishSave(tacticalSaveQueue.update(prompt, change, showSaveStrike, recordSaveResults));
     if(receipt){
       publishRoll(receipt,undefined,campaignState.id);
       if(typeof confirmed==='function')confirmed(!!receipt.checkPassed);
@@ -4985,6 +5069,8 @@ io.on('connection', (socket) => {
       recipientName:recipient?.name,recipientPlayerId:recipient?.playerId,
       isWhisper:!!recipient,text,imageUrl,
     };
+    if(!entry.isWhisper&&entry.text)recording.event('chat',p=>p.options.chat?
+      {actor:p.id(member.playerId),role:entry.senderRole,text:p.publicText(entry.text)}:undefined);
     campaignState={...campaignState,chatLog:[...(campaignState.chatLog||[]),entry].slice(-150)};
     schedulePersistState(400);
     for(const [sid,peer] of io.sockets.sockets){
@@ -5022,6 +5108,7 @@ io.on('connection', (socket) => {
       return ack('Abra a sala como mestre antes de enviar uma pista.');
     try{
       clueDesk.send(campaignState,letter,[...connectedPlayers.values()]);
+      recording.event('clue',()=>({sent:true}));
       refreshLetters();
       ack('');
     }catch(error){ack((error as Error).message);}
@@ -5050,6 +5137,7 @@ io.on('connection', (socket) => {
       if(liveDuel||liveCounterspell&&!liveCounterspell.resolved)throw Error('Termine o confronto atual.');
       const {state,entry,moved,shoveAngle}=resolveShove(campaignState,q,owner,connectedPlayers.get(socket.id)!.playerId,crypto.randomUUID());
       campaignState=state;
+      recording.event('shove',p=>({actor:p.id(q.actorId),target:p.id(q.targetId),moved}));
       if(moved)recentMoveAuthority.delete(q.targetId);
       broadcastCampaignUpdated();
       schedulePersistState(100);
@@ -5066,6 +5154,7 @@ io.on('connection', (socket) => {
     if(!q||typeof reply!=='function')return;
     try{
       campaignState=giveAid(campaignState,q,roomHeroId(),crypto.randomUUID());
+      recording.event('aid',p=>({actor:p.id(q.helperId),target:p.id(q.allyId)}));
       broadcastCampaignUpdated();
       schedulePersistState(100);
       reply('');
@@ -5091,6 +5180,7 @@ io.on('connection', (socket) => {
     try{
       const next=changeCarriedLight(campaignState,q,roomHeroId());
       if(next!==campaignState){
+        recording.event('light',p=>({map:p.id(q.mapId),actor:p.id(q.tokenId),source:p.id(q.source)}));
         campaignState=next;
         broadcastCampaignUpdated();
         schedulePersistState(100);
@@ -5116,6 +5206,7 @@ io.on('connection', (socket) => {
       const traveler=roomHeroId();
       checkTravel([{source:q.sourceMapId,tokenId:q.tokenId,heroId:traveler}]);
       campaignState=crossPassage(campaignState,q,traveler);
+      recording.event('passage',p=>({map:p.id(q.sourceMapId),actor:p.id(q.tokenId)}));
       broadcastCampaignUpdated();
       void persistState().catch(console.error);
       reply('');
@@ -5280,6 +5371,7 @@ io.on('connection', (socket) => {
     const leaving = connectedPlayers.get(socket.id);
     const wasGmHost = gmHostSocketIds.delete(socket.id);
     connectedPlayers.delete(socket.id);
+    recording.sync();
     knownLetters.delete(socket.id);
     sendReceipts();
     if (leaving?.playerId && activePointers.has(leaving.playerId)) {

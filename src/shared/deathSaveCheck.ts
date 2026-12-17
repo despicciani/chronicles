@@ -47,7 +47,7 @@ export function deathRoll(c:CampaignState,hero:Character,role:UserRole,faces:num
   const hp=outcome==='revived'?1:0;
   const deathSaves={successes,failures,stabilized:outcome==='stable',dead:outcome==='dead',assistedBy:undefined};
   const log:Omit<RollLogEntry,'id'|'timestamp'>={
-    rollerName:hero.name,rollerRole:role,rollerColor:hero.playerColor||hero.tokenColor,diceSkin:hero.diceSkin||'blood',
+    rollerCharacterId:hero.id,rollerName:hero.name,rollerRole:role,rollerColor:hero.playerColor||hero.tokenColor,diceSkin:hero.diceSkin||'blood',
     title:assisted?'Teste contra a Morte (Ajuda: '+assisted+')':'Teste contra a Morte',
     formula:assisted?'2d20 (Vantagem)':'1d20',individualRolls:[faces.join(' · ')],
     rolledDice:faces.map((value,i)=>({sides:20,value,discarded:i!==kept,label:assisted?(i===kept?'Vantagem':'Descartado'):undefined})),

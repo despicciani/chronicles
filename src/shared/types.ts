@@ -1221,6 +1221,8 @@ export type SkillChallengeCommand =
   | { kind: 'challenge'; action: 'accept' | 'ignore'; id: string; rollId: string };
 
 export interface RollLogEntry {
+  rollerCharacterId?:string;
+  primaryD20Faces?:number[];
   impactOrigin?: {mapId:string; type:MapToken['type']; referenceId?:string};
   requestedCheckId?:string;
   shoveResult?: {defense:RolledDieVisual;total:number;moved:boolean;distance:string};
@@ -1721,6 +1723,7 @@ export type GmTableCommand =
   | { kind: 'kick'; socketId: string };
 
 export interface CombatLogEntry {
+  actorTokenId?: string;
   gmOnly?: boolean;
   mapId?: string;
   turnEffect?: {name:string;phase:'start'|'end';round:number};

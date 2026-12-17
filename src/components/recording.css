@@ -1,0 +1,29 @@
+.rec-seal,.record-book button{display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;font-size:12px;color:#ebdec8;background:#252226;border:1px solid #625241;border-radius:5px;min-height:30px;padding:5px 10px}
+.rec-seal{position:fixed;z-index:61;bottom:9px;left:9px;background:#171418f5;box-shadow:0 2px 9px #0009;color:#efc888}
+.rec-seal[data-phase=recording] svg,.rec-seal[data-phase=error]{color:#ff8577}
+.rec-shade{position:fixed;inset:0;z-index:155;background:#050509ae;display:grid;place-items:center;backdrop-filter:blur(3px)}
+.record-book{display:flex;flex-direction:column;width:min(570px,96vw);max-height:94vh;overflow:hidden;border-radius:15px 3px;border:1px solid #987448;color:#e6dccc;background:radial-gradient(ellipse at top left,#31292a,transparent 65%),#141419;box-shadow:0 14px 75px #000c,inset 0 0 0 4px #151417,inset 0 0 0 5px #a98c513d;font-size:13px;line-height:1.55}
+.record-book header,.record-book nav,.record-book footer,.rec-line,.rec-ledger{display:flex;align-items:center;gap:10px}
+.record-book header{padding:20px 23px 13px;color:#e0ba7c}
+.record-book header button,.rec-line h3{margin-left:auto}
+.record-book nav{padding:0 23px 9px}
+.record-book h2,.record-book h3,.rec-ledger b{font-family:var(--font-display,Georgia,serif);font-weight:600;line-height:1.3;color:#f2e2c4}
+.record-book h2{font-size:23px}
+.record-book h3{font-size:17px;margin:14px 0 6px}
+.record-book small{display:block;letter-spacing:.13em;text-transform:uppercase;font-size:10px;color:#d3b589}
+.record-book button:hover,.record-book button[aria-pressed=true],.record-book button.primary,.rec-seal:hover{color:#ffe8b9;border-color:#c19b58;background:#4b3826}
+.record-book button:disabled{opacity:.55;cursor:default}
+.rec-page{min-height:0;overflow-y:auto;padding:10px 23px 22px;scrollbar-color:#785d40 #141419}
+.rec-ledger,.rec-options,.record-book article,.rec-message{padding:12px;background:#0d0e1266;border-block:1px solid #84654178;justify-content:space-around}
+.rec-ledger b{font-size:16px}
+.rec-page p{margin:9px 0;color:#d7d1c9}
+.rec-options label{display:flex;align-items:center;gap:8px;padding:4px}
+.rec-options input{accent-color:#d2a86e}
+.rec-safe svg{display:inline-block;color:#cfb58b}
+.record-book footer{margin-top:14px;justify-content:flex-end;flex-wrap:wrap}
+.rec-line{flex-wrap:wrap}
+.rec-line h3{margin-right:auto}
+.record-book article{margin:8px 0}
+.record-book article b,.rec-message{color:#edc788}
+.rec-message{padding:12px 24px}
+.rec-message code{display:block;user-select:text;overflow-wrap:anywhere;font-size:11px;color:#ece7db;margin:6px 0}

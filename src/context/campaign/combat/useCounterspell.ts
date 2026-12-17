@@ -238,6 +238,7 @@ export function useCounterspell({
             formula: res.resolvedFormula,
             individualRolls: res.individualRolls,
             rolledDice: res.rolledDice,
+            rollerCharacterId:ch?.id,
             d20Natural: res.d20Natural,
             total: res.total,
             difficulty: dc,

@@ -4303,7 +4303,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                       quickRollFormula(
                                         `Salvaguarda: ${comp.attrShort} • ${sk.name}`,
                                         `1d20 + ${comp.total}${comp.diceBonuses.length > 0 ? ` + ${comp.diceBonuses.join(' + ')}` : ''}`,
-                                        hero.name
+                                        {id:hero.id,name:hero.name}
                                       );
                                       setShowSkillsMenu(false);
                                     }}
@@ -4403,7 +4403,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                                       quickRollFormula(
                                         `Perícia: ${sk.name}`,
                                         `1d20 + ${comp.total}${comp.diceBonuses.length > 0 ? ` + ${comp.diceBonuses.join(' + ')}` : ''}`,
-                                        hero.name
+                                        {id:hero.id,name:hero.name}
                                       );
                                       setShowSkillsMenu(false);
                                     }}
@@ -5077,7 +5077,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                         key={attr.id}
                         type="button"
                         onClick={() =>
-                          quickRollFormula(`Teste de ${attr.name}`, `1d20 + ${comp.mod}`, hero.name)
+                          quickRollFormula(`Teste de ${attr.name}`, `1d20 + ${comp.mod}`, {id:hero.id,name:hero.name})
                         }
                         className="rpg-card rounded p-1 text-center hover:border-amber-400/70 cursor-pointer transition"
                       >
@@ -5110,7 +5110,7 @@ export const PlayerActionHUD: React.FC<PlayerActionHUDProps> = ({
                             quickRollFormula(
                               `Perícia: ${sk.name}`,
                               `1d20 + ${comp.total}${comp.diceBonuses.length > 0 ? ` + ${comp.diceBonuses.join(' + ')}` : ''}`,
-                              hero.name
+                              {id:hero.id,name:hero.name}
                             )
                           }
                           className="w-full rpg-card px-2 py-1 rounded flex items-center justify-between text-[10px] hover:border-amber-400/60 cursor-pointer"

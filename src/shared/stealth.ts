@@ -71,7 +71,7 @@ export function resolveHide(c:CampaignState,q:HideCommand,owner:string|undefined
   const roll=evaluateFormula(formula,stats,hero,{advantageMode:q.mode});
   const isSecret=!!token.isHidden||isTokenNameHiddenFromPlayers(token,c);
   const entry:RollLogEntry={id,timestamp:new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),
-    rollerName:cb.name,rollerRole:gm?'gm':'player',rollerPlayerId:playerId,rollerColor:cb.color,diceSkin:hero?.diceSkin||'gold',
+    rollerCharacterId:hero?.id,rollerName:cb.name,rollerRole:gm?'gm':'player',rollerPlayerId:playerId,rollerColor:cb.color,diceSkin:hero?.diceSkin||'gold',
     title:'Esconder-se / Furtividade ('+cost+')',formula:roll.resolvedFormula,individualRolls:roll.individualRolls,
     rolledDice:roll.rolledDice,d20Natural:roll.d20Natural,total:roll.total,isCrit:roll.isCrit,isFumble:roll.isFumble,
     isSecret,details:'Furtividade '+roll.total+' · Vantagem contra quem não percebeu.'};

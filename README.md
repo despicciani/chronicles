@@ -1,160 +1,113 @@
 <div align="center">
-
-# ⚔️ CHRONICLES ⚔️
-### *Mesa Virtual de RPG de Alta Fantasia & Dark Fantasy para Desktop*
-
-> *"Acendam as tochas, rolem a iniciativa e escrevam sua lenda em aço, sangue e arcano."*
-
-![Electron](https://img.shields.io/badge/Electron-Desktop%20App-2b2e3b?style=for-the-badge&logo=electron&logoColor=e8c266)
-![React](https://img.shields.io/badge/React-18-161822?style=for-the-badge&logo=react&logoColor=38bdf8)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.7-161822?style=for-the-badge&logo=typescript&logoColor=60a5fa)
-![Socket.IO](https://img.shields.io/badge/Socket.IO-Multiplayer%20Real--Time-161822?style=for-the-badge&logo=socketdotio&logoColor=e8c266)
-![Vite](https://img.shields.io/badge/Vite-6-161822?style=for-the-badge&logo=vite&logoColor=c084fc)
-
+  <img src="build/icon.png" alt="" width="88" />
+  <h1>Chronicles</h1>
+  <p>Mesa virtual de RPG em português · v4.0.0 · Windows x64</p>
+  <p><a href="https://github.com/despicciani/chronicles/releases">Downloads</a> · <a href="#primeira-sessão">Primeira sessão</a> · <a href="#estatísticas-da-campanha">Estatísticas</a> · <a href="#desenvolvimento">Desenvolvimento</a></p>
 </div>
 
----
+O Chronicles reúne mapa tático, fichas, dados e narração em uma mesa que o mestre hospeda no próprio computador. O sistema usa d20 e tem inspiração em D&D e Baldur’s Gate 3. Cada campanha tem seu próprio compêndio de regras, classes, itens e habilidades.
 
-## 🕯️ O que é o CHRONICLES?
+Na **v4.0.0**, as ferramentas da Vigília passam a fazer parte do aplicativo principal. O mestre pode dirigir cenas com imagens, música e votação. Os jogadores podem organizar pistas e planejar ações. Com o consentimento do grupo, todos podem guardar uma cópia da sessão e acompanhar a evolução dos personagens.
 
-**CHRONICLES** é uma mesa virtual de RPG (**VTT**) desktop, construída em **Electron + React + TypeScript + Socket.IO** e inspirada em **D&D 5e** e **Baldur's Gate 3**. Ela reúne fichas completas, mapa tático interativo, motor de regras automatizado, compêndio totalmente editável, áudio imersivo e multiplayer em tempo real — tudo em um único aplicativo portátil, sem mensalidades e sem depender de serviços externos.
+## Primeira sessão
 
-O **Mestre** cria e hospeda campanhas diretamente do próprio computador (em **rede local/LAN** ou via **Túnel Público Cloudflare** com 1 clique), enquanto os **Jogadores** se conectam por código de sala com sincronização instantânea.
+Baixe o arquivo `Chronicles.exe` em [Releases](https://github.com/despicciani/chronicles/releases) e abra-o no Windows. O portátil dispensa instalação. Para jogar pelo aplicativo, usem todos o mesmo executável. A mesa bloqueia versões diferentes, e compilações com o mesmo número podem ter recursos distintos.
 
----
+### Para o mestre
 
-## 🗺️ Visão Geral dos Sistemas
+1. Escolha **Mestrar** e crie uma campanha ou abra uma já salva.
+2. Na barra superior, abra **Convidar Jogadores / Link da Sala**.
+3. Escolha a conexão adequada na tabela abaixo e envie o convite ao grupo.
+4. Confira os pedidos de entrada e os personagens de cada jogador. Mantenha o Chronicles aberto durante a partida.
 
-### 🎭 Fichas, Criação de Heróis & Cofre de Personagens
-- **Criação Guiada & Regras Editáveis:** Distribuição de atributos (`0` a `20`), raças, classes, perícias treinadas e progressão de nível com regras de pontos totalmente configuráveis pelo Mestre na campanha.
-- **Ficha Completa com Paperdoll & Inventário:** Equipamento visual por slot (arma principal, secundária, armadura, elmo, anéis, amuleto, botas), ouro, peso, ataques customizados, magias, notas e retratos personalizados.
-- **Cofre de Heróis (*Hero Vault*):** Salve, importe e reutilize personagens entre campanhas.
-- **Pontos de Inspiração Heroica (0 a 3):** Acumuláveis pelo Mestre e gastáveis pelo jogador tanto **antes** de rolar (para ganhar Vantagem) quanto **depois** de um `d20` ruim (re-rolagem direta em duelos e salvaguardas).
-- **Barra de Ações Reordenável:** Atalhos rápidos (`1`–`9`), busca instantânea, indicador de economia de turno (*Ação Padrão*, *Bônus*, *Reação*, *Deslocamento*) e manobras táticas (*Disparada*, *Desengajar*, *Esquivar*, *Empurrar*, *Esconder*, *Ajudar*, *Saltar*).
+| Onde está o grupo | Como convidar |
+| --- | --- |
+| Na mesma rede local ou VPN | Em **Códigos Locais / VPN**, copie o código da rede que todos usam. |
+| Em redes diferentes | Clique em **Gerar Link Público da Mesa**. Aguarde a ativação do túnel da Cloudflare e compartilhe o endereço apenas com o grupo. Use **Encerrar Link** ao terminar. |
 
-### ⚔️ Combate Tático & Motor d20
-- **Iniciativa Dinâmica:** Cerimônia de abertura de combate, rastreador de turnos com condições/durações por turno real do personagem, e entrada automática na iniciativa para tokens que surgem durante um combate já em andamento.
-- **Arena de Duelo Coreografada:** Fluxo visual de *Ataque vs CA → Dano* com dados poliédricos 3D, cálculo automático de Vantagem/Desvantagem, Flanqueamento, Cobertura, Linha de Visão e **Reações** (*Escudo Arcano*, *Ataques de Oportunidade*).
-- **Magias em Área (AoE) & Salvaguardas Híbridas:** Esferas, cones, linhas e cubos com mira geométrica no grid. Monstros rolam salvaguardas automaticamente enquanto jogadores rolam seus próprios `d20`.
-- **Concentração & Testes contra a Morte:** Controle automático de concentração com teste de Constituição ao sofrer dano, linhas arcanas ligando conjurador e alvos, e fluxo completo de *Death Saves* com auxílio de aliados.
-- **Invocações & Familiares Controlados pelo Jogador:** O Mestre pode atribuir qualquer monstro ou NPC a um herói — o jogador passa a mover, atacar e passar o turno da sua invocação diretamente no mapa.
-- **Chefes Multi-Fase (*Boss Fight*):** Barra de Chefe dedicada, múltiplas fases por limiar de PV, Ações Lendárias, Resistências Lendárias e card de **Vitória & MVP** ao final do combate.
+### Para os jogadores
 
-### 🌍 Mapa Tático, Iluminação & Exploração
-- **Iluminação Dinâmica, Escuridão Total & Visão no Escuro:** Tochas e lanternas iluminam para todo o grupo (exigindo o item/habilidade), enquanto *Visão no Escuro* revela o mapa apenas para o próprio portador, respeitando paredes e obstáculos.
-- **Portas Interativas & Terrenos Táticos:** Paredes, coberturas (`+2`/`+5` CA), terreno difícil e **Portas** (*Aberta*, *Fechada* ou *Trancada* com CD de Ladinagem) que bloqueiam movimento, visão e luz quando fechadas.
-- **Superfícies & Combos Elementais (*Flood-Fill*):** Fogo, Gelo, Ácido e Água configuráveis por mapa, com efeitos ao pisar/iniciar turno e reações em cadeia (Raio + Água, Gelo + Água, Fogo + Gelo, Fogo + Ácido).
-- **Ciclo Dia/Noite & Clima Atmosférico (Opcional):** Alternância visual de *Dia*, *Crepúsculo* e *Noite*, além de *Chuva*, *Brasas*, *Neve* e *Névoa* em Canvas 2D com efeitos táticos opcionais.
-- **Segredos por Percepção, Armadilhas & Espólio:** Baús, itens, armadilhas automáticas, passagens entre mapas e **Loot Drop automático** ao derrotar monstros. Marcadores e tokens ocultos podem ser revelados seletivamente apenas para quem passou no teste de Percepção.
+1. Escolha **Jogar**, cole o convite em **Link ou código da mesa** e clique em **Entrar na mesa**. Quem recebeu o link público também pode abri-lo no navegador.
+2. Para retomar uma campanha, selecione o herói que já está na mesa. Para uma aventura nova, crie um personagem ou use o cofre de heróis.
+3. Abra a ficha para revisar seus atributos e equipamentos. Usar uma arma sem proficiência impõe desvantagem no ataque. Confira o aviso no inventário antes de equipá-la.
 
-### 📖 Compêndio Modular & Controle do Mestre
-- **100% Customizável & Controle de Privacidade:** Crie e edite Raças, Classes, Itens, Habilidades/Magias, Condições, Monstros e Encontros Salvos, escolhendo individualmente ou em massa o que fica **Público** ou **Privado** para os jogadores.
-- **Condições Flexíveis:** Qualquer condição pode conceder modificadores de atributo/CA/dado, **ataques/habilidades exclusivos** enquanto ativa, **ações extras por turno**, **dano ou cura por turno (DoT/HoT)**, **salvaguarda no fim do turno**, **resistências/vulnerabilidades/imunidades** e **transformação visual** (imagem e tamanho do token).
-- **Itens Mágicos com Cargas:** Vincule qualquer habilidade do Compêndio a um item com cargas máximas e recarga (*Descanso Longo*, *Curto* ou *Consumível*).
-- **Recursos Customizados & Escudo do Mestre:** Crie barras extras (*Estamina*, *Ki*, *Sanidade*), gerencie NPCs, missões (*Quest Log*), notas privadas, pedidos de teste de perícia para o grupo e **Sussurros / Handouts** secretos (texto + imagem) para jogadores específicos.
+## Durante a partida
 
-### 🎬 Efeitos Visuais, Câmera & Áudio
-- **VFX & Impacto Cinemático (Desativáveis):** Projéteis animados em 60fps, auras de condição nos tokens, ondas de choque, tremor de tela escalonado, flashes de crítico/dano e **Auto-Foco suave de câmera** (mais botão do Mestre para focar a câmera da mesa). Cada usuário pode ligar ou desligar **🎥 Auto-Foco** e **🎬 Cinemático** individualmente na barra do mapa.
-- **Trilha Sonora & SFX Sincronizados:** Motor WebAudio com efeitos sonoros temáticos por habilidade/evento e player de músicas locais com *Loop*, *Shuffle*, *Fade Out* e temas musicais por personagem.
+| O que você quer fazer | Onde encontrar |
+| --- | --- |
+| Localizar uma ferramenta | Pressione **Ctrl+K** para abrir a busca da **Vigília**. Experimente procurar por *chuva*, *Minhas pistas* ou *Teatro de golpes*. |
+| Preparar uma cena | Em **Direção de cena**, escolha a arte e a música. Acrescente opções para abrir uma votação ou deixe o campo vazio para narrar. |
+| Pedir um teste ao grupo | No **Escudo do Mestre**, escolha os participantes e os testes. Cada jogador faz sua própria rolagem. |
+| Explorar o mapa | Use iluminação, portas, passagens e terreno difícil. O mestre pode posicionar sons no mapa e revelar pistas durante a exploração. |
+| Planejar um turno | Abra **Ações** com **A**, consulte custos e alcance e marque as opções que pretende usar. **Espaço** passa o turno. |
+| Conferir o deslocamento | Arraste o token para ver o caminho e os inimigos que podem reagir. Solte para confirmar ou volte à origem para cancelar. |
+| Revisar um combate | Expanda um acontecimento na **Crônica** para conferir salvaguardas, dano e concentração. O mestre pode corrigir dano ou cura e consultar o ajuste no histórico. |
+| Adaptar as regras | No **Compêndio**, edite classes, proficiências, condições, itens e habilidades. Escolha ícones e cenas de ataque para as técnicas. |
 
----
+Para experimentar a direção de cena, abra o **Relógio de tensão** e crie *A guarda chega ao portão* com quatro etapas. Apresente ao grupo as opções de distrair a patrulha, escalar o muro ou negociar. Revele os votos, peça os testes e avance o relógio conforme as consequências. O resultado fica na Crônica.
 
-## ⌨️ Atalhos Rápidos
+Mais exemplos no [guia da Vigília](VIGILIA.md).
 
-| Tecla | Ação |
-| :---: | :--- |
-| **`1` – `9`** | Executa ataques, armas e habilidades da barra de ações |
-| **`Espaço`** | Avança/encerra o turno ativo na iniciativa |
-| **`I`** | Abre o card de inspeção do token selecionado |
-| **`Esc`** | Cancela mira ativa ou fecha menus abertos |
-| **`Ctrl + Z`** | Desfaz a última alteração no mapa/campanha (Mestre) |
+## Estatísticas da campanha
 
----
+A gravação começa desligada. Em **Configurações → Registro e análise → Sessão**, qualquer participante pode propor o registro. A coleta só começa quando todos aceitam. A entrada de outra pessoa pausa a gravação até o novo aceite. Qualquer participante pode encerrá-la.
 
-## 🚀 Como Executar & Compilar
+Abra **Minhas cópias** como jogador ou **Arquivo da campanha** como mestre. Escolha um registro e clique em **Estatísticas**. Use **Comparar com** para confrontar duas sessões ou **Campanha inteira** para reunir os registros disponíveis.
 
-### Pré-requisitos
-- **Node.js 20+** (com `npm`)
+| Painel | O que dá para comparar |
+| --- | --- |
+| **Personagens** | Dano causado e sofrido, cura, absorção, acertos, críticos, salvaguardas e saldos de XP e ouro. |
+| **Evolução** | Vários personagens no mesmo gráfico. Selecione um indicador e percorra as sessões com o mouse ou as setas. |
+| **Habilidades → Evolução das habilidades** | Dano total, média por uso e quantidade de usos por técnica e autor. Um ataque que erra entra na média. Uma magia de área conta uma vez, mesmo com vários alvos. |
+| **Dados → Sorte por personagem** | Média do d20, resultados naturais de 1 e 20, frequência e quantidade de dados válidos. Bônus e dados descartados ficam de fora. |
 
-### 1. Instalar dependências
-```bash
-npm install
-```
+Cada jogador recebe a perspectiva visível para ele. Valores ocultos, períodos desconectados e registros antigos sem identificação do herói podem explicar diferenças entre os painéis. Trechos de reconexão da mesma sessão aparecem juntos na visão da campanha.
 
-### 2. Desenvolvimento (Servidor + Frontend)
-```bash
+O registro pode ser exportado em **JSONL** para análise ou preparação de dados para futuros modelos de IA. O caderno, os sussurros e as rolagens secretas ficam de fora. Textos de cenas e do chat público são opcionais e podem identificar participantes. Combinem o uso dos dados antes de compartilhar os arquivos.
+
+Consulte o [guia de registro e análise](REGISTRO.md) para entender o formato, as permissões, as lacunas e a exclusão de cópias.
+
+## Atualização e cópias de segurança
+
+O executável é portátil. Os dados ficam no perfil de quem usa o aplicativo.
+
+- **Antes de atualizar ou trocar de computador**, feche o Chronicles e guarde uma cópia da pasta `%APPDATA%\Chronicles`. No Windows, pressione **Win+R** e cole esse caminho. As campanhas do mestre ficam em `data\campaigns`.
+- **Da v3.3.4 para a v4.0.0**, o aplicativo principal usa a mesma biblioteca. Para trazer uma mesa da edição experimental, abra **Mestrar → Trazer da Vigília**. O mestre cria uma cópia e preserva o original.
+- **Anotações** são locais. No caderno, abra **Anotações antigas** para consultar outras sessões ou recuperar notas da Vigília. Exporte as suas antes de mudar de perfil.
+- **No navegador**, guarde os registros que quiser manter antes de limpar os dados do site. Um novo endereço de túnel pode abrir outro armazenamento local.
+
+Se uma mesa não aparecer, confira em qual computador e perfil o mestre a criou. Se o convite falhar, confirme a versão de todos e peça o link da sessão atual. Para investigar uma falha de abertura no Windows, consulte `%APPDATA%\Chronicles\chronicles-server.log`.
+
+## Desenvolvimento
+
+O cliente usa React, TypeScript e Vite. O servidor usa Express e Socket.IO. O Electron empacota o cliente, o servidor e o túnel para Windows x64. O arquivo de estatísticas do mestre usa SQLite por meio de `node:sqlite`.
+
+Use Git, Node.js 24 ou 26 e npm. Para iniciar o servidor e o cliente em modo de desenvolvimento, execute os comandos abaixo.
+
+```sh
+git clone https://github.com/despicciani/chronicles.git
+cd chronicles
+npm ci
 npm run dev
 ```
 
-### 3. Executar como aplicativo Desktop (Electron)
-```bash
-npm run desktop
-```
-*(Ou `npm run desktop:start` caso o frontend já esteja compilado.)*
+Abra `http://localhost:5173`. O Vite encaminha a API, os arquivos enviados e o Socket.IO para a porta `3001`. Por padrão, o servidor de desenvolvimento grava em `server/data`. Defina `CHRONICLES_DATA_DIR` para usar uma pasta de testes separada. Encerre o servidor de desenvolvimento antes de iniciar o aplicativo na mesma porta.
 
-### 4. Gerar executável portátil do Windows (`Chronicles.exe`)
-```bash
-npm run build:exe
-```
-O executável portátil é gerado em `release/Chronicles.exe`.
-
----
-
-## 🗂️ Estrutura do Projeto
-
-```text
-rpg-tabletop/
-├── electron/          # Processo principal Electron & empacotamento desktop
-├── server/            # Servidor Express + Socket.IO + Túnel Cloudflare
-│   └── data/          # Campanhas, cofres de heróis e uploads locais (ignorado no Git)
-├── src/
-│   ├── components/    # Mapa tático, HUD, Arena de Duelo, Ficha, Compêndio, Escudo, VFX
-│   ├── context/       # Estado sincronizado da campanha e eventos em tempo real
-│   ├── services/      # Transporte, armazenamento e comandos de janelas sem dependência da UI
-│   ├── state/         # Assinaturas de estado por campo
-│   ├── shared/        # Motor de regras d20, iluminação, combos, tipos e compêndio base
-│   └── utils/         # Motor de áudio WebAudio (SFX sintetizados + Player de Música)
-└── build/             # Ícone e recursos do executável
-```
+| Comando | Finalidade |
+| --- | --- |
+| `npm run typecheck` | Verificar os tipos do aplicativo e dos testes. |
+| `npm test` | Executar os testes unitários e as verificações de interface em React e Electron. |
+| `npm run build:server` | Gerar `dist-server/server.cjs`, usado pelos testes multiplayer. |
+| `npx electron tests/multiplayerCombat.cjs --record-copy` | Testar o registro com mestre e jogadores, reconexão, visibilidade e estatísticas. Execute depois de gerar o servidor. |
+| `npm run desktop` | Compilar o cliente e abrir o aplicativo no Electron. |
+| `npm run build:exe` | Gerar o portátil do Windows em `release/Chronicles.exe`. |
 
 ### Organização do código
 
-`CampaignContext.tsx` coordena a sessão. Os componentes acessam os dados por
-`context/campaign/useCampaign.tsx`, sem importar a implementação do coordenador:
-
-```tsx
-const { role, resolveAssetUrl } = useCampaignFields('role', 'resolveAssetUrl');
-```
-
-A assinatura acompanha somente os campos declarados. Uma atualização em `pings`,
-por exemplo, não notifica esse consumidor. Os snapshots devem ser tratados como
-imutáveis; alterações de campanha continuam passando pelas ações existentes.
-
-- `shared/`: regras e transformações de estado, incluindo recursos de habilidades,
-  efeitos ativos, entrada na iniciativa, iluminação e reconciliação de snapshots.
-  Esses módulos não importam componentes nem o contexto React.
-- `services/`: comunicação com o servidor, cofre local e comandos para abrir
-  diálogos e fichas. Os componentes de janela assinam os comandos do serviço.
-- `context/campaign/`: contratos, assinaturas React e o hook de movimentação dos
-  tokens, que mantém a fila de deltas e o intervalo de envio.
-- `components/stage/`: camadas visuais do mapa que recebem dados por propriedades.
-
-### Verificações
-
-```bash
-npm run typecheck
-npm test
-```
-
-`test:unit` verifica regras, sincronização e limites entre módulos. `test:react`
-usa React com StrictMode em uma janela oculta do Electron para verificar assinaturas,
-movimentação e limpeza de timers. Os testes usam dados fictícios e arquivos
-temporários, sem carregar as campanhas salvas. Não exigem novas dependências.
-
----
-
-<div align="center">
-
-*Forjado para noites épicas de dados rolados, planos mirabolantes e críticos naturais no último segundo.* 🎲✨
-
-</div>
+- [src/shared](src/shared/) contém regras de jogo, tipos e cálculos de estatísticas compartilhados.
+- [src/context/campaign](src/context/campaign/) reúne contratos, assinaturas de estado e fluxos da mesa. Use `useCampaignFields` para assinar apenas os campos necessários em cada componente.
+- [src/components](src/components/) contém a interface, as camadas do mapa e os painéis de análise.
+- [src/services](src/services/) concentra integrações do cliente, incluindo cofre e cópias locais.
+- [server](server/) gerencia conexões, campanhas, resolução de ações e persistência dos registros.
+- [electron](electron/) cuida da janela, do servidor local e da recuperação de bibliotecas anteriores.
+- [tests](tests/) reúne cenários de regras, interface, persistência e multiplayer.

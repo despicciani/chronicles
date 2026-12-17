@@ -62,3 +62,4 @@ import './spotMarkers.test';
 import './stealth.test';
 
 import './letterNotices.test';
+import './sessionStats.test';

@@ -98,7 +98,7 @@ export function resolveShove(c:CampaignState,q:ShoveCommand,owner:string|undefin
   const secret=[actor,target].some(t=>t.isHidden)||masked&&!owner;
   const name=(t:MapToken)=>masked&&owner&&isTokenNameHiddenFromPlayers(t,c)?'???':t.name;
   const entry:RollLogEntry={id,timestamp:new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),
-    rollerName:name(actor),rollerRole:owner===undefined?'gm':'player',rollerPlayerId:playerId,rollerColor:actor.color,diceSkin:h?.diceSkin||'gold',
+    rollerCharacterId:h?.id,rollerName:name(actor),rollerRole:owner===undefined?'gm':'player',rollerPlayerId:playerId,rollerColor:actor.color,diceSkin:h?.diceSkin||'gold',
     title:'Empurrar · '+name(target),formula:atk.resolvedFormula,individualRolls:atk.individualRolls,rolledDice:atk.rolledDice,
     d20Natural:atk.d20Natural,total:atk.total,isCrit:atk.isCrit,isFumble:atk.isFumble,isSecret:secret,
     shoveResult:{defense:def.rolledDice[0],total:def.total,moved,distance},

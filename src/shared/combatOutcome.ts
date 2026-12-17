@@ -1,3 +1,4 @@
+import {isTokenNameHiddenFromPlayers} from './rulesEngine';
 import {damageShares} from './damageAffinity';
 import type {CampaignState,CombatLogEntry,MapToken} from './types';
 
@@ -59,15 +60,19 @@ export function playerHistory(state:CampaignState){
     const record=vitality??(row.correctionOf?originals.get(row.correctionOf)?.vitality:undefined);
     const mapId=record?.mapId??entry.mapId;
     if(mapId)entry.mapId=mapId;
+    const findToken=(id:string)=>mapId?byMap.get(mapId)?.get(id):unique.get(id);
     const hidden=(id:string)=>{
-      const token=mapId?byMap.get(mapId)?.get(id):unique.get(id);
+      const token=findToken(id);
       const original=record?.originalTarget;
       return (original && (original.type!==token?.type || original.referenceId!==token?.referenceId)) ||
         concealHealth(token,state,false);
     };
     if(entry.saveResults)entry.saveResults=entry.saveResults.map(t=>hidden(t.tokenId)?{...t,damageToApply:0}:t);
-    if(entry.category!=='damage'&&entry.category!=='heal')return entry;
     const id=entry.eventTargetId||record?.tokenId;
+    const actorId=entry.actorTokenId ?? (['damage','heal','death','revive'].includes(entry.category) ? id : undefined);
+    if(actorId && isTokenNameHiddenFromPlayers(findToken(actorId),state))entry.actorName='???';
+    if(id && entry.category==='revive' && hidden(id))entry.summary='levantou / foi revivido!';
+    if(entry.category!=='damage'&&entry.category!=='heal')return entry;
     if(!id)delete entry.duelRoll;
     if(id&&hidden(id)){
       delete entry.duelRoll;

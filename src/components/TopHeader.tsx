@@ -2,6 +2,7 @@ import {CampRest} from './CampRest';
 import { AbsentPlayers, useAbsentPlayers } from './AbsentPlayers';
 import { FontSpecimen } from './FontSpecimen';
 import {
+  Database,
   Compass,
   ArrowLeft,
   BookOpen,
@@ -752,6 +753,10 @@ export const TopHeader: React.FC<TopHeaderProps> = ({ activeModal, setActiveModa
                   setShowSettingsMenu(false);
                   setActiveModal('notes-archive');
                 }}><BookOpen size={15}/> Anotações antigas</button>
+                <button type="button" className="rpg-btn w-full justify-start" onClick={()=>{
+                  setShowSettingsMenu(false);
+                  window.dispatchEvent(new Event('chronicles:records'));
+                }}><Database size={15}/> Registro e análise</button>
                 {/* Player Color */}
                 <div className="space-y-2">
                   <div className="flex items-center gap-1.5 text-[10px] font-display font-bold uppercase tracking-[0.14em] text-[#a69b88]">

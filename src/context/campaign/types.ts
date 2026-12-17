@@ -105,6 +105,8 @@ export interface CampaignContextValue {
   setInLobby: (v: boolean) => void;
   loading: boolean;
   isConnected: boolean;
+  recordingStatus?:import('../../shared/recording').RecordingStatus|null;
+  recordingRequest?:import('../../shared/recording').RecordingRequest;
   vaultSaveFailed?:boolean;
   retrySave?:()=>Promise<boolean>;
   recovery: import('../../shared/sessionRecovery').Recovery | null;
@@ -415,7 +417,7 @@ export interface CampaignContextValue {
   quickRollFormula: (
     title: string,
     formula: string,
-    rollerName?: string,
+    rollerName?: string | {id:string;name:string},
     damageFormula?: string,
     damageType?: string,
     difficulty?: number,

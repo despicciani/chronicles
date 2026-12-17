@@ -100,7 +100,7 @@ export function resolveRescue(c:CampaignState,request:Pick<RescuePlan,'helperId'
       if(b.type==='character'&&b.referenceId===helperId)return consumeCombatantEconomy(b,'Padrão');
       return b;
     })}};
-  const log:Omit<RollLogEntry,'id'|'timestamp'>={rollerName:helper.name,rollerRole:role,rollerColor:helper.playerColor||helper.tokenColor,
+  const log:Omit<RollLogEntry,'id'|'timestamp'>={rollerCharacterId:helper.id,rollerName:helper.name,rollerRole:role,rollerColor:helper.playerColor||helper.tokenColor,
     diceSkin:helper.diceSkin||'emerald',title:'Socorro (Medicina) → '+target.name,formula:plan.formula,
     rolledDice:[{value:face,sides:20}],individualRolls:['1d20: '+face],total,d20Natural:face,difficulty:10,
     checkPassed:success,isCrit:face===20,isFumble:face===1,isSecret:false,rescued:success,details:helper.name+' '+summary};

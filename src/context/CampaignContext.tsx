@@ -57,6 +57,7 @@ import { applyChallengeCommand, recordChallengeRoll } from '../shared/skillChall
 import { completeQuest } from '../shared/partyRewards';
 import { correctVitality } from '../shared/vitalityCorrection';
 import type { GmTableCommand, VitalityRecord } from '../shared/types';
+import {saveCopy} from '../services/recordCopies';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { publishCampaignSnapshot } from '../services/campaignTransport';
@@ -362,6 +363,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
   const [loading, setLoading] = useState(true);
   const [saveFailed,setSaveFailed]=useState(false);
+  const [recordingStatus,setRecordingStatus]=useState<import('../shared/recording').RecordingStatus|null>(null);
   const [vaultSaveFailed,setVaultSaveFailed]=useState(false);
   const [isConnected, setIsConnected] = useState(false);
   const [connectedClients, setConnectedClients] = useState(1);
@@ -1020,6 +1022,20 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
     const socket = base ? io(base, socketOpts) : io(socketOpts);
     socketRef.current = socket;
+    setRecordingStatus(null);
+    let receiving='';
+    socket.on('recording:status',status=>{
+      if(!mounted)return;
+      receiving=status?.accepted?status.copyId||'':'';
+      setRecordingStatus(status);
+    });
+    socket.on('recording:copy',(row,labels)=>{
+      if(!mounted||!receiving||row?.stream!==receiving)return;
+      saveCopy(row,labels).catch(()=>{
+        socket.emit('recording:command',{kind:'stop',id:row.session},()=>{});
+        showTacticalAlertRef.current?.('Falha ao salvar a cópia local. Registro interrompido. Confira o espaço em disco.');
+      });
+    });
     setSaveFailed(false);
     setVaultSaveFailed(false);
     if(!base)socket.on('storage:failed',(failed:boolean,vault?:boolean)=>{
@@ -1059,6 +1075,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     socket.io.on('reconnect_attempt', countRetry);
     socket.on('disconnect', () => {
       if (!mounted) return;
+      setRecordingStatus(null);
       setConnectionId('');
       setIsConnected(false);
       pendingLocalRolls.current.clear();
@@ -1966,7 +1983,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             if (!ann.isHidden) {
               pushCombatLogRef.current?.({
                 category: 'system',
-                actorName: ann.name,
+                actorName: ann.name, actorTokenId: ann.tokenId, mapId: next.activeMapId,
                 actorKind: ann.kind,
                 actorColor: ann.color,
                 summary: `entrou no combate com Iniciativa ${ann.total} (1d20=${ann.d20} ${bonusText})`,
@@ -2428,7 +2445,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     (
       title: string,
       formula: string,
-      rollerName?: string,
+      rollerName?: string | {id:string;name:string},
       damageFormula?: string,
       damageType?: string,
       difficulty?: number,
@@ -2439,7 +2456,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const activeChar = campaignRef.current.characters.find(c => c.id === sourceId);
       const stats = activeChar ? computeCharacterStats(activeChar, campaignRef.current) : undefined;
       const resolvedRollerName =
-        rollerName || (roleRef.current === 'gm' ? 'Mestre' : activeChar?.name || myPlayerName);
+        (typeof rollerName==='object'?rollerName.name:rollerName) || (roleRef.current === 'gm' ? 'Mestre' : activeChar?.name || myPlayerName);
       const resolvedRollerColor =
         roleRef.current === 'gm' ? '#e0b84c' : activeChar?.playerColor || myPlayerColor;
       const resolvedSkin = (activeChar?.diceSkin || 'gold') as DiceSkin;
@@ -2503,6 +2520,8 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
           sendRoll({
             rollerName: resolvedRollerName,
+            rollerCharacterId: typeof rollerName==='object'?rollerName.id:tray?.characterId??(!rollerName&&roleRef.current==='player'?activeChar?.id:undefined),
+            primaryD20Faces: res.rolledDice.filter(d=>d.sides===20&&!d.discarded).map(d=>d.value),
             rollerRole: roleRef.current,
             rollerColor: resolvedRollerColor,
             diceSkin: resolvedSkin,
@@ -3253,6 +3272,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             formula: attackRes ? attackRes.resolvedFormula : cleanDamageFormula || 'Efeito',
             individualRolls: attackRes ? attackRes.individualRolls : [],
             rolledDice: allRolledDice,
+            rollerCharacterId:char.id,
             d20Natural: attackRes?.d20Natural,
             total: attackRes ? attackRes.total : dmgTotal || 0,
             isCrit: attackRes?.isCrit,
@@ -4851,6 +4871,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             formula: escRoll.resolvedFormula,
             individualRolls: escRoll.individualRolls,
             rolledDice: escRoll.rolledDice,
+            rollerCharacterId:char?.id,
             d20Natural: escRoll.d20Natural,
             total: escRoll.total,
             isCrit: escRoll.isCrit,
@@ -5758,6 +5779,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           formula: atkRoll.resolvedFormula,
           individualRolls: atkRoll.individualRolls,
           rolledDice: atkRoll.rolledDice,
+          rollerCharacterId:choice.attackerCharacterId,
           d20Natural: atkRoll.d20Natural,
           total: atkRoll.total,
           isCrit: atkRoll.isCrit,
@@ -6742,6 +6764,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           : '';
 
       sendRoll({
+        rollerCharacterId:duel.attackerCharacterId,
         rollerName: duel.attackerName,
         rollerRole: roleRef.current,
         rollerColor: duel.attackerColor,
@@ -7743,6 +7766,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             setCharacterConcentration(liveEntry.characterId,null,true,livePrompt);
           }
           const die:Omit<RollLogEntry,'id'|'timestamp'>={
+            rollerCharacterId:liveEntry.characterId,
             rollerName: liveEntry.name,
             rollerRole: liveEntry.type === 'character' ? 'player' : 'gm',
             rollerColor: liveEntry.color,
@@ -10312,6 +10336,13 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [applyDamage, openManualRoll, pushCombatLog, sendRoll, showTacticalAlert, triggerSlashVfx, updateCampaign]
   );
 
+  const recordingRequest=useCallback<import('../shared/recording').RecordingRequest>(cmd=>new Promise(resolve=>{
+    const socket=socketRef.current;
+    if(!socket?.connected)return resolve({error:'Reconecte à mesa.'});
+    socket.timeout(30000).emit('recording:command',cmd,(error:Error|null,result:import('../shared/recording').RecordingReply)=>{
+      resolve(error||!result?{error:'Sem confirmação. Confira a conexão e atualize a lista.'}:result);
+    });
+  }),[]);
   const hasGmPrivilege = role === 'gm' || isGmHostSession;
 
   return (
@@ -10332,6 +10363,7 @@ export const CampaignProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setInLobby,
         loading,
         isConnected,
+        recordingStatus,recordingRequest,
         vaultSaveFailed,
         retrySave:saveFailed?()=>new Promise<boolean>(resolve=>{
           const socket=socketRef.current;

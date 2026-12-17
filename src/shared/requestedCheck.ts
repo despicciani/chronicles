@@ -51,7 +51,7 @@ export function resolveRequestedCheck(c:CampaignState,q:SkillCheckRequest,attemp
   const result={characterId:h.id,characterName:h.name,playerColor:h.playerColor||h.tokenColor,total,d20,passed};
   const entry:RollLogEntry={
     id:q.id+'/'+h.id,requestedCheckId:q.id,timestamp:new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),
-    rollerName:h.name,rollerRole:actor.role,rollerPlayerId:actor.playerId,rollerColor:result.playerColor,
+    rollerCharacterId:h.id,rollerName:h.name,rollerRole:actor.role,rollerPlayerId:actor.playerId,rollerColor:result.playerColor,
     diceSkin:h.diceSkin||'gold',title:'Teste Pedido: '+test.name,formula:rolled.resolvedFormula,
     individualRolls:rolled.individualRolls,rolledDice:rolled.rolledDice,d20Natural:d20,total,
     isCrit:rolled.isCrit,isFumble:rolled.isFumble,isSecret:false,

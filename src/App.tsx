@@ -30,6 +30,7 @@ import { RightSidebar } from './components/RightSidebar';
 import { SoundDesk } from './components/SoundboardModal';
 import { StageCanvas } from './components/StageCanvas';
 import { GrimoireNavigation } from './components/GrimoireNavigation';
+import {RecordingPanel} from './components/RecordingPanel';
 import { ActiveModalType, TopHeader } from './components/TopHeader';
 import { useCampaignFields } from './context/campaign/useCampaign';
 import { CampaignProvider } from './context/CampaignContext';
@@ -189,7 +190,7 @@ const TabletopWorkspace: React.FC = () => {
   }
 
   if (inLobby) {
-    return <LobbyScreen />;
+    return <><LobbyScreen /><RecordingPanel lobby key="records-lobby"/></>;
   }
 
   const needsCharacterOnboarding = role === 'player' && !hasGmPrivilege && !myCharacter;
@@ -203,6 +204,7 @@ const TabletopWorkspace: React.FC = () => {
 
       {/* Slim anchored 44px top chrome */}
       <SessionLink onChronicle={()=>setChronicleOpen(true)}/>
+      <RecordingPanel/>
       <StrikeAudience/>
       <Vigil key={role} open={setActiveModal} chronicle={()=>setChronicleOpen(true)} blocked={Boolean(activeModal || pendingManualRoll || activeHandout || needsCharacterOnboarding)}/>
       <TopHeader activeModal={activeModal} setActiveModal={setActiveModal} />

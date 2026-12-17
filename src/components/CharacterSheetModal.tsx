@@ -1379,7 +1379,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                   </div>
                   <button
                     onClick={() =>
-                      quickRollFormula('Iniciativa', `1d20 + ${stats.initiative}`, character.name)
+                      quickRollFormula('Iniciativa', `1d20 + ${stats.initiative}`, {id:character.id,name:character.name})
                     }
                     className="rpg-card rounded-xl p-2.5 cursor-pointer hover:opacity-85"
                   >
@@ -1500,7 +1500,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
                         >
                           <button
                             onClick={() =>
-                              quickRollFormula(`Teste de ${attr.name}`, `1d20 + ${comp.mod}`, character.name)
+                              quickRollFormula(`Teste de ${attr.name}`, `1d20 + ${comp.mod}`, {id:character.id,name:character.name})
                             }
                             className="attribute-roll" aria-label={`Rolar teste de ${attr.name}`}
                           >
@@ -1577,7 +1577,7 @@ export const CharacterSheetModal: React.FC<CharacterSheetModalProps> = ({ onClos
 
               <SheetRolls skills={campaign.compendium.skills} computed={stats.skills} favorites={character.favoriteSkillIds || []}
                 canTrain={role === 'gm'} onTrain={toggleSkillTrained} onFavorite={toggleSkillFavorite}
-                onRoll={(label, formula) => quickRollFormula(label, formula, character.name)} />
+                onRoll={(label, formula) => quickRollFormula(label, formula, {id:character.id,name:character.name})} />
               </div>
             </div>
           )}

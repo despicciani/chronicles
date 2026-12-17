@@ -3,6 +3,7 @@ import { compareInitiativeOrder, getConditionExtraEconomy } from './rulesEngine'
 import type { CampaignState } from './types';
 
 export interface LateJoinAnnouncement {
+  tokenId: string;
   name: string;
   kind: 'hero' | 'monster' | 'npc';
   color: string;
@@ -90,6 +91,7 @@ export function addLateCombatants(
         }
 
         if (isCurrent) lateJoinAnnouncements.push({
+          tokenId: tok.id,
           name: tok.name,
           kind: tok.type === 'character' ? 'hero' : tok.type === 'npc' ? 'npc' : 'monster',
           color: tokColor,
